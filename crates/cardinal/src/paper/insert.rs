@@ -156,7 +156,7 @@ impl Workspace {
             return;
         }
         let slash = self.paper.slash.take().is_some();
-        let writing = self.paper.editing.as_ref().map(|e| e.block);
+        let writing = self.paper_writing();
         let at = writing
             .and_then(|block| {
                 let rect = self.current_layout()?.block_rect(block)?;

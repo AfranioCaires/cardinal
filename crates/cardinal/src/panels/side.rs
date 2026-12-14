@@ -294,7 +294,6 @@ impl Workspace {
         let body = match shown {
             Side::Inspector if slides => self.render_slides_inspector(tokens, window, cx),
             Side::Inspector if paper => self.render_paper_props(tokens, window, cx),
-            Side::Text if paper => self.render_paper_markup(tokens, window, cx),
             Side::Comments if paper => self.render_paper_comments(tokens, window, cx),
             Side::Inspector => self.render_inspector(tokens, window, cx).into_any_element(),
             Side::Check => self.render_check(tokens, cx).into_any_element(),

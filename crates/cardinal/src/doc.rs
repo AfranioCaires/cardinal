@@ -23,6 +23,8 @@ use cardinal_core::history::History;
 #[cfg(any(test, target_family = "wasm"))]
 use cardinal_core::merge::Conflict;
 use cardinal_core::merge::{merge3, merge3_preferring, MergeError, Prefer};
+use cardinal_core::paper::selection::Selection;
+use cardinal_core::paper::undo::{EditHistory, EditKind};
 use cardinal_core::paper::Paper;
 use cardinal_core::presentation::Presentation;
 use cardinal_core::project::{ModelId, Project};
@@ -125,8 +127,10 @@ pub struct Document {
     parked: HashMap<ModelId, Parked>,
     /// The paper open in the editor in place of the active model, if any.
     pub active_paper: Option<ModelId>,
-    /// Undo history of each paper edited since the document opened.
-    paper_histories: HashMap<ModelId, History<Paper>>,
+    /// Undo history of each paper edited since the document opened, with the selection of each step.
+    paper_histories: HashMap<ModelId, EditHistory<Paper>>,
+    /// Where the caret is in the open paper and what is selected, which undo and redo put back.
+    pub paper_selection: Option<Selection>,
     /// The presentation open in the editor in place of the active model, if any.
     pub active_presentation: Option<ModelId>,
     /// Undo history of each presentation edited since the document opened.
@@ -182,6 +186,7 @@ impl Document {
             parked: HashMap::new(),
             active_paper,
             paper_histories: HashMap::new(),
+            paper_selection: None,
             active_presentation,
             presentation_histories: HashMap::new(),
         }
@@ -393,6 +398,7 @@ impl Document {
         }
         self.active_paper = Some(id.clone());
         self.active_presentation = None;
+        self.paper_selection = None;
         self.last_edit = None;
         true
     }
@@ -404,6 +410,7 @@ impl Document {
         self.project.papers.push(paper);
         self.active_paper = Some(id.clone());
         self.active_presentation = None;
+        self.paper_selection = None;
         self.touch();
         id
     }
@@ -552,8 +559,8 @@ impl Document {
         Some(result)
     }
 
-    /// Applies `change` to the open paper without an undo step, for typing whose step [`Document::record_paper`]
-    /// takes once the block is left.
+    /// Applies `change` to the open paper without an undo step, for an edit whose step [`Document::record_paper`]
+    /// takes afterwards.
     pub fn paper_live<R>(&mut self, change: impl FnOnce(&mut Paper) -> R) -> Option<R> {
         if self.read_only {
             return None;
@@ -566,7 +573,7 @@ impl Document {
     }
 
     /// Records `before`, the open paper as it was before edits made with [`Document::paper_live`], as one undo
-    /// step named `label`. Does nothing when the paper did not change.
+    /// step named `label`, with the selection as it is now. Does nothing when the paper did not change.
     pub fn record_paper(&mut self, label: &str, before: Paper) {
         let Some(id) = self.active_paper.clone() else {
             return;
@@ -574,21 +581,66 @@ impl Document {
         if self.project.paper(&id) == Some(&before) {
             return;
         }
+        let selection = self.paper_selection;
         self.paper_histories
             .entry(id)
-            .or_insert_with(|| History::new(UNDO_DEPTH))
-            .record_owned(label, before);
+            .or_insert_with(|| EditHistory::new(UNDO_DEPTH))
+            .record(label, before, selection);
     }
 
-    /// Undoes (or, with `redo`, redoes) one step of the open paper and returns its label.
+    /// Edits the open paper at [`Document::paper_selection`] as a step named `label`, which typing and deleting at
+    /// the caret join while they go on (see [`EditKind`]). `change` returns the selection after the edit, which
+    /// becomes the document's, or `None` when it changed nothing. Returns whether the paper changed.
+    pub fn edit_paper_text(
+        &mut self,
+        label: &str,
+        kind: EditKind,
+        change: impl FnOnce(&mut Paper, &Selection) -> Option<Selection>,
+    ) -> bool {
+        if self.read_only {
+            return false;
+        }
+        let (Some(id), Some(selection)) = (self.active_paper.clone(), self.paper_selection) else {
+            return false;
+        };
+        let Some(paper) = self.project.papers.iter_mut().find(|p| p.id == id) else {
+            return false;
+        };
+        let history = self
+            .paper_histories
+            .entry(id)
+            .or_insert_with(|| EditHistory::new(UNDO_DEPTH));
+        let Some(after) = history.edit(label, kind, paper, &selection, |paper| {
+            change(paper, &selection)
+        }) else {
+            return false;
+        };
+        self.paper_selection = Some(after);
+        self.touch();
+        self.last_edit = None;
+        true
+    }
+
+    /// Ends the run of typing that the next text edit of the open paper would join, as moving the caret does.
+    pub fn seal_paper(&mut self) {
+        if let Some(history) = self
+            .active_paper
+            .as_ref()
+            .and_then(|id| self.paper_histories.get_mut(id))
+        {
+            history.seal();
+        }
+    }
+
+    /// Undoes (or, with `redo`, redoes) one step of the open paper, puts back its selection and returns its label.
     fn paper_history(&mut self, redo: bool) -> Option<String> {
         let id = self.active_paper.clone()?;
         let history = self.paper_histories.get_mut(&id)?;
-        let paper = self.project.paper_mut(&id)?;
+        let paper = self.project.papers.iter_mut().find(|p| p.id == id)?;
         let label = if redo {
-            history.redo(paper)
+            history.redo(paper, &mut self.paper_selection)
         } else {
-            history.undo(paper)
+            history.undo(paper, &mut self.paper_selection)
         };
         if label.is_some() {
             self.touch();

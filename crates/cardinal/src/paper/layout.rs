@@ -1,23 +1,22 @@
-//! Laying out the open paper with Typst and rasterizing its pages, off the main thread, a short while after the
-//! last change. A page whose SVG did not change keeps its picture.
+//! Laying out the open paper with Typst and rasterizing its pages, off the main thread. A change is laid out as soon
+//! as the layout before it is done, so typing never waits for Typst and only the latest revision is laid out next.
+//! A state laid out before, such as a template or aesthetic switched back to, is taken from a cache without Typst,
+//! and a page whose laid-out content did not change keeps its picture.
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::Duration;
 
 use cardinal_core::paper::{BlockId, Paper};
 use cardinal_core::presentation::DiagramCrop;
-use cardinal_core::project::ModelId;
+use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Diagram;
-use cardinal_paper::{BlockMark, Date, Markup};
+use cardinal_paper::{BlockMark, Date, Markup, Pages, Session, TextMap};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
 
 use crate::workspace::Workspace;
 
-/// How long typing must pause before the pages are laid out again.
-const SETTLE: Duration = Duration::from_millis(250);
 /// Most device pixels per point a page is drawn at; finer adds memory and no sharpness on screen.
 const MAX_SCALE: f32 = 2.5;
 /// Pixels per point the template covers on the start screen are drawn at.
@@ -39,12 +38,11 @@ const MAX_CACHED_IMAGES: usize = 2 * KEEP_AROUND + 2;
 /// How many diagram SVGs stay cached while building markup across template/aesthetic switches.
 const MAX_CACHED_SVGS: usize = 16;
 
-/// One laid-out page: its size in points, its SVG and, while it is near the view, its picture.
+/// One laid-out page: its size in points, the hash of what it shows and, while it is near the view, its picture.
 pub(crate) struct Page {
     pub w: f32,
     pub h: f32,
     hash: u64,
-    svg: Arc<str>,
     pub image: Option<Arc<RenderImage>>,
     /// Whether drawing the SVG failed, so it is not tried again.
     failed: bool,
@@ -59,6 +57,10 @@ pub(crate) struct Layout {
     scale: f32,
     pub pages: Vec<Page>,
     marks: Vec<BlockMark>,
+    /// The laid-out document, which pages are drawn from as they come near the view.
+    source: Option<Arc<Pages>>,
+    /// Where the paper's text lies on the pages.
+    pub text: Arc<TextMap>,
     /// Right and bottom margins, in points.
     margins: (f32, f32),
     /// Why the paper could not be laid out, when it could not.
@@ -117,9 +119,17 @@ impl Layout {
 #[derive(Default)]
 pub(crate) struct Pending {
     key: Option<(u64, ModelId, u64, u32)>,
+    /// Whether the layout of `key` came back, so the next revision may start.
+    landed: bool,
     _task: Option<Task<()>>,
     /// Held while this layout is wanted; the background work stops drawing pages once it is dropped.
     _wanted: Option<Arc<()>>,
+}
+
+/// The Typst world of the paper last laid out, kept so the next compilation of the same paper is incremental.
+#[derive(Default)]
+pub(crate) struct Sessions {
+    kept: Option<(u64, ModelId, Session)>,
 }
 
 /// The page being drawn in the background: document, paper, revision and page index.
@@ -159,8 +169,13 @@ pub(crate) fn keeps_picture(index: usize, current: usize, grid: bool) -> bool {
 /// What the background work hands back.
 struct Laid {
     pages: Vec<Page>,
+    source: Option<Arc<Pages>>,
     marks: Vec<BlockMark>,
+    text: TextMap,
+    /// Right and bottom margins of the paper's aesthetic, in points.
+    margins: (f32, f32),
     error: Option<String>,
+    session: Option<Session>,
 }
 
 /// What identifies one compiled state of a paper: the document, a hash of everything its markup reads (the paper,
@@ -232,20 +247,21 @@ pub(crate) struct CachedPage {
     pub w: f32,
     pub h: f32,
     pub hash: u64,
-    pub svg: Arc<str>,
 }
 
-/// Compiled pages, block marks and margins kept for reuse across switches.
+/// Compiled pages, block marks, text map and margins kept for reuse across switches.
 #[derive(Clone)]
 pub(crate) struct CachedLayout {
     pub pages: Vec<CachedPage>,
+    source: Option<Arc<Pages>>,
+    text: Arc<TextMap>,
     pub marks: Vec<BlockMark>,
     pub margins: (f32, f32),
     pub error: Option<String>,
 }
 
 impl CachedLayout {
-    fn from_laid(laid: &Laid, margins: (f32, f32)) -> Self {
+    fn from_laid(laid: &Laid, text: Arc<TextMap>) -> Self {
         Self {
             pages: laid
                 .pages
@@ -254,11 +270,12 @@ impl CachedLayout {
                     w: page.w,
                     h: page.h,
                     hash: page.hash,
-                    svg: page.svg.clone(),
                 })
                 .collect(),
+            source: laid.source.clone(),
+            text,
             marks: laid.marks.clone(),
-            margins,
+            margins: laid.margins,
             error: laid.error.clone(),
         }
     }
@@ -277,7 +294,6 @@ impl CachedLayout {
                     w: page.w,
                     h: page.h,
                     hash: page.hash,
-                    svg: page.svg.clone(),
                     image,
                     failed: false,
                 }
@@ -323,7 +339,7 @@ impl LayoutCache {
     }
 }
 
-/// Bounded LRU cache of rasterized page pictures, keyed by `(svg_hash, scale_bits)`.
+/// Bounded LRU cache of rasterized page pictures, keyed by `(page_hash, scale_bits)`.
 #[derive(Default)]
 pub(crate) struct ImageCache {
     entries: Vec<((u64, u32), Arc<RenderImage>)>,
@@ -417,12 +433,6 @@ impl DiagramSvgCache {
     }
 }
 
-fn hash_of(text: &str) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
-}
-
 /// Draws SVG `text` at `scale` pixels per unit.
 pub(crate) fn rasterize(text: &str, scale: f32) -> Option<Arc<RenderImage>> {
     let options = resvg::usvg::Options {
@@ -454,25 +464,49 @@ pub(crate) fn rasterize(text: &str, scale: f32) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
-/// Compiles `markup` and draws only the visible page `current` at `scale`, reusing the pictures in `reuse` by the
-/// hash of their SVG. Neighbouring pages are drawn afterwards by `paper_draw_pages`. `None` when the layout stopped
-/// being wanted before its compilation began.
+/// What [`lay_out`] works from: the paper's project as it is now, with the live diagram, the Typst world of its last
+/// layout and the diagram pictures earlier layouts drew.
+struct Job {
+    project: Project,
+    paper: ModelId,
+    session: Option<Session>,
+    svgs: DiagramSvgCache,
+}
+
+/// Writes the markup of the job's paper and compiles it, in the job's session when it has one, then draws only the
+/// visible page `current` at `scale`, reusing the pictures in `reuse` by the hash of their page. Neighbouring pages
+/// are drawn afterwards by `paper_draw_pages`. `None` when the layout stopped being wanted before its compilation
+/// began, or the paper is gone.
 fn lay_out(
-    markup: Markup,
+    job: Job,
     today: Date,
     scale: f32,
     reuse: HashMap<u64, Arc<RenderImage>>,
     current: usize,
     wanted: &Weak<()>,
 ) -> Option<Laid> {
-    let compiled = cardinal_paper::compile_if(&markup, today, || wanted.strong_count() > 0)?;
+    let paper = job.project.paper(&job.paper)?;
+    let markup = super::markup_cached(paper, &job.project, &job.svgs)?;
+    let margins = aesthetic_margins(paper);
+    if wanted.strong_count() == 0 {
+        return None;
+    }
+    let mut session = job.session.or_else(|| Session::new(&markup, today).ok());
+    let compiled = match session.as_mut() {
+        Some(session) => session.compile(&markup),
+        None => cardinal_paper::compile(&markup, today),
+    };
     let pages = match compiled {
         Ok(pages) => pages,
         Err(error) => {
             return Some(Laid {
                 pages: Vec::new(),
+                source: None,
                 marks: Vec::new(),
+                text: TextMap::default(),
+                margins,
                 error: Some(error.to_string()),
+                session,
             })
         }
     };
@@ -480,18 +514,17 @@ fn lay_out(
     let drawn = (0..pages.len())
         .take_while(|_| wanted.strong_count() > 0)
         .filter_map(|i| {
-            let svg = pages.svg(i)?;
             let (w, h) = pages.page_size(i)?;
-            let hash = hash_of(&svg);
-            let image = reuse
-                .get(&hash)
-                .cloned()
-                .or_else(|| (i == immediate).then(|| rasterize(&svg, scale)).flatten());
+            let hash = pages.page_hash(i)?;
+            let image = reuse.get(&hash).cloned().or_else(|| {
+                (i == immediate)
+                    .then(|| rasterize(&pages.svg(i)?, scale))
+                    .flatten()
+            });
             Some(Page {
                 w,
                 h,
                 hash,
-                svg: svg.into(),
                 image,
                 failed: false,
             })
@@ -500,7 +533,11 @@ fn lay_out(
     Some(Laid {
         pages: drawn,
         marks: pages.block_marks(),
+        text: pages.text_map(),
+        source: Some(Arc::new(pages)),
+        margins,
         error: None,
+        session,
     })
 }
 
@@ -552,9 +589,9 @@ impl Workspace {
             .sum()
     }
 
-    /// Starts laying out the open paper when its revision or the screen's scale changed since the last layout. Typing
-    /// waits for a brief pause; template, aesthetic and property changes lay out immediately in the background and reuse
-    /// any previously compiled layout and rasterized page pictures.
+    /// Starts laying out the open paper when its revision or the screen's scale changed since the last layout. While
+    /// a layout of the same paper is being made the next one waits for it, then lays out the latest revision. A state
+    /// laid out before is taken from the layout cache instead of Typst; only its visible page may need drawing.
     pub(crate) fn paper_relayout(&mut self, window: &Window, cx: &mut Context<Self>) {
         let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
         let scale_bits = (scale * 100.0) as u32;
@@ -572,129 +609,75 @@ impl Workspace {
         if current {
             return;
         }
+        let busy = !self.paper.pending.landed
+            && self
+                .paper
+                .pending
+                .key
+                .as_ref()
+                .is_some_and(|k| k.0 == key.0 && k.1 == key.1 && k.3 == key.3);
+        if busy {
+            return;
+        }
+        let Some(paper_model) = doc.paper() else {
+            return;
+        };
         let today = super::today();
-        let (doc_id, rev) = (doc.id, doc.rev);
-        if let Some(paper_model) = doc.paper().cloned() {
-            let layout_key = LayoutKey::of(doc, &paper_model, today);
-            if let Some(cached) = self.paper.layout_cache.get(&layout_key) {
-                let pages =
-                    cached.to_pages(&self.paper.image_cache, self.paper.layout.as_ref(), scale);
-                let current_page = self.paper_current_page().min(pages.len().saturating_sub(1));
-                let visible_ready = pages.is_empty()
-                    || cached.error.is_some()
-                    || pages.get(current_page).is_some_and(|p| p.image.is_some());
-                if visible_ready {
-                    self.paper.pending = Pending::default();
-                    self.paper.drawing = Drawing::default();
-                    let layout = Layout {
-                        doc: doc_id,
-                        paper,
-                        rev,
-                        scale,
-                        pages,
-                        marks: cached.marks,
-                        margins: cached.margins,
-                        error: cached.error,
-                    };
-                    self.set_paper_layout(layout, false, cx);
-                    self.cache_layout_images(scale_bits, cx);
-                    return;
+        let layout_key = LayoutKey::of(doc, paper_model, today);
+        if let Some(cached) = self.paper.layout_cache.get(&layout_key) {
+            self.paper_show_cached(key, cached, scale, cx);
+            return;
+        }
+        let doc_id = key.0;
+        let session = match self.paper.sessions.kept.take() {
+            Some((kept_doc, kept, session)) if kept_doc == doc_id && kept == paper => Some(session),
+            _ => None,
+        };
+        let Some(project) = self.doc().map(|doc| doc.project()) else {
+            return;
+        };
+        let job = Job {
+            project,
+            paper: paper.clone(),
+            session,
+            svgs: self.paper.diagram_svgs.clone(),
+        };
+        let mut reuse: HashMap<u64, Arc<RenderImage>> = self
+            .paper
+            .image_cache
+            .entries
+            .iter()
+            .filter(|((_, s), _)| *s == scale_bits)
+            .map(|((h, _), image)| (*h, image.clone()))
+            .collect();
+        if let Some(existing) = self.paper.layout.as_ref().filter(|l| l.scale == scale) {
+            for page in &existing.pages {
+                if let Some(image) = &page.image {
+                    reuse.insert(page.hash, image.clone());
                 }
-                let svg = pages.get(current_page).map(|p| p.svg.clone());
-                let task = cx.spawn(async move |this, cx| {
-                    let drawn = cx
-                        .background_executor()
-                        .spawn(async move { svg.and_then(|svg| rasterize(&svg, scale)) })
-                        .await;
-                    let Some(entity) = this.upgrade() else { return };
-                    entity.update(cx, |this, cx| {
-                        let mut pages = cached.to_pages(
-                            &this.paper.image_cache,
-                            this.paper.layout.as_ref(),
-                            scale,
-                        );
-                        if let (Some(slot), Some(image)) = (pages.get_mut(current_page), drawn) {
-                            slot.image = Some(image);
-                        }
-                        let layout = Layout {
-                            doc: doc_id,
-                            paper,
-                            rev,
-                            scale,
-                            pages,
-                            marks: cached.marks,
-                            margins: cached.margins,
-                            error: cached.error,
-                        };
-                        this.paper_laid_out(layout, cx);
-                        this.cache_layout_images(scale_bits, cx);
-                    });
-                });
-                self.paper.pending = Pending {
-                    key: Some(key),
-                    _task: Some(task),
-                    _wanted: None,
-                };
-                return;
             }
         }
-        let settle = self.paper.settle_rev == Some(rev);
+        let current_page = self.paper_current_page();
+        let rev = key.2;
         let wanted = Arc::new(());
         let watch = Arc::downgrade(&wanted);
         let task = cx.spawn(async move |this, cx| {
-            if settle {
-                cx.background_executor().timer(SETTLE).await;
-            }
-            let Some(entity) = this.upgrade() else { return };
-            let job = entity.update(cx, |this, _| {
-                let doc = this.docs.iter().find(|d| d.id == doc_id)?;
-                let paper_model = doc.project_ref().paper(&paper)?.clone();
-                let layout_key = LayoutKey::of(doc, &paper_model, today);
-                let mut reuse: HashMap<u64, Arc<RenderImage>> = this
-                    .paper
-                    .image_cache
-                    .entries
-                    .iter()
-                    .filter(|((_, s), _)| *s == scale_bits)
-                    .map(|((h, _), image)| (*h, image.clone()))
-                    .collect();
-                if let Some(existing) = this.paper.layout.as_ref().filter(|l| l.scale == scale) {
-                    for page in &existing.pages {
-                        if let Some(image) = &page.image {
-                            reuse.insert(page.hash, image.clone());
-                        }
-                    }
-                }
-                let svgs = this.paper.diagram_svgs.clone();
-                let current_page = this.paper_current_page();
-                Some((
-                    layout_key,
-                    paper_model,
-                    doc.project(),
-                    reuse,
-                    doc.rev,
-                    current_page,
-                    svgs,
-                ))
-            });
-            let Some((layout_key, paper_model, project, reuse, rev, current_page, svgs)) = job
-            else {
-                return;
-            };
-            let result = cx
+            let laid = cx
                 .background_executor()
-                .spawn(async move {
-                    let markup = super::markup_cached(&paper_model, &project, &svgs)?;
-                    let laid = lay_out(markup, today, scale, reuse, current_page, &watch)?;
-                    Some((paper_model, laid))
-                })
+                .spawn(async move { lay_out(job, today, scale, reuse, current_page, &watch) })
                 .await;
-            let Some((paper_model, laid)) = result else {
-                return;
-            };
+            let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
-                let margins = aesthetic_margins(&paper_model);
-                let cached = CachedLayout::from_laid(&laid, margins);
+                this.paper.pending.landed = true;
+                let Some(mut laid) = laid else {
+                    cx.notify();
+                    return;
+                };
+                if let Some(session) = laid.session.take() {
+                    this.paper.sessions.kept = Some((doc_id, paper.clone(), session));
+                }
+                let text = Arc::new(std::mem::take(&mut laid.text));
+                let cached = CachedLayout::from_laid(&laid, text.clone());
                 this.paper.layout_cache.insert(layout_key, cached);
                 let layout = Layout {
                     doc: doc_id,
@@ -703,7 +686,9 @@ impl Workspace {
                     scale,
                     pages: laid.pages,
                     marks: laid.marks,
-                    margins,
+                    source: laid.source,
+                    text,
+                    margins: laid.margins,
                     error: laid.error,
                 };
                 this.paper_laid_out(layout, cx);
@@ -712,8 +697,81 @@ impl Workspace {
         });
         self.paper.pending = Pending {
             key: Some(key),
+            landed: false,
             _task: Some(task),
             _wanted: Some(wanted),
+        };
+    }
+
+    /// Shows `cached`, a layout of the state revision `key` holds, at once when its visible page already has a
+    /// picture, else once that page is drawn in the background.
+    fn paper_show_cached(
+        &mut self,
+        key: (u64, ModelId, u64, u32),
+        cached: CachedLayout,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let (doc_id, paper, rev, scale_bits) = key.clone();
+        let pages = cached.to_pages(&self.paper.image_cache, self.paper.layout.as_ref(), scale);
+        let current_page = self.paper_current_page().min(pages.len().saturating_sub(1));
+        let visible_ready = pages.is_empty()
+            || cached.error.is_some()
+            || pages.get(current_page).is_some_and(|p| p.image.is_some());
+        if visible_ready {
+            self.paper.pending = Pending::default();
+            self.paper.drawing = Drawing::default();
+            let layout = Layout {
+                doc: doc_id,
+                paper,
+                rev,
+                scale,
+                pages,
+                marks: cached.marks,
+                source: cached.source,
+                text: cached.text,
+                margins: cached.margins,
+                error: cached.error,
+            };
+            self.set_paper_layout(layout, false, cx);
+            self.cache_layout_images(scale_bits, cx);
+            return;
+        }
+        let source = cached.source.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let drawn = cx
+                .background_executor()
+                .spawn(async move { rasterize(&source?.svg(current_page)?, scale) })
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| {
+                this.paper.pending.landed = true;
+                let mut pages =
+                    cached.to_pages(&this.paper.image_cache, this.paper.layout.as_ref(), scale);
+                if let (Some(slot), Some(image)) = (pages.get_mut(current_page), drawn) {
+                    slot.image = Some(image);
+                }
+                let layout = Layout {
+                    doc: doc_id,
+                    paper,
+                    rev,
+                    scale,
+                    pages,
+                    marks: cached.marks,
+                    source: cached.source,
+                    text: cached.text,
+                    margins: cached.margins,
+                    error: cached.error,
+                };
+                this.paper_laid_out(layout, cx);
+                this.cache_layout_images(scale_bits, cx);
+            });
+        });
+        self.paper.pending = Pending {
+            key: Some(key),
+            landed: false,
+            _task: Some(task),
+            _wanted: None,
         };
     }
 
@@ -729,7 +787,7 @@ impl Workspace {
             || !self.paper.image_cache.entries.is_empty();
         self.paper.pending = Pending::default();
         self.paper.drawing = Drawing::default();
-        self.paper.settle_rev = None;
+        self.paper.sessions = Sessions::default();
         self.paper.layout_cache.clear();
         self.paper.diagram_svgs.clear();
         if !busy {
@@ -885,15 +943,15 @@ impl Workspace {
         if self.paper.drawing.page.as_ref() == Some(&key) {
             return;
         }
-        let Some(page) = layout.pages.get(index) else {
+        let Some(source) = layout.source.clone() else {
             return;
         };
-        let (svg, scale) = (page.svg.clone(), layout.scale);
+        let scale = layout.scale;
         let drawn = key.clone();
         let task = cx.spawn(async move |this, cx| {
             let image = cx
                 .background_executor()
-                .spawn(async move { rasterize(&svg, scale) })
+                .spawn(async move { rasterize(&source.svg(index)?, scale) })
                 .await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| this.paper_page_drawn(drawn, image, cx));

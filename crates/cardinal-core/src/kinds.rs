@@ -336,7 +336,7 @@ impl SidePanel {
     ];
 
     /// The panels a paper offers, in rail order: its properties, comments and markup.
-    pub const PAPER: [SidePanel; 3] = [SidePanel::Inspector, SidePanel::Comments, SidePanel::Text];
+    pub const PAPER: [SidePanel; 2] = [SidePanel::Inspector, SidePanel::Comments];
 
     /// Whether the panel only applies to conceptual and logical models.
     fn is_analysis(self) -> bool {
@@ -369,10 +369,10 @@ mod tests {
     }
 
     #[test]
-    fn a_paper_offers_properties_comments_and_text_only() {
+    fn a_paper_offers_properties_and_comments_only() {
         assert_eq!(
             SidePanel::PAPER,
-            [SidePanel::Inspector, SidePanel::Comments, SidePanel::Text]
+            [SidePanel::Inspector, SidePanel::Comments]
         );
         assert!(!SidePanel::PAPER.iter().any(|panel| panel.is_analysis()));
     }

@@ -70,12 +70,12 @@ pub(crate) fn block_label(paper: &Paper, project: &Project, block: BlockId) -> (
 impl Workspace {
     /// What the status bar says of the selection in `paper`: the words selected in the block being written, or
     /// the block selected.
-    pub(crate) fn paper_selection_label(&self, paper: &Paper, cx: &gpui::App) -> Option<String> {
-        let words = self.paper_selected_words(cx);
+    pub(crate) fn paper_selection_label(&self, paper: &Paper) -> Option<String> {
+        let words = self.paper_selected_words();
         if words > 0 {
             return Some(cardinal_i18n::tr_n!("paper.words_selected", words));
         }
-        if self.paper.editing.is_some() {
+        if self.paper_caret().is_some() {
             return None;
         }
         let project = self.doc()?.project_ref();

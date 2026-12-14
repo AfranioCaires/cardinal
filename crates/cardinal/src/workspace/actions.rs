@@ -9,6 +9,7 @@ use gpui::{actions, App, Context, InteractiveElement, KeyBinding};
 use super::Workspace;
 use crate::commands::Cmd;
 use crate::panels::side::Side;
+use crate::paper::text::PaperStyle;
 
 macro_rules! keymap {
     ($($action:ident => $cmd:expr, [$(($key:literal, $ctx:literal)),+ $(,)?];)*) => {
@@ -59,8 +60,8 @@ keymap! {
     CloseTab => Cmd::Close, [("ctrl-w", "Workspace")];
     Undo => Cmd::Undo, [("ctrl-z", "Canvas"), ("ctrl-z", "Paper"), ("ctrl-z", "Slides")];
     Redo => Cmd::Redo, [("ctrl-y", "Canvas"), ("ctrl-shift-z", "Canvas"), ("ctrl-y", "Paper"), ("ctrl-shift-z", "Paper"), ("ctrl-y", "Slides"), ("ctrl-shift-z", "Slides")];
-    CopySel => Cmd::Copy, [("ctrl-c", "Canvas")];
-    CutSel => Cmd::Cut, [("ctrl-x", "Canvas")];
+    CopySel => Cmd::Copy, [("ctrl-c", "Canvas"), ("ctrl-c", "Paper")];
+    CutSel => Cmd::Cut, [("ctrl-x", "Canvas"), ("ctrl-x", "Paper")];
     // Workspace-wide so a schema can be pasted on the start screen; text fields keep their own Ctrl+V (deeper contexts win).
     PasteSel => Cmd::Paste, [("ctrl-v", "Workspace")];
     Duplicate => Cmd::Duplicate, [("ctrl-d", "Canvas")];
@@ -69,7 +70,7 @@ keymap! {
     LockSel => Cmd::Lock, [("ctrl-alt-l", "Canvas")];
     GroupSel => Cmd::Group, [("ctrl-g", "Canvas")];
     UngroupSel => Cmd::Ungroup, [("ctrl-shift-u", "Canvas")];
-    SelectAll => Cmd::SelectAll, [("ctrl-a", "Canvas")];
+    SelectAll => Cmd::SelectAll, [("ctrl-a", "Canvas"), ("ctrl-a", "Paper")];
     DeleteSel => Cmd::Delete, [("delete", "Canvas"), ("backspace", "Canvas")];
     ZoomIn => Cmd::ZoomIn, [("ctrl-=", "Workspace"), ("ctrl-+", "Workspace")];
     ZoomOut => Cmd::ZoomOut, [("ctrl--", "Workspace")];
@@ -112,9 +113,17 @@ keymap! {
     Space9 => Cmd::Space(8), [("ctrl-alt-9", "Workspace")];
     SearchSpace => Cmd::SearchSpace, [("ctrl-shift-f", "Workspace")];
     Quit => Cmd::Quit, [("alt-f4", "Workspace")];
-    FormatBold => Cmd::Format(Flag::Bold), [("ctrl-b", "Canvas"), ("ctrl-b", "Inspector")];
-    FormatItalic => Cmd::Format(Flag::Italic), [("ctrl-i", "Canvas"), ("ctrl-i", "Inspector")];
-    FormatUnderline => Cmd::Format(Flag::Underline), [("ctrl-u", "Canvas"), ("ctrl-u", "Inspector")];
+    FormatBold => Cmd::Format(Flag::Bold), [("ctrl-b", "Canvas"), ("ctrl-b", "Inspector"), ("ctrl-b", "Paper")];
+    FormatItalic => Cmd::Format(Flag::Italic), [("ctrl-i", "Canvas"), ("ctrl-i", "Inspector"), ("ctrl-i", "Paper")];
+    FormatUnderline => Cmd::Format(Flag::Underline), [("ctrl-u", "Canvas"), ("ctrl-u", "Inspector"), ("ctrl-u", "Paper")];
+    // As in Google Docs. Windows reports Ctrl+Shift+7 and 8 as the shifted characters, which differ by layout:
+    // "&" and "*" on US keyboards, "/" and "(" on Brazilian ABNT2 ones.
+    PaperParagraph => Cmd::PaperStyle(PaperStyle::Paragraph), [("ctrl-alt-0", "Paper")];
+    PaperHeading1 => Cmd::PaperStyle(PaperStyle::Heading(1)), [("ctrl-alt-1", "Paper")];
+    PaperHeading2 => Cmd::PaperStyle(PaperStyle::Heading(2)), [("ctrl-alt-2", "Paper")];
+    PaperHeading3 => Cmd::PaperStyle(PaperStyle::Heading(3)), [("ctrl-alt-3", "Paper")];
+    PaperNumbers => Cmd::PaperStyle(PaperStyle::Numbers), [("ctrl-shift-7", "Paper"), ("ctrl-&", "Paper"), ("ctrl-/", "Paper")];
+    PaperBullets => Cmd::PaperStyle(PaperStyle::Bullets), [("ctrl-shift-8", "Paper"), ("ctrl-*", "Paper"), ("ctrl-(", "Paper")];
 }
 
 /// The shortcut that runs `cmd`, as shown next to it in menus and the palette, such as `Ctrl Shift S`.

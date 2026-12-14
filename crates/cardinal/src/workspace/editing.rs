@@ -110,6 +110,11 @@ impl Workspace {
                 Tone::Info,
             ),
         }
+        if let Some(block) = self.paper_writing() {
+            self.paper.selected = Some(block);
+            self.paper_blink(cx);
+            self.paper_reveal_caret();
+        }
         self.inspector.invalidate();
         cx.notify();
     }

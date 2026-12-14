@@ -1,13 +1,15 @@
 //! The paper editor, drawn in place of the canvas when the open document shows a paper.
 //!
 //! Typst lays the paper out ([`layout`]); the pages are drawn from its SVG, rasterized off the main thread and kept
-//! per page. A click finds the block under the pointer from the markers Typst reports, and a text box opens over a
-//! text block ([`editor`]). The fixed toolbar, the Insert menu and the "/" menu insert blocks ([`toolbar`],
-//! [`insert`]); the side panel shows the paper's properties, comments and text ([`props`]).
+//! per page. The text is written right on the pages, as in a word processor ([`text`]): a click places the caret
+//! from the glyphs Typst laid out, a drag selects across blocks and pages. The fixed toolbar, the Insert menu and
+//! the "/" menu insert blocks ([`toolbar`], [`insert`], [`editor`]); the side panel shows the paper's properties
+//! and comments ([`props`]). The middle button scrolls as on Windows ([`autoscroll`]).
 //!
-//! Typing changes the paper through `Document::paper_live` and becomes one undo step when the block is left; every
-//! other change is one step of `Document::edit_paper`.
+//! Typing and deleting at the caret join into one undo step per word (`Document::edit_paper_text`); every other
+//! change is one step of `Document::edit_paper`.
 
+mod autoscroll;
 mod comments;
 mod editor;
 mod insert;
@@ -19,6 +21,7 @@ pub(crate) use pdf::PaperFormat;
 mod props;
 #[cfg(test)]
 mod tests;
+pub(crate) mod text;
 pub(crate) mod toolbar;
 
 use crate::theme::tokens::FOCUS_RING;
@@ -26,7 +29,7 @@ use crate::theme::tokens::{SPACE_24, SPACE_8};
 use crate::ui;
 use std::rc::Rc;
 
-use cardinal_core::paper::{BlockId, Paper, Status};
+use cardinal_core::paper::{BlockId, BlockKind, Paper, Status};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
@@ -35,7 +38,7 @@ use gpui::{
     canvas, div, img, prelude::*, px, AnyElement, Context, Entity, FocusHandle, MouseButton,
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
 };
-use gpui_component::input::{InputEvent, InputState, TextareaState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
 
 use crate::doc::Document;
@@ -61,14 +64,11 @@ const GRID_ZOOM: f32 = 0.5;
 
 /// Editor state of the paper view, kept on the workspace so it survives tab switches.
 pub struct PaperState {
-    /// The text box over the block being written.
-    pub input: Entity<TextareaState>,
-    /// The block being written, while the text box is open.
-    pub(crate) editing: Option<editor::Editing>,
-    /// The block last written and the text selected in it when its box closed, which the toolbar's marks apply
-    /// to after a click on them took the focus.
-    pub(crate) last_selection: Option<(BlockId, std::ops::Range<usize>)>,
-    /// The block the toolbar and the properties act on: the one being written or the last one clicked.
+    /// Writing on the page that is not in the document: pending styles, the drag, the composition, the blink.
+    pub(crate) text: text::TextState,
+    /// The middle button's autoscroll, while it goes on.
+    pub(crate) autoscroll: Option<autoscroll::Autoscroll>,
+    /// The block the toolbar and the properties act on: the one the caret is in or the last one clicked.
     pub selected: Option<BlockId>,
     /// The "/" menu, while it is open.
     pub(crate) slash: Option<editor::Slash>,
@@ -83,17 +83,17 @@ pub struct PaperState {
     /// The pages last laid out, and the work laying out the next ones.
     pub(crate) layout: Option<Layout>,
     pub(crate) pending: layout::Pending,
-    /// Revision from typing that waits for typing to pause before relaying out.
-    pub(crate) settle_rev: Option<u64>,
     /// Compiled pages kept across template, aesthetic and undo switches while a paper is open.
     pub(crate) layout_cache: layout::LayoutCache,
-    /// Recently rasterized page pictures, keyed by SVG hash and scale.
+    /// Recently rasterized page pictures, keyed by the hash of their page and the scale.
     pub(crate) image_cache: layout::ImageCache,
     /// Cached diagram SVGs used while building Typst markup.
     pub(crate) diagram_svgs: layout::DiagramSvgCache,
+    /// The Typst world of the paper last laid out, so the next layout of it is incremental.
+    pub(crate) sessions: layout::Sessions,
     /// The page being drawn in the background.
     pub(crate) drawing: layout::Drawing,
-    /// Focus of the pages when no block is being written, so undo and Delete reach the paper.
+    /// Focus of the pages, which takes the keys and the platform's text input while writing.
     pub focus: FocusHandle,
     pub scroll: ScrollHandle,
     /// A page to bring into view on the next frame.
@@ -112,11 +112,6 @@ pub struct PaperState {
     pub date_input: Entity<InputState>,
     pub highlight_input: Entity<InputState>,
     pub(crate) props_of: Option<(u64, ModelId, u64)>,
-    /// The Markdown shown in the Text panel and the revision it was written from.
-    pub(crate) markdown: Option<((u64, u64), cardinal_paper::MarkdownText)>,
-    pub(crate) text_scroll: ScrollHandle,
-    /// The block whose lines the Text panel last scrolled to.
-    pub(crate) text_scrolled: Option<BlockId>,
     /// The PDF being written or the reason the last one failed.
     /// The choice of a link's target, the card of a link that leads nowhere, and its search box.
     pub(crate) link: Option<links::LinkPicker>,
@@ -137,16 +132,6 @@ pub struct PaperState {
 
 impl PaperState {
     pub fn new(window: &mut Window, cx: &mut Context<Workspace>) -> Self {
-        let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 60));
-        let input_sub = cx.subscribe_in(
-            &input,
-            window,
-            |this: &mut Workspace, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => this.paper_text_changed(window, cx),
-                InputEvent::Blur => this.paper_commit(cx),
-                _ => {}
-            },
-        );
         let field = |window: &mut Window, cx: &mut Context<Workspace>| {
             cx.new(|cx| InputState::new(window, cx))
         };
@@ -159,7 +144,7 @@ impl PaperState {
         let link_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr!("paper.link.search")));
         let crop_inputs = [(); 4].map(|_| field(window, cx));
-        let mut subs = vec![input_sub];
+        let mut subs = Vec::new();
         for input in &crop_inputs {
             subs.push(
                 cx.subscribe(input, |this: &mut Workspace, _, event: &InputEvent, cx| {
@@ -195,9 +180,8 @@ impl PaperState {
             }),
         );
         Self {
-            input,
-            editing: None,
-            last_selection: None,
+            text: Default::default(),
+            autoscroll: None,
             selected: None,
             slash: None,
             insert: None,
@@ -206,10 +190,10 @@ impl PaperState {
             picker_search,
             layout: None,
             pending: Default::default(),
-            settle_rev: None,
             layout_cache: Default::default(),
             image_cache: Default::default(),
             diagram_svgs: Default::default(),
+            sessions: Default::default(),
             drawing: Default::default(),
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -224,9 +208,6 @@ impl PaperState {
             date_input,
             highlight_input,
             props_of: None,
-            markdown: None,
-            text_scroll: ScrollHandle::new(),
-            text_scrolled: None,
             link: None,
             broken: None,
             link_search,
@@ -553,10 +534,51 @@ impl Workspace {
         self.paper_relayout(window, cx);
         self.paper_draw_pages(window, cx);
         let toolbar = self.render_paper_toolbar(tokens, window, cx);
-        let pages = self.render_pages(tokens, cx);
+        let pages = self.render_pages(tokens, window, cx);
         let toast = self.render_pdf_toast(tokens, cx);
         let menu = self.render_insert_menu(tokens, cx);
         let links = self.render_link_layers(tokens, cx);
+        let anchor = self.render_autoscroll_anchor(tokens);
+        let entity = cx.entity();
+        let focus = self.paper.focus.clone();
+        let input = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                window.handle_input(
+                    &focus,
+                    gpui::ElementInputHandler::new(bounds, entity.clone()),
+                    cx,
+                );
+                let moved = entity.clone();
+                window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Bubble {
+                        return;
+                    }
+                    moved.update(cx, |this, cx| {
+                        if event.pressed_button == Some(MouseButton::Middle) {
+                            this.paper_middle_held(event.position);
+                        }
+                        let left = event.pressed_button == Some(MouseButton::Left);
+                        this.paper_pointer_moved(event.position, left, cx)
+                    });
+                });
+                let released = entity.clone();
+                window.on_mouse_event(move |event: &gpui::MouseUpEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Bubble {
+                        return;
+                    }
+                    released.update(cx, |this, cx| match event.button {
+                        MouseButton::Left => this.paper_mouse_up(),
+                        MouseButton::Middle => this.paper_middle_up(cx),
+                        _ => {}
+                    });
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         div()
             .id("paper")
             .key_context("Paper")
@@ -570,17 +592,24 @@ impl Workspace {
             .min_h(px(0.0))
             .flex()
             .flex_col()
+            .child(input)
             .child(toolbar)
             .child(pages)
             .children(toast)
             .children(menu)
             .children(links)
+            .children(anchor)
             .into_any_element()
     }
 
-    /// The pages on the desk: one under the other, or in rows when zoomed far out, with the text box, the selection
+    /// The pages on the desk: one under the other, or in rows when zoomed far out, with the selection, the caret
     /// and the comment pins drawn over them.
-    fn render_pages(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn render_pages(
+        &mut self,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let desk = if tokens.dark {
             gpui::rgb(0x141414)
         } else {
@@ -594,6 +623,15 @@ impl Workspace {
             .bg(desk)
             .track_scroll(&self.paper.scroll)
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                    this.paper_middle_down(event.position, cx)
+                }),
+            )
+            .when(self.paper.autoscroll.is_some(), |area| {
+                area.cursor(gpui::CursorStyle::ResizeUpDown)
+            })
             .overflow_y_scrollbar();
         let scroll_to = self.paper.scroll_to.take();
         let scroll_block = self.paper.scroll_block.take();
@@ -641,7 +679,21 @@ impl Workspace {
             .borrow_mut()
             .resize(layout.pages.len(), Default::default());
         let selected = self.paper.selected;
-        let editing = self.paper.editing.as_ref().map(|e| e.block);
+        let caret = self.paper_caret();
+        let focused = self.paper.focus.is_focused(window);
+        let marks = self.paper_text_marks(
+            &layout.text,
+            caret,
+            focused,
+            focused && self.paper.text.caret_on,
+            tokens,
+        );
+        let slash_at = self
+            .paper
+            .slash
+            .is_some()
+            .then(|| caret.and_then(|c| layout.text.caret(&c.focus)))
+            .flatten();
         let current = self.paper_current_page();
         let laying_out = self.paper_laying_out();
         let dim_after = laying_out
@@ -672,8 +724,7 @@ impl Workspace {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
-                        let follow = event.modifiers.secondary(cx);
-                        this.paper_click(index, event.position, follow, window, cx)
+                        this.paper_mouse_down(index, event, window, cx)
                     }),
                 )
                 .children(page.image.clone().map(|image| {
@@ -691,6 +742,8 @@ impl Workspace {
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 );
             if grid {
@@ -731,7 +784,7 @@ impl Workspace {
                 pages.push(thumbnail.into_any_element());
                 continue;
             }
-            if let Some(block) = selected.filter(|b| Some(*b) != editing) {
+            if let Some(block) = selected.filter(|_| caret.is_none()) {
                 if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
                     let (left, top) = (rect.x * scale - 6.0, rect.y * scale - 6.0);
                     let (w, h) = (rect.w * scale + 12.0, rect.h * scale + 12.0);
@@ -783,10 +836,23 @@ impl Workspace {
                     );
                 }
             }
-            if let Some(block) = editing {
-                if let Some(rect) = layout.block_rect(block).filter(|r| r.page == index) {
-                    sheet = sheet.children(self.render_block_editor(&rect, scale, tokens, cx));
-                }
+            for mark in marks.iter().filter(|m| m.page == index) {
+                let caret = mark.w == 0.0;
+                let w = if caret { 1.5 } else { mark.w * scale };
+                let left = mark.x * scale - if caret { 0.75 } else { 0.0 };
+                sheet = sheet.child(
+                    div()
+                        .absolute()
+                        .left(px(left))
+                        .top(px(mark.y * scale))
+                        .w(px(w))
+                        .h(px(mark.h * scale))
+                        .bg(mark.color),
+                );
+            }
+            if let Some(rect) = slash_at.filter(|r| r.page == index) {
+                let top = (rect.y + rect.h) * scale + 6.0;
+                sheet = sheet.children(self.render_slash_menu(rect.x * scale, top, tokens, cx));
             }
             for (block, removed) in &orphans {
                 if let Some(rect) = layout.block_rect(*block).filter(|r| r.page == index) {
@@ -902,7 +968,8 @@ impl Workspace {
         self.doc()?.paper()?.block(block)
     }
 
-    /// Delete removes the selected block that is not being written, and Enter starts writing it.
+    /// The keys of writing while the caret is on the page; without a caret, Delete removes the selected block and
+    /// Enter starts a paragraph after it.
     fn paper_key(
         &mut self,
         event: &gpui::KeyDownEvent,
@@ -914,7 +981,14 @@ impl Workspace {
             cx.notify();
             return;
         }
-        if self.paper.editing.is_some() {
+        if !self.paper.focus.is_focused(window) {
+            return;
+        }
+        if self.paper_text_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if self.paper_caret().is_some() {
             return;
         }
         let Some(block) = self.paper.selected else {
@@ -932,7 +1006,16 @@ impl Workspace {
                 cx.notify();
             }
             "enter" => {
-                self.paper_edit_block(block, None, window, cx);
+                let next = self.paper_step(tr!("paper.edit.insert"), |paper| {
+                    cardinal_core::paper::edit::insert_block(
+                        paper,
+                        Some(block),
+                        BlockKind::paragraph(""),
+                    )
+                });
+                if let Some(next) = next {
+                    self.paper_edit_block(next, Some(0), window, cx);
+                }
                 cx.stop_propagation();
             }
             _ => {}

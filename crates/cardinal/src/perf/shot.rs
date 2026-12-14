@@ -132,7 +132,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 42] = [
+pub const NAMES: [&str; 46] = [
     "start",
     "app-menu",
     "mine",
@@ -175,6 +175,10 @@ pub const NAMES: [&str; 42] = [
     "app-menu-hover",
     "tooltip",
     "palette-hover",
+    "doc-caret",
+    "doc-selection",
+    "doc-table",
+    "doc-autoscroll",
 ];
 
 /// The template with stable name `id`.
@@ -248,8 +252,55 @@ fn start(
     workspace.set_start_tab(tab, window, cx);
 }
 
+/// Opens, as the only tab, a document of a heading, three paragraphs and a table, and puts the caret or the
+/// selection `select` gives on its page, focused and steady.
+fn open_document(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+    select: impl Fn(&cardinal_core::paper::Paper) -> Option<cardinal_core::paper::selection::Selection>,
+) {
+    use cardinal_core::model::RichText;
+    use cardinal_core::paper::{BlockKind, Paper};
+    use cardinal_core::project::{ModelId, Project};
+    workspace.paper_stop_autoscroll(cx);
+    close_all(workspace, cx);
+    let mut paper = Paper::new(ModelId("m1".into()), "Relatório");
+    paper.props.template = crate::paper::BLANK_TEMPLATE.into();
+    paper.push(BlockKind::heading(1, "Relatório de entregas"));
+    paper.push(BlockKind::paragraph(
+        "O aplicativo de entregas atende três cidades e registra cada pedido, do carrinho à porta do cliente.",
+    ));
+    paper.push(BlockKind::paragraph(
+        "A equipe revisou o fluxo de pagamento e a confirmação por SMS, que agora chega em menos de dois segundos.",
+    ));
+    paper.push(BlockKind::paragraph(
+        "Os próximos passos são a avaliação do entregador e o histórico de pedidos.",
+    ));
+    let cell = |text: &str| RichText::new(text);
+    paper.push(BlockKind::Table {
+        rows: vec![
+            vec![cell("Cidade"), cell("Pedidos"), cell("Prazo médio")],
+            vec![cell("Recife"), cell("1.204"), cell("32 min")],
+            vec![cell("Natal"), cell("860"), cell("27 min")],
+        ],
+    });
+    let selection = select(&paper);
+    let mut project = Project::new("Relatório");
+    project.papers.push(paper);
+    let doc = crate::doc::Document::from_project(workspace.new_doc_id(), project);
+    workspace.add_doc(doc, cx);
+    workspace.open_paper(&ModelId("m1".into()), cx);
+    cx.set_reduce_motion(true);
+    workspace.paper.focus.focus(window, cx);
+    workspace.paper_select(selection, cx);
+}
+
 /// The shots `name` stands for.
 fn shots(name: &str) -> Vec<Shot> {
+    use cardinal_core::paper::selection::{Position, Selection, Target};
+    use cardinal_core::paper::BlockId;
+    let block = |id: u32, offset: usize| Position::new(Target::Block(BlockId(id)), offset);
     match name {
         "start" => vec![shot("start", |ws, window, cx| {
             close_all(ws, cx);
@@ -574,6 +625,33 @@ fn shots(name: &str) -> Vec<Shot> {
                 Some(slug) => ws.new_paper_doc(&slug, cx),
                 None => ws.run_cmd(Cmd::New(DiagramKind::Flowchart), cx_window, cx),
             }
+        })],
+        "doc-caret" => vec![shot("doc-caret", move |ws, window, cx| {
+            open_document(ws, window, cx, |_| Some(Selection::caret(block(3, 21))));
+        })],
+        "doc-selection" => vec![shot("doc-selection", move |ws, window, cx| {
+            open_document(ws, window, cx, |_| {
+                Some(Selection::new(block(2, 14), block(4, 20)))
+            });
+        })],
+        "doc-table" => vec![shot("doc-table", |ws, window, cx| {
+            let cell = |row, column, offset| {
+                Position::new(
+                    Target::Cell {
+                        block: BlockId(5),
+                        row,
+                        column,
+                    },
+                    offset,
+                )
+            };
+            open_document(ws, window, cx, |_| {
+                Some(Selection::new(cell(1, 0, 2), cell(1, 2, 2)))
+            });
+        })],
+        "doc-autoscroll" => vec![shot("doc-autoscroll", move |ws, window, cx| {
+            open_document(ws, window, cx, |_| Some(Selection::caret(block(2, 0))));
+            ws.paper_middle_down(point(px(700.0), px(420.0)), cx);
         })],
         "paper-start" => vec![shot("paper-start", |ws, window, cx| {
             close_all(ws, cx);

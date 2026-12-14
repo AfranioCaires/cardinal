@@ -1,3 +1,4 @@
+use cardinal_core::paper::selection::{Position, Selection, Target};
 use cardinal_core::paper::{edit, BlockId, BlockKind, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
@@ -68,15 +69,15 @@ fn enter_splits_the_block_at_the_caret_and_undo_joins_it_again(cx: &mut TestAppC
     let (cx, workspace) = window(cx);
     open_paper(cx, &workspace, "Hello world");
     write_first(cx, &workspace, 5);
-    let used =
-        cx.update(|window, cx| workspace.update(cx, |this, cx| this.paper_enter(window, cx)));
+    cx.simulate_keystrokes("enter");
     settle(cx);
-    assert!(used);
     assert_eq!(texts(cx, &workspace), ["Hello", " world"]);
-    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(2), 0)));
+    cx.simulate_keystrokes("ctrl-z");
     settle(cx);
     assert_eq!(texts(cx, &workspace), ["Hello world"]);
-    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(true, cx)));
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(1), 5)));
+    cx.simulate_keystrokes("ctrl-y");
     settle(cx);
     assert_eq!(texts(cx, &workspace), ["Hello", " world"]);
 }
@@ -86,59 +87,434 @@ fn the_slash_menu_filters_and_inserts_the_chosen_block(cx: &mut TestAppContext) 
     let (cx, workspace) = window(cx);
     open_paper(cx, &workspace, "");
     write_first(cx, &workspace, 0);
-    cx.update(|window, cx| {
-        workspace.update(cx, |this, cx| {
-            this.paper
-                .input
-                .update(cx, |state, cx| state.set_value("/divi", window, cx));
-            this.paper_text_changed(window, cx);
-        })
-    });
+    cx.simulate_input("/divi");
     settle(cx);
     let shown = workspace.read_with(cx, |this, _| this.slash_items());
     assert_eq!(shown, [super::editor::SlashItem::Divider]);
-    cx.update(|window, cx| workspace.update(cx, |this, cx| this.paper_enter(window, cx)));
+    cx.simulate_keystrokes("enter");
     settle(cx);
     assert_eq!(texts(cx, &workspace), ["---", ""]);
     assert!(workspace.read_with(cx, |this, _| this.paper.slash.is_none()));
     cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
     settle(cx);
-    assert_eq!(texts(cx, &workspace), [""]);
+    assert_eq!(texts(cx, &workspace), ["/divi"]);
 }
 
 #[gpui::test]
-fn typing_is_one_undo_step_and_backspace_at_the_start_joins_blocks(cx: &mut TestAppContext) {
+fn typing_a_word_is_one_undo_step_and_backspace_at_the_start_joins_blocks(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);
     open_paper(cx, &workspace, "One");
     write_first(cx, &workspace, 3);
+    for letter in ["t", "w", "o"] {
+        cx.simulate_input(letter);
+    }
+    settle(cx);
+    assert_eq!(texts(cx, &workspace), ["Onetwo"]);
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(texts(cx, &workspace), ["One"]);
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(1), 3)));
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("two");
+    cx.simulate_keystrokes("home backspace");
+    settle(cx);
+    assert_eq!(texts(cx, &workspace), ["Onetwo"]);
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(1), 3)));
+}
+
+/// A caret at byte `offset` of block `block`.
+fn at(block: BlockId, offset: usize) -> Selection {
+    Selection::caret(Position::new(Target::Block(block), offset))
+}
+
+fn caret(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> Option<Selection> {
+    workspace.read_with(cx, |this, _| this.paper_caret())
+}
+
+/// Selects from `anchor` to `focus`.
+fn select(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+    anchor: Position,
+    focus: Position,
+) {
     cx.update(|window, cx| {
         workspace.update(cx, |this, cx| {
-            this.paper
-                .input
-                .update(cx, |state, cx| state.set_value("One two", window, cx));
-            this.paper_text_changed(window, cx);
-            this.paper_commit(cx);
+            this.paper.focus.focus(window, cx);
+            this.paper_select(Some(Selection::new(anchor, focus)), cx)
         })
     });
     settle(cx);
-    assert_eq!(texts(cx, &workspace), ["One two"]);
-    write_first(cx, &workspace, 3);
-    cx.update(|window, cx| workspace.update(cx, |this, cx| this.paper_enter(window, cx)));
-    settle(cx);
-    assert_eq!(texts(cx, &workspace), ["One", " two"]);
-    let used =
-        cx.update(|window, cx| workspace.update(cx, |this, cx| this.paper_backspace(window, cx)));
-    settle(cx);
-    assert!(used);
-    assert_eq!(texts(cx, &workspace), ["One two"]);
-    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
-    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
-    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
-    settle(cx);
-    assert_eq!(texts(cx, &workspace), ["One"]);
 }
 
-/// A project with a logical model and a paper "m1" whose blocks are `kinds`, the models' ids filled in by the caller.
+/// The window point of the caret at `position` on the laid-out pages, halfway down its line.
+fn point_of(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+    position: Position,
+) -> gpui::Point<gpui::Pixels> {
+    workspace.read_with(cx, |this, _| {
+        let layout = this.current_layout().unwrap();
+        let rect = layout.text.caret(&position).unwrap();
+        let page = this.paper.page_bounds.borrow()[rect.page];
+        let scale = this.paper_scale();
+        gpui::point(
+            page.origin.x + gpui::px(rect.x * scale),
+            page.origin.y + gpui::px((rect.y + rect.h / 2.0) * scale),
+        )
+    })
+}
+
+fn click(
+    cx: &mut VisualTestContext,
+    point: gpui::Point<gpui::Pixels>,
+    count: usize,
+    modifiers: gpui::Modifiers,
+) {
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position: point,
+        modifiers,
+        click_count: count,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position: point,
+        modifiers,
+        click_count: count,
+    });
+    settle(cx);
+}
+
+/// A paper of three paragraphs.
+fn three_paragraphs(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) {
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    paper.props.template = super::BLANK_TEMPLATE.into();
+    for text in ["Alpha beta gamma", "Delta epsilon", "Zeta eta theta"] {
+        paper.push(BlockKind::paragraph(text));
+    }
+    let mut project = Project::new("Notes");
+    project.papers.push(paper);
+    open_project(cx, workspace, project);
+}
+
+#[gpui::test]
+fn a_click_inside_a_word_puts_the_caret_at_the_clicked_character(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    let target = Position::new(Target::Block(BlockId(2)), 3);
+    let point = point_of(cx, &workspace, target);
+    click(cx, point, 1, gpui::Modifiers::default());
+    assert_eq!(caret(cx, &workspace), Some(Selection::caret(target)));
+    assert!(workspace.read_with(cx, |this, _| this.paper.selected == Some(BlockId(2))));
+}
+
+#[gpui::test]
+fn a_drag_selects_from_the_first_block_into_the_third(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    let from = Position::new(Target::Block(BlockId(1)), 6);
+    let to = Position::new(Target::Block(BlockId(3)), 4);
+    let (start, end) = (point_of(cx, &workspace, from), point_of(cx, &workspace, to));
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Left,
+        position: start,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseMoveEvent {
+        position: end,
+        pressed_button: Some(gpui::MouseButton::Left),
+        modifiers: gpui::Modifiers::default(),
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button: gpui::MouseButton::Left,
+        position: end,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+    });
+    settle(cx);
+    assert_eq!(caret(cx, &workspace), Some(Selection::new(from, to)));
+    assert_eq!(
+        workspace.read_with(cx, |this, _| this.paper_selected_words()),
+        5
+    );
+}
+
+#[gpui::test]
+fn a_double_click_selects_the_word_and_a_triple_click_the_paragraph(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    let point = point_of(cx, &workspace, Position::new(Target::Block(BlockId(1)), 8));
+    click(cx, point, 2, gpui::Modifiers::default());
+    let word = Selection::new(
+        Position::new(Target::Block(BlockId(1)), 6),
+        Position::new(Target::Block(BlockId(1)), 10),
+    );
+    assert_eq!(caret(cx, &workspace), Some(word));
+    click(cx, point, 3, gpui::Modifiers::default());
+    let paragraph = Selection::new(
+        Position::new(Target::Block(BlockId(1)), 0),
+        Position::new(Target::Block(BlockId(1)), 16),
+    );
+    assert_eq!(caret(cx, &workspace), Some(paragraph));
+}
+
+#[gpui::test]
+fn shift_click_extends_the_selection_and_escape_clears_it(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    let from = Position::new(Target::Block(BlockId(1)), 2);
+    let to = Position::new(Target::Block(BlockId(2)), 5);
+    let start = point_of(cx, &workspace, from);
+    click(cx, start, 1, gpui::Modifiers::default());
+    let end = point_of(cx, &workspace, to);
+    click(cx, end, 1, gpui::Modifiers::shift());
+    assert_eq!(caret(cx, &workspace), Some(Selection::new(from, to)));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(caret(cx, &workspace), Some(Selection::caret(to)));
+}
+
+#[gpui::test]
+fn shift_with_arrows_extends_across_blocks_and_down_keeps_the_column(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    write_first(cx, &workspace, 16);
+    cx.simulate_keystrokes("shift-right shift-right");
+    settle(cx);
+    assert_eq!(
+        caret(cx, &workspace),
+        Some(Selection::new(
+            Position::new(Target::Block(BlockId(1)), 16),
+            Position::new(Target::Block(BlockId(2)), 1),
+        ))
+    );
+    write_first(cx, &workspace, 3);
+    cx.simulate_keystrokes("down down");
+    settle(cx);
+    let landed = caret(cx, &workspace).unwrap().focus;
+    assert_eq!(landed.target, Target::Block(BlockId(3)));
+    assert!((2..=4).contains(&landed.offset), "{landed:?}");
+    cx.simulate_keystrokes("ctrl-end");
+    settle(cx);
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(3), 14)));
+    cx.simulate_keystrokes("ctrl-shift-home");
+    settle(cx);
+    assert_eq!(
+        caret(cx, &workspace),
+        Some(Selection::new(
+            Position::new(Target::Block(BlockId(3)), 14),
+            Position::new(Target::Block(BlockId(1)), 0),
+        ))
+    );
+}
+
+#[gpui::test]
+fn ctrl_backspace_deletes_a_word_and_typing_replaces_the_selection(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    write_first(cx, &workspace, 16);
+    cx.simulate_keystrokes("ctrl-backspace");
+    settle(cx);
+    assert_eq!(texts(cx, &workspace)[0], "Alpha beta ");
+    select(
+        cx,
+        &workspace,
+        Position::new(Target::Block(BlockId(1)), 6),
+        Position::new(Target::Block(BlockId(2)), 6),
+    );
+    cx.simulate_input("x");
+    settle(cx);
+    assert_eq!(texts(cx, &workspace), ["Alpha xepsilon", "Zeta eta theta"]);
+}
+
+#[gpui::test]
+fn a_composition_and_a_dead_key_type_accented_letters(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler as _;
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "ca");
+    write_first(cx, &workspace, 2);
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.replace_and_mark_text_in_range(None, "´", Some(1..1), window, cx);
+            assert_eq!(this.marked_text_range(window, cx), Some(2..3));
+            this.replace_text_in_range(None, "é", window, cx);
+            this.replace_text_in_range(None, "ç", window, cx);
+        })
+    });
+    settle(cx);
+    assert_eq!(texts(cx, &workspace), ["caéç"]);
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(1), "caéç".len())));
+}
+
+#[gpui::test]
+fn ctrl_b_at_the_caret_makes_the_next_letters_bold(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "plain ");
+    write_first(cx, &workspace, 6);
+    cx.simulate_keystrokes("ctrl-b");
+    cx.simulate_input("bold");
+    settle(cx);
+    workspace.read_with(cx, |this, _| {
+        let paper = this.doc().unwrap().paper().unwrap();
+        let rich = paper.blocks[0].kind.rich().unwrap();
+        assert!(rich.has(6..10, cardinal_core::model::Flag::Bold, false));
+        assert!(!rich.has(0..5, cardinal_core::model::Flag::Bold, false));
+    });
+}
+
+#[gpui::test]
+fn ctrl_b_over_blocks_is_one_undo_step_that_puts_the_selection_back(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    let (from, to) = (
+        Position::new(Target::Block(BlockId(1)), 6),
+        Position::new(Target::Block(BlockId(2)), 5),
+    );
+    select(cx, &workspace, from, to);
+    cx.simulate_keystrokes("ctrl-b");
+    settle(cx);
+    let bold = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            let paper = this.doc().unwrap().paper().unwrap();
+            let rich = |i: usize| paper.blocks[i].kind.rich().unwrap().clone();
+            (
+                rich(0).has(6..16, cardinal_core::model::Flag::Bold, false),
+                rich(1).has(0..5, cardinal_core::model::Flag::Bold, false),
+            )
+        })
+    };
+    assert_eq!(bold(cx), (true, true));
+    workspace.update(cx, |this, cx| this.paper_select(None, cx));
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    assert_eq!(bold(cx), (false, false));
+    assert_eq!(caret(cx, &workspace), Some(Selection::new(from, to)));
+}
+
+#[gpui::test]
+fn the_docs_shortcuts_turn_paragraphs_into_headings_and_lists(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    write_first(cx, &workspace, 0);
+    cx.simulate_keystrokes("ctrl-alt-1");
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::Heading { level: 1, .. }
+    ));
+    cx.simulate_keystrokes("ctrl-shift-8");
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::ListItem { ordered: false, .. }
+    ));
+    cx.simulate_keystrokes("ctrl-shift-7");
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::ListItem { ordered: true, .. }
+    ));
+    cx.simulate_keystrokes("ctrl-alt-0");
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::Paragraph { .. }
+    ));
+}
+
+#[gpui::test]
+fn a_markdown_marker_and_a_space_format_the_paragraph(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Title");
+    write_first(cx, &workspace, 0);
+    cx.simulate_input("#");
+    cx.simulate_input(" ");
+    settle(cx);
+    assert!(matches!(
+        block_kinds(cx, &workspace)[0],
+        BlockKind::Heading { level: 1, .. }
+    ));
+    assert_eq!(texts(cx, &workspace), ["Title"]);
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(1), 0)));
+}
+
+#[gpui::test]
+fn ctrl_a_then_copy_and_paste_carries_the_text_of_every_block(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    write_first(cx, &workspace, 0);
+    cx.simulate_keystrokes("ctrl-a ctrl-c");
+    settle(cx);
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert_eq!(
+        copied.as_deref(),
+        Some("Alpha beta gamma\nDelta epsilon\nZeta eta theta")
+    );
+    cx.simulate_keystrokes("ctrl-end ctrl-v");
+    settle(cx);
+    assert_eq!(
+        texts(cx, &workspace),
+        [
+            "Alpha beta gamma",
+            "Delta epsilon",
+            "Zeta eta thetaAlpha beta gamma",
+            "Delta epsilon",
+            "Zeta eta theta"
+        ]
+    );
+}
+
+#[gpui::test]
+fn the_middle_button_anchors_an_autoscroll_that_follows_the_pointer_until_the_next_click(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    paper.props.template = super::BLANK_TEMPLATE.into();
+    for i in 0..120 {
+        paper.push(BlockKind::paragraph(&format!("Paragraph {i}")));
+    }
+    let mut project = Project::new("Notes");
+    project.papers.push(paper);
+    open_project(cx, &workspace, project);
+    let middle = gpui::point(gpui::px(400.0), gpui::px(300.0));
+    let press = |cx: &mut VisualTestContext| {
+        cx.simulate_event(gpui::MouseDownEvent {
+            button: gpui::MouseButton::Middle,
+            position: middle,
+            modifiers: gpui::Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            button: gpui::MouseButton::Middle,
+            position: middle,
+            modifiers: gpui::Modifiers::default(),
+            click_count: 1,
+        });
+    };
+    press(cx);
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.paper.autoscroll.is_some()));
+    cx.simulate_event(gpui::MouseMoveEvent {
+        position: gpui::point(gpui::px(400.0), gpui::px(420.0)),
+        pressed_button: None,
+        modifiers: gpui::Modifiers::default(),
+    });
+    settle(cx);
+    let pointer = workspace.read_with(cx, |this, _| {
+        this.paper.autoscroll.as_ref().map(|a| a.distance())
+    });
+    assert_eq!(pointer, Some(120.0));
+    press(cx);
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.paper.autoscroll.is_none()));
+}
+// A project with a logical model and a paper "m1" whose blocks are `kinds`, the models' ids filled in by the caller.
 fn project_with(kinds: impl FnOnce(&ModelId) -> Vec<BlockKind>) -> (Project, ModelId) {
     let mut project = Project::new("Notes");
     let model = project.add_model(Diagram::new(DiagramKind::Logical, "Banco"));
@@ -165,14 +541,7 @@ fn the_slash_menu_inserts_a_dictionary_block_reading_the_logical_model(cx: &mut 
     let (project, model) = project_with(|_| vec![BlockKind::paragraph("")]);
     open_project(cx, &workspace, project);
     write_first(cx, &workspace, 0);
-    cx.update(|window, cx| {
-        workspace.update(cx, |this, cx| {
-            this.paper
-                .input
-                .update(cx, |state, cx| state.set_value("/dicion", window, cx));
-            this.paper_text_changed(window, cx);
-        })
-    });
+    cx.simulate_input("/dicion");
     settle(cx);
     let shown = workspace.read_with(cx, |this, _| this.slash_items());
     assert_eq!(
@@ -277,11 +646,14 @@ fn control_k_over_selected_words_makes_a_figure_link(cx: &mut TestAppContext) {
     });
     open_project(cx, &workspace, project);
     write_first(cx, &workspace, 0);
+    select(
+        cx,
+        &workspace,
+        Position::new(Target::Block(BlockId(1)), 4),
+        Position::new(Target::Block(BlockId(1)), 15),
+    );
     cx.update(|window, cx| {
         workspace.update(cx, |this, cx| {
-            this.paper
-                .input
-                .update(cx, |state, cx| state.set_selected_range(4..15, cx));
             assert!(this.paper_link_wanted(cx));
             this.open_paper_link(window, cx);
         })
@@ -585,7 +957,6 @@ fn switching_aesthetic_and_template_reuses_cached_layouts_without_typing_settle(
     settle(cx);
 
     cx.update(|_, cx| workspace.update(cx, |this, cx| this.set_paper_aesthetic("corporativo", cx)));
-    assert!(workspace.read_with(cx, |this, _| this.paper.settle_rev.is_none()));
     settle(cx);
     let rev_corp = workspace.read_with(cx, |this, _| this.doc().unwrap().rev);
     assert!(workspace.read_with(cx, |this, _| {

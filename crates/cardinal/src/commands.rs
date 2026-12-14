@@ -174,6 +174,8 @@ pub enum Cmd {
     /// Adds a child mind map topic.
     Branch,
     Format(cardinal_core::Flag),
+    /// Gives the text blocks of a document's selection a style.
+    PaperStyle(crate::paper::text::PaperStyle),
     AppMenu,
     /// Shows a side panel, or hides it when it is already showing.
     ToggleSide(Side),
@@ -198,6 +200,9 @@ impl Workspace {
     /// Executes `cmd` against the workspace.
     /// Side-panel commands also unhide the side panel.
     pub fn run_cmd(&mut self, cmd: Cmd, window: &mut Window, cx: &mut Context<Self>) {
+        if self.paper_text_cmd(&cmd, window, cx) {
+            return;
+        }
         match cmd {
             Cmd::New(kind) => self.new_doc(kind, cx),
             Cmd::Template(template) => self.new_from_template(template, cx),
@@ -404,6 +409,7 @@ impl Workspace {
                 self.add_mind_topic(false, window, cx);
             }
             Cmd::Format(flag) => self.toggle_format(flag, cx),
+            Cmd::PaperStyle(style) => self.paper_style(style, cx),
             Cmd::AppMenu => self.toggle_app_menu(window, cx),
             Cmd::ToggleSide(side) => self.toggle_side(side, cx),
             Cmd::Quit => {

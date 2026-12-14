@@ -85,7 +85,7 @@ impl Workspace {
                 None => None,
             };
             let label = match (paper, presentation) {
-                (Some(paper), _) => self.paper_selection_label(paper, cx),
+                (Some(paper), _) => self.paper_selection_label(paper),
                 (_, Some(_)) => self
                     .slide_index()
                     .map(|index| tr!("slides.slide_selected", n = index + 1)),

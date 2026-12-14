@@ -293,6 +293,16 @@ impl Pages {
         marks
     }
 
+    /// A hash of what page `index` shows, taken from its laid-out frame without drawing it: pages with the same
+    /// hash draw the same. Typst keeps the hash of each frame's items, so this costs next to nothing.
+    pub fn page_hash(&self, index: usize) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        let page = self.document.pages().get(index)?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        page.frame.hash(&mut hasher);
+        Some(hasher.finish())
+    }
+
     /// Page `index` as an SVG document.
     pub fn svg(&self, index: usize) -> Option<String> {
         let page = self.document.pages().get(index)?;

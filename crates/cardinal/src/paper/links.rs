@@ -74,19 +74,21 @@ struct LinkOption {
 }
 
 impl Workspace {
-    /// Whether Ctrl+K should choose a link target: words are selected in the block being written.
-    pub(crate) fn paper_link_wanted(&self, cx: &gpui::App) -> bool {
-        self.paper.editing.is_some() && !self.paper.input.read(cx).selected_range().is_empty()
+    /// Whether Ctrl+K should choose a link target: words of one block are selected.
+    pub(crate) fn paper_link_wanted(&self, _: &gpui::App) -> bool {
+        self.paper_block_range()
+            .is_some_and(|(_, range)| !range.is_empty())
     }
 
-    /// Opens the choice of a target for the words selected in the block being written.
+    /// Opens the choice of a target for the words selected in one block.
     pub(crate) fn open_paper_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(block) = self.paper.editing.as_ref().map(|e| e.block) else {
+        let Some((block, range)) = self.paper_block_range().filter(|(_, r)| !r.is_empty()) else {
             return;
         };
-        let range = self.paper.input.read(cx).selected_range();
         let Some(label) = self
-            .selected_block()
+            .doc()
+            .and_then(|d| d.paper())
+            .and_then(|p| p.block(block))
             .and_then(|b| b.kind.text())
             .and_then(|text| text.get(range.clone()))
             .map(str::to_string)

@@ -192,24 +192,29 @@ pub(crate) fn divider(tokens: &Tokens) -> impl IntoElement {
 }
 
 impl Workspace {
-    /// Gives the selected text block the style of `kind`, keeping its text, and goes on writing it.
+    /// Gives the text blocks of the selection, or the selected text block, the style of `kind`, keeping their
+    /// text, and goes on writing.
     pub(crate) fn paper_set_style(
         &mut self,
         kind: BlockKind,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.paper_caret().is_some() {
+            self.paper_set_kind(kind, cx);
+            self.paper.focus.focus(window, cx);
+            return;
+        }
         let Some(block) = self.paper.selected else {
             return;
         };
         if !self.selected_block().is_some_and(|b| b.kind.is_text()) {
             return;
         }
-        let caret = self.paper.input.read(cx).cursor();
         self.paper_step(tr!("paper.edit.style"), |paper| {
             edit::set_kind(paper, block, kind)
         });
-        self.paper_edit_block(block, Some(caret), window, cx);
+        self.paper_edit_block(block, None, window, cx);
     }
 
     /// Aligns the selected block.
@@ -222,74 +227,35 @@ impl Workspace {
         let Some(block) = self.paper.selected else {
             return;
         };
-        let writing = self.paper.editing.is_some();
         self.paper_step(tr!("paper.edit.align"), |paper| {
             edit::set_align(paper, block, align)
         });
-        if writing {
-            self.paper_edit_block(block, None, window, cx);
+        if self.paper_caret().is_some() {
+            self.paper.focus.focus(window, cx);
         }
         cx.notify();
     }
 
-    /// The bytes selected in the block being written, when some are.
-    fn paper_selection(&self, cx: &Context<Self>) -> Option<std::ops::Range<usize>> {
-        let range = if self.paper.editing.is_some() {
-            self.paper.input.read(cx).selected_range()
-        } else {
-            let (block, range) = self.paper.last_selection.clone()?;
-            if Some(block) != self.paper.selected {
-                return None;
-            }
-            range
-        };
-        (range.start < range.end).then_some(range)
-    }
-
-    /// Applies `mark` to the text selected in the block being written, as one undo step, and goes on writing with
-    /// the same selection.
+    /// Applies `mark` to the selected text as one undo step, or at a caret to the text typed next, and goes on
+    /// writing.
     fn paper_mark(&mut self, mark: Mark, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(block) = self.paper.selected else {
+        let Some(selection) = self.paper_caret() else {
             return;
         };
-        let Some(range) = self.paper_selection(cx) else {
+        self.paper.focus.focus(window, cx);
+        if selection.is_collapsed() {
+            self.paper.text.marks.set(mark);
+            cx.notify();
             return;
-        };
-        self.paper_step(tr!("paper.edit.style"), |paper| {
-            edit::mark(paper, block, range.clone(), mark)
-        });
-        self.paper_edit_block(block, Some(range.end), window, cx);
-        self.paper
-            .input
-            .update(cx, |state, cx| state.set_selected_range(range, cx));
-    }
-
-    /// Whether every selected character of the block being written has `flag`.
-    fn paper_has(&self, flag: Flag, cx: &Context<Self>) -> bool {
-        let Some(range) = self.paper_selection(cx) else {
-            return false;
-        };
-        self.selected_block()
-            .and_then(|b| b.kind.rich())
-            .is_some_and(|rich| rich.has(range, flag, false))
-    }
-
-    /// The number of words in the text selected in the block being written.
-    pub(crate) fn paper_selected_words(&self, cx: &gpui::App) -> usize {
-        if self.paper.editing.is_none() {
-            return 0;
         }
-        let state = self.paper.input.read(cx);
-        let range = state.selected_range();
-        let value = state.value();
-        value
-            .get(range)
-            .map(|text| {
-                text.split_whitespace()
-                    .filter(|word| word.chars().any(char::is_alphanumeric))
-                    .count()
-            })
-            .unwrap_or(0)
+        if let Some(doc) = self.doc_mut() {
+            doc.edit_paper_text(
+                tr!("paper.edit.style"),
+                cardinal_core::paper::undo::EditKind::Other,
+                |paper, at| cardinal_core::paper::typing::apply_mark(paper, at, mark),
+            );
+        }
+        cx.notify();
     }
 
     pub(crate) fn render_paper_toolbar(
@@ -301,7 +267,7 @@ impl Workspace {
         let narrow = f32::from(window.viewport_size().width) < NARROW_W;
         let selected = self.selected_block().cloned();
         let writable = selected.as_ref().is_some_and(|b| b.kind.is_text());
-        let marking = self.paper_selection(cx).is_some();
+        let marking = self.paper_caret().is_some();
         let workspace = cx.entity().downgrade();
         let current = selected.as_ref().map(|b| b.kind.clone());
         let style_name = current
@@ -362,7 +328,7 @@ impl Workspace {
             ),
         ]
         .map(|(flag, icon, name)| {
-            let on = self.paper_has(flag, cx);
+            let on = self.paper_flag(flag);
             tool(
                 tokens,
                 SharedString::from(format!("paper-{name}")),
@@ -423,7 +389,10 @@ impl Workspace {
                 })
         };
         let rich = selected.as_ref().and_then(|b| b.kind.rich());
-        let range = self.paper_selection(cx);
+        let range = self
+            .paper_block_range()
+            .map(|(_, range)| range)
+            .filter(|range| !range.is_empty());
         let shown_color = rich
             .zip(range)
             .and_then(|(rich, range)| rich.color(range))
