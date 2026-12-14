@@ -20,6 +20,11 @@ use crate::workspace::Workspace;
 
 /// How much the camera pulls back halfway through a glide, as a share of the fitted size.
 const ZOOM_OUT: f32 = 0.12;
+/// The steps the pull back moves in, as a share of the fitted size.
+// GPUI keeps the glyphs of every text size it draws and never frees them, and a smooth pull back drew the slides'
+// text at a new size on every frame: 45 s of glides grew the heap from 33 to 167 MB. In steps of 1% a glide draws
+// 13 sizes and the heap stays at 34 MB.
+const ZOOM_STEP: f32 = 0.01;
 /// The space between two slides on the camera's strip, as a share of the screen width.
 const STRIP_GAP: f32 = 0.08;
 
@@ -238,7 +243,7 @@ impl Workspace {
         } else {
             -1.0
         };
-        let zoom = 1.0 - ZOOM_OUT * (t * PI).sin();
+        let zoom = ((1.0 - ZOOM_OUT * (t * PI).sin()) / ZOOM_STEP).round() * ZOOM_STEP;
         let scale = fit * zoom;
         let pitch = (view.width * fit + width * STRIP_GAP) * zoom;
         let from = self.slide_view(glide.from.slide, Mode::Show, Some(glide.from.step));
