@@ -174,24 +174,34 @@ fn runner(
 fn kind_row(kind: DiagramKind, cmd: Cmd, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
     let label = gpui::SharedString::from(kind.label());
     let shown = label.clone();
+    let keys = shortcut(&cmd);
     PopupMenuItem::element(move |_, cx| {
         let theme = cx.theme();
         gpui::div()
             .flex()
+            .flex_1()
             .items_center()
-            .gap(px(SPACE_8))
+            .justify_between()
+            .gap(px(SPACE_16))
             .child(
                 gpui::div()
-                    .w(px(KIND_SKETCH_W))
-                    .h(px(KIND_SKETCH_H))
-                    .flex_none()
-                    .child(thumbnail(
-                        kind,
-                        theme.muted_foreground.into(),
-                        theme.popover.into(),
-                    )),
+                    .flex()
+                    .items_center()
+                    .gap(px(SPACE_8))
+                    .child(
+                        gpui::div()
+                            .w(px(KIND_SKETCH_W))
+                            .h(px(KIND_SKETCH_H))
+                            .flex_none()
+                            .child(thumbnail(
+                                kind,
+                                theme.muted_foreground.into(),
+                                theme.popover.into(),
+                            )),
+                    )
+                    .child(shown.clone()),
             )
-            .child(shown.clone())
+            .children(keys.clone())
     })
     .accessibility_label(label)
     .on_click(runner(cmd, workspace))
