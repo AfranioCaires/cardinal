@@ -152,6 +152,8 @@ rename = "Renombrar documento"
 split = "Nuevo bloque"
 style = "Cambiar estilo del bloque"
 text = "Escribir texto"
+indent = "Cambiar nivel de la lista"
+row = "Agregar fila a la tabla"
 
 [insert]
 decisions = "Tabla de decisiones"

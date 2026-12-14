@@ -82,6 +82,11 @@ pub enum Cmd {
     Copy,
     Cut,
     Paste,
+    /// Pastes the clipboard as plain text, without its styles.
+    PastePlain,
+    /// Tab in a document: changes the list level or moves to the next table cell, `true` going back; elsewhere it
+    /// moves the focus.
+    Indent(bool),
     Duplicate,
     /// Copies the look of an element: the one given, else the first selected.
     CopyStyle(Option<cardinal_core::ElementId>),
@@ -347,7 +352,9 @@ impl Workspace {
             Cmd::QuickActions => self.open_quick_actions(cx),
             Cmd::Copy => self.copy(false, cx),
             Cmd::Cut => self.copy(true, cx),
-            Cmd::Paste => self.paste(16.0, cx),
+            Cmd::Paste | Cmd::PastePlain => self.paste(16.0, cx),
+            Cmd::Indent(true) => window.focus_prev(cx),
+            Cmd::Indent(false) => window.focus_next(cx),
             Cmd::Duplicate => self.duplicate(cx),
             Cmd::CopyStyle(from) => self.copy_style(from, cx),
             Cmd::PasteStyle => self.paste_style(cx),

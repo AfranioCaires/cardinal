@@ -67,6 +67,9 @@ keymap! {
     Duplicate => Cmd::Duplicate, [("ctrl-d", "Canvas")];
     CopyStyle => Cmd::CopyStyle(None), [("ctrl-shift-c", "Canvas")];
     PasteStyle => Cmd::PasteStyle, [("ctrl-shift-v", "Canvas")];
+    PastePlain => Cmd::PastePlain, [("ctrl-shift-v", "Paper")];
+    Indent => Cmd::Indent(false), [("tab", "Paper")];
+    Outdent => Cmd::Indent(true), [("shift-tab", "Paper")];
     LockSel => Cmd::Lock, [("ctrl-alt-l", "Canvas")];
     GroupSel => Cmd::Group, [("ctrl-g", "Canvas")];
     UngroupSel => Cmd::Ungroup, [("ctrl-shift-u", "Canvas")];

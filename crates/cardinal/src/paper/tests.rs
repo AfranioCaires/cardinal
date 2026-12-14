@@ -1053,3 +1053,247 @@ fn the_layout_key_follows_the_live_diagram_not_the_stored_one(cx: &mut TestAppCo
     doc.diagram.name = "Renamed".into();
     assert!(before != super::layout::LayoutKey::of(&doc, &paper, today));
 }
+
+fn list_levels(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> Vec<Option<u8>> {
+    block_kinds(cx, workspace)
+        .into_iter()
+        .map(|kind| match kind {
+            BlockKind::ListItem { level, .. } => Some(level),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn tab_nests_a_list_item_and_shift_tab_brings_it_back(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    for text in ["one", "two"] {
+        paper.push(BlockKind::ListItem {
+            ordered: false,
+            level: 0,
+            text: cardinal_core::model::RichText::new(text),
+        });
+    }
+    let mut project = Project::new("Notes");
+    project.papers.push(paper);
+    open_project(cx, &workspace, project);
+    select(
+        cx,
+        &workspace,
+        Position::new(Target::Block(BlockId(2)), 1),
+        Position::new(Target::Block(BlockId(2)), 1),
+    );
+    cx.simulate_keystrokes("tab");
+    settle(cx);
+    assert_eq!(list_levels(cx, &workspace), [Some(0), Some(1)]);
+    cx.simulate_keystrokes("shift-tab");
+    settle(cx);
+    assert_eq!(list_levels(cx, &workspace), [Some(0), Some(0)]);
+    assert_eq!(caret(cx, &workspace), Some(at(BlockId(2), 1)));
+}
+
+#[gpui::test]
+fn tab_in_a_table_walks_the_cells_and_past_the_last_adds_a_row(cx: &mut TestAppContext) {
+    use cardinal_core::model::RichText;
+    let (cx, workspace) = window(cx);
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    paper.push(BlockKind::Table {
+        rows: vec![vec![RichText::new("a"), RichText::new("bc")]],
+    });
+    let mut project = Project::new("Notes");
+    project.papers.push(paper);
+    open_project(cx, &workspace, project);
+    let cell = |column| Target::Cell {
+        block: BlockId(1),
+        row: 0,
+        column,
+    };
+    select(
+        cx,
+        &workspace,
+        Position::new(cell(0), 1),
+        Position::new(cell(0), 1),
+    );
+    cx.simulate_keystrokes("tab");
+    settle(cx);
+    assert_eq!(
+        caret(cx, &workspace),
+        Some(Selection::new(
+            Position::new(cell(1), 0),
+            Position::new(cell(1), 2)
+        ))
+    );
+    cx.simulate_keystrokes("shift-tab");
+    settle(cx);
+    assert_eq!(
+        caret(cx, &workspace),
+        Some(Selection::new(
+            Position::new(cell(0), 0),
+            Position::new(cell(0), 1)
+        ))
+    );
+    cx.simulate_keystrokes("tab tab");
+    settle(cx);
+    let new_row = Target::Cell {
+        block: BlockId(1),
+        row: 1,
+        column: 0,
+    };
+    assert_eq!(
+        caret(cx, &workspace),
+        Some(Selection::caret(Position::new(new_row, 0)))
+    );
+    let BlockKind::Table { rows } = &block_kinds(cx, &workspace)[0] else {
+        panic!("expected a table");
+    };
+    assert_eq!(rows.len(), 2);
+    cx.simulate_keystrokes("ctrl-z");
+    settle(cx);
+    let BlockKind::Table { rows } = &block_kinds(cx, &workspace)[0] else {
+        panic!("expected a table");
+    };
+    assert_eq!(rows.len(), 1);
+}
+
+#[gpui::test]
+fn copy_puts_the_selection_on_the_clipboard_as_html_too(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "plain bold");
+    select(
+        cx,
+        &workspace,
+        Position::new(Target::Block(BlockId(1)), 6),
+        Position::new(Target::Block(BlockId(1)), 10),
+    );
+    cx.simulate_keystrokes("ctrl-b ctrl-a ctrl-c");
+    settle(cx);
+    let item = cx.update(|_, cx| cx.read_from_clipboard()).unwrap();
+    assert_eq!(item.text().as_deref(), Some("plain bold"));
+    assert_eq!(
+        super::clipboard::html_of(&item).as_deref(),
+        Some("<p>plain <b>bold</b></p>")
+    );
+}
+
+#[gpui::test]
+fn pasting_html_keeps_its_headings_and_styles_and_ctrl_shift_v_only_the_text(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "");
+    write_first(cx, &workspace, 0);
+    let html = "<h2>Title</h2><p>a <b>bold</b> word<script>x()</script></p>";
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(super::clipboard::item("Title\na bold word".into(), html))
+    });
+    cx.simulate_keystrokes("ctrl-v");
+    settle(cx);
+    let kinds = block_kinds(cx, &workspace);
+    assert_eq!(kinds[0], BlockKind::heading(2, "Title"));
+    let rich = kinds[1].rich().unwrap();
+    assert_eq!(rich.text, "a bold word");
+    assert!(rich.has(2..6, cardinal_core::model::Flag::Bold, false));
+    cx.simulate_keystrokes("ctrl-shift-v");
+    settle(cx);
+    let kinds = block_kinds(cx, &workspace);
+    assert_eq!(kinds.len(), 3);
+    let rich = kinds[1].rich().unwrap();
+    assert_eq!(rich.text, "a bold wordTitle");
+    assert!(!rich.has(11..16, cardinal_core::model::Flag::Bold, false));
+    assert!(matches!(kinds[2], BlockKind::Paragraph { .. }));
+}
+
+#[gpui::test]
+fn with_reduced_motion_the_caret_stays_on_without_blinking(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "text");
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    write_first(cx, &workspace, 2);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    settle(cx);
+    workspace.read_with(cx, |this, _| {
+        assert!(this.paper.text.caret_on);
+    });
+}
+
+#[gpui::test]
+fn the_caret_blinks_off_and_on_at_the_system_rate(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "text");
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    write_first(cx, &workspace, 2);
+    let on =
+        |cx: &mut VisualTestContext| workspace.read_with(cx, |this, _| this.paper.text.caret_on);
+    assert!(on(cx));
+    let Some(interval) = super::text::blink_interval() else {
+        return;
+    };
+    cx.executor().advance_clock(interval);
+    settle(cx);
+    assert!(!on(cx));
+    cx.executor().advance_clock(interval);
+    settle(cx);
+    assert!(on(cx));
+}
+
+#[gpui::test]
+fn a_document_opens_at_the_top_of_its_first_page_and_scrolls_its_own_pages(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    let shown = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            (
+                this.paper_current_page(),
+                f32::from(this.paper.scroll.offset().y),
+            )
+        })
+    };
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.new_paper_doc("documento-de-arquitetura", cx)
+        })
+    });
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.current_layout().is_some()));
+    assert_eq!(shown(cx), (0, 0.0));
+    workspace.update(cx, |this, _| this.paper_scroll_by(2400.0));
+    settle(cx);
+    let (page, offset) = shown(cx);
+    assert!(page >= 1 && offset < 0.0, "{page} {offset}");
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.new_paper_doc("proposta-tecnica", cx)));
+    settle(cx);
+    assert_eq!(shown(cx), (0, 0.0));
+}
+
+#[gpui::test]
+fn a_typed_letter_is_drawn_on_its_line_before_typst_lays_it_out(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler as _;
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    write_first(cx, &workspace, 6);
+    let target = Position::new(Target::Block(BlockId(1)), 6);
+    let before = workspace.read_with(cx, |this, _| {
+        this.current_layout().unwrap().text.caret(&target).unwrap()
+    });
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.replace_text_in_range(None, "W", window, cx);
+            this.paper_update_ahead(window);
+            let ahead = this.paper_ahead().expect("the edit is drawn ahead");
+            assert_eq!(ahead.edit.as_ref().map(|e| e.inserted.as_str()), Some("W"));
+            let moved = Position::new(Target::Block(BlockId(1)), 7);
+            let caret = ahead.map.caret(&moved).unwrap();
+            assert!(caret.x > before.x);
+            assert_eq!(caret.page, before.page);
+            assert_eq!(this.render_ahead(before.page, this.paper_scale()).len(), 3);
+        })
+    });
+    settle(cx);
+    workspace.read_with(cx, |this, _| {
+        assert!(this.paper_ahead().is_none());
+        assert_eq!(this.current_layout().unwrap().rev, this.doc().unwrap().rev);
+    });
+}

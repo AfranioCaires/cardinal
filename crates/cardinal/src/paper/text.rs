@@ -26,8 +26,8 @@ use super::{PAGE_GAP, SCROLL_MARGIN};
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// How long the caret shows, then hides: the Windows default.
-const BLINK: Duration = Duration::from_millis(530);
+/// How long the caret shows, then hides, when the system does not say: the Windows default.
+const DEFAULT_BLINK: Duration = Duration::from_millis(530);
 /// How often a drag past the edge of the pages scrolls them.
 const TICK: Duration = Duration::from_millis(16);
 /// Share of the distance past the edge a drag scrolls by each tick.
@@ -106,6 +106,27 @@ pub(crate) struct TextState {
     edge_scroll: Option<Task<()>>,
 }
 
+/// How long the caret shows, then hides, as the system sets it; `None` when the system turns blinking off.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) fn blink_interval() -> Option<Duration> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCaretBlinkTime;
+    // SAFETY: GetCaretBlinkTime takes no arguments and only reads a setting of the session.
+    let millis = unsafe { GetCaretBlinkTime() };
+    match millis {
+        // INFINITE: the user turned blinking off.
+        u32::MAX => None,
+        // The call failed.
+        0 => Some(DEFAULT_BLINK),
+        millis => Some(Duration::from_millis(u64::from(millis))),
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn blink_interval() -> Option<Duration> {
+    Some(DEFAULT_BLINK)
+}
+
 /// The UTF-16 index of byte `offset` of `text`.
 fn to_utf16(text: &str, offset: usize) -> usize {
     text.get(..offset)
@@ -153,8 +174,15 @@ impl Workspace {
         Some((block, from.min(to)..from.max(to)))
     }
 
+    /// Where the text lies on the pages: as last laid out, with the edit drawn ahead of the layout when there is one.
     fn paper_text_map(&self) -> Option<Arc<TextMap>> {
-        self.current_layout().map(|l| l.text.clone())
+        let layout = self.current_layout()?;
+        let ahead = self
+            .paper
+            .ahead
+            .as_ref()
+            .filter(|ahead| ahead.layout_rev == layout.rev);
+        Some(ahead.map_or_else(|| layout.text.clone(), |ahead| ahead.map.clone()))
     }
 
     /// The text the caret stands in.
@@ -182,15 +210,17 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Shows the caret and starts its blink again, as any typing or move does.
+    /// Shows the caret and starts its blink again, as any typing or move does, at the system's blink rate. With
+    /// reduced motion, or blinking turned off in the system, the caret stays on.
     pub(crate) fn paper_blink(&mut self, cx: &mut Context<Self>) {
         self.paper.text.caret_on = true;
-        if cx.reduce_motion() || self.paper_caret().is_none() {
+        let interval = blink_interval().filter(|_| !cx.reduce_motion());
+        let Some(interval) = interval.filter(|_| self.paper_caret().is_some()) else {
             self.paper.text.blink = None;
             return;
-        }
+        };
         self.paper.text.blink = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(BLINK).await;
+            cx.background_executor().timer(interval).await;
             let Some(entity) = this.upgrade() else { return };
             let going = entity.update(cx, |this, cx| {
                 if this.paper_caret().is_none() || !this.paper_is_open() {
@@ -785,6 +815,44 @@ impl Workspace {
         }
     }
 
+    /// Tab, or Shift+Tab with `back`, as in Docs: in a table, goes to the next (or previous) cell, a new row past the
+    /// last one; in a list, nests the selected items one level deeper (or shallower).
+    fn paper_tab(&mut self, back: bool, cx: &mut Context<Self>) {
+        let Some(selection) = self.paper_caret() else {
+            return;
+        };
+        if !matches!(selection.focus.target, Target::Cell { .. }) {
+            self.paper_edit_text(
+                tr!("paper.edit.indent"),
+                EditKind::Other,
+                cx,
+                |paper, at| typing::indent(paper, at, back),
+            );
+            return;
+        }
+        let block = selection.focus.target.block();
+        let Some(table) = self
+            .doc()
+            .and_then(|d| d.paper())
+            .and_then(|p| p.block(block))
+            .cloned()
+        else {
+            return;
+        };
+        let mut scratch = vec![table.clone()];
+        let Some(next) = typing::next_cell(&mut scratch, &selection, back) else {
+            return;
+        };
+        if scratch.first() == Some(&table) {
+            self.paper_select(Some(next), cx);
+            self.paper_reveal_caret();
+            return;
+        }
+        self.paper_edit_text(tr!("paper.edit.row"), EditKind::Other, cx, |paper, at| {
+            typing::next_cell(paper, at, back)
+        });
+    }
+
     /// Esc: stops the autoscroll, closes the Insert or "/" menu, or collapses the selection to its caret. Returns whether it did either.
     pub(crate) fn paper_escape(&mut self, cx: &mut Context<Self>) -> bool {
         if self.paper_stop_autoscroll(cx) || self.paper.insert.take().is_some() {
@@ -814,7 +882,8 @@ impl Workspace {
         self.paper_select(all, cx);
     }
 
-    /// Ctrl+C and Ctrl+X: puts the selected text on the clipboard as plain text; with `cut`, also deletes it.
+    /// Ctrl+C and Ctrl+X: puts the selected text on the clipboard as plain text and as HTML with its styles; with
+    /// `cut`, also deletes it.
     pub(crate) fn paper_copy(&mut self, cut: bool, cx: &mut Context<Self>) {
         let Some(selection) = self.paper_caret().filter(|s| !s.is_collapsed()) else {
             return;
@@ -823,7 +892,10 @@ impl Workspace {
             return;
         };
         let text = typing::selected_text(paper, &selection);
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        let html = cardinal_core::paper::html::to_html(paper, &selection);
+        cx.write_to_clipboard(super::clipboard::item(text, &html));
+        // Without the system's HTML, other programs paste the plain text, which is already there.
+        super::clipboard::add_html(&html);
         if cut {
             self.paper_edit_text(tr!("paper.edit.cut"), EditKind::Other, cx, |paper, at| {
                 typing::delete_selection(paper, at)
@@ -831,21 +903,39 @@ impl Workspace {
         }
     }
 
-    /// Ctrl+V: types the clipboard's text over the selection, a line break starting a new block.
-    pub(crate) fn paper_paste(&mut self, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.paper_paste_text(&text, cx);
+    /// Ctrl+V: pastes the clipboard over the selection: its HTML with the styles a paper can show when there is
+    /// some, else its text, a line break starting a new block. With `plain` (Ctrl+Shift+V), only the text.
+    pub(crate) fn paper_paste(&mut self, plain: bool, cx: &mut Context<Self>) {
+        if let Some(item) = cx.read_from_clipboard() {
+            self.paper_paste_item(&item, plain, cx);
             return;
         }
         let read = cx.read_from_clipboard_async();
         cx.spawn(async move |this, cx| {
-            let text = read.await.ok().flatten().and_then(|item| item.text());
-            let (Some(text), Some(this)) = (text, this.upgrade()) else {
+            let item = read.await.ok().flatten();
+            let (Some(item), Some(this)) = (item, this.upgrade()) else {
                 return;
             };
-            this.update(cx, |this, cx| this.paper_paste_text(&text, cx));
+            this.update(cx, |this, cx| this.paper_paste_item(&item, plain, cx));
         })
         .detach();
+    }
+
+    fn paper_paste_item(&mut self, item: &ClipboardItem, plain: bool, cx: &mut Context<Self>) {
+        let html = super::clipboard::html_of(item).or_else(super::clipboard::read_html);
+        let blocks = html
+            .filter(|_| !plain)
+            .map(|html| cardinal_core::paper::html::from_html(&html))
+            .filter(|blocks| !blocks.is_empty());
+        if let Some(blocks) = blocks {
+            self.paper_edit_text(tr!("paper.edit.paste"), EditKind::Other, cx, |paper, at| {
+                typing::insert_blocks(paper, at, &blocks)
+            });
+            return;
+        }
+        if let Some(text) = item.text() {
+            self.paper_paste_text(&text, cx);
+        }
     }
 
     fn paper_paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
@@ -935,12 +1025,21 @@ impl Workspace {
         match cmd {
             Cmd::SelectAll => self.paper_select_all(window, cx),
             Cmd::Cancel => return self.paper_escape(cx),
-            Cmd::Copy | Cmd::Cut | Cmd::Paste | Cmd::Format(_) | Cmd::PaperStyle(_) if !writing => {
+            Cmd::Copy
+            | Cmd::Cut
+            | Cmd::Paste
+            | Cmd::PastePlain
+            | Cmd::Format(_)
+            | Cmd::PaperStyle(_)
+                if !writing =>
+            {
                 return matches!(cmd, Cmd::PaperStyle(_) | Cmd::Format(_));
             }
             Cmd::Copy => self.paper_copy(false, cx),
             Cmd::Cut => self.paper_copy(true, cx),
-            Cmd::Paste => self.paper_paste(cx),
+            Cmd::Paste => self.paper_paste(false, cx),
+            Cmd::PastePlain => self.paper_paste(true, cx),
+            Cmd::Indent(back) if writing => self.paper_tab(*back, cx),
             Cmd::Format(flag) => self.paper_format(*flag, cx),
             Cmd::PaperStyle(style) => self.paper_style(*style, cx),
             _ => return false,

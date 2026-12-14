@@ -144,7 +144,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 48] = [
+pub const NAMES: [&str; 52] = [
     "start",
     "app-menu",
     "mine",
@@ -193,6 +193,10 @@ pub const NAMES: [&str; 48] = [
     "doc-autoscroll",
     "doc-aesthetic",
     "doc-template",
+    "doc-typing",
+    "doc-list-indent",
+    "doc-table-tab",
+    "doc-open-top",
 ];
 
 /// The template with stable name `id`.
@@ -297,6 +301,95 @@ fn switch_template(workspace: &mut Workspace, index: usize, cx: &mut Context<Wor
     cx.notify();
 }
 
+/// The letters the `doc-typing` screens type, one a frame, from step [`TYPING_FROM`].
+const TYPED: [&str; 6] = ["n", "o", "v", "o", "space", "x"];
+
+/// The step at which the `doc-typing` screens start typing.
+const TYPING_FROM: usize = 20;
+
+/// Puts the caret in the middle of the first long line of a paragraph, in view and focused.
+fn caret_mid_line(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    use cardinal_core::paper::selection::{self, Position, Selection, Target};
+    use cardinal_core::paper::BlockKind;
+    let Some(layout) = workspace.current_layout() else {
+        return;
+    };
+    let paper = workspace.doc().and_then(|doc| doc.paper());
+    let line = layout.text.lines().iter().find(|line| {
+        let Target::Block(block) = line.target else {
+            return false;
+        };
+        let paragraph = paper
+            .and_then(|p| p.block(block))
+            .is_some_and(|b| matches!(b.kind, BlockKind::Paragraph { .. }));
+        paragraph && line.end() - line.start() > 40
+    });
+    let Some(line) = line.cloned() else { return };
+    let text = paper
+        .and_then(|p| selection::text(p, line.target))
+        .unwrap_or_default();
+    let mut offset = line.start() + (line.end() - line.start()) / 2;
+    while offset > 0 && !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    workspace.paper.scroll_to = Some(line.page);
+    workspace.paper.focus.focus(window, cx);
+    workspace.paper_select(
+        Some(Selection::caret(Position::new(line.target, offset))),
+        cx,
+    );
+}
+
+/// Presses `key` as the platform delivers it to the focused view.
+fn key(window: &mut Window, cx: &mut App, key: &'static str) {
+    if let Ok(keystroke) = gpui::Keystroke::parse(key) {
+        window.dispatch_keystroke(keystroke, cx);
+    }
+}
+
+/// Types [`TYPED`] mid-line in a template document; with `hold`, Typst's layout of the typing never lands.
+fn typing(name: &str, hold: bool) -> Shot {
+    let mut typed = shot(name, |ws, _, cx| new_paper(ws, 0, cx))
+        .at(0, caret_mid_line)
+        .then(|step, window, cx| {
+            if let Some(typed) = step.checked_sub(TYPING_FROM).and_then(|i| TYPED.get(i)) {
+                key(window, cx, typed);
+            }
+        });
+    if hold {
+        for step in TYPING_FROM..TYPING_FROM + TYPED.len() {
+            typed = typed.at(step, |ws, window, _| ws.paper_hold_layout(window));
+        }
+    }
+    typed
+}
+
+/// Opens, as the only tab, a document of `blocks` and puts the selection `select` gives on its page, focused.
+fn open_blocks(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+    blocks: Vec<cardinal_core::paper::BlockKind>,
+    selection: Option<cardinal_core::paper::selection::Selection>,
+) {
+    use cardinal_core::paper::Paper;
+    use cardinal_core::project::{ModelId, Project};
+    close_all(workspace, cx);
+    let mut paper = Paper::new(ModelId("m1".into()), "Relatório");
+    paper.props.template = crate::paper::BLANK_TEMPLATE.into();
+    for block in blocks {
+        paper.push(block);
+    }
+    let mut project = Project::new("Relatório");
+    project.papers.push(paper);
+    let doc = crate::doc::Document::from_project(workspace.new_doc_id(), project);
+    workspace.add_doc(doc, cx);
+    workspace.open_paper(&ModelId("m1".into()), cx);
+    cx.set_reduce_motion(true);
+    workspace.paper.focus.focus(window, cx);
+    workspace.paper_select(selection, cx);
+}
+
 /// Opens, as the only tab, a document of a heading, three paragraphs and a table, and puts the caret or the
 /// selection `select` gives on its page, focused and steady.
 fn open_document(
@@ -306,38 +399,33 @@ fn open_document(
     select: impl Fn(&cardinal_core::paper::Paper) -> Option<cardinal_core::paper::selection::Selection>,
 ) {
     use cardinal_core::model::RichText;
-    use cardinal_core::paper::{BlockKind, Paper};
-    use cardinal_core::project::{ModelId, Project};
-    close_all(workspace, cx);
-    let mut paper = Paper::new(ModelId("m1".into()), "Relatório");
-    paper.props.template = crate::paper::BLANK_TEMPLATE.into();
-    paper.push(BlockKind::heading(1, "Relatório de entregas"));
-    paper.push(BlockKind::paragraph(
-        "O aplicativo de entregas atende três cidades e registra cada pedido, do carrinho à porta do cliente.",
-    ));
-    paper.push(BlockKind::paragraph(
-        "A equipe revisou o fluxo de pagamento e a confirmação por SMS, que agora chega em menos de dois segundos.",
-    ));
-    paper.push(BlockKind::paragraph(
-        "Os próximos passos são a avaliação do entregador e o histórico de pedidos.",
-    ));
+    use cardinal_core::paper::BlockKind;
     let cell = |text: &str| RichText::new(text);
-    paper.push(BlockKind::Table {
-        rows: vec![
-            vec![cell("Cidade"), cell("Pedidos"), cell("Prazo médio")],
-            vec![cell("Recife"), cell("1.204"), cell("32 min")],
-            vec![cell("Natal"), cell("860"), cell("27 min")],
-        ],
-    });
+    let blocks = vec![
+        BlockKind::heading(1, "Relatório de entregas"),
+        BlockKind::paragraph(
+            "O aplicativo de entregas atende três cidades e registra cada pedido, do carrinho à porta do cliente.",
+        ),
+        BlockKind::paragraph(
+            "A equipe revisou o fluxo de pagamento e a confirmação por SMS, que agora chega em menos de dois segundos.",
+        ),
+        BlockKind::paragraph(
+            "Os próximos passos são a avaliação do entregador e o histórico de pedidos.",
+        ),
+        BlockKind::Table {
+            rows: vec![
+                vec![cell("Cidade"), cell("Pedidos"), cell("Prazo médio")],
+                vec![cell("Recife"), cell("1.204"), cell("32 min")],
+                vec![cell("Natal"), cell("860"), cell("27 min")],
+            ],
+        },
+    ];
+    let mut paper = cardinal_core::paper::Paper::new(Default::default(), "");
+    for block in &blocks {
+        paper.push(block.clone());
+    }
     let selection = select(&paper);
-    let mut project = Project::new("Relatório");
-    project.papers.push(paper);
-    let doc = crate::doc::Document::from_project(workspace.new_doc_id(), project);
-    workspace.add_doc(doc, cx);
-    workspace.open_paper(&ModelId("m1".into()), cx);
-    cx.set_reduce_motion(true);
-    workspace.paper.focus.focus(window, cx);
-    workspace.paper_select(selection, cx);
+    open_blocks(workspace, window, cx, blocks, selection);
 }
 
 /// The shots `name` stands for.
@@ -727,6 +815,57 @@ fn shots(name: &str) -> Vec<Shot> {
                 .at(0, |ws, _, cx| switch_template(ws, 1, cx))
                 .at(60, |ws, _, cx| switch_template(ws, 0, cx)),
         ],
+        "doc-typing" => vec![
+            typing("doc-typing-ahead", true),
+            typing("doc-typing-landed", false),
+        ],
+        "doc-list-indent" => vec![shot("doc-list-indent", move |ws, window, cx| {
+            use cardinal_core::model::RichText;
+            use cardinal_core::paper::BlockKind;
+            let item = |text: &str| BlockKind::ListItem {
+                ordered: false,
+                level: 0,
+                text: RichText::new(text),
+            };
+            let blocks = vec![
+                BlockKind::heading(1, "Próximos passos"),
+                item("Avaliação do entregador"),
+                item("Nota de um a cinco"),
+                item("Comentário opcional"),
+                item("Histórico de pedidos"),
+            ];
+            open_blocks(ws, window, cx, blocks, Some(Selection::caret(block(3, 4))));
+        })
+        .then(|step, window, cx| match step {
+            0 => key(window, cx, "tab"),
+            2 => key(window, cx, "down"),
+            4 => key(window, cx, "tab"),
+            6 => key(window, cx, "tab"),
+            8 => key(window, cx, "shift-tab"),
+            _ => {}
+        })],
+        "doc-table-tab" => vec![shot("doc-table-tab", |ws, window, cx| {
+            let cell = Position::new(
+                Target::Cell {
+                    block: BlockId(5),
+                    row: 2,
+                    column: 1,
+                },
+                3,
+            );
+            open_document(ws, window, cx, |_| Some(Selection::caret(cell)));
+        })
+        .then(|step, window, cx| match step {
+            0 | 4 => key(window, cx, "tab"),
+            8 => key(window, cx, "S"),
+            9 => key(window, cx, "a"),
+            10 => key(window, cx, "l"),
+            11 => key(window, cx, "v"),
+            _ => {}
+        })],
+        "doc-open-top" => vec![shot("doc-open-top", |ws, _, cx| new_paper(ws, 0, cx))
+            .at(0, |ws, _, _| ws.paper_scroll_by(1200.0))
+            .at(20, |ws, _, cx| new_paper(ws, 1, cx))],
         "paper-start" => vec![shot("paper-start", |ws, window, cx| {
             close_all(ws, cx);
             ws.new_paper_doc(crate::paper::BLANK_TEMPLATE, cx);

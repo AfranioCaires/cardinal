@@ -9,7 +9,9 @@
 //! Typing and deleting at the caret join into one undo step per word (`Document::edit_paper_text`); every other
 //! change is one step of `Document::edit_paper`.
 
+mod ahead;
 mod autoscroll;
+mod clipboard;
 mod comments;
 mod editor;
 mod insert;
@@ -39,7 +41,6 @@ use gpui::{
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
-use gpui_component::scroll::ScrollableElement as _;
 
 use crate::doc::Document;
 use crate::theme::Tokens;
@@ -82,6 +83,8 @@ pub struct PaperState {
     pub(crate) picker_search: Entity<InputState>,
     /// The pages last laid out, and the work laying out the next ones.
     pub(crate) layout: Option<Layout>,
+    /// The edit of the caret's line drawn over those pages until the next layout lands.
+    pub(crate) ahead: Option<ahead::Ahead>,
     pub(crate) pending: layout::Pending,
     /// Compiled pages kept across template, aesthetic and undo switches while a paper is open.
     pub(crate) layout_cache: layout::LayoutCache,
@@ -189,6 +192,7 @@ impl PaperState {
             insert_button: Default::default(),
             picker_search,
             layout: None,
+            ahead: None,
             pending: Default::default(),
             layout_cache: Default::default(),
             image_cache: Default::default(),
@@ -419,6 +423,7 @@ impl Workspace {
 
     /// Opens paper `id` of the active document in the editor.
     pub fn open_paper(&mut self, id: &ModelId, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         self.paper_commit(cx);
         if let Some(doc) = self.doc_mut() {
             if doc.open_paper(id) {
@@ -431,6 +436,7 @@ impl Workspace {
 
     /// Adds a paper from the blank template to the active document's project and opens it.
     pub fn add_paper(&mut self, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         let Some(template) = find_template(BLANK_TEMPLATE) else {
             return;
         };
@@ -533,8 +539,16 @@ impl Workspace {
     ) -> AnyElement {
         self.paper_relayout(window, cx);
         self.paper_draw_pages(window, cx);
+        self.paper_update_ahead(window);
         let toolbar = self.render_paper_toolbar(tokens, window, cx);
-        let pages = self.render_pages(tokens, window, cx);
+        // The pages scroll on their own element with the paper's handle, so the caret, the page count and the
+        // autoscroll read and move the scroll the reader sees; a kit scroll area would scroll a wrapper instead.
+        let pages = div()
+            .relative()
+            .flex_1()
+            .min_h(px(0.0))
+            .child(self.render_pages(tokens, window, cx))
+            .child(gpui_component::scroll::Scrollbar::new(&self.paper.scroll));
         let toast = self.render_pdf_toast(tokens, cx);
         let menu = self.render_insert_menu(tokens, cx);
         let links = self.render_link_layers(tokens, cx);
@@ -618,8 +632,7 @@ impl Workspace {
         let grid = self.paper_grid();
         let area = div()
             .id("paper-pages")
-            .flex_1()
-            .min_h(px(0.0))
+            .size_full()
             .bg(desk)
             .track_scroll(&self.paper.scroll)
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
@@ -632,7 +645,7 @@ impl Workspace {
             .when(self.paper.autoscroll.is_some(), |area| {
                 area.cursor(gpui::CursorStyle::ResizeUpDown)
             })
-            .overflow_y_scrollbar();
+            .overflow_y_scroll();
         let scroll_to = self.paper.scroll_to.take();
         let scroll_block = self.paper.scroll_block.take();
         if self.current_layout().is_none() {
@@ -681,8 +694,12 @@ impl Workspace {
         let selected = self.paper.selected;
         let caret = self.paper_caret();
         let focused = self.paper.focus.is_focused(window);
+        let ahead = self.paper_ahead().is_some();
+        let map = self
+            .paper_ahead()
+            .map_or_else(|| layout.text.clone(), |ahead| ahead.map.clone());
         let marks = self.paper_text_marks(
-            &layout.text,
+            &map,
             caret,
             focused,
             focused && self.paper.text.caret_on,
@@ -692,11 +709,11 @@ impl Workspace {
             .paper
             .slash
             .is_some()
-            .then(|| caret.and_then(|c| layout.text.caret(&c.focus)))
+            .then(|| caret.and_then(|c| map.caret(&c.focus)))
             .flatten();
         let current = self.paper_current_page();
         let laying_out = self.paper_laying_out();
-        let dim_after = laying_out
+        let dim_after = (laying_out && !ahead)
             .then(|| selected.and_then(|b| layout.page_of(b)))
             .flatten();
         let pins = self.paper_pins();
@@ -732,6 +749,7 @@ impl Workspace {
                         .size_full()
                         .object_fit(ObjectFit::Fill)
                 }))
+                .children(self.render_ahead(index, scale))
                 .child(
                     canvas(
                         move |area, _, _| {
@@ -926,6 +944,16 @@ impl Workspace {
     pub(crate) fn paper_laying_out(&self) -> bool {
         let Some(doc) = self.doc() else { return false };
         self.current_layout().is_some_and(|l| l.rev != doc.rev) || self.current_layout().is_none()
+    }
+
+    /// The revision of the open paper whose text the pages show.
+    #[cfg(feature = "perf")]
+    pub(crate) fn paper_shown_rev(&self) -> u64 {
+        match (self.paper_ahead(), self.current_layout()) {
+            (Some(ahead), _) => ahead.rev,
+            (None, Some(layout)) => layout.rev,
+            (None, None) => 0,
+        }
     }
 
     /// The open comment threads pinned to blocks of the open paper, numbered in reading order.

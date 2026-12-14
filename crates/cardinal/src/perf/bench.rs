@@ -25,6 +25,7 @@ pub enum Scenario {
     IconsScroll,
     DocumentScroll,
     SlidesPresent,
+    PaperType,
     BigLoad,
     Soak,
 }
@@ -46,7 +47,7 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 10] = [
+    pub const NAMES: [(&'static str, Scenario); 11] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("drag-many", Scenario::DragMany),
@@ -55,6 +56,7 @@ impl Scenario {
         ("icons-scroll", Scenario::IconsScroll),
         ("document-scroll", Scenario::DocumentScroll),
         ("slides-present", Scenario::SlidesPresent),
+        ("paper-type", Scenario::PaperType),
         ("big-load", Scenario::BigLoad),
         ("soak", Scenario::Soak),
     ];
@@ -111,6 +113,80 @@ pub struct Run {
     drag_began: u64,
     typed: u64,
     scroll: f32,
+    /// Typing on the page of `paper-type`.
+    pub paper: PaperTyping,
+}
+
+/// What `paper-type` measures: from each key to the first frame that shows it, and to the frame that shows Typst's
+/// layout of it.
+#[derive(Default)]
+pub struct PaperTyping {
+    /// Keys for the frame loop to send through the window, which it cannot do while the workspace is being updated.
+    pub keys: Vec<gpui::Keystroke>,
+    /// Keys sent and not yet laid out: the revision each made, when it was sent and whether a frame showed it.
+    waiting: Vec<(u64, std::time::Instant, bool)>,
+    shown_ms: Vec<f64>,
+    laid_out_ms: Vec<f64>,
+    /// The frame the caret was placed on, after which typing starts.
+    placed: Option<u64>,
+}
+
+impl PaperTyping {
+    /// Notes that the key sent at `at` made revision `rev`.
+    pub fn sent(&mut self, rev: u64, at: std::time::Instant) {
+        if self.waiting.last().is_none_or(|(last, _, _)| *last < rev) {
+            self.waiting.push((rev, at, false));
+        }
+    }
+
+    /// Whether any key was typed on the page.
+    pub fn measured(&self) -> bool {
+        !self.shown_ms.is_empty() || !self.laid_out_ms.is_empty() || !self.waiting.is_empty()
+    }
+
+    /// Checks the keys waiting against what the last frame showed: revision `shown` on the page and `laid_out` from
+    /// Typst.
+    fn frame(&mut self, shown: u64, laid_out: u64, now: std::time::Instant) {
+        let ms = |at: std::time::Instant| now.saturating_duration_since(at).as_secs_f64() * 1000.0;
+        for (rev, at, seen) in &mut self.waiting {
+            if !*seen && shown >= *rev {
+                *seen = true;
+                self.shown_ms.push(ms(*at));
+            }
+        }
+        let mut kept = Vec::with_capacity(self.waiting.len());
+        for (rev, at, seen) in self.waiting.drain(..) {
+            if laid_out >= rev {
+                self.laid_out_ms.push(ms(at));
+            } else {
+                kept.push((rev, at, seen));
+            }
+        }
+        self.waiting = kept;
+    }
+
+    /// The median, 95th percentile and worst of both latencies, for the summary.
+    pub fn notes(&self) -> Vec<(&'static str, String)> {
+        let line = |values: &[f64]| {
+            let mut sorted = values.to_vec();
+            sorted.sort_by(f64::total_cmp);
+            let at = |share: f64| {
+                let index = ((sorted.len().saturating_sub(1)) as f64 * share).round() as usize;
+                sorted.get(index).copied().unwrap_or(0.0)
+            };
+            format!(
+                "n={} median={:.1} p95={:.1} max={:.1}",
+                sorted.len(),
+                at(0.5),
+                at(0.95),
+                at(1.0)
+            )
+        };
+        vec![
+            ("key_to_shown_ms", line(&self.shown_ms)),
+            ("key_to_layout_ms", line(&self.laid_out_ms)),
+        ]
+    }
 }
 
 impl Run {
@@ -124,6 +200,7 @@ impl Run {
             drag_began: 0,
             typed: 0,
             scroll: 0.0,
+            paper: PaperTyping::default(),
         }
     }
 }
@@ -164,6 +241,7 @@ pub fn step(
         Scenario::IconsScroll => scroll_icons(run, workspace, cx),
         Scenario::DocumentScroll => scroll_document(run, workspace, cx),
         Scenario::SlidesPresent => present(run, workspace, window, cx),
+        Scenario::PaperType => type_on_paper(run, workspace, window, cx),
         Scenario::Idle | Scenario::BigLoad | Scenario::Soak => {}
     }
 }
@@ -201,6 +279,7 @@ fn enter(
         workspace.run_cmd(Cmd::SwitchModel(id), window, cx);
     }
     match scenario {
+        Scenario::PaperType => open_bench_paper(workspace, cx),
         Scenario::DocumentScroll => {
             if let Some(id) = workspace
                 .doc()
@@ -462,5 +541,106 @@ fn present(run: &Run, workspace: &mut Workspace, window: &mut Window, cx: &mut C
     }
     if run.frame.is_multiple_of(45) {
         workspace.show_step(false, window, cx);
+    }
+}
+
+/// Opens the paper `paper-type` types in: the project's first, or with `CARDINAL_BENCH_TEMPLATE`, a new document from
+/// that bundled template.
+fn open_bench_paper(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
+    if let Ok(slug) = std::env::var("CARDINAL_BENCH_TEMPLATE") {
+        workspace.new_paper_doc(slug.trim(), cx);
+        return;
+    }
+    if let Some(id) = workspace
+        .doc()
+        .and_then(|doc| doc.papers().first().map(|p| p.0.clone()))
+    {
+        workspace.open_paper(&id, cx);
+    }
+}
+
+/// The keys `paper-type` types, over and over: words, spaces, and a Backspace now and then.
+const PAPER_KEYS: [&str; 12] = [
+    "l",
+    "o",
+    "r",
+    "e",
+    "m",
+    "space",
+    "backspace",
+    "i",
+    "p",
+    "s",
+    "backspace",
+    "space",
+];
+
+/// Puts the caret in the middle of the paragraph line halfway through the paper's text, then types there a key every
+/// six frames.
+fn type_on_paper(
+    run: &mut Run,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    use cardinal_core::paper::selection::{self, Position, Selection, Target};
+    let now = std::time::Instant::now();
+    if !workspace.paper_is_open() {
+        open_bench_paper(workspace, cx);
+        return;
+    }
+    let Some(layout) = workspace.current_layout() else {
+        return;
+    };
+    run.paper
+        .frame(workspace.paper_shown_rev(), layout.rev, now);
+    let Some(placed) = run.paper.placed else {
+        if run.frame < 30 {
+            return;
+        }
+        let paper = workspace.doc().and_then(|doc| doc.paper());
+        let lines: Vec<_> = layout
+            .text
+            .lines()
+            .iter()
+            .filter(|line| {
+                let Target::Block(block) = line.target else {
+                    return false;
+                };
+                let paragraph = paper.and_then(|p| p.block(block)).is_some_and(|b| {
+                    matches!(b.kind, cardinal_core::paper::BlockKind::Paragraph { .. })
+                });
+                paragraph && line.end() - line.start() > 40
+            })
+            .collect();
+        let Some(line) = lines.get(lines.len() / 2).copied().cloned() else {
+            return;
+        };
+        let text = paper
+            .and_then(|p| selection::text(p, line.target))
+            .unwrap_or_default();
+        let mut offset = line.start() + (line.end() - line.start()) / 2;
+        while offset > 0 && !text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        workspace.paper.scroll_to = Some(line.page);
+        workspace.paper.focus.focus(window, cx);
+        workspace.paper_select(
+            Some(Selection::caret(Position::new(line.target, offset))),
+            cx,
+        );
+        run.paper.placed = Some(run.frame);
+        return;
+    };
+    if run.frame < placed + 60 || !run.frame.is_multiple_of(6) {
+        return;
+    }
+    let key = PAPER_KEYS
+        .get(run.typed as usize % PAPER_KEYS.len())
+        .copied()
+        .unwrap_or("a");
+    run.typed += 1;
+    if let Ok(keystroke) = gpui::Keystroke::parse(key) {
+        run.paper.keys.push(keystroke);
     }
 }

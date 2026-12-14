@@ -262,6 +262,15 @@ fn tick(handle: &Handle, probes: &[(&'static str, u64)]) -> bool {
         return false;
     }
     session.done = true;
+    let typing = session
+        .run
+        .as_ref()
+        .filter(|run| run.paper.measured())
+        .map(|run| run.paper.notes())
+        .unwrap_or_default();
+    for (name, value) in typing {
+        session.recorder.note(name, value);
+    }
     session.write();
     true
 }
@@ -289,6 +298,13 @@ fn frame(
         workspace.update(cx, |workspace, cx| {
             bench::step(&mut run, elapsed, workspace, window, cx)
         });
+        for key in std::mem::take(&mut run.paper.keys) {
+            let sent = Instant::now();
+            window.dispatch_keystroke(key, cx);
+            if let Some(rev) = workspace.read(cx).doc().map(|doc| doc.rev) {
+                run.paper.sent(rev, sent);
+            }
+        }
         handle.0.borrow_mut().run = Some(run);
     }
     let weak = workspace.downgrade();

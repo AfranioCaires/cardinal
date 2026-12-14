@@ -65,6 +65,7 @@ impl Workspace {
         self.focus_canvas_pending = true;
         self.inspector.invalidate();
         self.paper_release_hidden(cx);
+        self.paper.scroll.set_offset(gpui::Point::default());
         #[cfg(not(target_family = "wasm"))]
         self.react_to_stale(false, cx);
         cx.notify();
@@ -437,6 +438,7 @@ impl Workspace {
 
     /// Opens every autosaved document left by a previous session.
     pub fn recover(&mut self, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         let docs = io::recover(&mut self.next_id);
         let count = docs.len();
         for doc in docs {

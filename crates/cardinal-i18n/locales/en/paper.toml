@@ -152,6 +152,8 @@ rename = "Rename document"
 split = "New block"
 style = "Change block style"
 text = "Write text"
+indent = "Change list level"
+row = "Add table row"
 
 [insert]
 decisions = "Decision table"

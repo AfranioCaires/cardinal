@@ -54,8 +54,10 @@ pub(crate) struct Layout {
     pub paper: ModelId,
     pub rev: u64,
     /// Device pixels per point the pictures were drawn at.
-    scale: f32,
+    pub scale: f32,
     pub pages: Vec<Page>,
+    /// The paper as it was laid out, which an edit drawn ahead of the next layout is measured from.
+    pub laid: Option<Arc<Paper>>,
     marks: Vec<BlockMark>,
     /// The laid-out document, which pages are drawn from as they come near the view.
     source: Option<Arc<Pages>>,
@@ -253,6 +255,7 @@ pub(crate) struct CachedPage {
 #[derive(Clone)]
 pub(crate) struct CachedLayout {
     pub pages: Vec<CachedPage>,
+    laid: Option<Arc<Paper>>,
     source: Option<Arc<Pages>>,
     text: Arc<TextMap>,
     pub marks: Vec<BlockMark>,
@@ -261,8 +264,9 @@ pub(crate) struct CachedLayout {
 }
 
 impl CachedLayout {
-    fn from_laid(laid: &Laid, text: Arc<TextMap>) -> Self {
+    fn from_laid(laid: &Laid, text: Arc<TextMap>, paper: Option<Arc<Paper>>) -> Self {
         Self {
+            laid: paper,
             pages: laid
                 .pages
                 .iter()
@@ -624,6 +628,7 @@ impl Workspace {
         };
         let today = super::today();
         let layout_key = LayoutKey::of(doc, paper_model, today);
+        let snapshot = Arc::new(paper_model.clone());
         if let Some(cached) = self.paper.layout_cache.get(&layout_key) {
             self.paper_show_cached(key, cached, scale, cx);
             return;
@@ -677,7 +682,7 @@ impl Workspace {
                     this.paper.sessions.kept = Some((doc_id, paper.clone(), session));
                 }
                 let text = Arc::new(std::mem::take(&mut laid.text));
-                let cached = CachedLayout::from_laid(&laid, text.clone());
+                let cached = CachedLayout::from_laid(&laid, text.clone(), Some(snapshot.clone()));
                 this.paper.layout_cache.insert(layout_key, cached);
                 let layout = Layout {
                     doc: doc_id,
@@ -685,6 +690,7 @@ impl Workspace {
                     rev,
                     scale,
                     pages: laid.pages,
+                    laid: Some(snapshot),
                     marks: laid.marks,
                     source: laid.source,
                     text,
@@ -700,6 +706,23 @@ impl Workspace {
             landed: false,
             _task: Some(task),
             _wanted: Some(wanted),
+        };
+    }
+
+    /// Keeps the current revision from being laid out, so a screenshot can catch the page before Typst's layout lands.
+    #[cfg(feature = "perf")]
+    pub(crate) fn paper_hold_layout(&mut self, window: &Window) {
+        let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
+        let Some(doc) = self.doc() else { return };
+        let Some(paper) = doc.active_paper.clone() else {
+            return;
+        };
+        let key = (doc.id, paper, doc.rev, (scale * 100.0) as u32);
+        self.paper.pending = Pending {
+            key: Some(key),
+            landed: false,
+            _task: None,
+            _wanted: None,
         };
     }
 
@@ -727,6 +750,7 @@ impl Workspace {
                 rev,
                 scale,
                 pages,
+                laid: cached.laid,
                 marks: cached.marks,
                 source: cached.source,
                 text: cached.text,
@@ -757,6 +781,7 @@ impl Workspace {
                     rev,
                     scale,
                     pages,
+                    laid: cached.laid,
                     marks: cached.marks,
                     source: cached.source,
                     text: cached.text,
