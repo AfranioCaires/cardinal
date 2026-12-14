@@ -1,4 +1,5 @@
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -409,7 +410,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::TriangleAlert,
                         tokens.danger,
-                        ui::IconSize::Bar,
+                        ui::Region::Placeholder,
                     ))
                     .child(tr!("start.missing")),
             )
@@ -434,8 +435,7 @@ impl Workspace {
                             tr!("start.locate"),
                             false,
                         )
-                        .icon(gpui_component::Icon::new(IconName::Folder))
-                        .label(tr!("start.locate"))
+                        .icon_caption(IconName::Folder, tr!("start.locate"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
                     )
                     .child(
@@ -445,7 +445,7 @@ impl Workspace {
                             tr!("start.forget"),
                             false,
                         )
-                        .label(tr!("start.forget"))
+                        .caption(tr!("start.forget"))
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.run_cmd(
@@ -501,13 +501,9 @@ impl Workspace {
                 parts::Illustration::Recents,
                 tr!("start.no_recent"),
                 Some(
-                    ui::button(
-                        tokens,
-                        "recent-open",
-                        tr!("start.open_file"),
-                        ui::Kind::Primary,
-                    )
-                    .icon(gpui_component::Icon::new(IconName::Folder))
+                    ui::button_with(tokens, "recent-open", ui::Kind::Primary, |button| {
+                        button.icon_caption(IconName::Folder, tr!("start.open_file"))
+                    })
                     .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx)))
                     .into_any_element(),
                 ),

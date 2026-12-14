@@ -1,4 +1,5 @@
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_32, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -211,9 +212,7 @@ pub(super) fn link(
     ui::plain_button(id)
         .h(ui::height(ui::Control::Button))
         .px(px(SPACE_8))
-        .text_size(ui::text_size(ui::TextRole::Control))
-        .font_weight(FontWeight::MEDIUM)
-        .label(label.into())
+        .caption(label)
 }
 
 /// The short monospace tag of a file format or kind.

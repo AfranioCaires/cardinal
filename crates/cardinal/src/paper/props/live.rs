@@ -184,7 +184,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 state.0,
                 tokens.text_muted,
-                ui::IconSize::Inline,
+                ui::Region::ListRow,
             ))
             .child(state.1);
         let buttons = div()

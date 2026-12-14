@@ -152,7 +152,7 @@ pub(crate) fn swatch(
             d.child(crate::ui::icon_sized(
                 gpui_kit_assets::IconName::X,
                 tokens.text_muted,
-                crate::ui::IconSize::Small,
+                crate::ui::Region::Indicator,
             ))
         });
     let name = fill.or(edge).map_or_else(

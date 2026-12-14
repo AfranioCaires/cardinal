@@ -4,6 +4,7 @@
 //! the audience's screen and the laser draws a dot there where the pointer is over the presenter's slide.
 
 use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -615,9 +616,7 @@ impl Workspace {
             .border_color(tokens.hairline)
             .child(
                 ui::button_with(&tokens, "presenter-back", ui::Kind::Quiet, |button| {
-                    button
-                        .icon(gpui_component::Icon::new(IconName::ChevronLeft))
-                        .label(tr!("slides.presenter.back"))
+                    button.icon_caption(IconName::ChevronLeft, tr!("slides.presenter.back"))
                 })
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.show_step(true, window, cx);

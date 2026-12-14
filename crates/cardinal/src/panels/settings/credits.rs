@@ -167,7 +167,7 @@ impl Workspace {
                                                     IconName::ChevronRight
                                                 },
                                                 tokens.text_muted,
-                                                ui::IconSize::Small,
+                                                ui::Region::Indicator,
                                             ))
                                         },
                                     ))
@@ -215,7 +215,7 @@ impl Workspace {
                         .child(ui::icon_sized(
                             IconName::ExternalLink,
                             tokens.text_muted,
-                            ui::IconSize::Inline,
+                            ui::Region::ListRow,
                         )),
                     ),
             )

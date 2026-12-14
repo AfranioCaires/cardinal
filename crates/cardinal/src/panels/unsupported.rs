@@ -10,9 +10,9 @@ use gpui::{div, prelude::*, px, Context, IntoElement, Window};
 use crate::doc::Document;
 use crate::shell::modal::Modal;
 use crate::shell::start::parts::{empty, Illustration};
-use crate::theme::tokens::{SPACE_16, SPACE_4, SPACE_8};
+use crate::theme::tokens::{SPACE_4, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{dialog, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// Content that was refused, with what the dialog says about it.
@@ -65,7 +65,7 @@ impl Workspace {
     pub(crate) fn unsupported_body(
         &mut self,
         tokens: &Tokens,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) -> impl IntoElement {
         let Some(found) = self.unsupported.as_ref() else {
             return div();
@@ -75,6 +75,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .gap(px(SPACE_4))
+            .pb(px(SPACE_8))
             .child(empty(
                 tokens,
                 Illustration::Broken,
@@ -87,34 +88,36 @@ impl Workspace {
                     .text_color(tokens.text_muted)
                     .child(found.kind.clone()),
             )
-            .child(
-                div()
-                    .mt(px(SPACE_16))
-                    .flex()
-                    .items_center()
-                    .gap(px(SPACE_8))
-                    .child(
-                        ui::dialog_button(
-                            tokens,
-                            "unsupported-close",
-                            tr!("workspace.unsupported_close"),
-                            Kind::Quiet,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.dismiss_modal(Modal::Unsupported, window, cx);
-                        })),
-                    )
-                    .child(
-                        ui::dialog_button(
-                            tokens,
-                            "unsupported-text",
-                            tr!("workspace.unsupported_as_text"),
-                            Kind::Primary,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_unsupported_as_text(window, cx);
-                        })),
-                    ),
+    }
+
+    /// Close, and Open as text.
+    pub(crate) fn unsupported_footer(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> dialog::Footer {
+        dialog::footer()
+            .action(
+                dialog::action(
+                    tokens,
+                    "unsupported-close",
+                    tr!("workspace.unsupported_close"),
+                    Kind::Quiet,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.dismiss_modal(Modal::Unsupported, window, cx);
+                })),
+            )
+            .main(
+                dialog::action(
+                    tokens,
+                    "unsupported-text",
+                    tr!("workspace.unsupported_as_text"),
+                    Kind::Primary,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_unsupported_as_text(window, cx);
+                })),
             )
     }
 }

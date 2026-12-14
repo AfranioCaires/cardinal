@@ -11,9 +11,9 @@ use gpui_component::input::InputState;
 
 use crate::io::SavedConnection;
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6};
+use crate::theme::tokens::SPACE_12;
 use crate::theme::Tokens;
-use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, dialog, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// State of the open dialog.
@@ -191,20 +191,8 @@ impl Workspace {
         let Some(dialog) = self.connect.as_ref() else {
             return div().into_any_element();
         };
-        let label = |text: &'static str| {
-            div()
-                .text_role(TextRole::Label)
-                .text_color(tokens.text_muted)
-                .child(text)
-        };
         let field = |text: &'static str, input: &Entity<InputState>| {
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap(px(SPACE_4))
-                .child(label(text))
-                .child(ui::input(input))
+            dialog::field(tokens, text, ui::input(input)).flex_1()
         };
         let ent = cx.entity().downgrade();
         let backend = ui::segmented(
@@ -223,20 +211,11 @@ impl Workspace {
                 }
             },
         );
-        let row = || div().flex().gap(px(SPACE_10));
-        let busy = dialog.busy;
-        let form = div()
-            .id("connect")
+        let row = || div().flex().gap(px(SPACE_12));
+        let fields = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_12))
-            .child(
-                div()
-                    .text_role(TextRole::Body)
-                    .text_color(tokens.text_muted)
-                    .child(tr!("connect.description")),
-            )
-            .child(backend)
+            .gap(px(dialog::ROW_GAP))
             .child(
                 row()
                     .child(
@@ -268,37 +247,43 @@ impl Workspace {
                     .text_role(TextRole::Body)
                     .text_color(tokens.danger)
                     .child(SharedString::from(e))
-            }))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(SPACE_6))
-                    .child(
-                        ui::dialog_button(
-                            tokens,
-                            "connect-cancel",
-                            tr!("connect.cancel"),
-                            Kind::Quiet,
-                        )
+            }));
+        dialog::body()
+            .id("connect")
+            .child(dialog::description(tokens, tr!("connect.description")))
+            .child(backend)
+            .child(fields)
+            .into_any_element()
+    }
+
+    /// Cancel and Import, or nothing when the dialog is closed.
+    pub(crate) fn connect_footer(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<dialog::Footer> {
+        let busy = self.connect.as_ref()?.busy;
+        Some(
+            dialog::footer()
+                .action(
+                    dialog::action(tokens, "connect-cancel", tr!("connect.cancel"), Kind::Quiet)
                         .on_click(
                             cx.listener(|this, _, window, cx| this.close_connect(window, cx)),
                         ),
+                )
+                .main(
+                    dialog::action(
+                        tokens,
+                        "connect-go",
+                        if busy {
+                            tr!("connect.connecting")
+                        } else {
+                            tr!("connect.import")
+                        },
+                        Kind::Primary,
                     )
-                    .child(
-                        ui::dialog_button(
-                            tokens,
-                            "connect-go",
-                            if busy {
-                                tr!("connect.connecting")
-                            } else {
-                                tr!("connect.import")
-                            },
-                            Kind::Primary,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.run_connect(cx))),
-                    ),
-            );
-        form.into_any_element()
+                    .on_click(cx.listener(|this, _, _, cx| this.run_connect(cx))),
+                ),
+        )
     }
 }

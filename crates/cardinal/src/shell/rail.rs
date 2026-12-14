@@ -162,7 +162,7 @@ impl Workspace {
         } else {
             tokens.text_muted
         };
-        let size = ui::IconSize::Bar.px();
+        let size = ui::Region::Rail.icon().px();
         let glyph = match entry {
             Entry::Tool(tool) => div()
                 .relative()
@@ -205,7 +205,7 @@ impl Workspace {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .child(crate::ui::icon_sized(icon, color, crate::ui::IconSize::Bar))
+                    .child(crate::ui::icon_sized(icon, color, crate::ui::Region::Rail))
                     .into_any_element()
             }
         };
@@ -355,8 +355,9 @@ impl Workspace {
         open: bool,
         cx: &mut Context<Self>,
     ) -> gpui_component::button::Button {
-        ui::bar_icon_button(
+        ui::region_icon_button(
             tokens,
+            ui::Region::Rail,
             "rail-project",
             gpui_kit_assets::IconName::Folder,
             open,
@@ -443,8 +444,9 @@ impl Workspace {
             .border_b_1()
             .border_color(tokens.hairline)
             .child(self.project_button(tokens, open, cx));
-        let settings = ui::bar_icon_button(
+        let settings = ui::region_icon_button(
             tokens,
+            ui::Region::Rail,
             "rail-settings",
             gpui_kit_assets::IconName::Settings,
             false,
@@ -462,7 +464,7 @@ impl Workspace {
                 tr!("shell.tools_collapse"),
             )
         };
-        let names = ui::bar_icon_button(tokens, "rail-names", icon, false)
+        let names = ui::region_icon_button(tokens, ui::Region::Rail, "rail-names", icon, false)
             .tooltip(tip)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
         let named = !self.narrow.get() && !self.paper_is_open() && !self.slides_open();

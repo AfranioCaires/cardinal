@@ -198,7 +198,7 @@ impl Workspace {
                             .child(ui::icon_sized(
                                 p.icon(),
                                 if on { tokens.text } else { tokens.text_muted },
-                                ui::IconSize::Inline,
+                                ui::Region::ListRow,
                             ))
                             .child(p.label()),
                     )

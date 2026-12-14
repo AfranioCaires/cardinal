@@ -2,6 +2,7 @@
 //! the selected block's thread or starts one on it.
 
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::project::{Comment, Project};
 use cardinal_i18n::tr;
@@ -196,7 +197,7 @@ impl Workspace {
                                     .child(ui::icon_sized(
                                         icon,
                                         tokens.text_muted,
-                                        ui::IconSize::Inline,
+                                        ui::Region::ListRow,
                                     ))
                                     .child(
                                         div()
@@ -368,5 +369,5 @@ impl Workspace {
 fn small_ghost(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Button {
     ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
         .px(px(SPACE_8))
-        .label(label)
+        .caption(label)
 }

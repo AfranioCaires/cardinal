@@ -89,7 +89,7 @@ impl Workspace {
                 d.child(ui::icon_sized(
                     IconName::Check,
                     tokens.accent_text,
-                    ui::IconSize::Inline,
+                    ui::Region::ListRow,
                 ))
             }))
             .child(
@@ -156,7 +156,7 @@ impl Workspace {
                     .prefix(ui::icon_sized(
                         IconName::Search,
                         tokens.text_muted,
-                        ui::IconSize::Inline,
+                        ui::Region::Field,
                     ))
                     .suffix(
                         div()

@@ -65,7 +65,7 @@ pub(crate) fn menu_row(
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(tokens.text)
-                .child(ui::icon_sized(icon, tokens.text_muted, ui::IconSize::Panel))
+                .child(ui::icon_sized(icon, tokens.text_muted, ui::Region::Menu))
                 .child(div().flex_1().min_w(px(0.0)).truncate().child(label))
                 .children(trailing),
         )
@@ -318,7 +318,7 @@ impl Workspace {
                     ui::icon_sized(
                         IconName::ChevronRight,
                         tokens.text_muted,
-                        ui::IconSize::Small,
+                        ui::Region::Indicator,
                     )
                     .into_any_element()
                 });
@@ -385,7 +385,7 @@ impl Workspace {
                     .prefix(crate::ui::icon_sized(
                         IconName::Search,
                         tokens.text_muted,
-                        crate::ui::IconSize::Inline,
+                        crate::ui::Region::Field,
                     ))
                     .aria_label(tr!("paper.insert.search_project")),
             ),

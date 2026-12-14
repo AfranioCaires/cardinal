@@ -269,15 +269,14 @@ impl Workspace {
                     ),
                 ],
             )))
-            .child(
-                div().px(px(SPACE_4)).mt(px(SPACE_12)).child(
-                    ui::dialog_button(tokens, "peek-open", tr!("start.open_copy"), Kind::Primary)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.close_peek(cx);
-                            this.new_from_template(template, cx)
-                        })),
+            .child(div().px(px(SPACE_4)).mt(px(SPACE_12)).child(
+                ui::button(tokens, "peek-open", tr!("start.open_copy"), Kind::Primary).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.close_peek(cx);
+                        this.new_from_template(template, cx)
+                    }),
                 ),
-            )
+            ))
             .into_any_element()
     }
 
@@ -326,14 +325,15 @@ impl Workspace {
                     .flex()
                     .gap(px(SPACE_8))
                     .child(
-                        ui::dialog_button(tokens, "peek-open", tr!("start.open"), Kind::Primary)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                        ui::button(tokens, "peek-open", tr!("start.open"), Kind::Primary).on_click(
+                            cx.listener(move |this, _, _, cx| {
                                 this.close_peek(cx);
                                 this.open_path(&open, cx)
-                            })),
+                            }),
+                        ),
                     )
                     .child(
-                        ui::dialog_button(
+                        ui::button(
                             tokens,
                             "peek-reveal",
                             tr!("start.show_in_folder"),
@@ -539,16 +539,11 @@ impl Workspace {
                             .children(rows),
                     )
                     .child(
-                        ui::dialog_button(
-                            tokens,
-                            "peek-use",
-                            tr!("start.use_template"),
-                            Kind::Primary,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.close_peek(cx);
-                            this.new_paper_doc(&slug, cx)
-                        })),
+                        ui::button(tokens, "peek-use", tr!("start.use_template"), Kind::Primary)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.close_peek(cx);
+                                this.new_paper_doc(&slug, cx)
+                            })),
                     ),
             );
         deferred(

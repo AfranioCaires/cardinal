@@ -6,10 +6,11 @@
 
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     div, px, svg, AnyElement, App, AppContext as _, BoxShadow, ElementId, Entity, FontWeight,
-    IntoElement, KeyDownEvent, Length, ParentElement, Pixels, Rgba, Role, ScrollStrategy,
-    SharedString, Styled, Subscription, Window,
+    InteractiveElement as _, IntoElement, KeyDownEvent, Length, ParentElement, Pixels, RenderOnce,
+    Rgba, Role, ScrollStrategy, SharedString, Styled, Subscription, Window,
 };
 use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::{Input, InputState, NumberInput, Textarea, TextareaState};
@@ -19,12 +20,14 @@ use gpui_component::select::{Select, SelectEvent, SelectItem, SelectState};
 use gpui_component::switch::Switch;
 use gpui_component::tab::{Tab, TabBar};
 use gpui_component::IndexPath;
-use gpui_component::{Disableable, Icon, Selectable, Sizable};
+use gpui_component::{Disableable, FocusableExt as _, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
-pub use crate::theme::tokens::{Component, Control, Elevation, IconSize, TextRole};
-use crate::theme::tokens::{SPACE_12, SPACE_6};
+pub use crate::theme::tokens::{Component, Control, Elevation, Region, TextRole};
+use crate::theme::tokens::{BORDER, FOCUS_RING, SPACE_10, SPACE_6, SPACE_8};
 use crate::theme::{Tokens, MONO_FONT};
+
+pub mod dialog;
 
 // The screens adopt these helpers batch by batch; until then some have no caller.
 #[allow(dead_code)]
@@ -72,22 +75,23 @@ pub fn shadow(tokens: &Tokens, elevation: Elevation) -> Vec<BoxShadow> {
     elevation.shadows(tokens)
 }
 
-/// The size to give a kit button so its icon is drawn at `icon`: the kit draws the icon at three quarters of it.
-pub fn icon_scale(icon: IconSize) -> gpui_component::Size {
-    gpui_component::Size::Size(px(icon.px() / 0.75))
+/// The size to give a kit button so its icon is drawn at the step of `region`: the kit draws the icon at three
+/// quarters of it.
+fn icon_scale(region: Region) -> gpui_component::Size {
+    gpui_component::Size::Size(px(region.icon().px() / 0.75))
 }
 
-/// An icon at one of the design system's [`IconSize`]s, tinted `color`; never shrinks inside a flex row.
+/// An icon at the step of the [`Region`] it sits in, tinted `color`; never shrinks inside a flex row.
 ///
-/// The icon fills a square slot of `size`, drawn at the slot times its [`crate::assets::Optics`] in whole pixels and
-/// shifted so that its ink sits on the slot's centre.
-pub fn icon_sized(name: IconName, color: Rgba, size: IconSize) -> impl IntoElement {
-    mark_sized(&name.path(), color, size)
+/// The icon fills a square slot of that size, drawn at the slot times its [`crate::assets::Optics`] in whole pixels
+/// and shifted so that its ink sits on the slot's centre.
+pub fn icon_sized(name: IconName, color: Rgba, region: Region) -> impl IntoElement {
+    mark_sized(&name.path(), color, region)
 }
 
 /// An [`icon_sized`] for any served SVG, such as a database's mark under `brands/`.
-pub fn mark_sized(path: &str, color: Rgba, size: IconSize) -> impl IntoElement {
-    let slot = size.px();
+pub fn mark_sized(path: &str, color: Rgba, region: Region) -> impl IntoElement {
+    let slot = region.icon().px();
     let fitted = crate::assets::optics(path).fit(slot);
     div()
         .size(px(slot))
@@ -105,6 +109,66 @@ pub fn mark_sized(path: &str, color: Rgba, size: IconSize) -> impl IntoElement {
                 .top(px(fitted.dy))
                 .text_color(color),
         )
+}
+
+/// An [`icon_sized`] tinted with the text color it inherits, so it follows its control's idle, hovered, pressed and
+/// disabled colors.
+#[derive(IntoElement)]
+pub struct Glyph {
+    name: IconName,
+    region: Region,
+}
+
+pub fn glyph(name: IconName, region: Region) -> Glyph {
+    Glyph { name, region }
+}
+
+impl RenderOnce for Glyph {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let color = Rgba::from(window.text_style().color);
+        icon_sized(self.name, color, self.region)
+    }
+}
+
+/// The face of a text button: its label in the control type, and an icon before it at the button's step. The kit
+/// sets a `small` button's text at 0.875 rem and its icon at 14 px, both off the type and icon scales, so the face is
+/// drawn here as children.
+pub trait Face: ParentElement + Sized {
+    /// Sets the label, which is also what a screen reader announces.
+    fn caption(self, label: impl Into<SharedString>) -> Self;
+    /// Sets an icon and the label.
+    fn icon_caption(self, name: IconName, label: impl Into<SharedString>) -> Self;
+    /// Sets the label of a status bar button, in the label type.
+    fn small_caption(self, label: impl Into<SharedString>) -> Self;
+}
+
+impl Face for Button {
+    fn caption(self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.accessibility_label(label.clone()).child(
+            div()
+                .min_w(px(0.0))
+                .truncate()
+                .text_size(text_size(TextRole::Control))
+                .line_height(line_height(TextRole::Control))
+                .font_weight(TextRole::Control.style().weight)
+                .child(label),
+        )
+    }
+
+    fn icon_caption(self, name: IconName, label: impl Into<SharedString>) -> Self {
+        self.child(glyph(name, Region::Button)).caption(label)
+    }
+
+    fn small_caption(self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.accessibility_label(label.clone()).child(
+            div()
+                .text_size(text_size(TextRole::Label))
+                .line_height(line_height(TextRole::Label))
+                .child(label),
+        )
+    }
 }
 
 /// Rows a PageUp or PageDown moves in a list.
@@ -165,10 +229,24 @@ pub fn keycap(tokens: &Tokens, keys: &str) -> Kbd {
         .text_color(tokens.text_muted)
 }
 
-/// A single-line text field on `state`, as tall as a button. The Kit sizes its fields in rems (20 px at `small`), so
-/// the height is set here. Every text field of the app comes from here or from [`textarea`].
+/// The kit size of a field whose text is the control type: the kit sets a custom-sized field's text at 0.875 of it.
+fn field_size() -> gpui_component::Size {
+    gpui_component::Size::Size(px(TextRole::Control.style().size / 0.875))
+}
+
+/// A single-line text field on `state`, as tall as a button, with the control type and the book's 8 px inset
+/// (`.fi`).
+///
+/// The kit's `Input::h` only sizes a multi-line field and its sizes are in rems (19.5 px at `small`), so the height
+/// goes through `Styled::h`, which the field applies after its own. Every text field of the app comes from here or
+/// from [`textarea`].
 pub fn input(state: &Entity<InputState>) -> Input {
-    Input::new(state).small().h(height(Control::Input))
+    let input = Input::new(state).small();
+    Styled::h(input, height(Control::Input))
+        .px(px(SPACE_8))
+        .border_color(crate::theme::live().field_edge)
+        .text_size(text_size(TextRole::Control))
+        .line_height(line_height(TextRole::Control))
 }
 
 /// The heights of a [`textarea`].
@@ -186,7 +264,10 @@ pub enum Lines {
 
 /// A multi-line text field on `state`, at one of the fixed heights.
 pub fn textarea(state: &Entity<TextareaState>, lines: Lines) -> Textarea {
-    let area = Textarea::new(state).small();
+    let area = Textarea::new(state)
+        .small()
+        .text_size(text_size(TextRole::Control))
+        .line_height(line_height(TextRole::Control));
     match lines {
         Lines::Auto => area,
         Lines::Short => area.h(px(72.0)),
@@ -201,9 +282,12 @@ pub fn inline_textarea(state: &Entity<TextareaState>) -> Textarea {
     Textarea::new(state).appearance(false)
 }
 
-/// A numeric field on `state`, as tall as a text field.
+/// A numeric field on `state`, as tall as a text field and in the same type.
 pub fn number_input(state: &Entity<InputState>) -> NumberInput {
-    NumberInput::new(state).small().h(height(Control::Input))
+    NumberInput::new(state)
+        .with_size(field_size())
+        .h(height(Control::Input))
+        .border_color(crate::theme::live().field_edge)
 }
 
 /// The looks a button can have. The set is closed: a screen picks one, and the size, the type and the corners follow
@@ -237,26 +321,44 @@ const ICON_BUTTON_SMALL: f32 = 24.0;
 
 /// The one place a button is made: every button of the app comes from here or from a helper that calls it. Callers
 /// add the content, the color and the layout, never a height, a text size or a corner radius.
+///
+/// Focus shows only when it came from the keyboard, as a 2 px ring in the focus color drawn on the button's own edge:
+/// outlined buttons widen their border, the others carry a clear 2 px border that only takes the color. Their padding
+/// makes up for it, so every text button keeps the book's 10 px inset.
 pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSize) -> Button {
-    let button = Button::new(id);
-    let button = match variant {
-        ButtonVariant::Primary => button.primary(),
-        ButtonVariant::Secondary => button.outline(),
-        ButtonVariant::Danger => button.danger().outline(),
-        ButtonVariant::Ghost | ButtonVariant::Icon | ButtonVariant::Surface => button.ghost(),
+    let ring = crate::theme::live().ring;
+    let button = Button::new(id).focus_ring(false);
+    let (button, edge) = match variant {
+        ButtonVariant::Primary => (button.primary(), 0.0),
+        ButtonVariant::Secondary => (button.outline(), BORDER),
+        ButtonVariant::Danger => (button.danger().outline(), BORDER),
+        ButtonVariant::Ghost | ButtonVariant::Icon | ButtonVariant::Surface => {
+            (button.ghost(), 0.0)
+        }
     };
+    let button = if edge > 0.0 {
+        button.focus_visible(move |style| style.border_2().border_color(ring))
+    } else {
+        button
+            .border_2()
+            .border_color(gpui::transparent_black())
+            .focus_visible(move |style| style.border_color(ring))
+    };
+    let inset = px(SPACE_10 - if edge > 0.0 { edge } else { FOCUS_RING });
     match (variant, size) {
         (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
         (ButtonVariant::Icon, ButtonSize::Default) => button
-            .with_size(icon_scale(IconSize::Panel))
+            .with_size(icon_scale(Region::Button))
             .size(height(Control::IconButton))
             .flex_none(),
-        (ButtonVariant::Icon, ButtonSize::Small) => {
-            button.xsmall().size(px(ICON_BUTTON_SMALL)).flex_none()
-        }
+        (ButtonVariant::Icon, ButtonSize::Small) => button
+            .with_size(icon_scale(Region::Indicator))
+            .size(px(ICON_BUTTON_SMALL))
+            .flex_none(),
         (_, ButtonSize::Default) => button
             .small()
             .h(height(Control::Button))
+            .px(inset)
             .text_size(text_size(TextRole::Control))
             .max_w_full(),
         (_, ButtonSize::Small) => button.xsmall().compact(),
@@ -288,7 +390,7 @@ pub fn button(
     label: impl Into<SharedString>,
     kind: Kind,
 ) -> Button {
-    control(id, kind.variant(), ButtonSize::Default).label(label)
+    control(id, kind.variant(), ButtonSize::Default).caption(label)
 }
 
 /// A text button that, unless `enabled`, is disabled; the caller attaches `on_click` only when enabled.
@@ -312,22 +414,6 @@ pub fn button_with(
     content(control(id, kind.variant(), ButtonSize::Default))
 }
 
-/// Adds an icon and a label to `button`. The kit draws the icon of a `small` button at its own 14 pixels, off the
-/// [`IconSize`] scale, so the icon is a child drawn at [`IconSize::Inline`]; `color` tints it, as the kit's own
-/// would be tinted by the button's state.
-pub fn with_icon_label(
-    button: Button,
-    name: IconName,
-    color: Rgba,
-    label: impl Into<SharedString>,
-) -> Button {
-    let label = label.into();
-    button
-        .accessibility_label(label.clone())
-        .child(icon_sized(name, color, IconSize::Inline))
-        .child(label)
-}
-
 /// A square icon button, pressed when `active` (for toggled tools and panels). Callers add a
 /// `tooltip`, which is also the name a screen reader announces.
 pub fn icon_button(
@@ -339,14 +425,15 @@ pub fn icon_button(
     icon_button_if(tokens, id, name, active, true)
 }
 
-/// An [`icon_button`] for the title bar, a toolbar or a rail, where icons are [`IconSize::Bar`].
-pub fn bar_icon_button(
+/// An [`icon_button`] whose icon takes the step of `region`, for the title bar, a panel header or the rail.
+pub fn region_icon_button(
     tokens: &Tokens,
+    region: Region,
     id: impl Into<ElementId>,
     name: IconName,
     active: bool,
 ) -> Button {
-    icon_button(tokens, id, name, active).with_size(icon_scale(IconSize::Bar))
+    icon_button(tokens, id, name, active).with_size(icon_scale(region))
 }
 
 /// An [`icon_button`] that is disabled unless `enabled`.
@@ -391,16 +478,6 @@ pub fn face_button(
 /// or `accessibility_label`, a screen reader reads its text content.
 pub fn plain_button(id: impl Into<ElementId>) -> Button {
     control(id, ButtonVariant::Surface, ButtonSize::Default)
-}
-
-/// A text button sized for a dialog's footer.
-pub fn dialog_button(
-    tokens: &Tokens,
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    kind: Kind,
-) -> Button {
-    button(tokens, id, label, kind).px(px(SPACE_12))
 }
 
 /// A small heading that separates groups of fields in a panel.
@@ -479,25 +556,38 @@ pub fn toggle(
         .into_any_element()
 }
 
-/// A full-width segmented control showing `options` with the one at `selected` raised.
+/// A full-width segmented control showing `options` with the one at `selected` raised and edged in
+/// [`crate::theme::control_edge`], so the choice stands 3:1 off the track (the book's `.sg span.on`).
 ///
 /// `on_pick` receives the clicked index, including when it is the current one.
 pub fn segmented(
-    _tokens: &Tokens,
+    tokens: &Tokens,
     id: &str,
     options: &[&str],
     selected: usize,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let symbolic = options.iter().all(|o| !o.chars().any(char::is_alphabetic));
+    let edge = crate::theme::control_edge(tokens);
+    // The kit paints the selected pill as an inner layer that takes no style and has no edge; an inset ring on the
+    // selected tab outlines it, where an outer one would fill the transparent tab.
+    let raised = vec![BoxShadow {
+        color: edge.into(),
+        offset: gpui::point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: px(BORDER),
+        inset: true,
+    }];
     TabBar::new(SharedString::from(id.to_string()))
         .segmented()
         .small()
         .w_full()
         .selected_index(selected)
         .on_click(move |index, window, cx| on_pick(*index, window, cx))
-        .children(options.iter().map(|o| {
-            let tab = Tab::new().label(SharedString::from(o.to_string()));
+        .children(options.iter().enumerate().map(|(i, o)| {
+            let tab = Tab::new()
+                .label(SharedString::from(o.to_string()))
+                .when(i == selected, |tab| tab.shadow(raised.clone()));
             if symbolic {
                 tab.font_family(MONO_FONT)
             } else {
@@ -604,6 +694,8 @@ pub fn select(
         .small()
         .w(width)
         .h(height(Control::Select))
+        .border_color(crate::theme::live().field_edge)
+        .text_size(text_size(TextRole::Control))
         .menu_width(width)
         .accessibility_label(name)
         .into_any_element()
@@ -612,7 +704,65 @@ pub fn select(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, InteractiveElement as _, Render, TestAppContext, VisualTestContext};
+    use gpui::{Context, Render, TestAppContext, VisualTestContext};
+
+    /// Every source file of the crate, as its path under `src/` with `/` separators, and its text.
+    fn sources() -> Vec<(String, String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![root.clone()];
+        let mut found = Vec::new();
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let name = path
+                        .strip_prefix(&root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    found.push((name, std::fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
+        assert!(found.len() > 100, "found only {} files", found.len());
+        found
+    }
+
+    /// The files of `sources` that contain `needle` outside `allowed`.
+    fn offenders(needle: &str, allowed: &[&str]) -> Vec<String> {
+        sources()
+            .into_iter()
+            .filter(|(name, text)| !allowed.contains(&name.as_str()) && text.contains(needle))
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    #[test]
+    fn every_dialog_is_framed_by_the_dialog_module() {
+        let me = "ui.rs";
+        assert_eq!(
+            offenders("window.open_dialog(", &["shell/modal.rs", me]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            offenders("gpui_component::dialog", &["ui/dialog.rs", me]),
+            Vec::<String>::new()
+        );
+        assert_eq!(offenders("dialog_button(", &[me]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn icons_take_their_size_from_the_region_they_sit_in() {
+        let allowed = ["ui.rs", "theme/tokens.rs", "assets/measure.rs"];
+        assert_eq!(offenders("IconSize::", &allowed), Vec::<String>::new());
+        assert_eq!(offenders("icon_scale(", &allowed), Vec::<String>::new());
+        assert_eq!(
+            offenders("with_icon_label(", &allowed),
+            Vec::<String>::new()
+        );
+    }
     use std::{cell::Cell, rc::Rc};
 
     thread_local! {

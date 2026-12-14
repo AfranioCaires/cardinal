@@ -1,6 +1,7 @@
 //! The side panel of a paper: its properties (or those of the selected diagram block), its comments and its text.
 
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use cardinal_core::paper::{edit, Align, BlockId, BlockKind, Cover, Linked, Paper, Status};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_i18n::tr;
@@ -143,7 +144,7 @@ pub(super) fn select(
                 .child(ui::icon_sized(
                     IconName::ChevronDown,
                     tokens.text_muted,
-                    ui::IconSize::Small,
+                    ui::Region::Indicator,
                 )),
         )
         .dropdown_menu(move |popup, _, _| menu(popup))
@@ -178,10 +179,7 @@ fn action(id: &'static str, icon: IconName, label: &'static str, outline: bool) 
     } else {
         ui::ButtonVariant::Ghost
     };
-    ui::control(id, variant, ui::ButtonSize::Default)
-        .px(px(SPACE_8))
-        .icon(Icon::new(icon))
-        .label(label)
+    ui::control(id, variant, ui::ButtonSize::Default).icon_caption(icon, label)
 }
 
 impl Workspace {
@@ -399,7 +397,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::Image,
                         tokens.text_muted,
-                        ui::IconSize::Inline,
+                        ui::Region::ListRow,
                     ))
                     .child(
                         div()
@@ -429,8 +427,7 @@ impl Workspace {
                         ui::ButtonVariant::Secondary,
                         ui::ButtonSize::Default,
                     )
-                    .px(px(SPACE_8))
-                    .label(tr!("paper.props.logo_pick"))
+                    .caption(tr!("paper.props.logo_pick"))
                     .on_click(cx.listener(|this, _, _, cx| this.pick_logo(cx))),
                 )
                 .into_any_element(),
@@ -549,7 +546,7 @@ impl Workspace {
                     IconName::Unlink
                 },
                 tokens.text_muted,
-                ui::IconSize::Inline,
+                ui::Region::ListRow,
             ))
             .child(if found {
                 tr!("paper.props.linked")
@@ -770,7 +767,7 @@ impl Workspace {
                     label.child(ui::icon_sized(
                         IconName::Check,
                         tokens.text_muted,
-                        ui::IconSize::Small,
+                        ui::Region::Indicator,
                     ))
                 });
             grid = grid.child(

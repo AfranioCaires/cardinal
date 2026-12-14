@@ -255,7 +255,7 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                     crate::ui::icon_sized(
                         IconName::Check,
                         foreground.into(),
-                        crate::ui::IconSize::Small,
+                        crate::ui::Region::Indicator,
                     )
                 };
                 let badge = gpui::div()

@@ -404,7 +404,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 IconName::Link,
                 tokens.text_muted,
-                ui::IconSize::Inline,
+                ui::Region::ListRow,
             ))
             .child(if found.is_some() {
                 tr!("slides.linked")
@@ -464,7 +464,7 @@ impl Workspace {
                                 IconName::Eye
                             },
                             tokens.text_muted,
-                            ui::IconSize::Inline,
+                            ui::Region::ListRow,
                         ))
                         .child(
                             div()

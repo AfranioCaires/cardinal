@@ -154,7 +154,7 @@ impl Workspace {
                 .child(ui::icon_sized(
                     gpui_kit_assets::IconName::Replace,
                     tokens.text_muted,
-                    ui::IconSize::Inline,
+                    ui::Region::Field,
                 ))
                 .child(
                     div().flex_1().min_w(px(0.0)).child(

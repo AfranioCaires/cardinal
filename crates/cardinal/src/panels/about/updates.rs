@@ -2,9 +2,9 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Styled};
 use gpui_kit_assets::IconName;
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_24};
+use crate::theme::tokens::{SPACE_10, SPACE_12};
 use crate::theme::Tokens;
-use crate::ui::{self, Component, Control, IconSize, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, Component, Control, Kind, Region, TextRole, TextRoleExt as _};
 use crate::update::State;
 use crate::workspace::Workspace;
 
@@ -118,7 +118,6 @@ impl Workspace {
             _ => None,
         };
         div()
-            .mx(px(SPACE_24))
             .p(px(SPACE_12))
             .rounded(ui::radius(Component::Control))
             .bg(tokens.panel)
@@ -132,7 +131,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(SPACE_10))
-                    .child(ui::icon_sized(icon, color, IconSize::Panel))
+                    .child(ui::icon_sized(icon, color, Region::Dialog))
                     .child(
                         div()
                             .flex_1()

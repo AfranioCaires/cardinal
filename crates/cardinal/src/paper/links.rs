@@ -2,7 +2,8 @@
 //! follows a link, scrolling to its target and offering the way back, and a link to nothing offers a new target or to
 //! be removed.
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,6 @@ use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Context, FontWeight,
     Pixels, Point, SharedString, Window,
 };
-use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use super::insert::{chip, menu_panel, menu_row};
@@ -350,15 +350,9 @@ impl Workspace {
                     .top(px(52.0))
                     .left(px(12.0))
                     .child(
-                        ui::button(
-                            tokens,
-                            "paper-link-back",
-                            tr!("paper.link.back"),
-                            Kind::Quiet,
-                        )
-                        .icon(Icon::new(IconName::ArrowLeft))
-                        .h(ui::height(ui::Control::Button))
-                        .px(px(SPACE_10))
+                        ui::button_with(tokens, "paper-link-back", Kind::Quiet, |button| {
+                            button.icon_caption(IconName::ArrowLeft, tr!("paper.link.back"))
+                        })
                         .on_click(cx.listener(|this, _, _, cx| this.paper_go_back(cx))),
                     )
                     .into_any_element(),
@@ -406,7 +400,7 @@ impl Workspace {
                         .prefix(ui::icon_sized(
                             IconName::Search,
                             tokens.text_muted,
-                            ui::IconSize::Inline,
+                            ui::Region::Field,
                         ))
                         .aria_label(tr!("paper.link.search")),
                 ),
@@ -458,9 +452,7 @@ impl Workspace {
     ) -> AnyElement {
         let button = |id: &'static str, icon: IconName, label: &'static str| {
             ui::control(id, ui::ButtonVariant::Secondary, ui::ButtonSize::Default)
-                .px(px(SPACE_8))
-                .icon(Icon::new(icon))
-                .label(label)
+                .icon_caption(icon, label)
         };
         let panel =
             menu_panel(tokens, "paper-link-broken", 300.0)
@@ -475,7 +467,7 @@ impl Workspace {
                         .child(ui::icon_sized(
                             IconName::TriangleAlert,
                             tokens.danger,
-                            ui::IconSize::Inline,
+                            ui::Region::Dialog,
                         ))
                         .child(tr!("paper.link.broken_title")),
                 )

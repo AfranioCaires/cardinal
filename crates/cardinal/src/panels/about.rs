@@ -5,11 +5,9 @@ use gpui::{
 use gpui_kit_assets::IconName;
 
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{
-    SPACE_10, SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
-};
+use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_4, SPACE_6, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Component, Control, IconSize, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, Component, Control, Kind, Region, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
 /// The update panel: checking, downloading and installing a new release.
@@ -171,7 +169,7 @@ impl Workspace {
             .items_center()
             .gap(px(SPACE_8))
             .child(
-                ui::dialog_button(tokens, "about-copy", tr!("about.copy_version"), Kind::Quiet)
+                ui::dialog::action(tokens, "about-copy", tr!("about.copy_version"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(version_line()));
                         this.say(tr!("about.version_copied"), crate::workspace::Tone::Ok);
@@ -179,40 +177,31 @@ impl Workspace {
                     })),
             )
             .child(
-                ui::dialog_button(tokens, "about-site", tr!("about.project_page"), Kind::Quiet)
-                    .gap(px(SPACE_6))
-                    .child(ui::icon_sized(
-                        IconName::ExternalLink,
-                        tokens.text_muted,
-                        IconSize::Status,
-                    ))
+                ui::dialog::action(tokens, "about-site", tr!("about.project_page"), Kind::Quiet)
+                    .child(ui::glyph(IconName::ExternalLink, Region::Indicator))
                     .on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))),
             )
     }
 
-    /// The content of the about dialog: header, update card, details and the links with the close button.
+    /// The content of the about dialog: header, update card and details.
     pub(crate) fn about_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let footer = self
-            .about_links(tokens, cx)
-            .px(px(SPACE_24))
-            .pt(px(SPACE_10))
-            .pb(px(SPACE_20))
-            .child(div().flex_1())
-            .child(
-                ui::dialog_button(tokens, "about-close", tr!("about.close"), Kind::Primary)
-                    .on_click(cx.listener(|this, _, window, cx| this.close_about(window, cx))),
-            );
-        div()
-            .flex()
-            .flex_col()
-            .child(
-                self.about_header(tokens)
-                    .px(px(SPACE_24))
-                    .pt(px(SPACE_24))
-                    .pb(px(SPACE_16)),
-            )
+        ui::dialog::body()
+            .child(self.about_header(tokens))
             .children(self.about_updates(tokens, cx))
-            .child(self.about_details(tokens).mx(px(SPACE_24)).mt(px(SPACE_12)))
-            .child(footer)
+            .child(self.about_details(tokens))
+    }
+
+    /// The links on the left and Close.
+    pub(crate) fn about_footer(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> ui::dialog::Footer {
+        ui::dialog::footer()
+            .aside(self.about_links(tokens, cx))
+            .main(
+                ui::dialog::action(tokens, "about-close", tr!("about.close"), Kind::Primary)
+                    .on_click(cx.listener(|this, _, window, cx| this.close_about(window, cx))),
+            )
     }
 }

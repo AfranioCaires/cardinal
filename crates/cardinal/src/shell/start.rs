@@ -1,6 +1,7 @@
 use crate::theme::tokens::{
     SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_24, SPACE_32, SPACE_4, SPACE_6, SPACE_8,
 };
+use crate::ui::Face as _;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
@@ -9,7 +10,6 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use crate::theme::{Tokens, DISPLAY_FONT};
@@ -318,13 +318,9 @@ impl Workspace {
         parts::no_result(
             tokens,
             query,
-            ui::button(
-                tokens,
-                "start-clear",
-                tr!("start.clear_search"),
-                ui::Kind::Quiet,
-            )
-            .icon(Icon::new(IconName::X))
+            ui::button_with(tokens, "start-clear", ui::Kind::Quiet, |button| {
+                button.icon_caption(IconName::X, tr!("start.clear_search"))
+            })
             .on_click(cx.listener(|this, _, window, cx| {
                 this.start
                     .search
@@ -851,7 +847,7 @@ impl Workspace {
                                 .items_center()
                                 .gap(px(SPACE_8))
                                 .min_w(px(0.0))
-                                .child(ui::icon_sized(icon, tint, ui::IconSize::Panel))
+                                .child(ui::icon_sized(icon, tint, ui::Region::ListRow))
                                 .when(!narrow, |d| d.child(label)),
                         )
                         .when(!narrow, |d| {
@@ -978,17 +974,14 @@ impl Workspace {
                         .w(px(if narrow { 260.0 } else { 380.0 }))
                         .flex_none()
                         .child(ui::input(&self.start.search).cleanable(true).prefix(
-                            ui::icon_sized(
-                                IconName::Search,
-                                tokens.text_muted,
-                                ui::IconSize::Inline,
-                            ),
+                            ui::icon_sized(IconName::Search, tokens.text_muted, ui::Region::Field),
                         )),
                 )
                 .child(
-                    ui::button(tokens, "start-import", tr!("start.import"), ui::Kind::Quiet)
-                        .icon(Icon::new(IconName::Upload))
-                        .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
+                    ui::button_with(tokens, "start-import", ui::Kind::Quiet, |button| {
+                        button.icon_caption(IconName::Upload, tr!("start.import"))
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
                 );
         div().flex_none().child(caption).child(header)
     }
@@ -1011,7 +1004,7 @@ impl Workspace {
                 .child(ui::icon_sized(
                     IconName::Clock,
                     tokens.text,
-                    ui::IconSize::Bar,
+                    ui::Region::Card,
                 ))
                 .child(
                     div()

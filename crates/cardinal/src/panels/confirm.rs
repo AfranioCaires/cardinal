@@ -1,13 +1,15 @@
 //! Modal confirmation dialog.
 //!
 //! Callers build a [`Confirm`] and hand it to `Workspace::ask`; the chosen button index (or the cancel index for Escape or a backdrop click) is passed to the stored action, which runs once after the dialog closes.
-//! The kit's dialog owns focus, Escape and the backdrop. Enter picks the last choice, so the primary button is listed last and [`Kind::Danger`] buttons sit on the left.
-use gpui::{div, prelude::*, px, Context, IntoElement, SharedString, Styled, Window};
+//! The kit's dialog owns focus, Escape and the backdrop. Enter picks the last choice. The committing button is drawn on
+//! the right: the [`Kind::Primary`] one, or else the [`Kind::Danger`] one, which sits on the left when a primary
+//! button exists.
+use gpui::{div, prelude::*, Context, IntoElement, SharedString, Window};
 
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_16, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
+use crate::ui::dialog::{self, Footer};
+use crate::ui::Kind;
 use crate::workspace::Workspace;
 
 type Action = Box<dyn FnOnce(&mut Workspace, usize, &mut Window, &mut Context<Workspace>)>;
@@ -79,43 +81,40 @@ impl Workspace {
         self.answer(main, window, cx);
     }
 
-    /// The detail text and the buttons of the open confirmation.
-    pub(crate) fn confirm_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The detail text of the open confirmation.
+    pub(crate) fn confirm_body(&self, tokens: &Tokens, _: &mut Context<Self>) -> impl IntoElement {
         let Some(confirm) = self.confirm.as_ref() else {
             return div();
         };
-        let (mut left, mut right) = (Vec::new(), Vec::new());
+        dialog::body().child(dialog::description(
+            tokens,
+            SharedString::from(confirm.detail.clone()),
+        ))
+    }
+
+    /// The buttons of the open confirmation, the committing one on the right.
+    pub(crate) fn confirm_footer(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<Footer> {
+        let confirm = self.confirm.as_ref()?;
+        let primary = confirm
+            .choices
+            .iter()
+            .any(|&(_, kind)| kind == Kind::Primary);
+        let mut footer = dialog::footer();
         for (i, &(label, kind)) in confirm.choices.iter().enumerate() {
-            let button = ui::dialog_button(
+            let button = dialog::action(
                 tokens,
                 SharedString::from(format!("confirm-{i}")),
                 label,
                 kind,
             )
             .on_click(cx.listener(move |this, _, window, cx| this.answer(Some(i), window, cx)));
-            match kind {
-                Kind::Danger => left.push(button),
-                _ => right.push(button),
-            }
+            footer = match kind {
+                Kind::Primary => footer.main(button),
+                Kind::Danger if primary => footer.aside(button),
+                Kind::Danger => footer.main(button),
+                Kind::Quiet => footer.action(button),
+            };
         }
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(SPACE_16))
-            .child(
-                div()
-                    .text_role(TextRole::Body)
-                    .text_color(tokens.text_muted)
-                    .child(SharedString::from(confirm.detail.clone())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(SPACE_8))
-                    .children(left)
-                    .child(div().flex_1())
-                    .children(right),
-            )
+        Some(footer)
     }
 }

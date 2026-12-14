@@ -33,7 +33,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::Settings,
                         tokens.text_muted,
-                        ui::IconSize::Panel,
+                        ui::Region::Card,
                     ))
                     .when(!narrow, |d| d.child(tr!("start.settings"))),
             )

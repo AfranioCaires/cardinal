@@ -469,7 +469,7 @@ impl Workspace {
                             .child(ui::icon_sized(
                                 IconName::ScanEye,
                                 tokens.text_faint,
-                                ui::IconSize::Small,
+                                ui::Region::Indicator,
                             ))
                             .child(
                                 div()
@@ -498,7 +498,7 @@ impl Workspace {
                                 IconName::ChevronRight
                             },
                             tokens.text_faint,
-                            ui::IconSize::Small,
+                            ui::Region::Indicator,
                         ))
                     });
                 let name: AnyElement = match rename.filter(|(editing, _)| **editing == id) {

@@ -120,9 +120,15 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .child(
-                    ui::bar_icon_button(tokens, "side-show", IconName::PanelRight, false)
-                        .tooltip(tr!("side.show_panel"))
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
+                    ui::region_icon_button(
+                        tokens,
+                        ui::Region::PanelHeader,
+                        "side-show",
+                        IconName::PanelRight,
+                        false,
+                    )
+                    .tooltip(tr!("side.show_panel"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
                 .into_any_element();
             return vec![canvas, reopen];
@@ -247,9 +253,15 @@ impl Workspace {
             )
             .when(!paper, |header| {
                 header.child(
-                    ui::bar_icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
-                        .tooltip(tr!("side.hide_panel"))
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
+                    ui::region_icon_button(
+                        tokens,
+                        ui::Region::PanelHeader,
+                        "side-hide",
+                        IconName::PanelRightClose,
+                        false,
+                    )
+                    .tooltip(tr!("side.hide_panel"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
             });
         let rail = Toolbar::new("side-rail")
@@ -265,8 +277,9 @@ impl Workspace {
             .border_l_1()
             .border_color(tokens.hairline)
             .children(panels.into_iter().map(|side| {
-                ui::bar_icon_button(
+                ui::region_icon_button(
                     tokens,
+                    ui::Region::PanelHeader,
                     SharedString::from(format!("side-{side:?}")),
                     icon(side),
                     side == shown,
@@ -284,9 +297,15 @@ impl Workspace {
             }))
             .when(paper, |rail| {
                 rail.child(div().flex_1()).child(
-                    ui::bar_icon_button(tokens, "side-hide", IconName::PanelRightClose, false)
-                        .tooltip(tr!("side.hide_panel"))
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
+                    ui::region_icon_button(
+                        tokens,
+                        ui::Region::PanelHeader,
+                        "side-hide",
+                        IconName::PanelRightClose,
+                        false,
+                    )
+                    .tooltip(tr!("side.hide_panel"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
                 )
             });
         let body = match shown {

@@ -266,7 +266,7 @@ impl Workspace {
                         .w_full()
                         .flex_1()
                         .justify_start()
-                        .label(text)
+                        .caption(text)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(doc) = this.doc_mut() {
                                 doc.field = if doc.field == Some((id, i)) {

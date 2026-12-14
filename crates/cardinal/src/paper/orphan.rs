@@ -2,6 +2,7 @@
 
 use crate::theme::tokens::{SPACE_6, SPACE_8};
 use crate::ui;
+use crate::ui::Face as _;
 use cardinal_core::paper::{linked, BlockId, BlockKind, Linked};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, MouseButton, SharedString};
@@ -68,7 +69,7 @@ impl Workspace {
             ui::ButtonVariant::Primary,
             ui::ButtonSize::Default,
         )
-        .label(tr!("paper.orphan.choose"))
+        .caption(tr!("paper.orphan.choose"))
         .dropdown_menu(move |menu, _, _| {
             models.iter().fold(menu, |menu, (model, name)| {
                 let (workspace, model) = (workspace.clone(), model.clone());
@@ -85,7 +86,7 @@ impl Workspace {
             ui::ButtonVariant::Secondary,
             ui::ButtonSize::Default,
         )
-        .label(tr!("paper.block.remove"))
+        .caption(tr!("paper.block.remove"))
         .on_click(cx.listener(move |this, _, _, cx| this.remove_paper_block(block, cx)));
         div()
             .id(("paper-orphan", block.0 as usize))

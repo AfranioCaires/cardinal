@@ -75,19 +75,20 @@ impl TextRole {
     }
 }
 
-/// An icon size. Icons are drawn on a 24 grid and scaled to one of these.
+/// An icon size. Icons are drawn on a 24 grid and scaled to one of these. A screen never names a size: it names the
+/// [`Region`] the icon sits in, and [`Region::icon`] picks the size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconSize {
-    /// Inside a one-line message, such as a field's error.
+    /// Beside 11.5 px text: a field's error, a hint, and the chevrons, checks and closes inside a control.
     Small,
-    /// In the status bar.
+    /// Beside the status bar's 11.5 px text.
     Status,
-    /// Inside a control: buttons, fields, menu rows, segmented options.
+    /// Beside 12.5 to 13 px text: buttons, fields, menu and list rows, title bar, toolbars and dialogs.
     Inline,
-    /// Panel headers, rows, cards and icon buttons in panels.
+    /// The rail and the cards of the start screen (the book draws rail icons at 16).
     Panel,
-    /// The title bar, toolbars and rails. The book draws rail icons at 16; 20 is the size the code settled on.
-    Bar,
+    /// A placeholder that stands alone in an empty card, with no text beside it.
+    Large,
 }
 
 impl IconSize {
@@ -97,7 +98,7 @@ impl IconSize {
         IconSize::Status,
         IconSize::Inline,
         IconSize::Panel,
-        IconSize::Bar,
+        IconSize::Large,
     ];
 
     pub const fn px(self) -> f32 {
@@ -106,7 +107,93 @@ impl IconSize {
             IconSize::Status => 13.0,
             IconSize::Inline => 15.0,
             IconSize::Panel => 16.0,
-            IconSize::Bar => 20.0,
+            IconSize::Large => 20.0,
+        }
+    }
+}
+
+/// Where an icon sits. Each region takes the icon step a little larger than the text beside it, as the book draws it
+/// (`.cb`, `.fi`, `.mn` at 15 beside 12.5 px text; `.rl` at 16; `.stb` at 13 and `.msg` at 12 beside 11.5 px text).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Region {
+    TitleBar,
+    /// Canvas, paper, slide and SQL toolbars, and the format bars.
+    Toolbar,
+    /// The tool rail.
+    Rail,
+    /// The header of a side panel or a drawer.
+    PanelHeader,
+    /// Rows of lists, trees, the inspector and the settings pages.
+    ListRow,
+    Menu,
+    /// The prefix or suffix of a text field.
+    Field,
+    /// Text and icon buttons of the default size.
+    Button,
+    /// The status bar and its small buttons.
+    StatusBar,
+    /// The body of a dialog.
+    Dialog,
+    /// Cards and banners of the start screen.
+    Card,
+    /// A one-line message or hint under a field.
+    Message,
+    /// Chevrons, checks and close crosses that trail a label inside a control.
+    Indicator,
+    /// A glyph alone in an empty card.
+    Placeholder,
+}
+
+impl Region {
+    pub const ALL: [Region; 14] = [
+        Region::TitleBar,
+        Region::Toolbar,
+        Region::Rail,
+        Region::PanelHeader,
+        Region::ListRow,
+        Region::Menu,
+        Region::Field,
+        Region::Button,
+        Region::StatusBar,
+        Region::Dialog,
+        Region::Card,
+        Region::Message,
+        Region::Indicator,
+        Region::Placeholder,
+    ];
+
+    /// The icon step of this region.
+    pub const fn icon(self) -> IconSize {
+        match self {
+            Region::TitleBar
+            | Region::Toolbar
+            | Region::PanelHeader
+            | Region::ListRow
+            | Region::Menu
+            | Region::Field
+            | Region::Button
+            | Region::Dialog => IconSize::Inline,
+            Region::Rail | Region::Card => IconSize::Panel,
+            Region::StatusBar => IconSize::Status,
+            Region::Message | Region::Indicator => IconSize::Small,
+            Region::Placeholder => IconSize::Large,
+        }
+    }
+
+    /// The type role of the text beside an icon of this region, if it has any.
+    pub const fn text(self) -> Option<TextRole> {
+        match self {
+            Region::TitleBar
+            | Region::Toolbar
+            | Region::PanelHeader
+            | Region::ListRow
+            | Region::Menu
+            | Region::Field
+            | Region::Button
+            | Region::Indicator => Some(TextRole::Control),
+            Region::Dialog | Region::Card => Some(TextRole::Body),
+            Region::StatusBar | Region::Message => Some(TextRole::Label),
+            Region::Rail | Region::Placeholder => None,
         }
     }
 }
@@ -415,6 +502,27 @@ mod tests {
         let sizes = IconSize::ALL.map(IconSize::px);
         assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
         assert!(sizes.iter().all(|size| size.fract() == 0.0));
+    }
+
+    #[test]
+    fn every_icon_is_a_little_larger_than_the_text_beside_it() {
+        for region in Region::ALL {
+            let Some(role) = region.text() else {
+                continue;
+            };
+            let ratio = region.icon().px() / role.style().size;
+            let low = if region == Region::Indicator {
+                0.9
+            } else {
+                1.0
+            };
+            assert!(
+                (low..=1.3).contains(&ratio),
+                "{region:?}: {} px icon beside {} px text",
+                region.icon().px(),
+                role.style().size
+            );
+        }
     }
 
     #[test]

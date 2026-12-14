@@ -82,7 +82,7 @@ pub(super) fn pop_button(
     .child(ui::icon_sized(
         IconName::ChevronDown,
         tokens.text_muted,
-        ui::IconSize::Small,
+        ui::Region::Indicator,
     ))
     .into_any_element()
 }
@@ -222,7 +222,7 @@ impl Workspace {
                 tokens,
                 "fmt-service",
                 tr!("inspector.service_pick"),
-                ui::icon_sized(IconName::Server, tokens.text, ui::IconSize::Inline)
+                ui::icon_sized(IconName::Server, tokens.text, ui::Region::Toolbar)
                     .into_any_element(),
                 cx,
                 move |this, cx| this.pick_service(id, cx),

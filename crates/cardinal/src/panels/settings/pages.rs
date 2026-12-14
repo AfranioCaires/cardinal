@@ -1,4 +1,5 @@
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_4, SPACE_8};
+use crate::ui::Face as _;
 use cardinal_core::palette::ColorVision;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
@@ -174,12 +175,7 @@ fn data_folder_group(tokens: &Tokens) -> Option<AnyElement> {
     let folder = crate::store::data_dir();
     let shown = SharedString::from(folder.display().to_string());
     let open_folder = ui::button_with(tokens, "settings-open-data", Kind::Quiet, |button| {
-        ui::with_icon_label(
-            button,
-            IconName::FolderOpen,
-            tokens.text,
-            tr!("settings.open_folder"),
-        )
+        button.icon_caption(IconName::FolderOpen, tr!("settings.open_folder"))
     })
     .on_click(move |_, _, cx| cx.reveal_path(&folder));
     Some(group(
@@ -288,7 +284,7 @@ impl Workspace {
                                 d.child(ui::icon_sized(
                                     IconName::Check,
                                     tokens.on_accent,
-                                    ui::IconSize::Inline,
+                                    ui::Region::Indicator,
                                 ))
                             }),
                     )
@@ -341,7 +337,7 @@ impl Workspace {
                             .child(ui::icon_sized(
                                 IconName::TriangleAlert,
                                 tokens.text_muted,
-                                ui::IconSize::Inline,
+                                ui::Region::Message,
                             ))
                             .child(tr!("settings.accent_warning")),
                     )
@@ -724,19 +720,9 @@ impl Workspace {
         );
         let recent = self.settings.recent.len();
         let clear = ui::button_with(tokens, "settings-clear-recent", Kind::Quiet, |button| {
-            ui::with_icon_label(
-                button,
-                IconName::Trash,
-                if recent > 0 {
-                    tokens.text
-                } else {
-                    tokens.text_faint
-                },
-                tr!("settings.clear_recent"),
-            )
+            button.icon_caption(IconName::Trash, tr!("settings.clear_recent"))
         })
         .disabled(recent == 0)
-        .px(px(SPACE_12))
         .when(recent > 0, |b| {
             b.on_click(cx.listener(|this, _, _, cx| {
                 this.settings.recent.clear();
@@ -763,7 +749,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::Info,
                         tokens.text_muted,
-                        ui::IconSize::Inline,
+                        ui::Region::Message,
                     ))
                     .child(tr!("settings.web_save"))
                     .into_any_element(),

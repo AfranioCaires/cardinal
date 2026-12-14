@@ -105,7 +105,7 @@ impl Workspace {
             tokens.panel
         };
         let face = if comment.resolved {
-            ui::icon_sized(IconName::Check, fg, ui::IconSize::Small).into_any_element()
+            ui::icon_sized(IconName::Check, fg, ui::Region::Indicator).into_any_element()
         } else {
             div()
                 .child(SharedString::from(initials(&comment.author)))

@@ -430,7 +430,7 @@ impl Workspace {
                 .child(ui::icon_sized(
                     IconName::ArrowLeft,
                     tokens.text_muted,
-                    ui::IconSize::Inline,
+                    ui::Region::Button,
                 ))
                 .child(
                     div()

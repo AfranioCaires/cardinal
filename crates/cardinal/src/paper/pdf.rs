@@ -1,7 +1,8 @@
 //! Exporting the open paper: the PDF dialog and the PDF written off the main thread, with a notice over the pages
 //! while it runs, when it fails and when it is ready; and the Word, HTML and Markdown files.
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use std::path::{Path, PathBuf};
 
 use cardinal_core::paper::{BlockKind, Paper};
@@ -13,7 +14,7 @@ use gpui::{
 };
 use gpui_component::checkbox::Checkbox;
 use gpui_component::spinner::Spinner;
-use gpui_component::{Icon, Sizable};
+use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use super::props::select;
@@ -357,12 +358,6 @@ impl Workspace {
             .current_layout()
             .and_then(|layout| layout.pages.first())
             .and_then(|page| page.image.clone());
-        let pages = self.current_layout().map_or(0, |layout| layout.pages.len());
-        let summary = format!(
-            "{} · {}",
-            tr_n!("paper.pdf.pages", pages),
-            dialog.page.label()
-        );
         let workspace = cx.entity().downgrade();
         let pick = |change: fn(&mut PdfDialog, usize)| {
             let workspace = workspace.clone();
@@ -459,7 +454,7 @@ impl Workspace {
                 dialog.page_numbers,
                 |dialog, on| dialog.page_numbers = on,
             ));
-        let folder = ui::icon_sized(IconName::Folder, tokens.text_muted, ui::IconSize::Inline);
+        let folder = ui::icon_sized(IconName::Folder, tokens.text_muted, ui::Region::Field);
         let folder_field = div()
             .h(ui::height(ui::Control::Button))
             .px(px(SPACE_8))
@@ -547,49 +542,54 @@ impl Workspace {
                 tr!("paper.pdf.folder"),
                 folder_field.into_any_element(),
             ));
-        let footer = div()
-            .pt(px(SPACE_16))
-            .flex()
-            .items_center()
-            .gap(px(SPACE_8))
-            .child(
-                div()
-                    .flex_1()
-                    .font_family(MONO_FONT)
-                    .text_size(ui::text_size(ui::TextRole::Label))
-                    .text_color(tokens.text_muted)
-                    .child(SharedString::from(summary)),
-            )
-            .child(
-                ui::button(
-                    tokens,
-                    "paper-pdf-cancel",
-                    tr!("paper.pdf.cancel"),
-                    Kind::Quiet,
-                )
-                .h(px(30.0))
-                .px(px(SPACE_12))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.dismiss_modal(Modal::PaperPdf, window, cx)
-                })),
-            )
-            .child(
-                ui::button(
-                    tokens,
-                    "paper-pdf-save",
-                    tr!("paper.pdf.export"),
-                    Kind::Primary,
-                )
-                .h(px(30.0))
-                .px(px(SPACE_12))
-                .on_click(cx.listener(|this, _, window, cx| this.save_paper_pdf(window, cx))),
-            );
-        div()
-            .flex()
-            .flex_col()
+        ui::dialog::body()
             .child(div().flex().gap(px(SPACE_20)).child(preview).child(choices))
-            .child(footer)
             .into_any_element()
+    }
+
+    /// The page count and size on the left, then Cancel and Export.
+    pub(crate) fn paper_pdf_footer(
+        &mut self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<ui::dialog::Footer> {
+        let dialog = self.paper.pdf_dialog.as_ref()?;
+        let pages = self.current_layout().map_or(0, |layout| layout.pages.len());
+        let summary = format!(
+            "{} · {}",
+            tr_n!("paper.pdf.pages", pages),
+            dialog.page.label()
+        );
+        Some(
+            ui::dialog::footer()
+                .aside(
+                    div()
+                        .font_family(MONO_FONT)
+                        .text_size(ui::text_size(ui::TextRole::Label))
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(summary)),
+                )
+                .action(
+                    ui::dialog::action(
+                        tokens,
+                        "paper-pdf-cancel",
+                        tr!("paper.pdf.cancel"),
+                        Kind::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.dismiss_modal(Modal::PaperPdf, window, cx)
+                    })),
+                )
+                .main(
+                    ui::dialog::action(
+                        tokens,
+                        "paper-pdf-save",
+                        tr!("paper.pdf.export"),
+                        Kind::Primary,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.save_paper_pdf(window, cx))),
+                ),
+        )
     }
 
     /// The notice of the PDF being written, failed or ready, at the top right of the pages.
@@ -605,15 +605,11 @@ impl Workspace {
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_default();
         let small = |id: &'static str, label: &'static str| {
-            ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
-                .px(px(SPACE_8))
-                .label(label)
+            ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default).caption(label)
         };
         let outline = |id: &'static str, icon: IconName, label: &'static str| {
             ui::control(id, ui::ButtonVariant::Secondary, ui::ButtonSize::Default)
-                .px(px(SPACE_8))
-                .icon(Icon::new(icon))
-                .label(label)
+                .icon_caption(icon, label)
         };
         let (icon, title, detail, actions, closable): (AnyElement, _, _, Option<AnyElement>, _) =
             match &job.state {
@@ -631,7 +627,7 @@ impl Workspace {
                     crate::ui::icon_sized(
                         IconName::CircleAlert,
                         tokens.danger,
-                        crate::ui::IconSize::Panel,
+                        crate::ui::Region::Dialog,
                     )
                     .into_any_element(),
                     tr!("paper.pdf.failed"),
@@ -647,8 +643,7 @@ impl Workspace {
                                     ui::ButtonVariant::Secondary,
                                     ui::ButtonSize::Default,
                                 )
-                                .px(px(SPACE_8))
-                                .label(tr!("paper.pdf.retry"))
+                                .caption(tr!("paper.pdf.retry"))
                                 .on_click(cx.listener(|this, _, _, cx| this.retry_paper_pdf(cx))),
                             )
                             .into_any_element(),
@@ -661,7 +656,7 @@ impl Workspace {
                         crate::ui::icon_sized(
                             IconName::CircleCheck,
                             tokens.text,
-                            crate::ui::IconSize::Panel,
+                            crate::ui::Region::Dialog,
                         )
                         .into_any_element(),
                         tr!("paper.pdf.done"),

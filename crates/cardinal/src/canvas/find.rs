@@ -284,7 +284,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 IconName::Search,
                 tokens.text_muted,
-                ui::IconSize::Inline,
+                ui::Region::Field,
             ))
             .child(
                 div().flex_1().min_w(px(0.0)).child(

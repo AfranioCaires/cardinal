@@ -317,7 +317,7 @@ impl Workspace {
                 ColorPop::Text,
                 pop,
                 tr!("canvas.format.color"),
-                ui::icon_sized(IconName::Baseline, tint, ui::IconSize::Inline).into_any_element(),
+                ui::icon_sized(IconName::Baseline, tint, ui::Region::Toolbar).into_any_element(),
                 cx,
             ));
             row.push(pop_button(
@@ -328,7 +328,7 @@ impl Workspace {
                 ui::icon_sized(
                     IconName::Highlighter,
                     tokens.text_muted,
-                    ui::IconSize::Inline,
+                    ui::Region::Toolbar,
                 )
                 .into_any_element(),
                 cx,

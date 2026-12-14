@@ -254,7 +254,7 @@ impl Workspace {
                         None => ui::icon_sized(
                             gpui_kit_assets::IconName::Plus,
                             tokens.text_faint,
-                            ui::IconSize::Bar,
+                            ui::Region::Placeholder,
                         )
                         .into_any_element(),
                     });

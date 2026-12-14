@@ -111,7 +111,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 IconName::Globe,
                 tokens.text_muted,
-                ui::IconSize::Inline,
+                ui::Region::Button,
             ))
             .child(
                 div()
@@ -247,11 +247,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(px(SPACE_10))
-                            .child(ui::icon_sized(
-                                icon,
-                                tokens.text_muted,
-                                ui::IconSize::Inline,
-                            ))
+                            .child(ui::icon_sized(icon, tokens.text_muted, ui::Region::ListRow))
                             .child(
                                 div()
                                     .text_size(ui::text_size(ui::TextRole::Body))
@@ -316,7 +312,7 @@ impl Workspace {
                     IconName::ChevronDown
                 },
                 tokens.text_muted,
-                ui::IconSize::Small,
+                ui::Region::Indicator,
             ))
             .child(
                 div()
@@ -377,7 +373,7 @@ impl Workspace {
                         .child(ui::icon_sized(
                             IconName::Info,
                             tokens.text_muted,
-                            ui::IconSize::Inline,
+                            ui::Region::Message,
                         ))
                         .child(tr!("settings.a11y.vision_hint")),
                 )
@@ -624,7 +620,7 @@ impl Workspace {
                 ui::input(input).prefix(ui::icon_sized(
                     IconName::Search,
                     tokens.text_muted,
-                    ui::IconSize::Inline,
+                    ui::Region::Field,
                 ))
             }))
             .child(

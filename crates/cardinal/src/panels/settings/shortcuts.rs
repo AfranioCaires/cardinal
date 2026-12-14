@@ -124,7 +124,7 @@ impl Workspace {
                         .prefix(ui::icon_sized(
                             IconName::Search,
                             tokens.text_muted,
-                            ui::IconSize::Inline,
+                            ui::Region::Field,
                         ))
                         .cleanable(true),
                 ),
@@ -154,7 +154,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::Lock,
                         tokens.text_muted,
-                        ui::IconSize::Inline,
+                        ui::Region::ListRow,
                     ))
                     .child(tr!("settings.keys.read_only")),
             )

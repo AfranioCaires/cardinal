@@ -123,7 +123,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 IconName::ChevronsUpDown,
                 tokens.text,
-                ui::IconSize::Panel,
+                ui::Region::Card,
             ));
         Some(
             gpui::deferred(

@@ -30,7 +30,7 @@ impl Workspace {
         .child(ui::mark_sized(
             target.icon(),
             tokens.text_muted,
-            ui::IconSize::Inline,
+            ui::Region::Toolbar,
         ))
         .child(target.label())
         .dropdown_caret(true)

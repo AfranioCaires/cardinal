@@ -1,34 +1,22 @@
-//! Hosts the workspace's modal dialogs on the kit's `Dialog`.
+//! Hosts the workspace's modal dialogs on the kit's `Dialog`, in the frame of [`ui::dialog`].
 //!
 //! Each modal keeps its state on [`Workspace`] (`about`, `settings_open`, `export_dialog`…); opening one also opens
-//! a kit dialog whose body is a [`Body`] view that draws that state. The kit owns the surface, the focus trap, Escape,
-//! the backdrop and the focus return. A body whose state is gone closes its dialog, so code that only clears the
-//! state, without a window at hand, still closes the modal.
+//! a kit dialog whose body is a [`Body`] view that draws that state, and whose footer, outside the scrolling body, is
+//! a [`Body`] of the footer part. The kit owns the surface, the focus trap, Escape, the backdrop and the focus return.
+//! A body whose state is gone closes its dialog, so code that only clears the state, without a window at hand, still
+//! closes the modal.
 use std::{cell::Cell, rc::Rc};
 
+use gpui::AppContext as _;
 use gpui::{
-    div, px, AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    Subscription, WeakEntity, Window,
+    div, AnyElement, App, Context, Entity, IntoElement, Render, SharedString, Subscription,
+    WeakEntity, Window,
 };
-use gpui::{AppContext as _, Styled as _};
 use gpui_component::WindowExt as _;
 
 use crate::theme::Tokens;
-use crate::ui::{self, Component};
+use crate::ui::dialog::{Layout, Spec, Width};
 use crate::workspace::Workspace;
-
-/// Dialog widths, in pixels.
-mod width {
-    pub const NAME: f32 = 400.0;
-    pub const CONFIRM: f32 = 420.0;
-    pub const NOTICE: f32 = 460.0;
-    pub const ABOUT: f32 = 480.0;
-    pub const EXPORT: f32 = 552.0;
-    pub const SEARCH: f32 = 560.0;
-    pub const PDF: f32 = 640.0;
-    pub const SETTINGS: f32 = 880.0;
-    pub const GALLERY: f32 = 900.0;
-}
 
 /// A modal dialog of the workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,12 +34,11 @@ pub enum Modal {
     Unsupported,
 }
 
-/// How a modal sits in its kit dialog.
-struct Frame {
-    title: Option<SharedString>,
-    width: f32,
-    /// Whether the dialog keeps the kit's padding; a body that lays out its own edges turns it off.
-    padded: bool,
+/// The part of a modal a [`Body`] draws.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Content,
+    Footer,
 }
 
 /// Marks one opening of a modal as closed, so it closes once however many paths ask.
@@ -60,6 +47,7 @@ type Open = Rc<Cell<bool>>;
 struct Body {
     workspace: WeakEntity<Workspace>,
     modal: Modal,
+    part: Part,
     open: Open,
     _observe: Subscription,
 }
@@ -77,7 +65,14 @@ impl Render for Body {
         }
         let tokens = workspace.read(cx).tokens();
         let modal = self.modal;
-        workspace.update(cx, |this, cx| this.modal_body(modal, &tokens, window, cx))
+        match self.part {
+            Part::Content => {
+                workspace.update(cx, |this, cx| this.modal_body(modal, &tokens, window, cx))
+            }
+            Part::Footer => workspace
+                .update(cx, |this, cx| this.modal_footer(modal, &tokens, cx))
+                .unwrap_or_else(|| div().into_any_element()),
+        }
     }
 }
 
@@ -118,26 +113,34 @@ impl Workspace {
         .any(|modal| self.modal_open(modal))
     }
 
-    fn modal_frame(&self, modal: Modal) -> Frame {
+    fn modal_frame(&self, modal: Modal) -> Spec {
         use cardinal_i18n::tr;
-        let (title, width, padded) = match modal {
+        let (title, width, layout) = match modal {
             Modal::Confirm => (
                 self.confirm
                     .as_ref()
                     .map(|confirm| SharedString::from(confirm.title().to_string())),
-                width::CONFIRM,
-                true,
+                Width::Small,
+                Layout::Form,
             ),
-            Modal::About => (None, width::ABOUT, false),
-            Modal::Settings => (None, width::SETTINGS, false),
-            Modal::Export => (Some(tr!("canvas.export_title").into()), width::EXPORT, true),
-            Modal::Connect => (Some(tr!("connect.title").into()), width::NOTICE, true),
+            Modal::About => (None, Width::Small, Layout::Form),
+            Modal::Settings => (None, Width::Large, Layout::Bare),
+            Modal::Export => (
+                Some(tr!("canvas.export_title").into()),
+                Width::Medium,
+                Layout::Form,
+            ),
+            Modal::Connect => (
+                Some(tr!("connect.title").into()),
+                Width::Medium,
+                Layout::Form,
+            ),
             Modal::Gallery => (
                 Some(tr!("start.gallery_title").into()),
-                width::GALLERY,
-                true,
+                Width::Large,
+                Layout::Form,
             ),
-            Modal::Palette => (None, width::SEARCH, false),
+            Modal::Palette => (None, Width::Medium, Layout::Bare),
             Modal::SpaceName => (
                 Some(
                     if self
@@ -151,18 +154,55 @@ impl Workspace {
                     }
                     .into(),
                 ),
-                width::NAME,
-                true,
+                Width::Small,
+                Layout::Form,
             ),
-            Modal::SpaceSearch => (None, width::SEARCH, false),
-            Modal::PaperPdf => (Some(tr!("paper.pdf.title").into()), width::PDF, true),
-            Modal::Unsupported => (None, width::NOTICE, true),
+            Modal::SpaceSearch => (None, Width::Medium, Layout::Bare),
+            Modal::PaperPdf => (
+                Some(tr!("paper.pdf.title").into()),
+                Width::Large,
+                Layout::Form,
+            ),
+            Modal::Unsupported => (None, Width::Small, Layout::Form),
         };
-        Frame {
+        Spec {
             title,
             width,
-            padded,
+            layout,
         }
+    }
+
+    /// Whether `modal` has buttons under its body.
+    fn has_footer(modal: Modal) -> bool {
+        matches!(
+            modal,
+            Modal::Confirm
+                | Modal::About
+                | Modal::Export
+                | Modal::Connect
+                | Modal::SpaceName
+                | Modal::PaperPdf
+                | Modal::Unsupported
+        )
+    }
+
+    fn modal_footer(
+        &mut self,
+        modal: Modal,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let footer = match modal {
+            Modal::Confirm => self.confirm_footer(tokens, cx)?,
+            Modal::About => self.about_footer(tokens, cx),
+            Modal::Export => self.export_footer(tokens, cx),
+            Modal::Connect => self.connect_footer(tokens, cx)?,
+            Modal::SpaceName => self.space_name_footer(tokens, cx)?,
+            Modal::PaperPdf => self.paper_pdf_footer(tokens, cx)?,
+            Modal::Unsupported => self.unsupported_footer(tokens, cx),
+            Modal::Settings | Modal::Gallery | Modal::Palette | Modal::SpaceSearch => return None,
+        };
+        Some(footer.into_any_element())
     }
 
     fn modal_body(
@@ -191,39 +231,44 @@ impl Workspace {
     /// modal's state first.
     pub(crate) fn open_modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
         self.shut(modal, window, cx);
-        let frame = self.modal_frame(modal);
+        let spec = Rc::new(self.modal_frame(modal));
         let open: Open = Rc::new(Cell::new(true));
         self.modals.push((modal, open.clone()));
         let workspace = cx.entity();
-        let body: Entity<Body> = cx.new(|cx| Body {
-            workspace: workspace.downgrade(),
-            modal,
-            open: open.clone(),
-            _observe: cx.observe(&workspace, |_, _, cx| cx.notify()),
-        });
+        let part = |part: Part, cx: &mut Context<Self>| -> Entity<Body> {
+            cx.new(|cx| Body {
+                workspace: workspace.downgrade(),
+                modal,
+                part,
+                open: open.clone(),
+                _observe: cx.observe(&workspace, |_, _, cx| cx.notify()),
+            })
+        };
+        let body = part(Part::Content, cx);
+        let footer = Self::has_footer(modal).then(|| part(Part::Footer, cx));
         let weak = workspace.downgrade();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let ok = weak.clone();
             let cancel = weak.clone();
+            let close = weak.clone();
+            let tokens = weak
+                .upgrade()
+                .map(|workspace| workspace.read(cx).tokens())
+                .unwrap_or_else(Tokens::light);
             let dialog = dialog
-                .w(px(frame.width))
-                .rounded(ui::radius(Component::Dialog))
-                .overflow_hidden()
                 .on_ok(move |_, window, cx| enter(&ok, modal, window, cx))
                 .on_cancel(move |_, window, cx| {
                     leave(&cancel, modal, window, cx);
                     false
-                })
-                .child(body.clone());
-            let dialog = match frame.title.clone() {
-                Some(title) => dialog.title(title),
-                None => dialog.close_button(false),
-            };
-            if frame.padded {
-                dialog
-            } else {
-                dialog.p_0()
-            }
+                });
+            crate::ui::dialog::frame(
+                &tokens,
+                dialog,
+                &spec,
+                body.clone(),
+                footer.clone().map(|footer| footer.into_any_element()),
+                move |window, cx| leave(&close, modal, window, cx),
+            )
         });
     }
 

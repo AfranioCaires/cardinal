@@ -369,7 +369,7 @@ impl Workspace {
             .child(ui::input(&self.panes.icon_search).prefix(ui::icon_sized(
                 IconName::Search,
                 tokens.text_muted,
-                ui::IconSize::Inline,
+                ui::Region::Field,
             )))
             .child(self.icon_chips(&query, cx))
             .children(self.picking_banner(tokens, cx))

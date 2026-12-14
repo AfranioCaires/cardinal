@@ -5,16 +5,15 @@
 //! `spaces/search.rs`.
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
-    Subscription, Window,
+    div, prelude::*, Context, Entity, IntoElement, ParentElement, SharedString, Subscription,
+    Window,
 };
 use gpui_component::input::{InputEvent, InputState};
 
 use super::{Tone, Workspace};
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_16, SPACE_4, SPACE_6};
 use crate::theme::Tokens;
-use crate::ui::{self, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, Kind};
 
 #[cfg(not(target_family = "wasm"))]
 mod folders;
@@ -171,60 +170,48 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The body of the name dialog: the field and its two buttons.
+    /// The body of the name dialog: the field.
     pub(crate) fn space_name_body(
         &self,
         tokens: &Tokens,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) -> impl IntoElement {
         let Some(dialog) = self.space_dialog.as_ref() else {
             return div();
         };
-        let go = if dialog.rename {
+        ui::dialog::body().child(ui::dialog::field(
+            tokens,
+            tr!("workspace.space_name_label"),
+            ui::input(&dialog.input),
+        ))
+    }
+
+    /// Cancel, and Create or Rename.
+    pub(crate) fn space_name_footer(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Option<ui::dialog::Footer> {
+        let go = if self.space_dialog.as_ref()?.rename {
             tr!("workspace.space_rename_ok")
         } else {
             tr!("workspace.space_create")
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(SPACE_16))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(SPACE_4))
-                    .child(
-                        div()
-                            .text_role(TextRole::Label)
-                            .text_color(tokens.text_muted)
-                            .child(tr!("workspace.space_name_label")),
-                    )
-                    .child(ui::input(&dialog.input)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(SPACE_6))
-                    .child(
-                        ui::dialog_button(tokens, "space-cancel", tr!("shell.cancel"), Kind::Quiet)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.dismiss_modal(Modal::SpaceName, window, cx)
-                            })),
-                    )
-                    .child(
-                        ui::dialog_button(
-                            tokens,
-                            SharedString::from("space-go"),
-                            go,
-                            Kind::Primary,
-                        )
+        Some(
+            ui::dialog::footer()
+                .action(
+                    ui::dialog::action(tokens, "space-cancel", tr!("shell.cancel"), Kind::Quiet)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.dismiss_modal(Modal::SpaceName, window, cx)
+                        })),
+                )
+                .main(
+                    ui::dialog::action(tokens, SharedString::from("space-go"), go, Kind::Primary)
                         .on_click(
                             cx.listener(|this, _, window, cx| this.confirm_space_name(window, cx)),
                         ),
-                    ),
-            )
+                ),
+        )
     }
 }
 

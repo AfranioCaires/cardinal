@@ -5,6 +5,7 @@
 #[cfg(windows)]
 use crate::theme::tokens::SPACE_12;
 use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
@@ -185,15 +186,16 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::Search,
                         tokens.text_muted,
-                        ui::IconSize::Inline,
+                        ui::Region::TitleBar,
                     ))
                     .child(tr!("shell.commands"))
                     .child(ui::kbd(tokens, "Ctrl K")),
             )
             .when(self.docs.is_empty(), |d| {
                 d.child(
-                    ui::bar_icon_button(
+                    ui::region_icon_button(
                         tokens,
+                        ui::Region::TitleBar,
                         "theme",
                         if self.theme.tokens.dark {
                             IconName::Sun
@@ -277,13 +279,9 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    ui::button(
-                        tokens,
-                        "slides-present",
-                        tr!("slides.present.label"),
-                        Kind::Primary,
-                    )
-                    .icon(gpui_component::Icon::new(IconName::Play))
+                    ui::button_with(tokens, "slides-present", Kind::Primary, |button| {
+                        button.icon_caption(IconName::Play, tr!("slides.present.label"))
+                    })
                     .on_click(cx.listener(
                         |this, event: &gpui::ClickEvent, window, cx| {
                             let at = gpui::point(event.position().x - px(160.0), px(38.0));
@@ -475,8 +473,12 @@ impl Workspace {
                                     .bg(tokens.text_muted)
                                     .into_any_element()
                             } else {
-                                ui::icon_sized(IconName::X, tokens.text_muted, ui::IconSize::Small)
-                                    .into_any_element()
+                                ui::icon_sized(
+                                    IconName::X,
+                                    tokens.text_muted,
+                                    ui::Region::Indicator,
+                                )
+                                .into_any_element()
                             }),
                     ),
             );
@@ -501,7 +503,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::House,
                         tokens.accent_text,
-                        ui::IconSize::Inline,
+                        ui::Region::TitleBar,
                     ))
                     .child(
                         div()
@@ -526,7 +528,7 @@ impl Workspace {
                             .child(ui::icon_sized(
                                 IconName::X,
                                 tokens.text_muted,
-                                ui::IconSize::Small,
+                                ui::Region::Indicator,
                             )),
                     ),
             );
@@ -615,7 +617,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 IconName::ChevronDown,
                 tokens.text_muted,
-                ui::IconSize::Small,
+                ui::Region::Indicator,
             ))
     }
 }

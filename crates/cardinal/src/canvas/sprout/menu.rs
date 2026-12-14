@@ -64,7 +64,7 @@ impl Workspace {
             .child(ui::icon_sized(
                 IconName::Copy,
                 tokens.text_muted,
-                ui::IconSize::Panel,
+                ui::Region::Menu,
             ));
         let color = tokens.text_muted;
         let picks = shapes.into_iter().map(|i| {

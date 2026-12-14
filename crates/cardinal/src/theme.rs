@@ -376,15 +376,26 @@ fn hex(color: Rgba) -> SharedString {
     .into()
 }
 
-/// The off track of a switch: the diagram edge color moved until it reaches 3:1 against
+/// The edge of a field and the off track of a switch: the diagram edge color moved until it reaches 3:1 against
 /// every surface a control sits on (WCAG 1.4.11), which `hairline_strong` does not.
-fn control_edge(tokens: &Tokens) -> Rgba {
+pub fn control_edge(tokens: &Tokens) -> Rgba {
     let edge = [tokens.panel, tokens.raised, tokens.recessed]
         .into_iter()
         .fold(to_color(tokens.edge), |edge, surface| {
             palette::with_contrast(edge, to_color(surface), 3.0)
         });
     from_color(edge, 1.0)
+}
+
+/// The kit's `accent` slot: a ghost button's hover, a menu row's highlight and the palette's current row. The kit
+/// halves it for a ghost button on dark, so on dark it is twice `hover`; every hover, kit or hand-built, is then the
+/// book's `th`.
+fn kit_hover(tokens: &Tokens) -> Rgba {
+    if tokens.dark {
+        with_alpha(tokens.hover, (tokens.hover.a * 2.0).min(1.0))
+    } else {
+        tokens.hover
+    }
 }
 
 fn mix(color: Rgba, base: Rgba, amount: f32) -> Rgba {
@@ -436,6 +447,8 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.background = slot(tokens.panel);
     colors.foreground = slot(tokens.text);
     colors.border = slot(tokens.hairline_strong);
+    // The kit also tints an outlined button's hover from this slot, so it stays the hairline; fields draw their
+    // edge in `control_edge` through `ui::input`.
     colors.input = slot(tokens.hairline_strong);
     colors.ring = slot(tokens.accent);
     colors.caret = slot(tokens.accent);
@@ -446,7 +459,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     ));
     colors.muted = slot(tokens.recessed);
     colors.muted_foreground = slot(tokens.text_muted);
-    colors.accent = slot(tokens.hover);
+    colors.accent = slot(kit_hover(tokens));
     colors.accent_foreground = slot(tokens.text);
     colors.popover = slot(tokens.raised);
     colors.popover_foreground = slot(tokens.text);
@@ -468,6 +481,8 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.secondary = slot(tokens.recessed);
     colors.secondary_hover = slot(tokens.hover);
     colors.secondary_active = slot(tokens.pressed);
+    // A ghost button's pressed fill.
+    colors.button_active = slot(tokens.pressed);
     colors.secondary_foreground = slot(tokens.text);
     colors.info = slot(tokens.accent);
     colors.info_foreground = slot(tokens.on_accent);
@@ -566,6 +581,28 @@ fn focus_ring_color(tokens: &Tokens, access: &Accessibility) -> Rgba {
     }
 }
 
+/// The colors a widget built without a context reads: the keyboard focus ring and the edge of a field.
+#[derive(Clone, Copy)]
+pub struct Live {
+    pub ring: Rgba,
+    pub field_edge: Rgba,
+}
+
+thread_local! {
+    static LIVE: std::cell::Cell<Option<Live>> = const { std::cell::Cell::new(None) };
+}
+
+/// The [`Live`] colors of the theme [`apply`] installed last, or of the light theme before any.
+pub fn live() -> Live {
+    LIVE.with(|live| live.get()).unwrap_or_else(|| {
+        let tokens = Tokens::light();
+        Live {
+            ring: tokens.accent,
+            field_edge: control_edge(&tokens),
+        }
+    })
+}
+
 /// Installs `chosen` as the active `gpui_component` theme through [`kit_config`], with the motion, reduced-motion
 /// preference and tooltip timing of `access` and the tokens, and refreshes every window.
 ///
@@ -575,11 +612,20 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
     set_reduce_motion_preference(motion_preference(access), cx);
     let motion = kit_motion(cx.reduce_motion());
     let config = Rc::new(kit_config(chosen));
+    LIVE.with(|live| {
+        live.set(Some(Live {
+            ring: focus_ring_color(chosen, access),
+            field_edge: control_edge(chosen),
+        }))
+    });
     Theme::update(cx, |theme| {
         theme.apply_config(&config);
         theme.scrollbar_mode = ScrollbarMode::Scrolling;
         theme.motion = motion;
         theme.ring = focus_ring_color(chosen, access).into();
+        // A focused field turns its own edge to the ring color; the wide translucent band around it is only for users
+        // who ask for a ring that is always strong.
+        theme.focus_ring = access.focus_ring;
     });
     TooltipDefaults::new()
         .with_show_delay(tokens::TOOLTIP_DELAY)
@@ -823,6 +869,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_ghost_button_and_a_list_row_hover_alike_in_both_themes() {
+        for tokens in [Tokens::light(), Tokens::dark()] {
+            let theme = kit_theme(&tokens);
+            let ghost = if tokens.dark {
+                theme.accent.opacity(0.5)
+            } else {
+                theme.accent
+            };
+            let close = |a: Hsla, b: Rgba| {
+                let a: Rgba = a.into();
+                (a.a - b.a).abs() < 0.005 && (a.r - b.r).abs() < 0.005
+            };
+            assert!(close(ghost, tokens.hover), "dark={}", tokens.dark);
+            assert!(
+                close(theme.list_hover, tokens.hover),
+                "dark={}",
+                tokens.dark
+            );
+            assert!(
+                close(theme.button_active, tokens.pressed),
+                "dark={}",
+                tokens.dark
+            );
+        }
+    }
+
     fn kit_theme(tokens: &Tokens) -> Theme {
         let mut theme = Theme::default();
         theme.apply_config(&Rc::new(kit_config(tokens)));
@@ -869,7 +942,7 @@ mod tests {
     }
 
     #[test]
-    fn switch_tracks_reach_3_to_1_on_every_surface() {
+    fn field_edges_and_switch_tracks_reach_3_to_1_on_every_surface() {
         for (name, tokens) in every_variant() {
             let edge = control_edge(&tokens);
             for surface in [tokens.panel, tokens.raised, tokens.recessed] {

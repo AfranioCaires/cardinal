@@ -63,7 +63,7 @@ impl Workspace {
                         gpui_kit_assets::IconName::ChevronDown
                     },
                     tokens.text_muted,
-                    ui::IconSize::Small,
+                    ui::Region::Indicator,
                 ))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.sql_problems_open = Some(!open);

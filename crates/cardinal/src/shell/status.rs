@@ -1,6 +1,7 @@
 //! The status bar on the kit's `StatusBar`: diagram kind, imported-file notice, backup age, zoom (click to fit) and the transient message set by `Workspace::say`, which a `LiveRegion` announces to screen readers.
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_6};
 use crate::ui;
+use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
 use std::time::Duration;
@@ -9,7 +10,7 @@ use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedStrin
 use gpui_component::live_region::LiveRegion;
 use gpui_component::menu::DropdownMenu as _;
 use gpui_component::status_bar::StatusBar;
-use gpui_component::{Icon, Sizable};
+use gpui_component::Sizable;
 
 use crate::theme::{self, Tokens, STATUS_H};
 
@@ -127,7 +128,7 @@ impl Workspace {
             let action = |id: &'static str, label: String| {
                 ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Small)
                     .text_color(tokens.accent_text)
-                    .label(label)
+                    .small_caption(label)
             };
             left = left
                 .child(
@@ -137,7 +138,7 @@ impl Workspace {
                         ui::ButtonSize::Small,
                     )
                     .text_color(tokens.warning)
-                    .label(tr_n!("workspace.disk_conflicts", count))
+                    .small_caption(tr_n!("workspace.disk_conflicts", count))
                     .on_click(cx.listener(|this, _, _, cx| this.show_conflicts(cx))),
                 )
                 .child(
@@ -219,7 +220,7 @@ impl Workspace {
                     )
                     .font_family(theme::MONO_FONT)
                     .text_color(tokens.text)
-                    .label(format!("{:.0}%", zoom * 100.0))
+                    .small_caption(format!("{:.0}%", zoom * 100.0))
                     .accessibility_label(tr!("paper.zoom"))
                     .dropdown_menu(move |menu, _, _| {
                         crate::paper::ZOOM_LEVELS
@@ -278,8 +279,11 @@ impl Workspace {
                         } else {
                             tokens.text_muted
                         })
-                        .icon(Icon::new(gpui_kit_assets::IconName::Magnet))
-                        .label(if snap_on {
+                        .child(ui::glyph(
+                            gpui_kit_assets::IconName::Magnet,
+                            ui::Region::StatusBar,
+                        ))
+                        .small_caption(if snap_on {
                             tr!("shell.snap_on")
                         } else {
                             tr!("shell.snap_off")
@@ -296,7 +300,7 @@ impl Workspace {
                     ui::control("zoom", ui::ButtonVariant::Ghost, ui::ButtonSize::Small)
                         .font_family(theme::MONO_FONT)
                         .text_color(tokens.text)
-                        .label(format!("{:.0}%", doc.zoom * 100.0))
+                        .small_caption(format!("{:.0}%", doc.zoom * 100.0))
                         .tooltip(tr!("shell.fit_tip"))
                         .on_click(cx.listener(|this, _, _, cx| this.zoom_fit(cx))),
                 );

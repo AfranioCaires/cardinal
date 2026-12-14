@@ -9,9 +9,9 @@ use gpui::{
 use crate::io;
 use crate::render::export::{self, ImageOptions};
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_6, SPACE_8};
 use crate::theme::Tokens;
-use crate::ui::{self, Component, Kind, TextRole, TextRoleExt as _};
+use crate::ui::{self, dialog, Component, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::{Tone, Workspace};
 
 /// Width of the label column of the options, in pixels.
@@ -210,7 +210,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The content of the export dialog: preview, choices, then Copy image, Cancel and Save.
+    /// The content of the export dialog: the preview and the choices.
     pub(crate) fn export_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let prefs = self.settings.export;
         let dlg = self.export_dialog.as_ref();
@@ -283,7 +283,6 @@ impl Workspace {
                 .child(div().flex_1().child(control))
         };
         let choices = div()
-            .pt(px(SPACE_12))
             .flex()
             .flex_col()
             .gap(px(SPACE_8))
@@ -326,7 +325,7 @@ impl Workspace {
                     ),
                 ))
             })
-            .child(div().pt(px(SPACE_4)).child(ui::toggle(
+            .child(ui::toggle(
                 tokens,
                 "exp-transparent",
                 tr!("canvas.export_transparent"),
@@ -335,7 +334,7 @@ impl Workspace {
                 cx.listener(|this, _, _, cx| {
                     this.set_export_pref(cx, |p| p.transparent = !p.transparent)
                 }),
-            )))
+            ))
             .child(ui::toggle(
                 tokens,
                 "exp-embed",
@@ -350,18 +349,32 @@ impl Workspace {
                     .text_color(tokens.text_faint)
                     .child(tr!("canvas.export_embed_hint")),
             );
-        let footer = div()
-            .pt(px(SPACE_16))
-            .flex()
-            .items_center()
-            .gap(px(SPACE_8))
+        dialog::body()
             .child(
-                ui::dialog_button(tokens, "exp-copy", tr!("canvas.export_copy"), Kind::Quiet)
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(SPACE_6))
+                    .child(preview)
+                    .child(
+                        div()
+                            .text_role(TextRole::Label)
+                            .text_color(tokens.text_muted)
+                            .child(caption),
+                    ),
+            )
+            .child(choices)
+    }
+
+    /// Copy image on the left, then Cancel and Save.
+    pub(crate) fn export_footer(&self, tokens: &Tokens, cx: &mut Context<Self>) -> dialog::Footer {
+        dialog::footer()
+            .aside(
+                dialog::action(tokens, "exp-copy", tr!("canvas.export_copy"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, window, cx| this.copy_export(window, cx))),
             )
-            .child(div().flex_1())
-            .child(
-                ui::dialog_button(
+            .action(
+                dialog::action(
                     tokens,
                     "exp-cancel",
                     tr!("canvas.export_cancel"),
@@ -369,22 +382,9 @@ impl Workspace {
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.close_export(window, cx))),
             )
-            .child(
-                ui::dialog_button(tokens, "exp-save", tr!("canvas.export_save"), Kind::Primary)
+            .main(
+                dialog::action(tokens, "exp-save", tr!("canvas.export_save"), Kind::Primary)
                     .on_click(cx.listener(|this, _, window, cx| this.save_export(window, cx))),
-            );
-        div()
-            .flex()
-            .flex_col()
-            .child(preview)
-            .child(
-                div()
-                    .pt(px(SPACE_6))
-                    .text_role(TextRole::Label)
-                    .text_color(tokens.text_muted)
-                    .child(caption),
             )
-            .child(choices)
-            .child(footer)
     }
 }

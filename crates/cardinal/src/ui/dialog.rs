@@ -1,0 +1,213 @@
+//! The one frame of every modal dialog, on the kit's `Dialog` (the book's `.dlg`): fixed widths, a 20 px inset, the
+//! title row with its close button, a body that scrolls on its own while the footer stays, and a footer whose main
+//! action is the last one on the right.
+//!
+//! `shell::modal` is the only caller of [`frame`]; a dialog's body and footer are built from the parts here.
+
+use gpui::{
+    div, px, AnyElement, App, Div, ElementId, IntoElement, ParentElement, SharedString, Styled,
+    Window,
+};
+use gpui_component::button::Button;
+use gpui_component::dialog::Dialog;
+use gpui_kit_assets::IconName;
+
+use super::{Component, Kind, Region, TextRole, TextRoleExt as _};
+use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_20, SPACE_6, SPACE_8};
+use crate::theme::Tokens;
+
+/// The widths a dialog can have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Width {
+    /// A question, a name or a notice.
+    Small,
+    /// A form, an export or a search.
+    Medium,
+    /// Settings, galleries and previews beside their options.
+    Large,
+}
+
+impl Width {
+    pub const fn px(self) -> f32 {
+        match self {
+            Width::Small => 400.0,
+            Width::Medium => 560.0,
+            Width::Large => 880.0,
+        }
+    }
+}
+
+/// How a dialog's content meets its frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// The inset, the title row and the footer of the frame.
+    Form,
+    /// No inset, title or footer: a search or a settings window that lays out its own edges.
+    Bare,
+}
+
+/// Inset between the dialog's edge and its content (`.dlg`).
+pub const PADDING: f32 = SPACE_20;
+/// Gap between the groups of a body: a description, a set of fields, a preview.
+pub const SECTION_GAP: f32 = SPACE_16;
+/// Gap between the rows of fields inside a group.
+pub const ROW_GAP: f32 = SPACE_12;
+/// Gap between a field's label and the field.
+pub const LABEL_GAP: f32 = SPACE_6;
+/// Gap between the footer's buttons.
+pub const BUTTON_GAP: f32 = SPACE_8;
+
+/// What a dialog shows around its body.
+pub struct Spec {
+    pub title: Option<SharedString>,
+    pub width: Width,
+    pub layout: Layout,
+}
+
+/// Puts `body` in `dialog` with the frame of `spec`, a close button in the title row that runs `close`, and `footer`
+/// under the scrolling body.
+pub fn frame(
+    tokens: &Tokens,
+    dialog: Dialog,
+    spec: &Spec,
+    body: impl IntoElement,
+    footer: Option<AnyElement>,
+    close: impl Fn(&mut Window, &mut App) + 'static,
+) -> Dialog {
+    let dialog = dialog
+        .w(px(spec.width.px()))
+        .rounded(super::radius(Component::Dialog))
+        .overflow_hidden()
+        .close_button(false)
+        .child(body);
+    if spec.layout == Layout::Bare {
+        return dialog.p_0();
+    }
+    let dialog = dialog.p(px(PADDING));
+    let dialog = match spec.title.clone() {
+        Some(title) => dialog.title(title_row(tokens, title, close)),
+        None => dialog,
+    };
+    match footer {
+        Some(footer) => dialog.footer(footer),
+        None => dialog,
+    }
+}
+
+/// The title in the title type, and the close button on the right. The button's 28 px square overhangs the 20 px
+/// line by 4 px above and below.
+fn title_row(
+    tokens: &Tokens,
+    title: SharedString,
+    close: impl Fn(&mut Window, &mut App) + 'static,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(SPACE_8))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .text_role(TextRole::Title)
+                .text_color(tokens.text)
+                .child(title),
+        )
+        .child(
+            super::region_icon_button(tokens, Region::Dialog, "dialog-close", IconName::X, false)
+                .my(px(-4.0))
+                .mr(px(-6.0))
+                .text_color(tokens.text_muted)
+                // Last in the tab order, as the kit orders its own close button: opening a dialog focuses the
+                // first control in that order, which must be the dialog's field or its first action.
+                .tab_index(1)
+                .accessibility_label(cardinal_i18n::tr!("shell.close"))
+                .on_click(move |_, window, cx| close(window, cx)),
+        )
+}
+
+/// The body's column: its groups `SECTION_GAP` apart.
+pub fn body() -> Div {
+    div().flex().flex_col().gap(px(SECTION_GAP))
+}
+
+/// A paragraph under the title that says what the dialog does.
+pub fn description(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
+    div()
+        .text_role(TextRole::Body)
+        .text_color(tokens.text_muted)
+        .child(text.into())
+}
+
+/// A field with its label above it.
+pub fn field(tokens: &Tokens, label: impl Into<SharedString>, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(LABEL_GAP))
+        .min_w(px(0.0))
+        .child(
+            div()
+                .text_role(TextRole::Label)
+                .text_color(tokens.text_muted)
+                .child(label.into()),
+        )
+        .child(control)
+}
+
+/// A text button of a dialog's footer.
+pub fn action(
+    tokens: &Tokens,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: Kind,
+) -> Button {
+    super::button(tokens, id, label, kind)
+}
+
+/// A dialog's footer: side actions on the left, then the others with the main action last, on the right.
+#[derive(Default)]
+pub struct Footer {
+    aside: Vec<AnyElement>,
+    actions: Vec<AnyElement>,
+    main: Option<AnyElement>,
+}
+
+pub fn footer() -> Footer {
+    Footer::default()
+}
+
+impl Footer {
+    /// Adds something on the left: an action beside the dialog's purpose, or a summary.
+    pub fn aside(mut self, element: impl IntoElement) -> Self {
+        self.aside.push(element.into_any_element());
+        self
+    }
+
+    /// Adds an action before the main one, such as Cancel.
+    pub fn action(mut self, button: Button) -> Self {
+        self.actions.push(button.into_any_element());
+        self
+    }
+
+    /// Sets the action Enter runs, drawn last.
+    pub fn main(mut self, button: Button) -> Self {
+        self.main = Some(button.into_any_element());
+        self
+    }
+}
+
+impl IntoElement for Footer {
+    type Element = Div;
+
+    fn into_element(self) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(BUTTON_GAP))
+            .children(self.aside)
+            .child(div().flex_1())
+            .children(self.actions)
+            .children(self.main)
+    }
+}

@@ -8,6 +8,7 @@
 use super::apply::*;
 use super::*;
 use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_6};
+use crate::ui::Face as _;
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
 use gpui_component::scroll::ScrollableElement as _;
@@ -180,16 +181,15 @@ impl Workspace {
             .map(|e| (e.id, display_name(e)));
         let crumb = back.clone().or(field_back.clone()).map(|(owner, name)| {
             let to_table = field_back.is_some() && back.is_none();
-            ui::with_icon_label(
-                ui::control(
-                    "inspector-back",
-                    ui::ButtonVariant::Ghost,
-                    ui::ButtonSize::Default,
-                )
-                .ml(px(-6.0))
-                .text_color(tokens.text_muted),
+            ui::control(
+                "inspector-back",
+                ui::ButtonVariant::Ghost,
+                ui::ButtonSize::Default,
+            )
+            .ml(px(-6.0))
+            .text_color(tokens.text_muted)
+            .icon_caption(
                 gpui_kit_assets::IconName::ArrowLeft,
-                tokens.text_muted,
                 SharedString::from(name),
             )
             .tooltip(tr!("inspector.back_tip"))

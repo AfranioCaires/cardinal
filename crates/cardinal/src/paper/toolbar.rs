@@ -149,7 +149,7 @@ pub(crate) fn dropdown(
                 .child(ui::icon_sized(
                     IconName::ChevronDown,
                     tokens.text_muted,
-                    ui::IconSize::Small,
+                    ui::Region::Indicator,
                 )),
         )
 }
@@ -159,7 +159,7 @@ fn swatched(tokens: &Tokens, icon: IconName, color: Option<Rgba>) -> AnyElement 
     div()
         .relative()
         .size(px(16.0))
-        .child(ui::icon_sized(icon, tokens.text_muted, ui::IconSize::Panel))
+        .child(ui::icon_sized(icon, tokens.text_muted, ui::Region::Toolbar))
         .child(
             div()
                 .absolute()
@@ -315,7 +315,7 @@ impl Workspace {
                     .child(ui::icon_sized(
                         IconName::ChevronDown,
                         tokens.text_muted,
-                        ui::IconSize::Small,
+                        ui::Region::Indicator,
                     )),
             )
             .dropdown_menu(move |menu, _, _| {
@@ -441,7 +441,7 @@ impl Workspace {
                 tokens,
                 "paper-align",
                 tr!("paper.align.label"),
-                ui::icon_sized(shown, tokens.text_muted, ui::IconSize::Panel).into_any_element(),
+                ui::icon_sized(shown, tokens.text_muted, ui::Region::Toolbar).into_any_element(),
             )
             .disabled(selected.is_none())
             .dropdown_menu(move |menu, _, _| {
@@ -532,7 +532,7 @@ impl Workspace {
                         .child(ui::icon_sized(
                             IconName::ChevronDown,
                             tokens.text_muted,
-                            ui::IconSize::Small,
+                            ui::Region::Indicator,
                         )),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {

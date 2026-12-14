@@ -503,7 +503,7 @@ fn every_icon_and_rail_glyph_has_optics() {
 #[test]
 fn a_fitted_icon_keeps_the_parity_of_its_slot() {
     for &(_, scale, dx, dy) in super::optics::TABLE {
-        for slot in crate::ui::IconSize::ALL.map(crate::ui::IconSize::px) {
+        for slot in crate::theme::tokens::IconSize::ALL.map(crate::theme::tokens::IconSize::px) {
             let fitted = Optics { scale, dx, dy }.fit(slot);
             assert_eq!((slot - fitted.side) % 2.0, 0.0, "{slot} {fitted:?}");
             assert_eq!(fitted.dx.fract(), 0.0);
