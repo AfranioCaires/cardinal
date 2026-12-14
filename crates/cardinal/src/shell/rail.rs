@@ -6,6 +6,7 @@ use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use crate::ui;
 use crate::workspace::*;
 use cardinal_i18n::tr;
+use gpui_component::scroll::Scrollbar;
 
 use cardinal_core::DiagramKind;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
@@ -405,6 +406,7 @@ impl Workspace {
             .flex_1()
             .min_h(px(0.0))
             .child(tools)
+            .child(Scrollbar::new(&self.rail_scroll))
             .when(scrolled > 0.5, |d| d.child(fade(true)))
             .when(room - scrolled > 0.5, |d| d.child(fade(false)));
         let open = self.settings.project_panel != crate::io::ProjectPanel::Closed;

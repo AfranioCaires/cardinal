@@ -11,6 +11,7 @@ use gpui::{
     MouseButton, SharedString, Styled, Window,
 };
 use gpui_component::popover::Popover;
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
 use super::stage::Mode;
@@ -346,7 +347,7 @@ impl Workspace {
             .id("slides-filmstrip")
             .flex_1()
             .min_h(px(0.0))
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px(px(SPACE_8))
             .pb(px(SPACE_12))
             .flex()

@@ -15,6 +15,7 @@ use gpui::{
     Entity, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels,
     SharedString, Size, Styled, Subscription, Task, Window, WindowBounds, WindowOptions,
 };
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 use web_time::Instant;
 
@@ -596,7 +597,7 @@ impl Workspace {
                     .id("presenter-notes")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .font_family(DISPLAY_FONT)
                     .text_size(px(notes_size))
                     .line_height(px(notes_size * 1.4))

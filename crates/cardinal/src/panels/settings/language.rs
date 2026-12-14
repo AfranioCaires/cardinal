@@ -4,6 +4,7 @@ use cardinal_i18n::{language, language_label, language_name, tr};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
 };
+use gpui_component::scroll::Scrollbar;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
@@ -167,26 +168,33 @@ impl Workspace {
             )
             .child(
                 div()
-                    .id("lang-list")
-                    .track_scroll(&self.panes.lang_scroll)
+                    .relative()
                     .h(px(height))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .p(px(SPACE_4))
                     .rounded(ui::radius(ui::Component::Control))
                     .border_1()
                     .border_color(tokens.hairline_strong)
                     .bg(tokens.raised)
-                    .children(rows)
-                    .when(empty, |d| {
-                        d.items_center().justify_center().child(
-                            div()
-                                .text_size(ui::text_size(ui::TextRole::Control))
-                                .text_color(tokens.text_muted)
-                                .child(tr!("settings.language_none")),
-                        )
-                    }),
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .id("lang-list")
+                            .track_scroll(&self.panes.lang_scroll)
+                            .size_full()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .p(px(SPACE_4))
+                            .children(rows)
+                            .when(empty, |d| {
+                                d.items_center().justify_center().child(
+                                    div()
+                                        .text_size(ui::text_size(ui::TextRole::Control))
+                                        .text_color(tokens.text_muted)
+                                        .child(tr!("settings.language_none")),
+                                )
+                            }),
+                    )
+                    .child(Scrollbar::new(&self.panes.lang_scroll)),
             )
             .into_any_element()
     }

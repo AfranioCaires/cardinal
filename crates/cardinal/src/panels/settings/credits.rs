@@ -3,6 +3,7 @@ use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
 };
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
 use crate::theme::{Tokens, MONO_FONT};
@@ -266,7 +267,7 @@ impl Workspace {
                     .id("settings-credits")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .px(px(SPACE_24))
                     .pb(px(SPACE_12))
                     .child(self.credit_group(tokens, tr!("settings.credits.fonts"), &FONTS, cx))

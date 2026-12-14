@@ -7,6 +7,7 @@ use gpui::{
     Subscription, Window,
 };
 use gpui_component::input::{Enter, Escape, InputEvent, InputState, MoveDown, MoveUp};
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
@@ -394,7 +395,7 @@ impl Workspace {
                     .id("onboarding-scroll")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .flex()
                     .flex_col()
                     .child(
