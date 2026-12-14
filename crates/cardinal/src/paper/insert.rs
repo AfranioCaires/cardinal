@@ -33,7 +33,8 @@ pub(crate) struct InsertMenu {
     pub hovered: Option<ModelId>,
     /// An empty paragraph the picked diagram takes the place of.
     pub replace: Option<BlockId>,
-    preview_task: Option<Task<()>>,
+    /// The row the pending preview is for, with its timer; only that row leaving the pointer cancels it.
+    preview_task: Option<(ModelId, Task<()>)>,
 }
 
 /// A row of a menu: an icon, a name and what `trailing` adds at its end, washed when `on`.
@@ -196,7 +197,9 @@ impl Workspace {
             return;
         };
         if !hovered {
-            menu.preview_task = None;
+            if menu.preview_task.as_ref().is_some_and(|(row, _)| row == id) {
+                menu.preview_task = None;
+            }
             return;
         }
         if menu.hovered.as_ref() == Some(id) {
@@ -204,7 +207,8 @@ impl Workspace {
             return;
         }
         let target = id.clone();
-        menu.preview_task = Some(cx.spawn(async move |this, cx| {
+        let row = id.clone();
+        let task = cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(crate::theme::tokens::PREVIEW_DELAY)
                 .await;
@@ -215,7 +219,8 @@ impl Workspace {
                     cx.notify();
                 }
             });
-        }));
+        });
+        menu.preview_task = Some((row, task));
     }
 
     /// Closes the Insert menu and the list of diagrams.

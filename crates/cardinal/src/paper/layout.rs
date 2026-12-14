@@ -1,14 +1,15 @@
 //! Laying out the open paper with Typst and rasterizing its pages, off the main thread, a short while after the
 //! last change. A page whose SVG did not change keeps its picture.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use cardinal_core::paper::{BlockId, Paper};
 use cardinal_core::presentation::DiagramCrop;
-use cardinal_core::project::{Model, ModelId, ModelLink, Project};
+use cardinal_core::project::ModelId;
 use cardinal_core::Diagram;
 use cardinal_paper::{BlockMark, Date, Markup};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
@@ -32,8 +33,9 @@ const KEEP_AROUND: usize = 4;
 /// How many compiled paper layouts stay cached while a paper is open, so switching templates, aesthetics or undo
 /// steps back and forth is instant.
 const MAX_CACHED_LAYOUTS: usize = 8;
-/// How many recently drawn page pictures stay cached across template/aesthetic switches while a paper is open.
-const MAX_CACHED_IMAGES: usize = 16;
+/// How many recently drawn page pictures stay cached across template/aesthetic switches while a paper is open: one
+/// keep window and the cover, so the cache never holds more than the budget [`KEEP_AROUND`] measures.
+const MAX_CACHED_IMAGES: usize = 2 * KEEP_AROUND + 2;
 /// How many diagram SVGs stay cached while building markup across template/aesthetic switches.
 const MAX_CACHED_SVGS: usize = 16;
 
@@ -161,52 +163,66 @@ struct Laid {
     error: Option<String>,
 }
 
-/// What identifies one compiled state of a paper: its blocks and props, the project pieces markup reads, the
-/// content language and the date.
-#[derive(Clone, PartialEq)]
+/// What identifies one compiled state of a paper: the document, a hash of everything its markup reads (the paper,
+/// the project pieces and the live diagrams), the content language and the date.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LayoutKey {
     doc: u64,
-    paper: Paper,
-    author: String,
-    paper_names: Vec<(ModelId, String)>,
-    models: Vec<Model>,
-    links: Vec<ModelLink>,
-    settings: BTreeMap<String, serde_json::Value>,
-    language: &'static str,
-    today: Date,
+    content: u64,
+}
+
+/// Feeds what `serde_json` writes straight into a hasher, so a state is fingerprinted without a copy of it.
+struct HashWriter(std::collections::hash_map::DefaultHasher);
+
+impl std::io::Write for HashWriter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.write(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl LayoutKey {
-    fn from_project(doc: u64, paper: Paper, project: &Project, today: Date) -> Self {
-        Self {
-            doc,
-            paper,
-            author: project.author.clone(),
-            paper_names: project
-                .papers
-                .iter()
-                .map(|p| (p.id.clone(), p.name.clone()))
-                .collect(),
-            models: project.models.clone(),
-            links: project.links.clone(),
-            settings: project.settings.clone(),
-            language: cardinal_i18n::language(),
-            today,
+    /// The key of `paper` in `doc`. The active model is read from the live diagram, which the stored project may
+    /// not have caught up with.
+    pub(crate) fn of(doc: &crate::doc::Document, paper: &Paper, today: Date) -> Self {
+        let project = doc.project_ref();
+        let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
+        let models = project.models.iter().map(|model| {
+            let diagram = if model.id == doc.active_model {
+                &doc.diagram
+            } else {
+                &model.diagram
+            };
+            (&model.id, diagram, &model.views)
+        });
+        let papers = project.papers.iter().map(|p| (&p.id, &p.name));
+        let written = serde_json::to_writer(
+            &mut writer,
+            &(
+                paper,
+                &project.author,
+                papers.collect::<Vec<_>>(),
+                models.collect::<Vec<_>>(),
+                &project.links,
+                &project.settings,
+            ),
+        );
+        let mut hasher = writer.0;
+        cardinal_i18n::language().hash(&mut hasher);
+        (today.year, today.month, today.day).hash(&mut hasher);
+        // A state that cannot be written gets a hash no other has, so it is laid out again instead of matched.
+        if written.is_err() {
+            static UNIQUE: AtomicU64 = AtomicU64::new(0);
+            UNIQUE.fetch_add(1, Ordering::Relaxed).hash(&mut hasher);
         }
-    }
-
-    fn to_project(&self) -> Project {
-        let mut project = Project::new(self.paper.name.clone());
-        project.author = self.author.clone();
-        project.models = self.models.clone();
-        project.links = self.links.clone();
-        project.settings = self.settings.clone();
-        project.papers = self
-            .paper_names
-            .iter()
-            .map(|(id, name)| Paper::new(id.clone(), name.clone()))
-            .collect();
-        project
+        Self {
+            doc: doc.id,
+            content: hasher.finish(),
+        }
     }
 }
 
@@ -325,6 +341,8 @@ impl ImageCache {
         self.entries.iter().any(|(_, image)| image.id == id)
     }
 
+    /// Keeps `image` for `(hash, scale_bits)` and returns the picture it pushed out, which the caller must free
+    /// once nothing shows it.
     pub(crate) fn insert(
         &mut self,
         hash: u64,
@@ -333,9 +351,10 @@ impl ImageCache {
     ) -> Option<Arc<RenderImage>> {
         let key = (hash, scale_bits);
         if let Some(pos) = self.entries.iter().position(|(k, _)| *k == key) {
-            self.entries.remove(pos);
+            let (_, replaced) = self.entries.remove(pos);
+            let same = replaced.id == image.id;
             self.entries.push((key, image));
-            return None;
+            return (!same).then_some(replaced);
         }
         let evicted = (self.entries.len() >= MAX_CACHED_IMAGES).then(|| self.entries.remove(0).1);
         self.entries.push((key, image));
@@ -347,51 +366,54 @@ impl ImageCache {
     }
 }
 
-/// Bounded LRU cache of exported diagram SVGs reused across markup builds.
+/// Bounded LRU cache of exported diagram SVGs reused across markup builds. Clones share the entries.
 #[derive(Clone, Default)]
 pub(crate) struct DiagramSvgCache {
-    entries: Vec<(ModelId, Diagram, DiagramCrop, Vec<u8>)>,
+    entries: Arc<Mutex<Vec<(ModelId, Diagram, DiagramCrop, Vec<u8>)>>>,
 }
 
 impl DiagramSvgCache {
     pub(crate) fn get(
-        &mut self,
+        &self,
         model: &ModelId,
         diagram: &Diagram,
         crop: DiagramCrop,
     ) -> Option<Vec<u8>> {
-        let pos = self
-            .entries
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let pos = entries
             .iter()
             .position(|(m, d, c, _)| m == model && *c == crop && d == diagram)?;
-        let entry = self.entries.remove(pos);
+        let entry = entries.remove(pos);
         let bytes = entry.3.clone();
-        self.entries.push(entry);
+        entries.push(entry);
         Some(bytes)
     }
 
     pub(crate) fn insert(
-        &mut self,
+        &self,
         model: ModelId,
         diagram: Diagram,
         crop: DiagramCrop,
         bytes: Vec<u8>,
     ) {
-        if let Some(pos) = self
-            .entries
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(pos) = entries
             .iter()
             .position(|(m, _, c, _)| *m == model && *c == crop)
         {
-            self.entries.remove(pos);
+            entries.remove(pos);
         }
-        if self.entries.len() >= MAX_CACHED_SVGS {
-            self.entries.remove(0);
+        if entries.len() >= MAX_CACHED_SVGS {
+            entries.remove(0);
         }
-        self.entries.push((model, diagram, crop, bytes));
+        entries.push((model, diagram, crop, bytes));
     }
 
-    pub(crate) fn clear(&mut self) {
-        self.entries.clear();
+    pub(crate) fn clear(&self) {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
     }
 }
 
@@ -553,7 +575,7 @@ impl Workspace {
         let today = super::today();
         let (doc_id, rev) = (doc.id, doc.rev);
         if let Some(paper_model) = doc.paper().cloned() {
-            let layout_key = LayoutKey::from_project(doc_id, paper_model, doc.project_ref(), today);
+            let layout_key = LayoutKey::of(doc, &paper_model, today);
             if let Some(cached) = self.paper.layout_cache.get(&layout_key) {
                 let pages =
                     cached.to_pages(&self.paper.image_cache, self.paper.layout.as_ref(), scale);
@@ -575,6 +597,7 @@ impl Workspace {
                         error: cached.error,
                     };
                     self.set_paper_layout(layout, false, cx);
+                    self.cache_layout_images(scale_bits, cx);
                     return;
                 }
                 let svg = pages.get(current_page).map(|p| p.svg.clone());
@@ -591,9 +614,7 @@ impl Workspace {
                             scale,
                         );
                         if let (Some(slot), Some(image)) = (pages.get_mut(current_page), drawn) {
-                            let hash = slot.hash;
-                            slot.image = Some(image.clone());
-                            this.cache_page_image(hash, scale_bits, image, cx);
+                            slot.image = Some(image);
                         }
                         let layout = Layout {
                             doc: doc_id,
@@ -606,6 +627,7 @@ impl Workspace {
                             error: cached.error,
                         };
                         this.paper_laid_out(layout, cx);
+                        this.cache_layout_images(scale_bits, cx);
                     });
                 });
                 self.paper.pending = Pending {
@@ -627,8 +649,7 @@ impl Workspace {
             let job = entity.update(cx, |this, _| {
                 let doc = this.docs.iter().find(|d| d.id == doc_id)?;
                 let paper_model = doc.project_ref().paper(&paper)?.clone();
-                let layout_key =
-                    LayoutKey::from_project(doc_id, paper_model, doc.project_ref(), today);
+                let layout_key = LayoutKey::of(doc, &paper_model, today);
                 let mut reuse: HashMap<u64, Arc<RenderImage>> = this
                     .paper
                     .image_cache
@@ -646,33 +667,35 @@ impl Workspace {
                 }
                 let svgs = this.paper.diagram_svgs.clone();
                 let current_page = this.paper_current_page();
-                Some((layout_key, reuse, doc.rev, current_page, svgs))
+                Some((
+                    layout_key,
+                    paper_model,
+                    doc.project(),
+                    reuse,
+                    doc.rev,
+                    current_page,
+                    svgs,
+                ))
             });
-            let Some((layout_key, reuse, rev, current_page, mut svgs)) = job else {
+            let Some((layout_key, paper_model, project, reuse, rev, current_page, svgs)) = job
+            else {
                 return;
             };
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let project = layout_key.to_project();
-                    let markup = super::markup_cached(&layout_key.paper, &project, &mut svgs)?;
+                    let markup = super::markup_cached(&paper_model, &project, &svgs)?;
                     let laid = lay_out(markup, today, scale, reuse, current_page, &watch)?;
-                    Some((layout_key, laid, svgs))
+                    Some((paper_model, laid))
                 })
                 .await;
-            let Some((layout_key, laid, svgs)) = result else {
+            let Some((paper_model, laid)) = result else {
                 return;
             };
             entity.update(cx, |this, cx| {
-                this.paper.diagram_svgs = svgs;
-                let margins = aesthetic_margins(&layout_key.paper);
+                let margins = aesthetic_margins(&paper_model);
                 let cached = CachedLayout::from_laid(&laid, margins);
                 this.paper.layout_cache.insert(layout_key, cached);
-                for page in &laid.pages {
-                    if let Some(image) = &page.image {
-                        this.cache_page_image(page.hash, scale_bits, image.clone(), cx);
-                    }
-                }
                 let layout = Layout {
                     doc: doc_id,
                     paper,
@@ -684,6 +707,7 @@ impl Workspace {
                     error: laid.error,
                 };
                 this.paper_laid_out(layout, cx);
+                this.cache_layout_images(scale_bits, cx);
             });
         });
         self.paper.pending = Pending {
@@ -772,6 +796,26 @@ impl Workspace {
         }
     }
 
+    /// Caches the pictures of the shown layout's pages inside the keep window. Runs after the layout is installed so
+    /// a picture the layout shows is never mistaken for an evicted one.
+    fn cache_layout_images(&mut self, scale_bits: u32, cx: &mut Context<Self>) {
+        let current = self.paper_current_page();
+        if self.paper_grid() {
+            return;
+        }
+        let images: Vec<_> = self
+            .paper
+            .layout
+            .iter()
+            .flat_map(|layout| layout.pages.iter().enumerate())
+            .filter(|(index, _)| keeps_picture(*index, current, false))
+            .filter_map(|(_, page)| Some((page.hash, page.image.clone()?)))
+            .collect();
+        for (hash, image) in images {
+            self.cache_page_image(hash, scale_bits, image, cx);
+        }
+    }
+
     fn cache_page_image(
         &mut self,
         hash: u64,
@@ -779,15 +823,15 @@ impl Workspace {
         image: Arc<RenderImage>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(evicted) = self.paper.image_cache.insert(hash, scale_bits, image) {
+        if let Some(pushed_out) = self.paper.image_cache.insert(hash, scale_bits, image) {
             let still_shown = self.paper.layout.as_ref().is_some_and(|layout| {
                 layout
                     .pages
                     .iter()
-                    .any(|p| p.image.as_ref().is_some_and(|img| img.id == evicted.id))
+                    .any(|p| p.image.as_ref().is_some_and(|img| img.id == pushed_out.id))
             });
             if !still_shown {
-                cx.drop_image(evicted, None);
+                cx.drop_image(pushed_out, None);
             }
         }
     }
@@ -817,15 +861,26 @@ impl Workspace {
                 }
             }
         }
-        let next = wanted_pages(current, layout.pages.len(), grid)
-            .into_iter()
-            .find(|i| {
-                layout
-                    .pages
-                    .get(*i)
-                    .is_some_and(|p| p.image.is_none() && !p.failed)
-            });
-        let Some(index) = next else { return };
+        let scale_bits = (layout.scale * 100.0) as u32;
+        let index = loop {
+            let next = wanted_pages(current, layout.pages.len(), grid)
+                .into_iter()
+                .find(|i| {
+                    layout
+                        .pages
+                        .get(*i)
+                        .is_some_and(|p| p.image.is_none() && !p.failed)
+                });
+            let Some(index) = next else { return };
+            let Some(page) = layout.pages.get_mut(index) else {
+                return;
+            };
+            let Some(image) = self.paper.image_cache.get(page.hash, scale_bits) else {
+                break index;
+            };
+            page.image = Some(image);
+            cx.notify();
+        };
         let key = (layout.doc, layout.paper.clone(), layout.rev, index);
         if self.paper.drawing.page.as_ref() == Some(&key) {
             return;
@@ -858,26 +913,21 @@ impl Workspace {
     ) {
         self.paper.drawing = Drawing::default();
         let (doc, paper, rev, index) = key;
-        let mut cached = None;
+        let mut scale_bits = None;
         let page = self
             .paper
             .layout
             .as_mut()
             .filter(|l| l.doc == doc && l.paper == paper && l.rev == rev)
             .and_then(|l| {
-                let scale_bits = (l.scale * 100.0) as u32;
                 let page = l.pages.get_mut(index)?;
                 page.failed = image.is_none();
-                page.image = image.clone();
-                if let Some(img) = image {
-                    cached = Some((page.hash, scale_bits, img));
-                }
+                page.image = image;
+                scale_bits = Some((l.scale * 100.0) as u32);
                 Some(())
             });
-        if page.is_some() {
-            if let Some((hash, scale_bits, img)) = cached {
-                self.cache_page_image(hash, scale_bits, img, cx);
-            }
+        if let (Some(_), Some(scale_bits)) = (page, scale_bits) {
+            self.cache_layout_images(scale_bits, cx);
         }
         cx.notify();
     }
@@ -1034,7 +1084,35 @@ const SAMPLE_BLOCKS: usize = 12;
 
 #[cfg(test)]
 mod tests {
-    use super::{keeps_picture, wanted_pages};
+    use super::{keeps_picture, wanted_pages, ImageCache};
+    use gpui::RenderImage;
+    use std::sync::Arc;
+
+    fn picture() -> Arc<RenderImage> {
+        let buffer = image::RgbaImage::new(1, 1);
+        Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))
+    }
+
+    #[test]
+    fn caching_a_picture_again_hands_back_the_one_it_replaced() {
+        let mut cache = ImageCache::default();
+        let (old, new) = (picture(), picture());
+        assert!(cache.insert(1, 100, old.clone()).is_none());
+        assert!(cache.insert(1, 100, old.clone()).is_none());
+        let replaced = cache.insert(1, 100, new.clone());
+        assert_eq!(replaced.map(|image| image.id), Some(old.id));
+        assert!(cache.contains(new.id));
+        assert!(!cache.contains(old.id));
+    }
+
+    #[test]
+    fn the_picture_cache_holds_no_more_than_one_keep_window() {
+        let mut cache = ImageCache::default();
+        for hash in 0..40 {
+            cache.insert(hash, 100, picture());
+        }
+        assert!(cache.entries.len() <= 2 * super::KEEP_AROUND + 2);
+    }
 
     #[test]
     fn the_view_wants_the_current_page_first_then_its_neighbours_then_the_cover() {

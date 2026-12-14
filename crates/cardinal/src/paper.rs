@@ -356,33 +356,25 @@ pub(crate) fn has_cover(paper: &Paper) -> bool {
 
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`.
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
-    let mut svgs = layout::DiagramSvgCache::default();
-    markup_cached(paper, project, &mut svgs)
+    markup_cached(paper, project, &layout::DiagramSvgCache::default())
 }
 
 /// Like [`markup`], reusing and updating cached diagram SVGs in `svgs`.
 pub(crate) fn markup_cached(
     paper: &Paper,
     project: &Project,
-    svgs: &mut layout::DiagramSvgCache,
+    svgs: &layout::DiagramSvgCache,
 ) -> Option<cardinal_paper::Markup> {
     let aesthetic = aesthetic_of(paper)?;
     let labels = labels(paper);
     let cover = has_cover(paper);
-    let cache = std::cell::RefCell::new(svgs);
     let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
         let diagram = &project.model(model)?.diagram;
-        if let Some(hit) = cache.borrow_mut().get(model, diagram, *crop) {
+        if let Some(hit) = svgs.get(model, diagram, *crop) {
             return Some(hit);
         }
-        let area = match crop {
-            DiagramCrop::Whole => None,
-            DiagramCrop::Area(area) => Some(*area),
-        };
-        let bytes = crate::render::export::svg_area(diagram, area).into_bytes();
-        cache
-            .borrow_mut()
-            .insert(model.clone(), diagram.clone(), *crop, bytes.clone());
+        let bytes = diagram_svg(project, model, crop)?;
+        svgs.insert(model.clone(), diagram.clone(), *crop, bytes.clone());
         Some(bytes)
     };
     Some(cardinal_paper::to_typst_with_cover(

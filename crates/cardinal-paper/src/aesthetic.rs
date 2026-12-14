@@ -180,6 +180,14 @@ pub struct Running {
     pub footer: bool,
 }
 
+/// The message of `error` without the "invalid aesthetic" prefix its display adds.
+fn reason(error: &PaperError) -> String {
+    match error {
+        PaperError::Aesthetic(message) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
 impl Aesthetic {
     /// Reads an aesthetic from its TOML text.
     pub fn parse(text: &str) -> Result<Self, PaperError> {
@@ -195,7 +203,7 @@ impl Aesthetic {
         let all = PARSED.get_or_init(|| {
             BUILTIN
                 .iter()
-                .map(|(name, text)| (*name, Self::parse(text).map_err(|e| e.to_string())))
+                .map(|(name, text)| (*name, Self::parse(text).map_err(|e| reason(&e))))
                 .collect()
         });
         all.iter()
@@ -314,6 +322,13 @@ pub(crate) fn hex(color: &str) -> Option<(u8, u8, u8)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failed_aesthetic_reads_invalid_aesthetic_once() {
+        let error = super::reason(&super::PaperError::Aesthetic("paper size".into()));
+        let shown = super::PaperError::Aesthetic(error).to_string();
+        assert_eq!(shown, "invalid aesthetic: paper size");
+    }
+
     use super::*;
 
     #[test]

@@ -630,3 +630,55 @@ fn switching_aesthetic_and_template_reuses_cached_layouts_without_typing_settle(
         })
     }));
 }
+
+#[gpui::test]
+fn leaving_a_row_does_not_cancel_the_preview_of_the_row_entered_before(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let mut project = Project::new("Notes");
+    let first = project.add_model(Diagram::new(DiagramKind::Flowchart, "First"));
+    let second = project.add_model(Diagram::new(DiagramKind::Logical, "Second"));
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    edit::insert_block(&mut paper, None, BlockKind::paragraph("Hello"));
+    project.papers.push(paper);
+    open_project(cx, &workspace, project);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.open_diagram_picker(cx);
+            this.hover_picker_diagram(&first, true, cx);
+            // GPUI delivers the next row's enter before the previous row's leave.
+            this.hover_picker_diagram(&second, true, cx);
+            this.hover_picker_diagram(&first, false, cx);
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(700));
+    cx.run_until_parked();
+    assert_eq!(
+        workspace.read_with(cx, |this, _| this
+            .paper
+            .insert
+            .as_ref()
+            .and_then(|menu| menu.hovered.clone())),
+        Some(second)
+    );
+}
+
+#[gpui::test]
+fn the_layout_key_follows_the_live_diagram_not_the_stored_one(cx: &mut TestAppContext) {
+    let _ = cx;
+    let mut project = Project::new("Notes");
+    project.add_model(Diagram::new(DiagramKind::Logical, "Banco"));
+    let mut paper = Paper::new(ModelId("m2".into()), "Notes");
+    edit::insert_block(&mut paper, None, BlockKind::paragraph("Hello"));
+    project.papers.push(paper.clone());
+    let mut doc = Document::from_project(1, project);
+    let today = cardinal_paper::Date {
+        year: 2026,
+        month: 1,
+        day: 1,
+    };
+    let before = super::layout::LayoutKey::of(&doc, &paper, today);
+    assert!(before == super::layout::LayoutKey::of(&doc, &paper, today));
+    doc.diagram.name = "Renamed".into();
+    assert!(before != super::layout::LayoutKey::of(&doc, &paper, today));
+}
