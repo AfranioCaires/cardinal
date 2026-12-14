@@ -35,11 +35,22 @@ struct Shot {
     name: String,
     setup: Setup,
     after: Option<After>,
+    /// Changes to the workspace made once the screen has painted, each at its step of [`AFTER_STEPS`].
+    later: Vec<(usize, Setup)>,
 }
 
 impl Shot {
     fn then(mut self, after: impl Fn(usize, &mut Window, &mut App) + 'static) -> Shot {
         self.after = Some(Box::new(after));
+        self
+    }
+
+    fn at(
+        mut self,
+        step: usize,
+        change: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) -> Shot {
+        self.later.push((step, Box::new(change)));
         self
     }
 }
@@ -52,6 +63,7 @@ fn shot(
         name: name.into(),
         setup: Box::new(setup),
         after: None,
+        later: Vec::new(),
     }
 }
 
@@ -132,7 +144,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 46] = [
+pub const NAMES: [&str; 48] = [
     "start",
     "app-menu",
     "mine",
@@ -179,6 +191,8 @@ pub const NAMES: [&str; 46] = [
     "doc-selection",
     "doc-table",
     "doc-autoscroll",
+    "doc-aesthetic",
+    "doc-template",
 ];
 
 /// The template with stable name `id`.
@@ -190,6 +204,7 @@ fn template(id: &str) -> Option<Template> {
 
 /// Closes what an earlier screen left open and goes back to the editor of the active tab.
 fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    workspace.paper_stop_autoscroll(cx);
     workspace.close_app_menu(window, cx);
     let open: Vec<_> = workspace.modals.iter().map(|(modal, _)| *modal).collect();
     for modal in open {
@@ -252,6 +267,36 @@ fn start(
     workspace.set_start_tab(tab, window, cx);
 }
 
+/// The aesthetic the `doc-aesthetic` screens switch a document to.
+const SWITCHED_AESTHETIC: &str = "corporativo";
+
+/// The slug of bundled document template `index` in the content language.
+fn paper_template(index: usize) -> Option<String> {
+    cardinal_paper::builtin_templates(cardinal_i18n::language())
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|template| template.slug)
+        .filter(|slug| slug != crate::paper::BLANK_TEMPLATE)
+        .nth(index)
+}
+
+/// Opens, as the only tab, a new document from bundled template `index`.
+fn new_paper(workspace: &mut Workspace, index: usize, cx: &mut Context<Workspace>) {
+    close_all(workspace, cx);
+    if let Some(slug) = paper_template(index) {
+        workspace.new_paper_doc(&slug, cx);
+    }
+}
+
+/// Makes bundled template `index` the template of the open document, as one undo step.
+fn switch_template(workspace: &mut Workspace, index: usize, cx: &mut Context<Workspace>) {
+    let Some(slug) = paper_template(index) else {
+        return;
+    };
+    workspace.paper_step("template", |paper| paper.props.template = slug);
+    cx.notify();
+}
+
 /// Opens, as the only tab, a document of a heading, three paragraphs and a table, and puts the caret or the
 /// selection `select` gives on its page, focused and steady.
 fn open_document(
@@ -263,7 +308,6 @@ fn open_document(
     use cardinal_core::model::RichText;
     use cardinal_core::paper::{BlockKind, Paper};
     use cardinal_core::project::{ModelId, Project};
-    workspace.paper_stop_autoscroll(cx);
     close_all(workspace, cx);
     let mut paper = Paper::new(ModelId("m1".into()), "Relatório");
     paper.props.template = crate::paper::BLANK_TEMPLATE.into();
@@ -653,6 +697,36 @@ fn shots(name: &str) -> Vec<Shot> {
             open_document(ws, window, cx, |_| Some(Selection::caret(block(2, 0))));
             ws.paper_middle_down(point(px(700.0), px(420.0)), cx);
         })],
+        "doc-aesthetic" => vec![
+            shot("doc-aesthetic", |ws, _, cx| {
+                new_paper(ws, 0, cx);
+                ws.set_paper_aesthetic(SWITCHED_AESTHETIC, cx);
+            }),
+            {
+                let first = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+                let kept = first.clone();
+                shot("doc-aesthetic-back", |ws, _, cx| new_paper(ws, 0, cx))
+                    .at(0, move |ws, _, cx| {
+                        if let Some(paper) = ws.doc().and_then(|doc| doc.paper()) {
+                            kept.replace(paper.props.aesthetic.clone());
+                        }
+                        ws.set_paper_aesthetic(SWITCHED_AESTHETIC, cx);
+                    })
+                    .at(60, move |ws, _, cx| {
+                        let slug = first.borrow().clone();
+                        ws.set_paper_aesthetic(&slug, cx);
+                    })
+            },
+        ],
+        "doc-template" => vec![
+            shot("doc-template", |ws, _, cx| {
+                new_paper(ws, 0, cx);
+                switch_template(ws, 1, cx);
+            }),
+            shot("doc-template-back", |ws, _, cx| new_paper(ws, 0, cx))
+                .at(0, |ws, _, cx| switch_template(ws, 1, cx))
+                .at(60, |ws, _, cx| switch_template(ws, 0, cx)),
+        ],
         "paper-start" => vec![shot("paper-start", |ws, window, cx| {
             close_all(ws, cx);
             ws.new_paper_doc(crate::paper::BLANK_TEMPLATE, cx);
@@ -738,10 +812,19 @@ pub fn start_shots(
                     break;
                 }
                 wait(cx, SETTLE).await;
-                if let Some(after) = &shot.after {
+                if shot.after.is_some() || !shot.later.is_empty() {
                     for step in 0..AFTER_STEPS {
                         let stepped = cx.update_window(handle, |_, window, cx| {
-                            after(step, window, cx);
+                            if let Some(after) = &shot.after {
+                                after(step, window, cx);
+                            }
+                            let changes = shot.later.iter().filter(|(at, _)| *at == step);
+                            for (_, change) in changes {
+                                if let Some(workspace) = workspace.upgrade() {
+                                    workspace
+                                        .update(cx, |workspace, cx| change(workspace, window, cx));
+                                }
+                            }
                             window.refresh();
                         });
                         if stepped.is_err() {
