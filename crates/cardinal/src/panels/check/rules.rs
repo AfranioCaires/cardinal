@@ -77,31 +77,50 @@ impl Workspace {
                 let ids = finding.elements.clone();
                 let repair = finding.fix.zip(finding.elements.first().copied());
                 out.push(
-                    ui::plain_button(SharedString::from(format!("finding-{index}")))
+                    div()
                         .flex()
                         .flex_col()
-                        .gap(px(SPACE_2))
-                        .py(px(SPACE_6))
-                        .px(px(SPACE_6))
                         .mx(px(-6.0))
-                        .rounded(ui::radius(ui::Component::Chip))
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)),
-                        )
                         .child(
-                            div()
-                                .text_size(ui::text_size(ui::TextRole::Control))
-                                .child(SharedString::from(finding.message.clone())),
-                        )
-                        .child(
-                            div()
-                                .text_size(ui::text_size(ui::TextRole::Label))
-                                .text_color(tokens.text_muted)
-                                .line_clamp(2)
-                                .child(SharedString::from(finding.why.clone())),
+                            ui::plain_button(SharedString::from(format!("finding-{index}")))
+                                .w_full()
+                                .justify_start()
+                                .py(px(SPACE_6))
+                                .px(px(SPACE_6))
+                                .rounded(ui::radius(ui::Component::Chip))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.select_many(ids.clone(), cx)
+                                }))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .gap(px(SPACE_2))
+                                        .text_left()
+                                        .child(
+                                            div()
+                                                .whitespace_normal()
+                                                .text_size(ui::text_size(ui::TextRole::Control))
+                                                .child(SharedString::from(finding.message.clone())),
+                                        )
+                                        .child(
+                                            div()
+                                                .whitespace_normal()
+                                                .text_size(ui::text_size(ui::TextRole::Label))
+                                                .text_color(tokens.text_muted)
+                                                .line_clamp(2)
+                                                .child(SharedString::from(finding.why.clone())),
+                                        ),
+                                ),
                         )
                         .when_some(repair, |d, (fix, target)| {
-                            d.child(Self::fix_buttons(tokens, index, target, fix, cx))
+                            d.child(
+                                div()
+                                    .px(px(SPACE_6))
+                                    .child(Self::fix_buttons(tokens, index, target, fix, cx)),
+                            )
                         })
                         .into_any_element(),
                 );
