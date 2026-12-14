@@ -20,10 +20,26 @@ use gpui_component::Side;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
+use crate::shell::start::catalog::{self, Category};
+use crate::shell::start::thumb::thumbnail;
 use crate::tools::Tool;
 use crate::workspace::Workspace;
+use cardinal_core::DiagramKind;
 
 mod entries;
+
+/// The tallest a menu can be that starts `top` from the window's top edge and stays inside the window, so a long menu
+/// scrolls instead of being cut at the kit's default of half the window.
+fn fits_window(window: &Window, top: Pixels) -> Pixels {
+    (window.viewport_size().height - top - px(SPACE_16)).max(px(MENU_MIN_H))
+}
+
+/// The least height `fits_window` gives, so a menu opened low in a small window still shows some rows.
+const MENU_MIN_H: f32 = 120.0;
+
+/// The size of the sketch of a kind of diagram in a menu row.
+const KIND_SKETCH_W: f32 = 28.0;
+const KIND_SKETCH_H: f32 = 18.0;
 
 /// How long after a menu closed a click on its own button is taken as the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(250);
@@ -42,6 +58,16 @@ enum Entry {
     },
     /// A heading over the rows of a group, not clickable.
     Heading(&'static str),
+    /// Every kind of diagram, grouped by category, each row running the command `make` gives for its kind.
+    Kinds {
+        make: fn(DiagramKind) -> Cmd,
+    },
+    /// A submenu with `first` and then the [`Entry::Kinds`] rows.
+    SubKinds {
+        label: &'static str,
+        first: Vec<(String, Cmd)>,
+        make: fn(DiagramKind) -> Cmd,
+    },
     Rule,
 }
 
@@ -52,7 +78,8 @@ impl Entry {
         match self {
             Entry::Rule => "-".to_string(),
             Entry::Heading(label) => format!("# {label}"),
-            Entry::Sub { label, .. } => label.to_string(),
+            Entry::Sub { label, .. } | Entry::SubKinds { label, .. } => label.to_string(),
+            Entry::Kinds { .. } => "kinds".to_string(),
             Entry::Item {
                 label,
                 cmd,
@@ -128,21 +155,78 @@ fn shortcut(cmd: &Cmd) -> Option<Kbd> {
     (!hint.is_empty()).then(|| Kbd::label(hint).appearance(false))
 }
 
+/// The click handler of a menu row: runs `cmd` once the menu has closed.
+fn runner(
+    cmd: Cmd,
+    workspace: WeakEntity<Workspace>,
+) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) {
+    move |_, window, cx| {
+        let (workspace, cmd) = (workspace.clone(), cmd.clone());
+        window.defer(cx, move |window, cx| {
+            if let Some(workspace) = workspace.upgrade() {
+                workspace.update(cx, |this, cx| this.run_cmd(cmd, window, cx));
+            }
+        });
+    }
+}
+
+/// A row for a kind of diagram: its sketch, as the start screen draws it, and its name.
+fn kind_row(kind: DiagramKind, cmd: Cmd, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
+    let label = gpui::SharedString::from(kind.label());
+    let shown = label.clone();
+    PopupMenuItem::element(move |_, cx| {
+        let theme = cx.theme();
+        gpui::div()
+            .flex()
+            .items_center()
+            .gap(px(SPACE_8))
+            .child(
+                gpui::div()
+                    .w(px(KIND_SKETCH_W))
+                    .h(px(KIND_SKETCH_H))
+                    .flex_none()
+                    .child(thumbnail(
+                        kind,
+                        theme.muted_foreground.into(),
+                        theme.popover.into(),
+                    )),
+            )
+            .child(shown.clone())
+    })
+    .accessibility_label(label)
+    .on_click(runner(cmd, workspace))
+}
+
+/// The kinds of diagram under a heading per category, the categories the start screen lists them in.
+fn kind_rows(
+    menu: PopupMenu,
+    make: fn(DiagramKind) -> Cmd,
+    workspace: &WeakEntity<Workspace>,
+) -> PopupMenu {
+    let mut menu = menu;
+    let mut first = true;
+    for category in Category::ALL {
+        let mut kinds = catalog::kinds(Some(category)).peekable();
+        if kinds.peek().is_none() {
+            continue;
+        }
+        if !first {
+            menu = menu.separator();
+        }
+        first = false;
+        menu = menu.label(category.label());
+        for kind in kinds {
+            menu = menu.item(kind_row(kind, make(kind), workspace.clone()));
+        }
+    }
+    menu
+}
+
 /// A menu row that runs `cmd` once the menu has closed.
 fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
     let checked =
         chosen || matches!(&cmd, Cmd::Language(code) if *code == cardinal_i18n::language());
-    let run = {
-        let cmd = cmd.clone();
-        move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| {
-            let (workspace, cmd) = (workspace.clone(), cmd.clone());
-            window.defer(cx, move |window, cx| {
-                if let Some(workspace) = workspace.upgrade() {
-                    workspace.update(cx, |this, cx| this.run_cmd(cmd, window, cx));
-                }
-            });
-        }
-    };
+    let run = runner(cmd.clone(), workspace);
     match shortcut(&cmd) {
         Some(kbd) => {
             let text = gpui::SharedString::from(label);
@@ -233,17 +317,35 @@ fn fill(
                 cmd,
                 checked,
             } => menu.item(row(label.clone(), cmd.clone(), *checked, workspace.clone())),
+            Entry::Kinds { make } => kind_rows(menu, *make, workspace),
+            Entry::SubKinds { label, first, make } => {
+                let (first, make, workspace) = (first.clone(), *make, workspace.clone());
+                menu.submenu(*label, window, cx, move |submenu, window, _| {
+                    let mut submenu =
+                        first
+                            .iter()
+                            .fold(submenu.check_side(Side::Right), |menu, (label, cmd)| {
+                                menu.item(row(label.clone(), cmd.clone(), false, workspace.clone()))
+                            });
+                    if !first.is_empty() {
+                        submenu = submenu.separator();
+                    }
+                    kind_rows(submenu, make, &workspace)
+                        .max_h(fits_window(window, px(0.0)))
+                        .scrollable(true)
+                })
+            }
             Entry::Sub { label, items } => {
                 let items = items.clone();
                 let workspace = workspace.clone();
-                menu.submenu(*label, window, cx, move |submenu, _, _| {
+                menu.submenu(*label, window, cx, move |submenu, window, _| {
                     let submenu =
                         items
                             .iter()
                             .fold(submenu.check_side(Side::Right), |menu, (label, cmd)| {
                                 menu.item(row(label.clone(), cmd.clone(), false, workspace.clone()))
                             });
-                    submenu.scrollable(true)
+                    submenu.max_h(fits_window(window, px(0.0))).scrollable(true)
                 })
             }
         };
@@ -271,6 +373,7 @@ impl Workspace {
                 window,
                 cx,
             )
+            .max_h(fits_window(window, at.y))
             .scrollable(true)
         });
         let dismiss = cx.subscribe(&menu, move |this, _, _: &DismissEvent, cx| {

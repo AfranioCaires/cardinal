@@ -3,8 +3,6 @@ use super::*;
 use cardinal_i18n::tr;
 use std::path::PathBuf;
 
-use cardinal_core::DiagramKind;
-
 use crate::commands::Cmd;
 use crate::tools::Tool;
 use crate::workspace::Workspace;
@@ -50,12 +48,10 @@ impl Workspace {
             let on = id == shown;
             entries.push(Entry::choice(&name, Cmd::SwitchModel(id), on));
         }
-        entries.push(Entry::Sub {
+        entries.push(Entry::SubKinds {
             label: tr!("shell.items.new_diagram"),
-            items: DiagramKind::ALL
-                .into_iter()
-                .map(|k| (k.label().to_string(), Cmd::AddModel(k)))
-                .collect(),
+            first: Vec::new(),
+            make: Cmd::AddModel,
         });
         entries.push(Entry::Rule);
         entries.push(Entry::Heading(tr!("shell.items.documents")));
@@ -139,11 +135,9 @@ impl Workspace {
     /// Every kind of diagram, then a document, to add to the active project.
     pub(super) fn new_item_entries(&self) -> Vec<Entry> {
         let mut entries = vec![Entry::Heading(tr!("shell.items.new_diagram"))];
-        entries.extend(
-            DiagramKind::ALL
-                .into_iter()
-                .map(|k| Entry::item(k.label(), Cmd::AddModel(k))),
-        );
+        entries.push(Entry::Kinds {
+            make: Cmd::AddModel,
+        });
         entries.push(Entry::Rule);
         entries.push(Entry::item(tr!("shell.items.new_document"), Cmd::AddPaper));
         entries.push(Entry::item(
@@ -198,12 +192,10 @@ impl Workspace {
         let mut v = vec![
             Entry::item(tr!("shell.home_tab"), Cmd::Home),
             Entry::Rule,
-            Entry::Sub {
+            Entry::SubKinds {
                 label: tr!("menu.new"),
-                items: DiagramKind::ALL
-                    .into_iter()
-                    .map(|k| (k.label().to_string(), Cmd::New(k)))
-                    .collect(),
+                first: Vec::new(),
+                make: Cmd::New,
             },
             Entry::item(tr!("menu.new_from_template"), Cmd::Gallery),
             Entry::item(tr!("menu.open_or_import"), Cmd::Open),
@@ -275,19 +267,13 @@ impl Workspace {
             v.push(Entry::item(tr!("menu.redo"), Cmd::Redo));
             v.push(Entry::item(tr!("menu.select_all"), Cmd::SelectAll));
             v.push(Entry::item(tr!("menu.insert_picture"), Cmd::InsertPicture));
-            v.push(Entry::Sub {
+            v.push(Entry::SubKinds {
                 label: tr!("menu.add_model"),
-                items: [
+                first: vec![
                     (tr!("paper.kind").to_string(), Cmd::AddPaper),
                     (tr!("slides.kind").to_string(), Cmd::AddPresentation),
-                ]
-                .into_iter()
-                .chain(
-                    DiagramKind::ALL
-                        .into_iter()
-                        .map(|k| (k.label().to_string(), Cmd::AddModel(k))),
-                )
-                .collect(),
+                ],
+                make: Cmd::AddModel,
             });
         }
         v.push(Entry::Rule);
