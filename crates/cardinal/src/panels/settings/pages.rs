@@ -387,11 +387,7 @@ impl Workspace {
                 .truncate()
                 .child(SharedString::from(family.theme_name(dark))),
         )
-        .child(ui::icon_sized(
-            IconName::ChevronDown,
-            tokens.text_muted,
-            ui::IconSize::Small,
-        ))
+        .dropdown_caret(true)
         .dropdown_menu(move |menu, _, _| {
             let mut menu = menu.min_w(px(220.0));
             for (heading, entry_dark) in [

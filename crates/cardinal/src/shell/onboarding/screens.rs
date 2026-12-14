@@ -119,11 +119,7 @@ impl Workspace {
                     .font_weight(FontWeight::MEDIUM)
                     .child(language_name(current)),
             )
-            .child(ui::icon_sized(
-                IconName::ChevronDown,
-                tokens.text_muted,
-                ui::IconSize::Small,
-            ))
+            .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
                 let mut menu = menu.min_w(px(220.0));
                 for code in languages().iter().copied() {

@@ -33,11 +33,7 @@ impl Workspace {
             ui::IconSize::Inline,
         ))
         .child(target.label())
-        .child(ui::icon_sized(
-            gpui_kit_assets::IconName::ChevronDown,
-            tokens.text_muted,
-            ui::IconSize::Small,
-        ))
+        .dropdown_caret(true)
         .dropdown_menu(move |menu, _, _| {
             Target::all().fold(menu, |menu, option| {
                 let workspace = workspace.clone();

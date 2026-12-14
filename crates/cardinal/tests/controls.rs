@@ -20,7 +20,7 @@ const CONSTRUCTORS: [&str; 4] = [
 const ALLOWED_CONSTRUCTORS: [(&str, &str, &str); 2] = [
     (
         "canvas/pins/view.rs",
-        "Button::new(SharedString::from(format!(\"pin-{id}\"))).ghost()",
+        "Button::new(SharedString::from(format!(\"pin-{id}\")))",
         "a comment pin is a round marker as big as the pin drawn on the canvas, not a toolbar control",
     ),
     (

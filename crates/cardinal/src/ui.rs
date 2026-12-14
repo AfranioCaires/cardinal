@@ -143,12 +143,11 @@ pub fn list_keys<D: ListDelegate>(
 
 /// A keyboard shortcut label such as `Ctrl+S`, in the monospace font and without a frame.
 pub fn kbd(tokens: &Tokens, keys: &str) -> impl IntoElement {
-    Kbd::label(SharedString::from(keys.to_string()))
-        .appearance(false)
-        .font_family(MONO_FONT)
-        .text_size(text_size(TextRole::Chip))
+    div()
+        .text_role(TextRole::Chip)
         .text_color(tokens.text_muted)
         .whitespace_nowrap()
+        .child(SharedString::from(keys.to_string()))
 }
 
 /// A framed key cap such as "Enter", as tall as a chip.
@@ -588,6 +587,7 @@ pub fn select(
         .id(id)
         .small()
         .w(width)
+        .h(height(Control::Select))
         .menu_width(width)
         .accessibility_label(name)
         .into_any_element()
