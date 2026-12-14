@@ -1,15 +1,19 @@
 //! Measures the ink of every icon the interface draws and derives its [`Optics`], the table in `assets/optics.rs`.
 //!
-//! Each icon is rasterized at [`SIDE`] pixels. Its ink is the pixels at least a quarter opaque: their bounding box
-//! gives the icon's extent (its longer side), and the sum of all coverage gives its mass. An icon that is as large
-//! as its set's median looks as large as the rest; one smaller or lighter is scaled up, one larger or heavier down:
+//! Each icon is rasterized at [`SIDE`] pixels. Its ink is the pixels at least a quarter opaque. Two lengths say how
+//! large it looks: its extent, the longer side of the ink's box, and the square root of the area of the ink's convex
+//! hull, its silhouette. An icon as large as its set's medians looks as large as the rest; a smaller one is scaled
+//! up, a larger one down:
 //!
-//! `scale = (median extent / extent)^0.7 · (median √mass / √mass)^0.3`, clamped to [`CLAMP`].
+//! `scale = (median extent / extent)^0.5 · (median √hull / √hull)^0.5`, clamped to [`CLAMP`] ([`CLAMP_MARK`] for a database mark).
 //!
-//! The extent weighs most because outline icons are read by their silhouette. Mass enters as a square root so both
-//! factors grow linearly with the icon's size, which keeps an icon that is the reference shrunk by `k` at `1 / k`.
+//! This is the keyline rule of icon grids done by measure: equal silhouettes read as equal sizes, so a circle gets
+//! about 6% more extent than a square and a diamond about 19% more, while a chevron, an arrow or an ellipsis, whose
+//! silhouettes are thin, grow. The extent keeps a long thin icon from growing out of its slot. The hull, not the ink,
+//! makes a filled icon and its outline the same size. Both are lengths, so an icon that is the reference shrunk by
+//! `k` gets `1 / k`.
 //! The shift puts on the slot's centre the point halfway between the centre of the ink's box and the centre of its
-//! mass: the box alone undoes the shift designers give a play triangle, the mass alone overshoots it.
+//! ink: the box alone undoes the shift designers give a play triangle, the ink alone overshoots it.
 //!
 //! The interface icons, the database marks and the rail glyphs share the interface icons' medians, so they match
 //! each other; the service icons, a grid of their own, use theirs.
@@ -23,31 +27,94 @@ use gpui::AssetSource as _;
 use super::{optics, source, Lucide, Optics, BRANDS, ICONS};
 use crate::tools::{glyph_marks, Paint, Tool};
 
+mod sheet;
+
 /// The side, in pixels, icons are measured at.
 const SIDE: u32 = 96;
 /// The smallest coverage, out of 255, that counts as ink for the bounding box.
 const INK: u8 = 64;
 /// The range of a scale: wider and the stroke widths of the set drift visibly apart.
 const CLAMP: (f32, f32) = (0.85, 1.15);
-/// How much the extent weighs against the mass.
-const EXTENT_WEIGHT: f32 = 0.7;
+/// The range of a database mark's scale: a filled logo has no stroke to drift, but below this its detail is lost.
+const CLAMP_MARK: (f32, f32) = (0.8, 1.15);
+/// How much the extent weighs against the silhouette.
+const EXTENT_WEIGHT: f32 = 0.5;
+/// The prefix of the window's caption buttons (minimize, maximize, restore, close). They stay as drawn: they stand
+/// in for the system's own glyphs, which no other icon is balanced against.
+const CAPTION: &str = "icons/window-";
 /// The pixel size of the rail's glyphs, whose 1.5 pixel strokes do not scale with them.
 const GLYPH_SLOT: f32 = 20.0;
+
+/// The range of the scale of the icon at `key`.
+fn clamp(key: &str) -> (f32, f32) {
+    if key.starts_with("brands/") {
+        CLAMP_MARK
+    } else {
+        CLAMP
+    }
+}
 
 /// The ink of one icon, in fractions of its side.
 #[derive(Clone, Copy, Debug)]
 struct Ink {
     extent: f32,
-    mass: f32,
+    hull: f32,
     centre: (f32, f32),
 }
 
+/// The area, in pixels, of the convex hull of `rows`: each a row's index and the first and last pixel of its ink.
+fn hull_area(rows: &[(u32, u32, u32)]) -> f32 {
+    let mut points: Vec<(f32, f32)> = rows
+        .iter()
+        .flat_map(|&(y, left, right)| {
+            let (y, left, right) = (y as f32, left as f32, right as f32 + 1.0);
+            [(left, y), (left, y + 1.0), (right, y), (right, y + 1.0)]
+        })
+        .collect();
+    points.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    points.dedup();
+    let cross = |o: (f32, f32), a: (f32, f32), b: (f32, f32)| {
+        (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+    };
+    // Andrew's monotone chain: the lower hull left to right, then the upper one back.
+    let mut hull: Vec<(f32, f32)> = Vec::new();
+    for upper in [false, true] {
+        let start = hull.len();
+        let mut chain = |point: (f32, f32)| {
+            while hull.len() >= start + 2 {
+                let (Some(&a), Some(&b)) = (hull.get(hull.len() - 2), hull.last()) else {
+                    break;
+                };
+                if cross(a, b, point) > 0.0 {
+                    break;
+                }
+                hull.pop();
+            }
+            hull.push(point);
+        };
+        if upper {
+            points.iter().rev().for_each(|&point| chain(point));
+        } else {
+            points.iter().for_each(|&point| chain(point));
+        }
+        hull.pop();
+    }
+    let twice: f32 = hull
+        .iter()
+        .zip(hull.iter().cycle().skip(1))
+        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+        .sum();
+    twice.abs() / 2.0
+}
+
 fn ink(pixmap: &tiny_skia::Pixmap) -> Option<Ink> {
-    let n = SIDE as f32;
-    let (mut left, mut top, mut right, mut bottom) = (SIDE, SIDE, 0, 0);
+    let side = pixmap.width();
+    let n = side as f32;
+    let (mut left, mut top, mut right, mut bottom) = (side, side, 0, 0);
     let (mut mass, mut mx, mut my) = (0.0f32, 0.0f32, 0.0f32);
+    let mut rows: Vec<(u32, u32, u32)> = Vec::new();
     for (i, pixel) in pixmap.pixels().iter().enumerate() {
-        let (x, y) = (i as u32 % SIDE, i as u32 / SIDE);
+        let (x, y) = (i as u32 % side, i as u32 / side);
         let coverage = f32::from(pixel.alpha()) / 255.0;
         mass += coverage;
         mx += coverage * (x as f32 + 0.5);
@@ -57,6 +124,10 @@ fn ink(pixmap: &tiny_skia::Pixmap) -> Option<Ink> {
             top = top.min(y);
             right = right.max(x);
             bottom = bottom.max(y);
+            match rows.last_mut() {
+                Some(row) if row.0 == y => row.2 = x,
+                _ => rows.push((y, x, x)),
+            }
         }
     }
     if right < left || mass <= 0.0 {
@@ -70,7 +141,7 @@ fn ink(pixmap: &tiny_skia::Pixmap) -> Option<Ink> {
     let mass_centre = (mx / mass / n, my / mass / n);
     Some(Ink {
         extent: w.max(h),
-        mass: mass / (n * n),
+        hull: hull_area(&rows) / (n * n),
         centre: (
             (box_centre.0 + mass_centre.0) / 2.0,
             (box_centre.1 + mass_centre.1) / 2.0,
@@ -80,10 +151,15 @@ fn ink(pixmap: &tiny_skia::Pixmap) -> Option<Ink> {
 
 /// `svg` fitted and centred in the measuring square, as `render::services` draws a service icon.
 fn rasterize_svg(svg: &[u8]) -> Option<tiny_skia::Pixmap> {
+    rasterize_svg_at(svg, SIDE)
+}
+
+/// `svg` fitted and centred in a square of `side` pixels.
+fn rasterize_svg_at(svg: &[u8], side: u32) -> Option<tiny_skia::Pixmap> {
     let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).ok()?;
-    let mut pixmap = tiny_skia::Pixmap::new(SIDE, SIDE)?;
+    let mut pixmap = tiny_skia::Pixmap::new(side, side)?;
     let size = tree.size();
-    let n = SIDE as f32;
+    let n = side as f32;
     let k = (n / size.width()).min(n / size.height());
     let transform = tiny_skia::Transform::from_row(
         k,
@@ -99,13 +175,37 @@ fn rasterize_svg(svg: &[u8]) -> Option<tiny_skia::Pixmap> {
 
 /// The tool's glyph as `tools::paint_glyph` paints it in a rail slot.
 fn rasterize_glyph(tool: Tool) -> Option<tiny_skia::Pixmap> {
-    let mut pixmap = tiny_skia::Pixmap::new(SIDE, SIDE)?;
-    let k = SIDE as f32 / 18.0;
+    paint_glyph(
+        tool,
+        SIDE,
+        Optics::NONE.fit(SIDE as f32),
+        1.5 * SIDE as f32 / GLYPH_SLOT,
+    )
+}
+
+/// The tool's glyph painted as `tools::paint_glyph` does in a square of `slot` pixels, at `fitted`, with lines
+/// `stroke` pixels wide.
+fn paint_glyph(
+    tool: Tool,
+    slot: u32,
+    fitted: super::Fitted,
+    stroke: f32,
+) -> Option<tiny_skia::Pixmap> {
+    let mut pixmap = tiny_skia::Pixmap::new(slot, slot)?;
+    let n = slot as f32;
+    let k = fitted.side / 18.0;
+    let (x0, y0) = (
+        (n - fitted.side) / 2.0 + fitted.dx,
+        (n - fitted.side) / 2.0 + fitted.dy,
+    );
     let mut paint = tiny_skia::Paint::default();
     paint.set_color_rgba8(0, 0, 0, 255);
     paint.anti_alias = true;
+    // A sticky note's paper is a pale fill behind its outline: faint enough here not to count as ink.
+    let mut paper = paint.clone();
+    paper.set_color_rgba8(0, 0, 0, INK / 2);
     let stroke = tiny_skia::Stroke {
-        width: 1.5 * SIDE as f32 / GLYPH_SLOT,
+        width: stroke,
         ..tiny_skia::Stroke::default()
     };
     for mark in glyph_marks(tool) {
@@ -114,9 +214,9 @@ fn rasterize_glyph(tool: Tool) -> Option<tiny_skia::Pixmap> {
         let Some(&(x, y)) = points.next() else {
             continue;
         };
-        builder.move_to(x * k, y * k);
+        builder.move_to(x0 + x * k, y0 + y * k);
         for &(x, y) in points {
-            builder.line_to(x * k, y * k);
+            builder.line_to(x0 + x * k, y0 + y * k);
         }
         if mark.closed {
             builder.close();
@@ -132,9 +232,16 @@ fn rasterize_glyph(tool: Tool) -> Option<tiny_skia::Pixmap> {
                 tiny_skia::Transform::identity(),
                 None,
             ),
-            Paint::Fill | Paint::Paper(_) => pixmap.fill_path(
+            Paint::Fill => pixmap.fill_path(
                 &path,
                 &paint,
+                tiny_skia::FillRule::Winding,
+                tiny_skia::Transform::identity(),
+                None,
+            ),
+            Paint::Paper(_) => pixmap.fill_path(
+                &path,
+                &paper,
                 tiny_skia::FillRule::Winding,
                 tiny_skia::Transform::identity(),
                 None,
@@ -182,7 +289,7 @@ fn median(mut values: Vec<f32>) -> f32 {
 /// The medians an icon is compared with.
 struct Reference {
     extent: f32,
-    weight: f32,
+    silhouette: f32,
 }
 
 impl Reference {
@@ -190,18 +297,18 @@ impl Reference {
         let inks: Vec<&Ink> = inks.collect();
         Reference {
             extent: median(inks.iter().map(|ink| ink.extent).collect()),
-            weight: median(inks.iter().map(|ink| ink.mass.sqrt()).collect()),
+            silhouette: median(inks.iter().map(|ink| ink.hull.sqrt()).collect()),
         }
     }
 
     fn optics(&self, key: &str, ink: &Ink) -> Optics {
         let raw = (self.extent / ink.extent).powf(EXTENT_WEIGHT)
-            * (self.weight / ink.mass.sqrt()).powf(1.0 - EXTENT_WEIGHT);
+            * (self.silhouette / ink.hull.sqrt()).powf(1.0 - EXTENT_WEIGHT);
         // A spinner turns about the centre of its box; shifting its ink would make it wobble.
         let still = !key.contains("loader");
         let shift = |centre: f32| if still { 0.5 - centre } else { 0.0 };
         Optics {
-            scale: raw.clamp(CLAMP.0, CLAMP.1),
+            scale: raw.clamp(clamp(key).0, clamp(key).1),
             dx: shift(ink.centre.0),
             dy: shift(ink.centre.1),
         }
@@ -262,6 +369,7 @@ fn measure() -> Vec<(String, Optics)> {
                 .map(|(key, ink)| (key.clone(), grid.optics(key, ink))),
         )
         .collect();
+    table.retain(|(key, _)| !key.starts_with(CAPTION));
     table.sort_by(|a, b| a.0.cmp(&b.0));
     table.dedup_by(|a, b| a.0 == b.0);
     table
@@ -341,7 +449,8 @@ fn the_optics_table_matches_the_icons() {
 #[test]
 fn every_scale_in_the_optics_table_stays_within_the_clamp() {
     for &(key, scale, dx, dy) in super::optics::TABLE {
-        assert!((CLAMP.0..=CLAMP.1).contains(&scale), "{key}: {scale}");
+        let (low, high) = clamp(key);
+        assert!((low..=high).contains(&scale), "{key}: {scale}");
         assert!(dx.abs() < 0.2 && dy.abs() < 0.2, "{key}: {dx}, {dy}");
     }
 }
@@ -352,13 +461,33 @@ fn a_circle_icon_draws_smaller_than_a_thin_vertical_one() {
     let thin = optics("icons/ellipsis-vertical.svg");
     assert!(circle.scale < 1.0, "{circle:?}");
     assert!(circle.scale < thin.scale, "{circle:?} {thin:?}");
-    assert!(optics("icons/star-fill.svg").scale < optics("icons/star.svg").scale);
+}
+
+#[test]
+fn a_filled_icon_draws_as_large_as_its_outline() {
+    let filled = optics("icons/star-fill.svg");
+    let outline = optics("icons/star.svg");
+    assert!(
+        (filled.scale - outline.scale).abs() < 0.02,
+        "{filled:?} {outline:?}"
+    );
+}
+
+#[test]
+fn a_circle_draws_larger_than_a_box() {
+    let circle = optics("tools/shape/bpmn_start");
+    let square = optics("tools/shape/bpmn_task");
+    assert!(circle.scale > square.scale * 1.03, "{circle:?} {square:?}");
 }
 
 #[test]
 fn every_icon_and_rail_glyph_has_optics() {
     let served = ICONS.iter().chain(BRANDS).map(|(path, _)| path.to_string());
     for path in served.chain(lucide()) {
+        if path.starts_with(CAPTION) {
+            assert_eq!(optics(&path), Optics::NONE, "{path}");
+            continue;
+        }
         assert_ne!(optics(&path), Optics::NONE, "{path}");
     }
     for tool in tools() {
@@ -453,4 +582,17 @@ fn every_icon_named_in_code_is_served() {
         }
     }
     assert!(missing.is_empty(), "not served: {missing:?}");
+}
+
+#[test]
+fn every_icon_the_kit_draws_itself_is_served_balanced() {
+    let defaults = gpui_kit_assets::Assets.list("icons/").unwrap();
+    assert!(defaults.len() > 50, "{defaults:?}");
+    for path in defaults.iter().filter(|path| !path.starts_with(CAPTION)) {
+        let served = super::AppAssets.load(path).unwrap();
+        let raw = super::AppAssets.load(&super::raw_path(path)).unwrap();
+        assert!(served.is_some(), "{path} is not served");
+        assert_ne!(optics(path), Optics::NONE, "{path} has no optics");
+        assert_ne!(served, raw, "{path} is served as drawn");
+    }
 }
