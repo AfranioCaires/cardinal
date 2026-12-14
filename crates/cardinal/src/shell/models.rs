@@ -14,6 +14,7 @@ impl Workspace {
     /// Makes `id` the active model, or opens it when it names a paper; does nothing if it is already shown or
     /// unknown.
     pub fn switch_model(&mut self, id: &ModelId, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         if self
             .doc()
             .is_some_and(|d| d.project_ref().paper(id).is_some())
@@ -40,6 +41,7 @@ impl Workspace {
 
     /// Adds an empty model of `kind`, named after its kind and a running number, and switches to it.
     pub fn add_model(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         let Some(doc) = self.doc_mut() else { return };
         let number = doc.models().iter().filter(|m| m.1 == kind).count() + 1;
         doc.add_model(Diagram::new(kind, format!("{}_{number}", kind.label())));

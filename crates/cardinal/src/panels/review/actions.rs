@@ -56,6 +56,7 @@ impl Workspace {
     /// Sync mode replaces the target model and updates the link; otherwise a new logical model is added and linked to its conceptual source.
     /// Does nothing when the document was closed in the meantime.
     pub fn apply_review(&mut self, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         let Some(review) = self.review.take() else {
             return;
         };

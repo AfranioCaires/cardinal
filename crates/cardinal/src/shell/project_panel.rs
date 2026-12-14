@@ -391,6 +391,7 @@ impl Workspace {
 
     /// Adds a copy of item `id` and opens it.
     pub(crate) fn duplicate_item(&mut self, id: &ModelId, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         self.paper_commit(cx);
         self.slides_commit(cx);
         let Some(doc) = self.doc_mut() else { return };

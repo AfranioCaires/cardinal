@@ -780,17 +780,23 @@ impl Workspace {
     /// Cancels any canvas, panel or GPUI drag currently in progress. A move that already changed the diagram is
     /// finished as if the button were released. Returns whether there was a drag to cancel.
     pub(crate) fn cancel_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.finish_recorded_move();
-        let mut stopped = self.clear_drag_state();
+        let mut stopped = self.finish_recorded_move();
+        stopped |= self.clear_drag_state();
         stopped |= cx.stop_active_drag(window);
         stopped
     }
 
-    /// Finishes the canvas move in progress when it already changed the active diagram.
-    pub(crate) fn finish_recorded_move(&mut self) {
-        if matches!(self.drag, Drag::Move { recorded: true, .. }) {
-            self.finish_move();
+    /// Finishes and ends the canvas move in progress when it already changed the active diagram, as releasing the
+    /// button would. Called before anything replaces the active diagram, which would drop the move unfinished.
+    /// Returns whether there was one.
+    pub(crate) fn finish_recorded_move(&mut self) -> bool {
+        if !matches!(self.drag, Drag::Move { recorded: true, .. }) {
+            return false;
         }
+        self.finish_move();
+        self.drag = Drag::None;
+        self.guides.clear();
+        true
     }
 
     /// Forgets every drag the workspace tracks without finishing it. Returns whether one was in progress.
@@ -858,6 +864,48 @@ mod tests {
             })
         });
         assert!(placed(cx));
+    }
+
+    #[gpui::test]
+    fn switching_models_during_a_recorded_move_finishes_it_on_the_moved_model(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use crate::shell::modal::tests::{settle, window};
+        use cardinal_core::{Diagram, DiagramKind};
+        let (cx, workspace) = window(cx);
+        let (first, second) = cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| {
+                let id = this.new_doc_id();
+                this.add_doc(
+                    Document::new(id, Diagram::new(DiagramKind::MindMap, "First")),
+                    cx,
+                );
+                let doc = this.doc_mut().expect("a document is open");
+                let first = doc.active_model.clone();
+                let second = doc.add_model(Diagram::new(DiagramKind::MindMap, "Second"));
+                (first, second)
+            })
+        });
+        settle(cx);
+        workspace.update(cx, |this, _| {
+            this.drag = Drag::Move {
+                start: cardinal_core::Point::default(),
+                moved: cardinal_core::Point::default(),
+                recorded: true,
+                then_pick: None,
+            };
+        });
+        workspace.update(cx, |this, cx| this.switch_model(&first, cx));
+        let (placed, dragging) = workspace.read_with(cx, |this, _| {
+            let doc = this.doc().expect("a document is open");
+            let moved = doc.project_ref().model(&second).expect("the second model");
+            (
+                cardinal_core::extra::manual_layout(&moved.diagram.extra),
+                !matches!(this.drag, Drag::None),
+            )
+        });
+        assert!(placed);
+        assert!(!dragging);
     }
 
     #[gpui::test]

@@ -564,6 +564,7 @@ impl Workspace {
 
     /// Deduces a conceptual model from the active logical diagram and adds it as a new model; the deductions made are written to its notes.
     pub fn suggest_conceptual(&mut self, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         let Some(doc) = self.doc_mut() else { return };
         if doc.diagram.kind != DiagramKind::Logical {
             self.say(tr!("workspace.suggest_needs_logical"), Tone::Info);

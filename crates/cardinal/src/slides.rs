@@ -202,6 +202,7 @@ impl Workspace {
 
     /// Opens presentation `id` of the active document in the editor.
     pub fn open_presentation(&mut self, id: &ModelId, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         self.paper_commit(cx);
         self.slides_commit(cx);
         let Some(doc) = self.doc_mut() else { return };
@@ -213,6 +214,7 @@ impl Workspace {
 
     /// Adds an empty presentation with one title slide to the active document's project and opens it.
     pub fn add_presentation(&mut self, cx: &mut Context<Self>) {
+        self.finish_recorded_move();
         self.paper_commit(cx);
         self.slides_commit(cx);
         let Some(doc) = self.doc_mut() else { return };
