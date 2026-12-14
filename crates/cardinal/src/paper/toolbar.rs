@@ -274,7 +274,6 @@ impl Workspace {
                 ui::ButtonVariant::Ghost,
                 ui::ButtonSize::Default,
             )
-            .w(px(118.0))
             .pl(px(SPACE_8))
             .pr(px(SPACE_6))
             .flex_none()
@@ -287,7 +286,32 @@ impl Workspace {
                     .items_center()
                     .justify_between()
                     .text_color(tokens.text)
-                    .child(SharedString::from(style_name))
+                    .child(
+                        // Every name takes a zero-height slot, so the button is as wide as the longest one in
+                        // the current language and the current name is drawn over them.
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .whitespace_nowrap()
+                            .children(styles().into_iter().map(|(name, _)| {
+                                div()
+                                    .h_0()
+                                    .overflow_hidden()
+                                    .child(SharedString::from(name))
+                            }))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left_0()
+                                    .flex()
+                                    .items_center()
+                                    .child(SharedString::from(style_name)),
+                            ),
+                    )
+                    .gap(px(SPACE_8))
                     .child(ui::icon_sized(
                         IconName::ChevronDown,
                         tokens.text_muted,
