@@ -458,7 +458,7 @@ impl Workspace {
                     )
                     .child(
                         ui::plain_button(SharedString::from(format!("close-{}", document.id)))
-                            .size(ui::height(ui::Control::Chip))
+                            .size(ui::height(ui::Control::Target))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -512,7 +512,7 @@ impl Workspace {
                     )
                     .child(
                         ui::plain_button("close-home")
-                            .size(ui::height(ui::Control::Chip))
+                            .size(ui::height(ui::Control::Target))
                             .flex_none()
                             .flex()
                             .items_center()

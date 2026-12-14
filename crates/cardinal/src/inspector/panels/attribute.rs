@@ -206,7 +206,7 @@ impl Workspace {
         let (hov, accent, muted_c) = (tokens.hover, tokens.accent, tokens.text_muted);
         for (i, (aid, name, ident)) in attrs.into_iter().enumerate() {
             let dot = ui::plain_button(SharedString::from(format!("attr-dot-{i}")))
-                .size(ui::height(ui::Control::Chip))
+                .size(ui::height(ui::Control::Target))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -237,7 +237,7 @@ impl Workspace {
                     cx.notify();
                 }));
             let remove = ui::plain_button(SharedString::from(format!("attr-del-{i}")))
-                .size(ui::height(ui::Control::Chip))
+                .size(ui::height(ui::Control::Target))
                 .flex()
                 .items_center()
                 .justify_center()

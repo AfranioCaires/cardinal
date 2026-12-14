@@ -131,10 +131,12 @@ pub enum Control {
     Chip,
     Tooltip,
     RailTool,
+    /// The least side of a click target that is not a text label: close buttons and dots.
+    Target,
 }
 
 impl Control {
-    pub const ALL: [Control; 12] = [
+    pub const ALL: [Control; 13] = [
         Control::Button,
         Control::IconButton,
         Control::Input,
@@ -147,6 +149,7 @@ impl Control {
         Control::Chip,
         Control::Tooltip,
         Control::RailTool,
+        Control::Target,
     ];
 
     pub const fn height(self) -> f32 {
@@ -162,6 +165,7 @@ impl Control {
             Control::SegmentedItem => 28.0 - 2.0 * SEGMENTED_PADDING,
             Control::ListRow | Control::RailTool => 32.0,
             Control::Chip => 20.0,
+            Control::Target => 24.0,
         }
     }
 }
@@ -427,6 +431,7 @@ mod tests {
             .iter()
             .all(|control| control.height() == Control::Button.height()));
         assert!(Control::ALL.iter().all(|control| control.height() > 0.0));
+        assert!(Control::Target.height() >= 24.0);
     }
 
     #[test]
