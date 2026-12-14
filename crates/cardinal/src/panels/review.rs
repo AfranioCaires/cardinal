@@ -7,7 +7,7 @@
 use crate::render::paint::{self, View};
 use crate::render::scene::{self, Paint};
 use crate::theme::{Tokens, MONO_FONT};
-use crate::ui::{self, Kind};
+use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
 use cardinal_core::convert::{self, Conversion, Options};
 use cardinal_core::project::{ModelId, ModelLink};

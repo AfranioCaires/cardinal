@@ -5,7 +5,7 @@
 //! - Rule switches live in the project settings under `disabled_rules`, and a table's dependency text under the element's `functional_dependencies` extra, so both travel with the saved file.
 use crate::doc::Document;
 use crate::theme::{Tokens, MONO_FONT};
-use crate::ui::{self, Kind};
+use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
 use cardinal_analysis::normalize::{self, NormalForm};
 use cardinal_analysis::{group_by_severity, validate, Config, RuleId, Severity};

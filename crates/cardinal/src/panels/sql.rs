@@ -5,7 +5,7 @@
 //! `toolbar.rs` holds the controls, `problems.rs` the generator warnings with one-click fixes, `code.rs` the highlighted view and `actions.rs` the edits and saving.
 use crate::doc::Document;
 use crate::theme::{Tokens, MONO_FONT};
-use crate::ui::{self, Kind};
+use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
 use cardinal_core::project::Snapshot;
 use cardinal_core::{Diagram, DiagramKind};
