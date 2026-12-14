@@ -28,7 +28,11 @@ fn indent(line: &str) -> usize {
 
 /// The line that starts the builder chain `.on_click(` at line `at` belongs to.
 fn chain_root(lines: &[&str], at: usize) -> Option<usize> {
-    let click = indent(lines.get(at)?);
+    let line = lines.get(at)?;
+    if !line.trim_start().starts_with('.') {
+        return Some(at);
+    }
+    let click = indent(line);
     (0..at).rev().take(120).find(|&i| {
         let line = lines[i].trim();
         !line.is_empty() && indent(lines[i]) <= click && !line.starts_with(['.', ')', '}', ']'])
