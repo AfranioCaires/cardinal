@@ -340,6 +340,35 @@ fn caret_mid_line(workspace: &mut Workspace, window: &mut Window, cx: &mut Conte
     );
 }
 
+/// Presses Tab `times` as the platform delivers a key press, so the window reads the input as the keyboard's.
+fn tab(window: &mut Window, cx: &mut App, times: usize) {
+    let Ok(keystroke) = gpui::Keystroke::parse("tab") else {
+        return;
+    };
+    for _ in 0..times {
+        let down = gpui::KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        };
+        window.dispatch_event(gpui::PlatformInput::KeyDown(down), cx);
+        let up = gpui::KeyUpEvent {
+            keystroke: keystroke.clone(),
+        };
+        window.dispatch_event(gpui::PlatformInput::KeyUp(up), cx);
+    }
+}
+
+/// A point `x,y` in window pixels read from the environment variable `name`.
+fn point_from_env(name: &str) -> Option<gpui::Point<gpui::Pixels>> {
+    let text = std::env::var(name).ok()?;
+    let (x, y) = text.split_once(',')?;
+    Some(point(
+        px(x.trim().parse().ok()?),
+        px(y.trim().parse().ok()?),
+    ))
+}
+
 /// Presses `key` as the platform delivers it to the focused view.
 fn key(window: &mut Window, cx: &mut App, key: &'static str) {
     if let Ok(keystroke) = gpui::Keystroke::parse(key) {
@@ -931,6 +960,11 @@ pub fn start_shots(
     let handle = window.window_handle();
     let hwnd = window_hwnd(window);
     let workspace = workspace.downgrade();
+    let hover_at = point_from_env("CARDINAL_SHOT_HOVER");
+    let tabs = std::env::var("CARDINAL_SHOT_TABS")
+        .ok()
+        .and_then(|text| text.trim().parse::<usize>().ok())
+        .unwrap_or(0);
     cx.spawn(async move |cx| {
         wait(cx, SETTLE).await;
         for dark in [false, true] {
@@ -970,6 +1004,19 @@ pub fn start_shots(
                             break;
                         }
                         wait(cx, Duration::from_millis(16)).await;
+                    }
+                    wait(cx, SETTLE).await;
+                }
+                if hover_at.is_some() || tabs > 0 {
+                    let poked = cx.update_window(handle, |_, window, cx| {
+                        tab(window, cx, tabs);
+                        if let Some(at) = hover_at {
+                            hover(window, cx, at);
+                        }
+                        window.refresh();
+                    });
+                    if poked.is_err() {
+                        break;
                     }
                     wait(cx, SETTLE).await;
                 }

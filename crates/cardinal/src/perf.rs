@@ -14,6 +14,8 @@
 //! - `CARDINAL_SHOT`: screens to take pictures of, as a comma list of [`shot::NAMES`], instead of measuring.
 //! - `CARDINAL_SHOT_OUT`: the folder the pictures go to.
 //! - `CARDINAL_SHOT_AT`: where the `color-pick` screen clicks, as `x,y` in window pixels.
+//! - `CARDINAL_SHOT_HOVER`: where the pointer rests on every screen before it is captured, as `x,y` in window pixels.
+//! - `CARDINAL_SHOT_TABS`: how many times Tab is pressed on every screen before it is captured.
 //! - `CARDINAL_DATA_DIR`: the folder of settings and autosaves, so a run never changes the user's own.
 //!
 //! Frames are timed as the interval between the platform's frame callbacks. A frame whose drawing is slower than the
