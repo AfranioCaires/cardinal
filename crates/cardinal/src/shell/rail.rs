@@ -181,6 +181,8 @@ impl Workspace {
                     d.child(
                         div()
                             .absolute()
+                            .top_0()
+                            .left_0()
                             .size_full()
                             .flex()
                             .items_center()

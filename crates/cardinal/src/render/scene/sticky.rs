@@ -23,13 +23,14 @@ pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &St
         b: 0.0,
         a: 0.16,
     };
-    // Paper of the lighter colors is under 3:1 against a white sheet, so the card keeps an edge of its own.
-    let edge = Stroke {
+    // Paper of the lighter colors is under 3:1 against a white sheet, so the card keeps an edge of its own; on a dark
+    // sheet every paper already stands out.
+    let edge = (!cx.paint.tokens.dark).then_some(Stroke {
         color: Rgba { a: 0.55, ..PEN },
         width: 1.0,
         dash: None,
-    };
-    for (rect, fill, stroke) in [(shadow, soft, None), (bounds, paper, Some(edge))] {
+    });
+    for (rect, fill, stroke) in [(shadow, soft, None), (bounds, paper, edge)] {
         cx.out.push(Prim::Path {
             pts: glyphs::rect(rect),
             closed: true,
