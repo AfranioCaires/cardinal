@@ -248,7 +248,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
     match (variant, size) {
         (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
         (ButtonVariant::Icon, ButtonSize::Default) => button
-            .with_size(icon_scale(ICON_DENSE))
+            .with_size(icon_scale(IconSize::Panel))
             .size(height(Control::IconButton))
             .flex_none(),
         (ButtonVariant::Icon, ButtonSize::Small) => {
