@@ -18,7 +18,6 @@ use gpui::{
     SharedString, Styled, Window,
 };
 use gpui_component::form::field;
-use gpui_component::Icon;
 
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
@@ -181,15 +180,18 @@ impl Workspace {
             .map(|e| (e.id, display_name(e)));
         let crumb = back.clone().or(field_back.clone()).map(|(owner, name)| {
             let to_table = field_back.is_some() && back.is_none();
-            ui::control(
-                "inspector-back",
-                ui::ButtonVariant::Ghost,
-                ui::ButtonSize::Default,
+            ui::with_icon_label(
+                ui::control(
+                    "inspector-back",
+                    ui::ButtonVariant::Ghost,
+                    ui::ButtonSize::Default,
+                )
+                .ml(px(-6.0))
+                .text_color(tokens.text_muted),
+                gpui_kit_assets::IconName::ArrowLeft,
+                tokens.text_muted,
+                SharedString::from(name),
             )
-            .ml(px(-6.0))
-            .text_color(tokens.text_muted)
-            .icon(Icon::new(gpui_kit_assets::IconName::ArrowLeft))
-            .label(SharedString::from(name))
             .tooltip(tr!("inspector.back_tip"))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(doc) = this.doc_mut() {

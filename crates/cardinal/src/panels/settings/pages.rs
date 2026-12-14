@@ -6,6 +6,7 @@ use gpui::{
     Styled, Window,
 };
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_component::Disableable as _;
 use gpui_kit_assets::IconName;
 
 use super::Runner;
@@ -172,13 +173,14 @@ fn settings_switch(
 fn data_folder_group(tokens: &Tokens) -> Option<AnyElement> {
     let folder = crate::store::data_dir();
     let shown = SharedString::from(folder.display().to_string());
-    let open_folder = ui::button(
-        tokens,
-        "settings-open-data",
-        tr!("settings.open_folder"),
-        Kind::Quiet,
-    )
-    .icon(gpui_component::Icon::new(IconName::FolderOpen))
+    let open_folder = ui::button_with(tokens, "settings-open-data", Kind::Quiet, |button| {
+        ui::with_icon_label(
+            button,
+            IconName::FolderOpen,
+            tokens.text,
+            tr!("settings.open_folder"),
+        )
+    })
     .on_click(move |_, _, cx| cx.reveal_path(&folder));
     Some(group(
         tokens,
@@ -721,14 +723,19 @@ impl Workspace {
             },
         );
         let recent = self.settings.recent.len();
-        let clear = ui::button_if(
-            tokens,
-            "settings-clear-recent",
-            tr!("settings.clear_recent"),
-            Kind::Quiet,
-            recent > 0,
-        )
-        .icon(gpui_component::Icon::new(IconName::Trash))
+        let clear = ui::button_with(tokens, "settings-clear-recent", Kind::Quiet, |button| {
+            ui::with_icon_label(
+                button,
+                IconName::Trash,
+                if recent > 0 {
+                    tokens.text
+                } else {
+                    tokens.text_faint
+                },
+                tr!("settings.clear_recent"),
+            )
+        })
+        .disabled(recent == 0)
         .px(px(SPACE_12))
         .when(recent > 0, |b| {
             b.on_click(cx.listener(|this, _, _, cx| {

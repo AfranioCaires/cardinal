@@ -312,6 +312,22 @@ pub fn button_with(
     content(control(id, kind.variant(), ButtonSize::Default))
 }
 
+/// Adds an icon and a label to `button`. The kit draws the icon of a `small` button at its own 14 pixels, off the
+/// [`IconSize`] scale, so the icon is a child drawn at [`IconSize::Inline`]; `color` tints it, as the kit's own
+/// would be tinted by the button's state.
+pub fn with_icon_label(
+    button: Button,
+    name: IconName,
+    color: Rgba,
+    label: impl Into<SharedString>,
+) -> Button {
+    let label = label.into();
+    button
+        .accessibility_label(label.clone())
+        .child(icon_sized(name, color, IconSize::Inline))
+        .child(label)
+}
+
 /// A square icon button, pressed when `active` (for toggled tools and panels). Callers add a
 /// `tooltip`, which is also the name a screen reader announces.
 pub fn icon_button(
