@@ -30,6 +30,16 @@ enum Look {
     Row,
 }
 
+impl Look {
+    /// The icon step: a bare icon fills the rail column, an icon beside a name sits at the list row step.
+    fn region(self) -> ui::Region {
+        match self {
+            Look::Icon => ui::Region::Rail,
+            Look::Row => ui::Region::ListRow,
+        }
+    }
+}
+
 /// What a tool bar entry does when clicked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
@@ -162,7 +172,8 @@ impl Workspace {
         } else {
             tokens.text_muted
         };
-        let size = ui::Region::Rail.icon().px();
+        let region = look.region();
+        let size = region.icon().px();
         let glyph = match entry {
             Entry::Tool(tool) => div()
                 .relative()
@@ -205,7 +216,7 @@ impl Workspace {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .child(crate::ui::icon_sized(icon, color, crate::ui::Region::Rail))
+                    .child(crate::ui::icon_sized(icon, color, region))
                     .into_any_element()
             }
         };
@@ -353,17 +364,41 @@ impl Workspace {
         &self,
         tokens: &Tokens,
         open: bool,
+        look: Look,
         cx: &mut Context<Self>,
     ) -> gpui_component::button::Button {
-        ui::region_icon_button(
-            tokens,
-            ui::Region::Rail,
-            "rail-project",
-            gpui_kit_assets::IconName::Folder,
-            open,
-        )
-        .tooltip(tr!("shell.project.tip"))
-        .on_click(cx.listener(|this, _, _, cx| this.toggle_project_panel(cx)))
+        let icon = gpui_kit_assets::IconName::Folder;
+        let button = match look {
+            Look::Icon => {
+                ui::region_icon_button(tokens, ui::Region::Rail, "rail-project", icon, open)
+            }
+            Look::Row => {
+                let color = if open { tokens.text } else { tokens.text_muted };
+                ui::plain_button("rail-project")
+                    .w_full()
+                    .h(px(30.0))
+                    .px(px(SPACE_6))
+                    .gap(px(SPACE_10))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .rounded(ui::radius(ui::Component::Control))
+                    .when(open, |d| d.bg(tokens.selected))
+                    .child(ui::icon_sized(icon, color, look.region()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_size(ui::text_size(ui::TextRole::Control))
+                            .text_color(color)
+                            .child(tr!("shell.project.title")),
+                    )
+            }
+        };
+        button
+            .tooltip(tr!("shell.project.tip"))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_project_panel(cx)))
     }
 
     /// Renders the tools of the active diagram kind as the rail on the left, with the settings and rail mode buttons
@@ -438,12 +473,13 @@ impl Workspace {
             .flex()
             .flex_none()
             .flex_col()
-            .items_center()
+            .when(compact, |d| d.items_center())
+            .when(!compact, |d| d.px(px(SPACE_8)))
             .pb(px(SPACE_6))
             .mb(px(SPACE_6))
             .border_b_1()
             .border_color(tokens.hairline)
-            .child(self.project_button(tokens, open, cx));
+            .child(self.project_button(tokens, open, look, cx));
         let settings = ui::region_icon_button(
             tokens,
             ui::Region::Rail,
@@ -527,6 +563,7 @@ impl Workspace {
             .child(self.project_button(
                 tokens,
                 self.settings.project_panel != crate::io::ProjectPanel::Closed,
+                Look::Icon,
                 cx,
             ))
             .child(rule())
