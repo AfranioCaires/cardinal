@@ -200,26 +200,34 @@ fn block(project_blocks: &mut Vec<Block>, kind: BlockKind) {
     project_blocks.push(Block::new(id, kind));
 }
 
-/// One logical model of 500 tables with ten columns each and 1,000 layers, with 300 review comments on it, so every
-/// list of the side panels holds more rows than a window shows.
+/// One logical model of 500 tables with ten columns each (some without a type, so the SQL panel lists problems) and
+/// 1,000 layers, with 300 review comments on it, so every list of the side panels holds more rows than a window shows.
 pub fn lists_project() -> Result<Project, String> {
     let mut diagram = logical_model("Lists 500", 500, 600)?;
     for layer in 0..1000 {
         diagram.add_layer(&format!("Layer {layer:04}"), "Base");
     }
-    for table in diagram.elements.iter_mut() {
+    for (index, table) in diagram.elements.iter_mut().enumerate() {
         if let ElementKind::Table(table) = &mut table.kind {
             for column in 0..4 {
                 table.fields.push(Field {
                     name: format!("extra_{column}"),
-                    data_type: "VARCHAR(100)".into(),
+                    data_type: if column == 0 && index % 8 == 0 {
+                        String::new()
+                    } else {
+                        "VARCHAR(100)".into()
+                    },
                     ..Field::default()
                 });
             }
         }
     }
     let mut project = Project::single(diagram);
-    let model = project.models.first().map(|m| m.id.clone()).ok_or("no model")?;
+    let model = project
+        .models
+        .first()
+        .map(|m| m.id.clone())
+        .ok_or("no model")?;
     for index in 0..300u32 {
         let id = project.next_comment_id();
         project.comments.push(cardinal_core::project::Comment {
@@ -434,6 +442,18 @@ mod tests {
                 "{icon} is not bundled"
             );
         }
+    }
+
+    #[test]
+    fn the_lists_project_holds_five_hundred_tables_a_thousand_layers_and_the_comments() {
+        let project = lists_project().unwrap();
+        let diagram = &project.models.first().unwrap().diagram;
+        assert_eq!(
+            count(diagram, |kind| matches!(kind, ElementKind::Table(_))),
+            500
+        );
+        assert_eq!(diagram.layers.len(), 1001);
+        assert_eq!(project.comments.len(), 300);
     }
 
     #[test]

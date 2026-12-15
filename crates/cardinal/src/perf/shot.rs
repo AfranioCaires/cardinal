@@ -144,7 +144,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 60] = [
+pub const NAMES: [&str; 61] = [
     "start",
     "app-menu",
     "mine",
@@ -154,6 +154,7 @@ pub const NAMES: [&str; 60] = [
     "rail",
     "rail-wide",
     "sides",
+    "lists",
     "drawers",
     "inspector",
     "color-picker",
@@ -596,6 +597,24 @@ fn shots(name: &str) -> Vec<Shot> {
             })
         })
         .collect(),
+        "lists" => [Side::Layers, Side::Comments, Side::Sql, Side::Check]
+            .into_iter()
+            .flat_map(|side| {
+                let name = format!("lists-{side:?}").to_lowercase();
+                let top = shot(name.clone(), move |ws, _, cx| show_side(ws, side, cx));
+                let scrolled = shot(format!("{name}-scrolled"), move |ws, _, cx| {
+                    show_side(ws, side, cx)
+                })
+                .then(|step, window, cx| {
+                    if (5..15).contains(&step) {
+                        let at = point(window.viewport_size().width - px(150.0), px(420.0));
+                        hover(window, cx, at);
+                        wheel(window, cx, at, -240.0);
+                    }
+                });
+                [top, scrolled]
+            })
+            .collect(),
         "drawers" => Drawer::ALL
             .into_iter()
             .map(|drawer| {
