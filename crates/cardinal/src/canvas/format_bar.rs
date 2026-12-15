@@ -295,7 +295,12 @@ impl Workspace {
         let text_w = look
             .as_ref()
             .map_or(0.0, |l| [330.0, 425.0][l.alignable as usize]);
-        let width = super::bar_style::group_width(&offer) + text_w;
+        let measured = self.format_bar_width.get();
+        let width = if measured > 0.0 {
+            measured
+        } else {
+            super::bar_style::group_width(&offer) + text_w
+        };
         let x = ((x0 + x1) / 2.0 - width / 2.0).clamp(8.0, (cw - width - 8.0).max(8.0));
         let above = y0 - BAR_GAP - BAR_H;
         let y = if above >= 8.0 {
@@ -353,6 +358,8 @@ impl Workspace {
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         };
+        let width_cell = self.format_bar_width.clone();
+        let entity = cx.entity();
         let mut out = vec![shell(div())
             .id("format-bar")
             .top(px(y))
@@ -362,6 +369,19 @@ impl Workspace {
             .items_center()
             .gap(px(SPACE_2))
             .children(row)
+            .child(
+                gpui::canvas(
+                    move |bounds, _, cx| {
+                        let width = f32::from(bounds.size.width);
+                        if (width_cell.replace(width) - width).abs() > 0.5 {
+                            cx.defer(move |cx| entity.update(cx, |_, cx| cx.notify()));
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .into_any_element()];
         let list = pop.and_then(|which| {
             let text = |colors: &[Color], current, highlight| {

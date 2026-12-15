@@ -180,6 +180,8 @@ pub struct Workspace {
     pub focus: FocusHandle,
     pub canvas_focus: FocusHandle,
     pub canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The width the floating format bar was drawn at, measured so the bar can be kept inside the canvas.
+    pub format_bar_width: Rc<Cell<f32>>,
     pub(crate) scene_cache: std::cell::RefCell<
         Option<(
             u64,
@@ -555,6 +557,7 @@ impl Workspace {
             focus: cx.focus_handle(),
             canvas_focus: cx.focus_handle(),
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),
+            format_bar_width: Rc::new(Cell::new(0.0)),
             scene_cache: Default::default(),
             scene_layer: None,
             selection_cache: Default::default(),
