@@ -674,6 +674,18 @@ pub fn label_rect(glyph: Glyph, bounds: Rect) -> Option<Rect> {
         Glyph::Hexagon | Glyph::Parallelogram | Glyph::Trapezoid => {
             Some(bounds.inflate(-bounds.w * 0.12))
         }
+        Glyph::Stadium => Some(Rect::new(
+            bounds.x + bounds.h * 0.25,
+            bounds.y + 2.0,
+            (bounds.w - bounds.h * 0.5).max(0.0),
+            (bounds.h - 4.0).max(0.0),
+        )),
+        Glyph::Ellipse => Some(Rect::new(
+            bounds.x + bounds.w * 0.146,
+            bounds.y + bounds.h * 0.146,
+            bounds.w * 0.708,
+            bounds.h * 0.708,
+        )),
         Glyph::Star => Some(bounds.inflate(-bounds.w * 0.3)),
         Glyph::Cloud => Some(bounds.inflate(-bounds.w * 0.15)),
         Glyph::Component => {
@@ -771,7 +783,7 @@ pub fn icon_rect(glyph: Glyph) -> Rect {
         Glyph::Actor => Rect::new(4.5, 1.5, 9.0, 16.0),
         Glyph::Lifeline => Rect::new(4.0, 1.5, 10.0, 15.0),
         Glyph::Class => Rect::new(3.0, 2.0, 12.0, 14.0),
-        Glyph::Tile(_) => Rect::new(1.5, 1.5, 15.0, 15.0),
+        Glyph::Tile(_) | Glyph::Sticky(_) => Rect::new(1.5, 1.5, 15.0, 15.0),
         _ => Rect::new(2.0, 3.5, 14.0, 11.0),
     }
 }
