@@ -144,7 +144,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 59] = [
+pub const NAMES: [&str; 60] = [
     "start",
     "app-menu",
     "mine",
@@ -163,6 +163,7 @@ pub const NAMES: [&str; 59] = [
     "sql-scroll",
     "layers",
     "storm",
+    "move",
     "slides",
     "paper",
     "paper-start",
@@ -247,6 +248,41 @@ fn open(workspace: &mut Workspace, id: &str, cx: &mut Context<Workspace>) {
         workspace.open_template(template, cx);
         workspace.zoom_fit(cx);
     }
+}
+
+/// Selects everything and moves it 40 by 30 pixels through the canvas's pointer handlers, then releases the button
+/// when `drop`, or keeps it held. Snapping is off, as with Alt held, so both end at the same place.
+fn move_all(
+    workspace: &mut Workspace,
+    drop: bool,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    workspace.select_all(cx);
+    let from = workspace.canvas_bounds.get().center();
+    workspace.drag = crate::workspace::Drag::Move {
+        start: workspace.to_diagram(from),
+        moved: cardinal_core::Point::default(),
+        recorded: false,
+        then_pick: None,
+    };
+    let to = from + point(px(40.0), px(30.0));
+    let step = gpui::MouseMoveEvent {
+        position: to,
+        pressed_button: Some(gpui::MouseButton::Left),
+        modifiers: gpui::Modifiers::alt(),
+    };
+    workspace.mouse_move(&step, window, cx);
+    if drop {
+        let release = gpui::MouseUpEvent {
+            button: gpui::MouseButton::Left,
+            position: to,
+            modifiers: gpui::Modifiers::alt(),
+            click_count: 1,
+        };
+        workspace.mouse_up(&release, window, cx);
+    }
+    cx.notify();
 }
 
 /// Selects the first element of the active diagram that is not a line.
@@ -767,6 +803,12 @@ fn shots(name: &str) -> Vec<Shot> {
             }
         })],
         "storm" => vec![shot("storm", |ws, _, cx| open(ws, "EventStorming", cx))],
+        "move" => vec![
+            shot("move-held", |ws, _, cx| open(ws, "Delivery", cx))
+                .at(30, |ws, window, cx| move_all(ws, false, window, cx)),
+            shot("move-dropped", |ws, _, cx| open(ws, "Delivery", cx))
+                .at(30, |ws, window, cx| move_all(ws, true, window, cx)),
+        ],
         "rail-overflow" => vec![shot("rail-overflow", |ws, window, cx| {
             open(ws, "EventStorming", cx);
             window.resize(gpui::size(px(1100.0), px(520.0)));

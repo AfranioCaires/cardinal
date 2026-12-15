@@ -12,7 +12,7 @@ use gpui::{ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window};
 
 use crate::commands::Cmd;
 use crate::panels::drawer::Drawer;
-use crate::workspace::Workspace;
+use crate::workspace::{Drag, Workspace};
 
 /// A thing to do while measuring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -388,6 +388,16 @@ fn drag_many(
             first_mouse: false,
         };
         workspace.mouse_down(&event, window, cx);
+        // Fitted to flowchart-800 the zoom is 0.15, where a shape is smaller than the reach of its link ports, so
+        // the press starts a link; the move begins as a press beside the ports would begin it.
+        if !matches!(workspace.drag, Drag::Move { .. }) {
+            workspace.drag = Drag::Move {
+                start: workspace.to_diagram(from),
+                moved: cardinal_core::Point::new(0.0, 0.0),
+                recorded: false,
+                then_pick: None,
+            };
+        }
         run.dragging = Some(from);
         run.drag_began = run.frame;
         return;
