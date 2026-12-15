@@ -216,6 +216,27 @@ fn count(diagram: &Diagram, index: usize) -> usize {
         .count()
 }
 
+/// How many visible elements sit on each layer, in one pass over the elements.
+fn counts(diagram: &Diagram) -> Vec<usize> {
+    let positions: std::collections::HashMap<LayerId, usize> = diagram
+        .layers
+        .iter()
+        .enumerate()
+        .map(|(index, layer)| (layer.id, index))
+        .collect();
+    let mut counts = vec![0; diagram.layers.len()];
+    for element in diagram.elements.iter().filter(|e| e.kind.is_box()) {
+        let index = element
+            .layer
+            .and_then(|layer| positions.get(&layer).copied())
+            .unwrap_or(0);
+        if let Some(count) = counts.get_mut(index) {
+            *count += 1;
+        }
+    }
+    counts
+}
+
 impl Workspace {
     /// Runs `change` on the diagram as one undo step named `label`, then drops from the selection what can no longer be picked.
     pub(crate) fn edit_layers(
@@ -360,6 +381,7 @@ impl Workspace {
             .px(px(SPACE_10))
             .pt(px(SPACE_10))
             .pb(px(SPACE_16));
+        let counts = counts(diagram);
         let rows: Vec<LayerRow> = diagram
             .layers
             .iter()
@@ -370,7 +392,7 @@ impl Workspace {
                 name: layer.name.clone(),
                 hidden: layer.hidden,
                 locked: layer.locked,
-                count: count(diagram, i),
+                count: counts.get(i).copied().unwrap_or(0),
             })
             .collect();
         let current = rows.iter().position(|row| Some(row.id) == on);

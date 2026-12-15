@@ -8,14 +8,15 @@ use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
 use cardinal_analysis::normalize::{self, NormalForm};
-use cardinal_analysis::{group_by_severity, validate, Config, RuleId, Severity};
+use cardinal_analysis::{validate, Config, RuleId, Severity};
 use cardinal_core::{Diagram, ElementKind};
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+    div, list, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
 };
-use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::scroll::Scrollbar;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 /// The canvas badge counting the model's problems while it is drawn.
 mod badge;
@@ -80,23 +81,117 @@ fn fds_of_table(diagram: &Diagram, id: cardinal_core::ElementId) -> Option<Strin
     Some(text)
 }
 
+/// A row of the Check panel's list, which builds only the rows in view.
+#[derive(Clone, Copy)]
+pub(crate) enum CheckRow {
+    Findings,
+    Group(Severity, usize),
+    Finding { at: usize, number: usize },
+    Normalize,
+    Rules,
+}
+
+/// What the Check panel's list holds for one model state, and the state it was made for.
+pub(crate) struct CheckRows {
+    rows: Rc<Vec<CheckRow>>,
+    findings: Rc<Vec<cardinal_analysis::Finding>>,
+}
+
+impl CheckRows {
+    pub(crate) fn new() -> Self {
+        Self {
+            rows: Rc::new(Vec::new()),
+            findings: Rc::new(Vec::new()),
+        }
+    }
+}
+
+/// How tall an unmeasured row is assumed to be, so the scrollbar is sized before every row has been seen.
+const ROW_HINT_H: f32 = 64.0;
+
 impl Workspace {
     /// Renders the whole panel, or an empty element when no document is open.
     pub fn render_check(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(doc) = self.doc() else {
             return div().into_any_element();
         };
-        let mut body = div().flex().flex_col().px(px(14.0)).pb(px(16.0));
-        body = body.children(self.findings_section(tokens, doc, cx));
-        body = body.children(self.normalize_section(tokens, doc, cx));
-        body = body.children(self.rules_section(tokens, doc, cx));
+        let findings = self.findings(doc);
+        let mut rows = vec![CheckRow::Findings];
+        let mut number = 0;
+        for severity in [Severity::Error, Severity::Warning, Severity::Hint] {
+            let group: Vec<usize> = findings
+                .iter()
+                .enumerate()
+                .filter(|(_, finding)| finding.severity == severity)
+                .map(|(at, _)| at)
+                .collect();
+            if group.is_empty() {
+                continue;
+            }
+            rows.push(CheckRow::Group(severity, group.len()));
+            for at in group {
+                rows.push(CheckRow::Finding { at, number });
+                number += 1;
+            }
+        }
+        rows.push(CheckRow::Normalize);
+        rows.push(CheckRow::Rules);
+        let state = self.panes.check_list.clone();
+        let old = state.item_count();
+        if old == 0 {
+            state.reset_with_uniform_height(rows.len(), px(ROW_HINT_H));
+        } else if old != rows.len() {
+            state.splice(0..old, rows.len());
+        }
+        let count = rows.len();
+        state.remeasure_items(count.saturating_sub(2)..count);
+        self.panes.check_rows = CheckRows {
+            rows: Rc::new(rows),
+            findings,
+        };
+        let rows = self.panes.check_rows.rows.clone();
+        let workspace = cx.entity();
+        let tokens = *tokens;
         div()
             .id("check-scroll")
             .flex_1()
             .min_h(px(0.0))
-            .overflow_y_scrollbar()
-            .child(body)
+            .relative()
+            .child(
+                list(state.clone(), move |ix, _, cx| {
+                    let Some(row) = rows.get(ix).copied() else {
+                        return div().into_any_element();
+                    };
+                    workspace.update(cx, |this, cx| this.check_row(row, &tokens, cx))
+                })
+                .size_full(),
+            )
+            .child(Scrollbar::new(&state))
             .into_any_element()
+    }
+
+    /// Draws one row of the list, which the list asks for only while it is in view.
+    fn check_row(&mut self, row: CheckRow, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let Some(doc) = self.doc() else {
+            return div().into_any_element();
+        };
+        let findings = self.panes.check_rows.findings.clone();
+        let body = div().flex().flex_col().px(px(14.0));
+        match row {
+            CheckRow::Findings => body.children(self.findings_header(tokens, &findings)),
+            CheckRow::Group(severity, count) => {
+                body.child(Self::findings_group(tokens, severity, count))
+            }
+            CheckRow::Finding { at, number } => match findings.get(at) {
+                Some(finding) => body.child(Self::finding_row(tokens, finding, number, cx)),
+                None => body,
+            },
+            CheckRow::Normalize => body.children(self.normalize_section(tokens, doc, cx)),
+            CheckRow::Rules => body
+                .pb(px(16.0))
+                .children(self.rules_section(tokens, doc, cx)),
+        }
+        .into_any_element()
     }
 
     /// Loads the functional dependencies of the single selected table into the editor and makes it the target of Apply.

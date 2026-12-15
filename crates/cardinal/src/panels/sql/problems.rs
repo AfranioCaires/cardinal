@@ -7,13 +7,23 @@
 use super::*;
 use crate::theme::tokens::{SPACE_12, SPACE_4, SPACE_6, SPACE_8};
 use crate::ui;
-use gpui::AnyElement;
+use gpui::{list, AnyElement};
+use gpui_component::scroll::{ScrollableElement as _, Scrollbar};
+
+/// How tall an unmeasured row is assumed to be, so the scrollbar is sized before every row has been seen.
+const ROW_HINT_H: f32 = 44.0;
+
+/// Tallest the problem panel grows before it scrolls.
+const PANEL_H: f32 = 220.0;
+
+/// Up to this many rows are all built; more fill the panel for certain, so they are listed by what is in view.
+const FEW_ROWS: usize = 6;
 
 impl Workspace {
     pub(super) fn sql_problems(
         &self,
         tokens: &Tokens,
-        ddl: &cardinal_sql::Ddl,
+        ddl: &std::rc::Rc<cardinal_sql::Ddl>,
         fixable: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -70,118 +80,47 @@ impl Workspace {
                     cx.notify();
                 }))
         });
-        let mut problems = div().flex().flex_col().py(px(SPACE_4));
-        for (i, problem) in ddl.problems.iter().enumerate().filter(|_| open) {
-            let id = problem.element;
-            let col = match problem.severity {
-                cardinal_sql::Severity::Error => tokens.danger,
-                cardinal_sql::Severity::Warning => tokens.warning,
-                cardinal_sql::Severity::Info => tokens.text_faint,
-            };
-            let mut fixes = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
-            let small = |label: &'static str, key: String| {
-                ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
-                    .h(ui::height(ui::Control::Chip))
-                    .px(px(SPACE_6))
-                    .text_size(ui::text_size(ui::TextRole::Label))
-            };
-            fixes = fixes.child(
-                small(tr!("sql_panel.show"), format!("fix-{i}-show"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.select_only(id, cx))),
-            );
-            match problem.fix.clone().filter(|_| fixable) {
-                Some(cardinal_sql::Fix::SetType { field }) => {
-                    for ty in ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"] {
-                        let field_name = field.clone();
-                        fixes =
-                            fixes.child(small(ty, format!("fix-{i}-{ty}")).on_click(cx.listener(
-                                move |this, _, _, cx| this.fix_field_type(id, &field_name, ty, cx),
-                            )));
-                    }
-                    let text = field;
-                    fixes = fixes.child(
-                        small(tr!("sql_panel.other"), format!("fix-{i}-other")).on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                this.show_field(id, &text, window, cx)
-                            }),
-                        ),
-                    );
-                }
-                Some(cardinal_sql::Fix::AddPrimaryKey) => {
-                    fixes = fixes.child(
-                        small(tr!("sql_panel.create_id_key"), format!("fix-{i}-pk")).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit_doc(tr!("sql_panel.edit_create_pk"), cx, |diagram| {
-                                    cardinal_core::edit::add_field(diagram, id, true, false);
-                                })
-                            }),
-                        ),
-                    );
-                }
-                Some(cardinal_sql::Fix::AddField) => {
-                    fixes = fixes.child(
-                        small(tr!("sql_panel.add_field"), format!("fix-{i}-field")).on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                let mut at = None;
-                                this.edit_doc(tr!("sql_panel.add_field"), cx, |diagram| {
-                                    at = cardinal_core::edit::add_field(diagram, id, false, false);
-                                });
-                                if let (Some(doc), Some(i)) = (this.doc_mut(), at) {
-                                    doc.select(vec![id]);
-                                    doc.field = Some((id, i));
-                                }
-                                this.reveal_properties(cx);
-                                this.inspector.focus_name_next(window, cx);
-                            }),
-                        ),
-                    );
-                }
-                None => {}
-            }
-            problems = problems.child(
-                div()
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_4))
-                    .flex()
-                    .gap(px(SPACE_8))
-                    .child(
-                        div()
-                            .pt(px(SPACE_4))
-                            .child(div().size(px(6.0)).rounded_full().bg(col)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .flex()
-                            .flex_col()
-                            .text_size(ui::text_size(ui::TextRole::Control))
-                            .text_color(tokens.text)
-                            .child(SharedString::from(problem.message.clone()))
-                            .child(fixes),
-                    ),
-            );
-        }
-        if open && count > 0 && !fixable {
-            problems = problems.child(
-                div()
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_6))
-                    .text_size(ui::text_size(ui::TextRole::Label))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("sql_panel.logical_only_hint")),
-            );
-        }
-
         let panel = (open && count > 0).then(|| {
-            div()
+            let rows = count + usize::from(!fixable);
+            let shell = div()
                 .flex_none()
-                .max_h(px(220.0))
                 .id("sql-problems")
-                .overflow_y_scrollbar()
                 .border_b_1()
-                .border_color(tokens.hairline)
-                .child(problems)
+                .border_color(tokens.hairline);
+            if rows <= FEW_ROWS {
+                let mut all = div().flex().flex_col().py(px(SPACE_4));
+                for ix in 0..rows {
+                    all = all.child(Self::problem_row(tokens, ddl, ix, fixable, cx));
+                }
+                return shell
+                    .max_h(px(PANEL_H))
+                    .overflow_y_scrollbar()
+                    .child(all)
+                    .into_any_element();
+            }
+            let state = self.panes.sql_problems.clone();
+            let old = state.item_count();
+            if old == 0 {
+                state.reset_with_uniform_height(rows, px(ROW_HINT_H));
+            } else if old != rows {
+                state.splice(0..old, rows);
+            }
+            let workspace = cx.entity();
+            let tokens = *tokens;
+            let ddl = ddl.clone();
+            shell
+                .relative()
+                .h(px(PANEL_H))
+                .child(
+                    list(state.clone(), move |ix, _, cx| {
+                        workspace.update(cx, |_, cx| {
+                            Self::problem_row(&tokens, &ddl, ix, fixable, cx)
+                        })
+                    })
+                    .size_full()
+                    .py(px(SPACE_4)),
+                )
+                .child(Scrollbar::new(&state))
                 .into_any_element()
         });
         summary
@@ -189,5 +128,110 @@ impl Workspace {
             .into_iter()
             .chain(panel)
             .collect()
+    }
+
+    /// Row `ix` of the problem list: one problem with its fixes, then the note that fixes are for logical models.
+    fn problem_row(
+        tokens: &Tokens,
+        ddl: &cardinal_sql::Ddl,
+        ix: usize,
+        fixable: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(problem) = ddl.problems.get(ix) else {
+            return div()
+                .px(px(SPACE_12))
+                .py(px(SPACE_6))
+                .text_size(ui::text_size(ui::TextRole::Label))
+                .text_color(tokens.text_muted)
+                .child(tr!("sql_panel.logical_only_hint"))
+                .into_any_element();
+        };
+        let i = ix;
+        let id = problem.element;
+        let col = match problem.severity {
+            cardinal_sql::Severity::Error => tokens.danger,
+            cardinal_sql::Severity::Warning => tokens.warning,
+            cardinal_sql::Severity::Info => tokens.text_faint,
+        };
+        let mut fixes = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
+        let small = |label: &'static str, key: String| {
+            ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
+                .h(ui::height(ui::Control::Chip))
+                .px(px(SPACE_6))
+                .text_size(ui::text_size(ui::TextRole::Label))
+        };
+        fixes = fixes.child(
+            small(tr!("sql_panel.show"), format!("fix-{i}-show"))
+                .on_click(cx.listener(move |this, _, _, cx| this.select_only(id, cx))),
+        );
+        match problem.fix.clone().filter(|_| fixable) {
+            Some(cardinal_sql::Fix::SetType { field }) => {
+                for ty in ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"] {
+                    let field_name = field.clone();
+                    fixes = fixes.child(small(ty, format!("fix-{i}-{ty}")).on_click(cx.listener(
+                        move |this, _, _, cx| this.fix_field_type(id, &field_name, ty, cx),
+                    )));
+                }
+                let text = field;
+                fixes = fixes.child(
+                    small(tr!("sql_panel.other"), format!("fix-{i}-other")).on_click(cx.listener(
+                        move |this, _, window, cx| this.show_field(id, &text, window, cx),
+                    )),
+                );
+            }
+            Some(cardinal_sql::Fix::AddPrimaryKey) => {
+                fixes = fixes.child(
+                    small(tr!("sql_panel.create_id_key"), format!("fix-{i}-pk")).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.edit_doc(tr!("sql_panel.edit_create_pk"), cx, |diagram| {
+                                cardinal_core::edit::add_field(diagram, id, true, false);
+                            })
+                        }),
+                    ),
+                );
+            }
+            Some(cardinal_sql::Fix::AddField) => {
+                fixes = fixes.child(
+                    small(tr!("sql_panel.add_field"), format!("fix-{i}-field")).on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            let mut at = None;
+                            this.edit_doc(tr!("sql_panel.add_field"), cx, |diagram| {
+                                at = cardinal_core::edit::add_field(diagram, id, false, false);
+                            });
+                            if let (Some(doc), Some(i)) = (this.doc_mut(), at) {
+                                doc.select(vec![id]);
+                                doc.field = Some((id, i));
+                            }
+                            this.reveal_properties(cx);
+                            this.inspector.focus_name_next(window, cx);
+                        }),
+                    ),
+                );
+            }
+            None => {}
+        }
+        div()
+            .px(px(SPACE_12))
+            .py(px(SPACE_4))
+            .flex()
+            .gap(px(SPACE_8))
+            .child(
+                div()
+                    .pt(px(SPACE_4))
+                    .child(div().size(px(6.0)).rounded_full().bg(col)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .text_color(tokens.text)
+                    .child(SharedString::from(problem.message.clone()))
+                    .child(fixes),
+            )
+            .into_any_element()
     }
 }

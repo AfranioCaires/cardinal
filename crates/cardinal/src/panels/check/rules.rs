@@ -5,15 +5,11 @@
 use super::*;
 use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_6, SPACE_8};
 use crate::ui;
+use cardinal_analysis::Finding;
 
 impl Workspace {
-    pub(super) fn findings_section(
-        &self,
-        tokens: &Tokens,
-        doc: &Document,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let findings = self.findings(doc);
+    /// The heading of the findings and either the note that there are none or the count of each severity.
+    pub(super) fn findings_header(&self, tokens: &Tokens, findings: &[Finding]) -> Vec<AnyElement> {
         let mut out = vec![heading(tokens, tr!("check.review_heading")).into_any_element()];
         if findings.is_empty() {
             out.push(
@@ -25,13 +21,7 @@ impl Workspace {
             );
             return out;
         }
-        let groups = group_by_severity(&findings);
-        let count = |wanted: Severity| {
-            groups
-                .iter()
-                .find(|(severity, _)| *severity == wanted)
-                .map_or(0, |(_, group)| group.len())
-        };
+        let count = |wanted: Severity| findings.iter().filter(|f| f.severity == wanted).count();
         out.push(
             div()
                 .text_size(ui::text_size(ui::TextRole::Control))
@@ -43,92 +33,93 @@ impl Workspace {
                 )))
                 .into_any_element(),
         );
-        let mut index = 0;
-        for (severity, group) in groups {
-            let title = match severity {
-                Severity::Error => tr!("check.group_errors"),
-                Severity::Warning => tr!("check.group_warnings"),
-                Severity::Hint => tr!("check.group_hints"),
-            };
-            out.push(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(SPACE_6))
-                    .pt(px(SPACE_8))
-                    .pb(px(SPACE_2))
-                    .text_size(ui::text_size(ui::TextRole::Control))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(
-                        div()
-                            .size(px(7.0))
-                            .rounded_full()
-                            .bg(severity_color(tokens, severity)),
-                    )
-                    .child(div().text_color(tokens.text).child(title))
-                    .child(
-                        div()
-                            .text_color(tokens.text_muted)
-                            .child(SharedString::from(group.len().to_string())),
-                    )
-                    .into_any_element(),
-            );
-            for finding in group {
-                let ids = finding.elements.clone();
-                let repair = finding.fix.zip(finding.elements.first().copied());
-                out.push(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .mx(px(-6.0))
-                        .child(
-                            ui::plain_button(SharedString::from(format!("finding-{index}")))
-                                .w_full()
-                                .justify_start()
-                                .py(px(SPACE_6))
-                                .px(px(SPACE_6))
-                                .rounded(ui::radius(ui::Component::Chip))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.select_many(ids.clone(), cx)
-                                }))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .flex_1()
-                                        .min_w(px(0.0))
-                                        .gap(px(SPACE_2))
-                                        .text_left()
-                                        .child(
-                                            div()
-                                                .whitespace_normal()
-                                                .text_size(ui::text_size(ui::TextRole::Control))
-                                                .child(SharedString::from(finding.message.clone())),
-                                        )
-                                        .child(
-                                            div()
-                                                .whitespace_normal()
-                                                .text_size(ui::text_size(ui::TextRole::Label))
-                                                .text_color(tokens.text_muted)
-                                                .line_clamp(2)
-                                                .text_ellipsis()
-                                                .child(SharedString::from(finding.why.clone())),
-                                        ),
-                                ),
-                        )
-                        .when_some(repair, |d, (fix, target)| {
-                            d.child(
-                                div()
-                                    .px(px(SPACE_6))
-                                    .child(Self::fix_buttons(tokens, index, target, fix, cx)),
-                            )
-                        })
-                        .into_any_element(),
-                );
-                index += 1;
-            }
-        }
         out
+    }
+
+    /// The title of a group of findings of one severity, with how many it holds.
+    pub(super) fn findings_group(tokens: &Tokens, severity: Severity, count: usize) -> AnyElement {
+        let title = match severity {
+            Severity::Error => tr!("check.group_errors"),
+            Severity::Warning => tr!("check.group_warnings"),
+            Severity::Hint => tr!("check.group_hints"),
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(SPACE_6))
+            .pt(px(SPACE_8))
+            .pb(px(SPACE_2))
+            .text_size(ui::text_size(ui::TextRole::Control))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(
+                div()
+                    .size(px(7.0))
+                    .rounded_full()
+                    .bg(severity_color(tokens, severity)),
+            )
+            .child(div().text_color(tokens.text).child(title))
+            .child(
+                div()
+                    .text_color(tokens.text_muted)
+                    .child(SharedString::from(count.to_string())),
+            )
+            .into_any_element()
+    }
+
+    /// One finding as a button that selects what it is about, with its repairs under it. `index` numbers it among all.
+    pub(super) fn finding_row(
+        tokens: &Tokens,
+        finding: &Finding,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let ids = finding.elements.clone();
+        let repair = finding.fix.zip(finding.elements.first().copied());
+        div()
+            .flex()
+            .flex_col()
+            .mx(px(-6.0))
+            .child(
+                ui::plain_button(SharedString::from(format!("finding-{index}")))
+                    .w_full()
+                    .justify_start()
+                    .py(px(SPACE_6))
+                    .px(px(SPACE_6))
+                    .rounded(ui::radius(ui::Component::Chip))
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .gap(px(SPACE_2))
+                            .text_left()
+                            .child(
+                                div()
+                                    .whitespace_normal()
+                                    .text_size(ui::text_size(ui::TextRole::Control))
+                                    .child(SharedString::from(finding.message.clone())),
+                            )
+                            .child(
+                                div()
+                                    .whitespace_normal()
+                                    .text_size(ui::text_size(ui::TextRole::Label))
+                                    .text_color(tokens.text_muted)
+                                    .line_clamp(2)
+                                    .text_ellipsis()
+                                    .child(SharedString::from(finding.why.clone())),
+                            ),
+                    ),
+            )
+            .when_some(repair, |d, (fix, target)| {
+                d.child(
+                    div()
+                        .px(px(SPACE_6))
+                        .child(Self::fix_buttons(tokens, index, target, fix, cx)),
+                )
+            })
+            .into_any_element()
     }
 
     pub(super) fn rules_section(

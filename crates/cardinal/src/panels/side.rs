@@ -385,7 +385,14 @@ pub struct Panes {
     /// Scroll position of the language list, so the arrow keys can bring the chosen language into view.
     pub lang_scroll: gpui::ScrollHandle,
     /// Scroll position of the SQL panel's code.
-    pub sql_scroll: gpui::ScrollHandle,
+    pub sql_scroll: gpui::UniformListScrollHandle,
+    /// The rows of the Check panel's list and where it is scrolled to.
+    pub check_list: gpui::ListState,
+    pub check_rows: super::check::CheckRows,
+    /// The Comments panel's list of threads.
+    pub comment_list: gpui::ListState,
+    /// The generator problems above the SQL code.
+    pub sql_problems: gpui::ListState,
     pub layers: gpui::Entity<gpui_component::list::ListState<super::layers::LayersDelegate>>,
     /// The project panel's tree and the item being renamed in it.
     pub project: crate::shell::project_panel::ProjectTree,
@@ -552,7 +559,11 @@ impl Panes {
             lang_search,
             shortcut_search,
             lang_scroll: gpui::ScrollHandle::new(),
-            sql_scroll: gpui::ScrollHandle::new(),
+            sql_scroll: gpui::UniformListScrollHandle::new(),
+            check_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
+            check_rows: super::check::CheckRows::new(),
+            comment_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
+            sql_problems: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
             layers,
             project: crate::shell::project_panel::ProjectTree::new(cx),
             recent,

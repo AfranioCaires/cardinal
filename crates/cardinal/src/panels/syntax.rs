@@ -92,7 +92,7 @@ pub fn highlights(
         .collect()
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 /// One highlight style per [`Kind`], derived from the theme tokens.
 pub struct Palette([HighlightStyle; 6]);
 
