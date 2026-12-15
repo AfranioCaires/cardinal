@@ -15,7 +15,7 @@ use gpui::{
     div, prelude::*, px, ClipboardItem, Context, IntoElement, ParentElement, SharedString, Styled,
     StyledText,
 };
-use gpui_component::scroll::{ScrollableElement as _, Scrollbar, ScrollbarMode};
+use gpui_component::scroll::{ScrollableElement as _, Scrollbar};
 use std::borrow::Cow;
 
 mod actions;
@@ -64,7 +64,7 @@ impl Workspace {
                             .track_scroll(&self.panes.sql_scroll)
                             .child(code),
                     )
-                    .child(Scrollbar::new(&self.panes.sql_scroll).mode(ScrollbarMode::Always)),
+                    .child(Scrollbar::new(&self.panes.sql_scroll)),
             )
             .into_any_element()
     }
