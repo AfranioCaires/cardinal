@@ -20,6 +20,7 @@ pub enum Scenario {
     Idle,
     PanZoom,
     DragMany,
+    Hover,
     Type,
     Tabs,
     IconsScroll,
@@ -47,10 +48,11 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 11] = [
+    pub const NAMES: [(&'static str, Scenario); 12] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("drag-many", Scenario::DragMany),
+        ("hover", Scenario::Hover),
         ("type", Scenario::Type),
         ("tabs", Scenario::Tabs),
         ("icons-scroll", Scenario::IconsScroll),
@@ -93,7 +95,7 @@ impl Scenario {
     /// The kinds of diagram the scenario works on, in order of preference; empty when it does not care.
     fn wants(self) -> &'static [DiagramKind] {
         match self {
-            Scenario::PanZoom | Scenario::DragMany | Scenario::Type => {
+            Scenario::PanZoom | Scenario::DragMany | Scenario::Hover | Scenario::Type => {
                 &[DiagramKind::Logical, DiagramKind::Flowchart]
             }
             Scenario::IconsScroll => &[DiagramKind::SystemDesign],
@@ -115,6 +117,8 @@ pub struct Run {
     scroll: f32,
     /// Typing on the page of `paper-type`.
     pub paper: PaperTyping,
+    /// What `hover` measures.
+    pub hover: HoverTiming,
 }
 
 /// What `paper-type` measures: from each key to the first frame that shows it, and to the frame that shows Typst's
@@ -129,6 +133,46 @@ pub struct PaperTyping {
     laid_out_ms: Vec<f64>,
     /// The frame the caret was placed on, after which typing starts.
     placed: Option<u64>,
+}
+
+/// Pointer moves sent per frame by `hover`, as a gaming mouse reports them at 1000 Hz on a 60 Hz display.
+const HOVER_MOVES_PER_FRAME: usize = 16;
+
+/// What `hover` measures: the time of each `mouse_move` call, and the hover hit tests plus the calls per frame.
+#[derive(Default)]
+pub struct HoverTiming {
+    per_event_us: Vec<f64>,
+    per_frame_ms: Vec<f64>,
+}
+
+impl HoverTiming {
+    /// Whether any move was sent.
+    pub fn measured(&self) -> bool {
+        !self.per_frame_ms.is_empty()
+    }
+
+    /// The median, 95th percentile and worst of both timings, for the summary.
+    pub fn notes(&self) -> Vec<(&'static str, String)> {
+        let line = |values: &[f64]| {
+            let mut sorted = values.to_vec();
+            sorted.sort_by(f64::total_cmp);
+            let at = |share: f64| {
+                let index = ((sorted.len().saturating_sub(1)) as f64 * share).round() as usize;
+                sorted.get(index).copied().unwrap_or(0.0)
+            };
+            format!(
+                "n={} median={:.3} p95={:.3} max={:.3}",
+                sorted.len(),
+                at(0.5),
+                at(0.95),
+                at(1.0)
+            )
+        };
+        vec![
+            ("move_event_us", line(&self.per_event_us)),
+            ("hover_work_ms_per_frame", line(&self.per_frame_ms)),
+        ]
+    }
 }
 
 impl PaperTyping {
@@ -201,6 +245,7 @@ impl Run {
             typed: 0,
             scroll: 0.0,
             paper: PaperTyping::default(),
+            hover: HoverTiming::default(),
         }
     }
 }
@@ -236,6 +281,7 @@ pub fn step(
     match phase {
         Scenario::PanZoom => pan_zoom(run, local, workspace, window, cx),
         Scenario::DragMany => drag_many(run, workspace, window, cx),
+        Scenario::Hover => hover(run, local, workspace, window, cx),
         Scenario::Type => type_text(run, workspace, window, cx),
         Scenario::Tabs => switch_tabs(run, workspace, window, cx),
         Scenario::IconsScroll => scroll_icons(run, workspace, cx),
@@ -302,7 +348,9 @@ fn enter(
                 workspace.toggle_drawer(Drawer::Icons, cx);
             }
         }
-        Scenario::DragMany | Scenario::BigLoad | Scenario::PanZoom => workspace.zoom_fit(cx),
+        Scenario::DragMany | Scenario::Hover | Scenario::BigLoad | Scenario::PanZoom => {
+            workspace.zoom_fit(cx)
+        },
         _ => {}
     }
 }
@@ -363,6 +411,40 @@ fn wheel(
         source: ScrollSource::Pointer,
     };
     workspace.scroll(&event, window, cx);
+}
+
+fn hover(
+    run: &mut Run,
+    local: f64,
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    // The first frames wait for the canvas to be laid out and fitted.
+    if run.frame < 10 {
+        return;
+    }
+    let bounds = workspace.canvas_bounds.get();
+    let (center, size) = (bounds.center(), bounds.size);
+    let mut calls = std::time::Duration::ZERO;
+    for step in 0..HOVER_MOVES_PER_FRAME {
+        let t = local as f32 * 0.7 + step as f32 * 0.004;
+        let event = MouseMoveEvent {
+            position: center
+                + point(
+                    size.width * (0.45 * (t * 3.1).sin()),
+                    size.height * (0.45 * (t * 4.7).cos()),
+                ),
+            pressed_button: None,
+            modifiers: Modifiers::default(),
+        };
+        let began = std::time::Instant::now();
+        workspace.mouse_move(&event, window, cx);
+        let spent = began.elapsed();
+        calls += spent;
+        run.hover.per_event_us.push(spent.as_secs_f64() * 1e6);
+    }
+    run.hover.per_frame_ms.push(calls.as_secs_f64() * 1e3);
 }
 
 fn drag_many(

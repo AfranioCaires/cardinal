@@ -6,7 +6,7 @@
 #   scripts/bench.sh                 every scenario, soak included (about 20 minutes)
 #   scripts/bench.sh idle pan-zoom   only the scenarios named
 #
-# Scenarios: idle pan-zoom drag-many type tabs icons-scroll document-scroll slides-present big-load soak
+# Scenarios: idle pan-zoom drag-many hover type tabs icons-scroll document-scroll slides-present big-load soak
 # Do not touch the mouse or keyboard while it runs: the windows are real and in front.
 #
 # Environment:
@@ -33,7 +33,7 @@ fi
 project_for() {
   case "$1" in
     idle | big-load) echo "logical-300.cardinal" ;;
-    pan-zoom | drag-many) echo "flowchart-800.cardinal" ;;
+    pan-zoom | drag-many | hover) echo "flowchart-800.cardinal" ;;
     type) echo "logical-300.cardinal" ;;
     icons-scroll) echo "architecture-300.cardinal" ;;
     tabs | document-scroll | slides-present | soak) echo "multi-project.cardinal" ;;
@@ -41,7 +41,7 @@ project_for() {
   esac
 }
 
-all="idle pan-zoom drag-many type tabs icons-scroll document-scroll slides-present big-load soak"
+all="idle pan-zoom drag-many hover type tabs icons-scroll document-scroll slides-present big-load soak"
 scenarios="${*:-$all}"
 
 cd "$root"

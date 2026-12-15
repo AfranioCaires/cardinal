@@ -268,6 +268,15 @@ fn tick(handle: &Handle, probes: &[(&'static str, u64)]) -> bool {
     for (name, value) in typing {
         session.recorder.note(name, value);
     }
+    let hovering = session
+        .run
+        .as_ref()
+        .filter(|run| run.hover.measured())
+        .map(|run| run.hover.notes())
+        .unwrap_or_default();
+    for (name, value) in hovering {
+        session.recorder.note(name, value);
+    }
     session.write();
     true
 }
