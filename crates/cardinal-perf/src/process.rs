@@ -91,6 +91,39 @@ fn read() -> Option<Reading> {
     })
 }
 
+/// Bytes of memory committed to the process alone (private bytes): its heap, stacks and private mappings. Cheap to
+/// read, unlike [`heap_bytes`]. `None` on other platforms.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn private_bytes() -> Option<u64> {
+    use windows_sys::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    let mut counters = PROCESS_MEMORY_COUNTERS {
+        cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        PageFaultCount: 0,
+        PeakWorkingSetSize: 0,
+        WorkingSetSize: 0,
+        QuotaPeakPagedPoolUsage: 0,
+        QuotaPagedPoolUsage: 0,
+        QuotaPeakNonPagedPoolUsage: 0,
+        QuotaNonPagedPoolUsage: 0,
+        PagefileUsage: 0,
+        PeakPagefileUsage: 0,
+    };
+    // SAFETY: the pseudo handle from GetCurrentProcess is always valid and needs no closing, and `counters` is a live
+    // local whose `cb` holds its size.
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    (ok != 0).then_some(counters.PagefileUsage as u64)
+}
+
+#[cfg(not(windows))]
+pub fn private_bytes() -> Option<u64> {
+    None
+}
+
 /// Bytes allocated from the process's default heap, which Rust's allocator uses on Windows. What the resident memory
 /// holds beyond it is code, graphics driver memory and the heap's own unused pages. `None` on other platforms.
 #[cfg(windows)]
@@ -159,5 +192,11 @@ mod tests {
         let (rss, percent) = sampler.sample(Instant::now()).unwrap();
         assert!(rss > 1024 * 1024);
         assert_eq!(percent, 0.0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_running_test_process_has_private_bytes() {
+        assert!(private_bytes().unwrap() > 1024 * 1024);
     }
 }

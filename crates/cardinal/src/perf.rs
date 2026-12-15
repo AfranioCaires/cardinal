@@ -199,12 +199,13 @@ pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, 
     }
     let timer = handle.clone();
     let measured = workspace.downgrade();
+    let drawing = config.scenario.is_none_or(Scenario::drives_frames);
     cx.spawn(async move |cx| loop {
         cx.background_executor().timer(Duration::from_secs(1)).await;
         let probes = cx.update(|cx| {
             measured
                 .upgrade()
-                .map(|workspace| probes(workspace.read(cx)))
+                .map(|workspace| probes(workspace.read(cx), drawing))
                 .unwrap_or_default()
         });
         if tick(&timer, &probes) {
@@ -213,16 +214,25 @@ pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, 
         }
     })
     .detach();
-    if config.scenario.is_none_or(Scenario::drives_frames) {
+    if drawing {
         let weak = workspace.downgrade();
         window.on_next_frame(move |window, cx| frame(handle, weak, window, cx));
     }
 }
 
-/// What the process's heap and Cardinal's picture caches hold, in bytes, by name.
-fn probes(workspace: &Workspace) -> Vec<(&'static str, u64)> {
+/// What the process and Cardinal's picture caches hold, in bytes, by name. The heap is read only while no frames are
+/// drawn (`drawing` false).
+fn probes(workspace: &Workspace, drawing: bool) -> Vec<(&'static str, u64)> {
     let mut probes = Vec::new();
-    probes.extend(cardinal_perf::process::heap_bytes().map(|bytes| ("heap", bytes)));
+    // HeapSummary walks the heap holding its lock, on any thread, so every allocation waits: with a 200-500 MB heap
+    // each reading stalled a frame by 30-280 ms, the tab-switch and paper-open spikes of earlier rounds.
+    let heap = if drawing {
+        None
+    } else {
+        cardinal_perf::process::heap_bytes()
+    };
+    probes.extend(heap.map(|bytes| ("heap", bytes)));
+    probes.extend(cardinal_perf::process::private_bytes().map(|bytes| ("private", bytes)));
     probes.push(("paper_pictures", workspace.paper_picture_bytes()));
     probes.push(("pictures", crate::render::picture::held_bytes()));
     probes.push(("icons", crate::render::paint::icon_bytes()));
