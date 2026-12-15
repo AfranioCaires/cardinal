@@ -1,9 +1,9 @@
-//! The frame meter of development builds: frames per second, the last and the worst frame time and the process's
-//! memory, in a corner of the window.
+//! The frame meter of development builds: frames drawn in the last second, the mean and the worst time a frame took
+//! to lay out and paint, and the process's memory, in a corner of the window.
 //!
 //! It exists in debug builds and in builds with the `perf` feature, never in a release. A frame is a render of the
-//! workspace, so the meter adds no redraw of its own: when nothing changes, nothing is drawn and nothing is read
-//! except once a second, which repaints only if what the corner shows has changed.
+//! workspace, so an idle window draws nothing; the corner is refreshed a few times a second only while what it shows
+//! changes, and that refresh is not counted as a frame.
 
 #[cfg(all(any(debug_assertions, feature = "perf"), not(target_family = "wasm")))]
 mod on;

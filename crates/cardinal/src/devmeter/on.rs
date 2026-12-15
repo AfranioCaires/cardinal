@@ -17,64 +17,75 @@ use crate::workspace::Workspace;
 
 actions!(cardinal, [ToggleFpsMeter]);
 
-/// Frames this far apart belong to separate bursts of activity, so the pause between them is not a frame time.
-const PAUSE: Duration = Duration::from_millis(500);
-
-/// How long the figures stay current after the last frame, and how often the memory is read.
+/// How far back the figures look: frames per second count the frames of this last stretch.
 const WINDOW: Duration = Duration::from_secs(1);
 
-/// How many recent frames the average covers.
-const AVERAGED_FRAMES: usize = 30;
+/// How often the corner is refreshed while it changes. Figures redrawn on every frame would flicker past unread.
+const TICK: Duration = Duration::from_millis(250);
 
-/// Frame times of the recent bursts of activity.
+/// Every how many ticks the process's memory is read.
+const MEMORY_TICKS: u32 = 4;
+
+/// The frames of the last [`WINDOW`]: when each began and how long its layout and paint took.
 #[derive(Default)]
 struct Frames {
     times: VecDeque<(Instant, f64)>,
-    last_at: Option<Instant>,
 }
 
 impl Frames {
-    fn record(&mut self, at: Instant) {
-        let Some(previous) = self.last_at.replace(at) else {
-            return;
-        };
-        let gap = at.saturating_duration_since(previous);
-        if gap > PAUSE {
-            return;
-        }
-        self.times.push_back((at, gap.as_secs_f64() * 1000.0));
+    fn record(&mut self, at: Instant, cost_ms: f64) {
+        self.times.push_back((at, cost_ms));
+        self.forget_before(at);
+    }
+
+    fn forget_before(&mut self, now: Instant) {
         while self
             .times
             .front()
-            .is_some_and(|(then, _)| at.saturating_duration_since(*then) > WINDOW)
+            .is_some_and(|(then, _)| now.saturating_duration_since(*then) > WINDOW)
         {
             self.times.pop_front();
         }
     }
 
-    fn live(&self, now: Instant) -> bool {
-        self.last_at
-            .is_some_and(|at| now.saturating_duration_since(at) <= WINDOW)
+    /// Frames drawn in the last [`WINDOW`], their mean cost and their worst cost, or `None` when none was drawn.
+    fn figures(&self, now: Instant) -> Option<(usize, f64, f64)> {
+        let recent = self
+            .times
+            .iter()
+            .filter(|(then, _)| now.saturating_duration_since(*then) <= WINDOW);
+        let (count, sum, worst) = recent.fold((0, 0.0, 0.0_f64), |(count, sum, worst), (_, ms)| {
+            (count + 1, sum + ms, worst.max(*ms))
+        });
+        (count > 0).then(|| (count, sum / count as f64, worst))
     }
+}
 
-    /// Frames per second over the last [`AVERAGED_FRAMES`] frames, the last frame time and the worst one of the last
-    /// second, or `None` when no frame has come lately.
-    fn figures(&self, now: Instant) -> Option<(f64, f64, f64)> {
-        if !self.live(now) {
-            return None;
+/// What the corner shows: frames per second, mean and worst frame cost, memory.
+#[derive(Clone, PartialEq, Default)]
+struct Shown {
+    rate: String,
+    mean: String,
+    worst: String,
+    memory_mb: Option<u64>,
+}
+
+impl Shown {
+    fn of(frames: &Frames, memory_mb: Option<u64>, now: Instant) -> Self {
+        let (rate, mean, worst) = match frames.figures(now) {
+            Some((count, mean, worst)) => (
+                count.to_string(),
+                format!("{mean:.1}"),
+                format!("{worst:.1}"),
+            ),
+            None => ("-".into(), "-".into(), "-".into()),
+        };
+        Self {
+            rate,
+            mean,
+            worst,
+            memory_mb,
         }
-        let last = self.times.back()?.1;
-        let (sum, count) = self
-            .times
-            .iter()
-            .rev()
-            .take(AVERAGED_FRAMES)
-            .fold((0.0, 0.0), |(sum, count), (_, ms)| (sum + ms, count + 1.0));
-        let worst = self
-            .times
-            .iter()
-            .fold(0.0_f64, |worst, (_, ms)| worst.max(*ms));
-        Some((1000.0 / (sum / count).max(0.001), last, worst))
     }
 }
 
@@ -82,9 +93,11 @@ struct State {
     frames: Frames,
     visible: bool,
     memory_mb: Option<u64>,
-    /// Whether the corner last showed live figures. A pause in the frames repaints it once; a new memory reading
-    /// waits for the next frame, so an idle window draws nothing.
-    drawn_live: Option<bool>,
+    shown: Shown,
+    /// When the frame being drawn began, until its paint reaches the meter.
+    began: Option<Instant>,
+    /// Whether the next frame is the meter's own refresh, which is not counted.
+    refreshing: bool,
 }
 
 #[derive(Clone)]
@@ -92,28 +105,44 @@ struct Handle(Rc<RefCell<State>>);
 
 impl Global for Handle {}
 
-/// Starts the meter for `workspace`: shown, and reading the process's memory once a second.
+/// Starts the meter for `workspace`: shown, refreshing the corner a few times a second while its figures change and
+/// reading the process's memory once a second. An idle window with unchanged figures draws nothing.
 pub fn attach(workspace: &Entity<Workspace>, _window: &mut Window, cx: &mut App) {
     let handle = Handle(Rc::new(RefCell::new(State {
         frames: Frames::default(),
         visible: true,
         memory_mb: None,
-        drawn_live: None,
+        shown: Shown::default(),
+        began: None,
+        refreshing: false,
     })));
     cx.set_global(handle.clone());
     let watched = workspace.downgrade();
     cx.spawn(async move |cx| {
         let mut sampler = Sampler::new();
+        let mut tick = 0_u32;
         loop {
-            cx.background_executor().timer(WINDOW).await;
+            cx.background_executor().timer(TICK).await;
             let now = Instant::now();
-            let memory_mb = sampler.sample(now).map(|(bytes, _)| bytes / (1024 * 1024));
-            let stale = {
+            let memory = tick
+                .is_multiple_of(MEMORY_TICKS)
+                .then(|| sampler.sample(now).map(|(bytes, _)| bytes / (1024 * 1024)));
+            tick = tick.wrapping_add(1);
+            let changed = {
                 let mut state = handle.0.borrow_mut();
-                state.memory_mb = memory_mb;
-                state.visible && state.drawn_live != Some(state.frames.live(now))
+                if let Some(memory_mb) = memory {
+                    state.memory_mb = memory_mb;
+                }
+                state.frames.forget_before(now);
+                let shown = Shown::of(&state.frames, state.memory_mb, now);
+                let changed = state.visible && shown != state.shown;
+                if changed {
+                    state.shown = shown;
+                    state.refreshing = true;
+                }
+                changed
             };
-            if stale {
+            if changed {
                 cx.update(|cx| {
                     if let Some(workspace) = watched.upgrade() {
                         workspace.update(cx, |_, cx| cx.notify());
@@ -140,7 +169,7 @@ pub fn wire<E: InteractiveElement>(element: E, cx: &mut Context<Workspace>) -> E
         if let Some(handle) = cx.try_global::<Handle>() {
             let mut state = handle.0.borrow_mut();
             state.visible = !state.visible;
-            state.drawn_live = None;
+            state.shown = Shown::default();
         }
         cx.notify();
     }))
@@ -156,20 +185,34 @@ pub fn overlay(
     cx: &App,
 ) -> Option<AnyElement> {
     let handle = cx.try_global::<Handle>()?;
-    let now = Instant::now();
     let mut state = handle.0.borrow_mut();
-    state.frames.record(now);
+    let own_refresh = std::mem::take(&mut state.refreshing);
     if !state.visible {
         return None;
     }
-    state.drawn_live = Some(state.frames.live(now));
-    let (rate, last, worst) = match state.frames.figures(now) {
-        Some((rate, last, worst)) => (
-            format!("{rate:.0}"),
-            format!("{last:.1}"),
-            format!("{worst:.1}"),
-        ),
-        None => ("-".into(), "-".into(), "-".into()),
+    let began = Instant::now();
+    state.began = (!own_refresh).then_some(began);
+    let Shown {
+        rate,
+        mean,
+        worst,
+        memory_mb,
+    } = state.shown.clone();
+    drop(state);
+    let painted = {
+        let handle = handle.clone();
+        gpui::canvas(
+            |_, _, _| {},
+            move |_, _, _, _| {
+                let mut state = handle.0.borrow_mut();
+                if let Some(began) = state.began.take() {
+                    let cost_ms = began.elapsed().as_secs_f64() * 1000.0;
+                    state.frames.record(began, cost_ms);
+                }
+            },
+        )
+        .absolute()
+        .size(px(1.0))
     };
     let cell = |value: String, unit: String| {
         div()
@@ -213,13 +256,10 @@ pub fn overlay(
             .border_color(tokens.hairline)
             .text_size(ui::text_size(TextRole::Label))
             .child(cell(rate, "fps".into()))
-            .child(cell(last, "ms".into()))
+            .child(cell(mean, "ms".into()))
             .child(cell(worst, format!("ms {worst_label}")))
-            .children(
-                state
-                    .memory_mb
-                    .map(|megabytes| cell(megabytes.to_string(), "MB".into())),
-            )
+            .children(memory_mb.map(|megabytes| cell(megabytes.to_string(), "MB".into())))
+            .child(painted)
             .into_any_element(),
     )
 }
@@ -228,42 +268,45 @@ pub fn overlay(
 mod tests {
     use super::*;
 
-    fn frames_at(offsets_ms: &[u64]) -> (Frames, Instant) {
+    fn frames_at(frames_ms: &[(u64, f64)]) -> (Frames, Instant) {
         let start = Instant::now();
         let mut frames = Frames::default();
-        for offset in offsets_ms {
-            frames.record(start + Duration::from_millis(*offset));
+        for (offset, cost) in frames_ms {
+            frames.record(start + Duration::from_millis(*offset), *cost);
         }
-        let end = start + Duration::from_millis(offsets_ms.last().copied().unwrap_or(0));
+        let end = start + Duration::from_millis(frames_ms.last().map_or(0, |(offset, _)| *offset));
         (frames, end)
     }
 
     #[test]
-    fn steady_sixty_hertz_frames_read_sixty_fps() {
-        let offsets: Vec<u64> = (0..20).map(|i| i * 1000 / 60).collect();
+    fn the_rate_counts_the_frames_of_the_last_second() {
+        let offsets: Vec<(u64, f64)> = (0..120).map(|i| (i * 1000 / 120, 2.0)).collect();
         let (frames, now) = frames_at(&offsets);
-        let (rate, last, _) = frames.figures(now).unwrap();
-        assert!((rate - 60.0).abs() < 2.0, "{rate}");
-        assert!((last - 16.7).abs() < 1.5, "{last}");
+        let (count, mean, _) = frames.figures(now).unwrap();
+        assert_eq!(count, 120);
+        assert!((mean - 2.0).abs() < 0.01, "{mean}");
     }
 
     #[test]
-    fn the_worst_frame_of_the_last_second_is_reported() {
-        let (frames, now) = frames_at(&[0, 16, 32, 100, 116]);
+    fn the_worst_cost_of_the_last_second_is_reported() {
+        let (frames, now) = frames_at(&[(0, 2.0), (16, 9.5), (32, 3.0)]);
         let (_, _, worst) = frames.figures(now).unwrap();
-        assert!((worst - 68.0).abs() < 0.5, "{worst}");
+        assert!((worst - 9.5).abs() < 0.01, "{worst}");
     }
 
     #[test]
-    fn a_pause_between_bursts_is_not_a_frame_time() {
-        let (frames, now) = frames_at(&[0, 16, 5000, 5016]);
-        let (_, _, worst) = frames.figures(now).unwrap();
-        assert!(worst < 20.0, "{worst}");
+    fn frames_older_than_a_second_drop_out() {
+        let (frames, now) = frames_at(&[(0, 40.0), (1500, 2.0)]);
+        let (count, _, worst) = frames.figures(now).unwrap();
+        assert_eq!(count, 1);
+        assert!((worst - 2.0).abs() < 0.01, "{worst}");
     }
 
     #[test]
     fn no_figures_once_frames_stop() {
-        let (frames, now) = frames_at(&[0, 16, 32]);
+        let (frames, now) = frames_at(&[(0, 2.0), (16, 2.0)]);
         assert!(frames.figures(now + Duration::from_secs(2)).is_none());
+        let shown = Shown::of(&frames, Some(70), now + Duration::from_secs(2));
+        assert_eq!(shown.rate, "-");
     }
 }
