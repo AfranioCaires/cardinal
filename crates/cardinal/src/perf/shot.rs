@@ -16,7 +16,7 @@ use crate::panels::settings::Page;
 use crate::panels::side::Side;
 use crate::shell::start::StartTab;
 use crate::templates::Template;
-use crate::workspace::Workspace;
+use crate::workspace::{Tone, Workspace};
 
 /// How long a screen gets to lay out and paint before it is captured.
 const SETTLE: Duration = Duration::from_millis(1400);
@@ -144,7 +144,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 52] = [
+pub const NAMES: [&str; 59] = [
     "start",
     "app-menu",
     "mine",
@@ -197,6 +197,13 @@ pub const NAMES: [&str; 52] = [
     "doc-list-indent",
     "doc-table-tab",
     "doc-open-top",
+    "empty",
+    "menus",
+    "canvas-ui",
+    "dialogs",
+    "status",
+    "wide-names",
+    "languages",
 ];
 
 /// The template with stable name `id`.
@@ -219,6 +226,8 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
     workspace.settings.side_hidden = true;
     workspace.side = Side::Inspector;
     workspace.home_tab = false;
+    workspace.find = None;
+    workspace.settings.project_panel = crate::io::ProjectPanel::Closed;
     workspace.onboarding = None;
     workspace.close_peek(cx);
     cx.notify();
@@ -916,6 +925,139 @@ fn shots(name: &str) -> Vec<Shot> {
                 ws.open_template(template, cx);
             }
         })],
+        "empty" => [
+            DiagramKind::Conceptual,
+            DiagramKind::Logical,
+            DiagramKind::Document,
+            DiagramKind::Flowchart,
+            DiagramKind::Free,
+            DiagramKind::MindMap,
+        ]
+        .into_iter()
+        .map(|kind| {
+            shot(
+                format!("empty-{kind:?}").to_lowercase(),
+                move |ws, _, cx| {
+                    close_all(ws, cx);
+                    ws.open_blank(kind, cx);
+                },
+            )
+        })
+        .collect(),
+        "menus" => vec![
+            shot("menu-items", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.toggle_items_menu(window, cx);
+            }),
+            shot("menu-space-actions", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_space_actions_menu(point(px(200.0), px(44.0)), window, cx);
+            }),
+            shot("menu-recent", |ws, window, cx| {
+                start(StartTab::Recent, ws, window, cx);
+                ws.open_recent_menu(
+                    PathBuf::from("pedidos.cardinal"),
+                    point(px(320.0), px(260.0)),
+                    window,
+                    cx,
+                );
+            }),
+            shot("menu-new-item", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_new_item_menu(point(px(200.0), px(120.0)), window, cx);
+            }),
+            shot("menu-item-actions", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                let Some(model) = ws.doc().map(|doc| doc.active_model.clone()) else {
+                    return;
+                };
+                ws.open_item_actions_menu(model, point(px(120.0), px(120.0)), window, cx);
+            }),
+            shot("menu-canvas-element", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                let hit = ws.doc().and_then(|doc| {
+                    doc.diagram
+                        .elements
+                        .iter()
+                        .find(|element| element.line().is_none())
+                        .map(|element| element.id)
+                });
+                ws.open_canvas_menu(point(px(620.0), px(360.0)), hit, window, cx);
+            }),
+            shot("menu-canvas-empty", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_canvas_menu(point(px(620.0), px(360.0)), None, window, cx);
+            }),
+        ],
+        "canvas-ui" => vec![
+            shot("canvas-find", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_find(window, cx);
+            }),
+            shot("canvas-replace", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_replace(window, cx);
+            }),
+            shot("project-panel", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                ws.settings.project_panel = crate::io::ProjectPanel::Open;
+            }),
+        ],
+        "dialogs" => vec![
+            shot("dialog-onboarding", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_onboarding(window, cx);
+            }),
+            shot("dialog-gallery", |ws, window, cx| {
+                ws.open_gallery(window, cx);
+            }),
+            shot("dialog-compare", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                ws.open_compare(cx);
+            }),
+            shot("dialog-review", |ws, _, cx| {
+                open(ws, "Conceptual", cx);
+                ws.open_review(cx);
+            }),
+            shot("dialog-close-dirty", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                if let Some(doc) = ws.doc_mut() {
+                    doc.dirty = true;
+                }
+                ws.close_tab(0, window, cx);
+            }),
+        ],
+        "status" => vec![
+            shot("status-error", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                ws.say(cardinal_i18n::tr!("review.no_entities"), Tone::Error);
+            }),
+            shot("status-ok", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                ws.say(cardinal_i18n::tr!("review.no_entities"), Tone::Ok);
+            }),
+        ],
+        "wide-names" => vec![shot("wide-names", |ws, _, cx| {
+            ws.settings.tool_rail = crate::io::RailMode::Wide;
+            open(ws, "Logical", cx);
+            select_first(ws);
+            show_side(ws, Side::Inspector, cx);
+        })],
+        "languages" => ["en", "es", "it", "pt-BR"]
+            .into_iter()
+            .map(|code| {
+                shot(
+                    format!("lang-{code}").to_lowercase(),
+                    move |ws, window, cx| {
+                        cardinal_i18n::set_language(code);
+                        window.resize(gpui::size(px(1024.0), px(720.0)));
+                        open(ws, "Logical", cx);
+                        select_first(ws);
+                        show_side(ws, Side::Inspector, cx);
+                    },
+                )
+            })
+            .collect(),
         "templates" => Template::ALL
             .into_iter()
             .map(|template| {
