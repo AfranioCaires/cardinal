@@ -99,8 +99,6 @@ const SPACE_NAME_W: f32 = 130.0;
 const MIN_TAB: f32 = 128.0;
 /// Width of the fade that shows the tab strip has more tabs past an edge.
 const TAB_FADE: f32 = 16.0;
-/// Frames the strip waits for a new active tab to scroll into view before it stops trying to align.
-const TAB_SNAP_FRAMES: u8 = 6;
 
 impl Workspace {
     /// Renders the title bar: the brand mark, the workspace, one tab per open project and the actions.
@@ -345,12 +343,7 @@ impl Workspace {
             self.tab_scroll.1 = self.active;
             if let Some(i) = self.active {
                 self.tab_scroll.0.scroll_to_item(i);
-                self.tab_snap = TAB_SNAP_FRAMES;
-                self.tab_pad = 0.0;
-                Self::draw_again(cx);
             }
-        } else if self.tab_snap > 0 {
-            self.snap_tab_strip(cx);
         }
         let ws = cx.entity().downgrade();
         let me = cx.entity_id();
@@ -542,9 +535,6 @@ impl Workspace {
                     ),
             );
         }
-        let strip = strip.when(self.tab_pad > 0.5, |d| {
-            d.child(div().w(px(self.tab_pad)).h_full().flex_none())
-        });
         let strip = strip.when(hint, |d| {
             d.child(
                 div()
@@ -609,77 +599,6 @@ impl Workspace {
                         cx.notify();
                     })),
             )
-    }
-
-    /// Asks for another frame from outside the one being drawn, which a `notify` made while rendering does not do.
-    fn draw_again(cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            if let Some(this) = this.upgrade() {
-                this.update(cx, |_, cx| cx.notify());
-            }
-        })
-        .detach();
-    }
-
-    /// Once the active tab is in view (a handle's item bounds are laid out without the scroll offset), moves the strip so that no tab at the left edge stays cut: it scrolls the cut tab
-    /// out of view, or back into it when the active tab would leave.
-    fn snap_tab_strip(&mut self, cx: &mut Context<Self>) {
-        let handle = &self.tab_scroll.0;
-        let view = handle.bounds();
-        let Some(active) = self
-            .active
-            .and_then(|i| handle.bounds_for_item(i))
-            .filter(|_| f32::from(view.size.width) > 0.0)
-        else {
-            self.tab_snap -= 1;
-            Self::draw_again(cx);
-            return;
-        };
-        let scrolled = f32::from(handle.offset().x);
-        let (left, right) = (f32::from(view.left()), f32::from(view.right()));
-        let (active_left, active_right) = (
-            f32::from(active.left()) + scrolled,
-            f32::from(active.right()) + scrolled,
-        );
-        if active_left < left - 0.5 || active_right > right + 0.5 {
-            self.tab_snap -= 1;
-            Self::draw_again(cx);
-            return;
-        }
-        self.tab_snap -= 1;
-        let cut = (0..self.docs.len())
-            .filter_map(|i| handle.bounds_for_item(i))
-            .map(|b| {
-                (
-                    f32::from(b.left()) + scrolled,
-                    f32::from(b.right()) + scrolled,
-                )
-            })
-            .find(|&(tab_left, tab_right)| tab_left < left - 0.5 && tab_right > left + 0.5);
-        let Some((tab_left, tab_right)) = cut else {
-            self.tab_snap = 0;
-            return;
-        };
-        let hide = tab_right + SPACE_2 - (left + SPACE_4);
-        let show = tab_left - (left + SPACE_4);
-        let offset = handle.offset();
-        let max = f32::from(handle.max_offset().x);
-        let room = max + f32::from(offset.x);
-        let shift = if hide <= room + 0.5 && active_left - hide >= left {
-            hide
-        } else if active_right - show <= right {
-            show
-        } else {
-            if active_left - hide >= left {
-                self.tab_pad += hide - room;
-                Self::draw_again(cx);
-            }
-            return;
-        };
-        let x = (f32::from(offset.x) - shift).clamp(-max, 0.0);
-        handle.set_offset(gpui::point(px(x), offset.y));
-        self.tab_snap = 0;
-        Self::draw_again(cx);
     }
 
     /// The workspace name with a chevron; it opens the menu that switches workspaces, and a right click opens the
@@ -843,7 +762,7 @@ mod tests {
     use gpui::TestAppContext;
 
     #[gpui::test]
-    fn a_scrolled_tab_strip_rests_on_a_tab_boundary(cx: &mut TestAppContext) {
+    fn the_last_tab_sits_flush_at_the_end_of_the_scrolled_strip(cx: &mut TestAppContext) {
         let (cx, workspace) = window(cx);
         cx.simulate_resize(gpui::size(gpui::px(1360.0), gpui::px(840.0)));
         cx.update(|_, cx| {
@@ -853,28 +772,25 @@ mod tests {
                 }
             })
         });
-        for _ in 0..12 {
+        for _ in 0..4 {
             settle(cx);
         }
-        let (view_left, edges) = cx.update(|_, cx| {
+        let (view_right, last_right, room) = cx.update(|_, cx| {
             let this = workspace.read(cx);
             let handle = &this.tab_scroll.0;
-            let shift = f32::from(handle.offset().x);
-            let edges: Vec<(f32, f32)> = (0..this.docs.len())
-                .filter_map(|i| handle.bounds_for_item(i))
-                .map(|b| (f32::from(b.left()) + shift, f32::from(b.right()) + shift))
-                .collect();
-            (f32::from(handle.bounds().left()), edges)
+            let last = handle
+                .bounds_for_item(this.docs.len().saturating_sub(1))
+                .map_or(0.0, |b| f32::from(b.right()) + f32::from(handle.offset().x));
+            (
+                f32::from(handle.bounds().right()),
+                last,
+                f32::from(handle.max_offset().x),
+            )
         });
-        let overflow = cx.update(|_, cx| f32::from(workspace.read(cx).tab_scroll.0.max_offset().x));
+        assert!(room > 0.0, "the tabs fit, so there is nothing to scroll");
         assert!(
-            overflow > 0.0,
-            "the tabs fit, so there is nothing to scroll: {edges:?} in {:?}",
-            cx.update(|_, cx| workspace.read(cx).tab_scroll.0.bounds())
+            (view_right - last_right).abs() < 6.0,
+            "the last tab ends at {last_right}, the strip at {view_right}"
         );
-        let cut = edges
-            .iter()
-            .any(|&(left, right)| left < view_left - 0.5 && right > view_left + 6.0);
-        assert!(!cut, "a tab is cut at the left edge {view_left}: {edges:?}");
     }
 }
