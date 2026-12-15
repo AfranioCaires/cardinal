@@ -69,7 +69,7 @@ impl Map {
 
 /// What the minimap knows about a diagram revision: its extent and the bounds of the shapes it draws.
 struct Outline {
-    key: (u64, u64, String),
+    key: (u64, u64, String, bool),
     extent: Option<Rect>,
     shapes: Rc<Vec<Rect>>,
 }
@@ -79,8 +79,11 @@ thread_local! {
 }
 
 /// The outline of the active diagram, computed again only when the document, its revision or its model changed.
-fn outline(doc: &crate::doc::Document) -> (Option<Rect>, Rc<Vec<Rect>>) {
-    let key = (doc.id, doc.rev, doc.active_model.0.clone());
+///
+/// With `plain` its lines take their plain routes: while the selection moves the revision changes on every frame,
+/// and routing the whole diagram each time took 6 ms of every frame of flowchart-800.
+fn outline(doc: &crate::doc::Document, plain: bool) -> (Option<Rect>, Rc<Vec<Rect>>) {
+    let key = (doc.id, doc.rev, doc.active_model.0.clone(), plain);
     OUTLINE.with(|o| {
         let mut ref_mut = o.borrow_mut();
         if let Some(hit) = ref_mut.as_ref().filter(|h| h.key == key) {
@@ -98,9 +101,14 @@ fn outline(doc: &crate::doc::Document) -> (Option<Rect>, Rc<Vec<Rect>>) {
             })
             .map(layout::drawn_bounds)
             .collect();
+        let extent = if plain {
+            cardinal_core::route::unrouted(|| layout::extent(diagram))
+        } else {
+            layout::extent(diagram)
+        };
         let made = Outline {
             key,
-            extent: layout::extent(diagram),
+            extent,
             shapes: Rc::new(shapes),
         };
         let out = (made.extent, made.shapes.clone());
@@ -122,11 +130,19 @@ impl Workspace {
         ))
     }
 
+    /// Whether the selection is being moved, which changes the diagram on every frame.
+    fn moving(&self) -> bool {
+        matches!(
+            self.drag,
+            crate::workspace::Drag::Move { recorded: true, .. }
+        )
+    }
+
     fn minimap(&self) -> Option<Map> {
         if self.settings.hide_minimap {
             return None;
         }
-        let extent = outline(self.doc()?).0?;
+        let extent = outline(self.doc()?, self.moving()).0?;
         let view = self.viewport()?;
         Some(Map::new(extent.union(&view)))
     }
@@ -168,21 +184,25 @@ impl Workspace {
         shape.a *= 0.55;
         let mut wash = tokens.accent;
         wash.a = 0.1;
-        let rects = outline(doc).1;
+        let rects = outline(doc, self.moving()).1;
         let shapes = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
-                for rect in rects.iter() {
-                    let mapped = map.to_map(*rect);
-                    let at = gpui::point(
-                        bounds.origin.x + px(mapped.x),
-                        bounds.origin.y + px(mapped.y),
-                    );
-                    let size = gpui::size(px(mapped.w.max(2.0)), px(mapped.h.max(2.0)));
-                    window.paint_quad(
-                        gpui::fill(gpui::Bounds::new(at, size), shape).corner_radii(px(1.0)),
-                    );
-                }
+                // The shapes share one color, so one layer draws them as painted, and GPUI places it once
+                // instead of each of flowchart-800's shapes against the others.
+                window.paint_layer(|window| {
+                    for rect in rects.iter() {
+                        let mapped = map.to_map(*rect);
+                        let at = gpui::point(
+                            bounds.origin.x + px(mapped.x),
+                            bounds.origin.y + px(mapped.y),
+                        );
+                        let size = gpui::size(px(mapped.w.max(2.0)), px(mapped.h.max(2.0)));
+                        window.paint_quad(
+                            gpui::fill(gpui::Bounds::new(at, size), shape).corner_radii(px(1.0)),
+                        );
+                    }
+                });
             },
         )
         .absolute()

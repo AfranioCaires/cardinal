@@ -6,6 +6,8 @@
 //! straight. [`arrange`] implements the align and distribute commands. Everything here works on
 //! [`Rect`] in diagram units and has no UI dependency, so it is covered by unit tests.
 
+use std::collections::HashSet;
+
 use cardinal_core::{layout, Diagram, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 
@@ -113,6 +115,7 @@ pub fn snap_straight(moving: Rect, others: &[Rect], straight: &[Rect], tol: f32)
 ///
 /// Links to attributes are ignored, since attributes hang off their owner and should not attract it.
 pub fn linked_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
+    let ids: HashSet<ElementId> = ids.iter().copied().collect();
     let attr = |id: ElementId| {
         diagram
             .get(id)
@@ -142,6 +145,7 @@ pub fn linked_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
 
 /// Union of the drawn bounds of the selected shapes, or `None` when none of `ids` is a shape.
 pub fn selection_bounds(diagram: &Diagram, ids: &[ElementId]) -> Option<Rect> {
+    let ids: HashSet<ElementId> = ids.iter().copied().collect();
     diagram
         .elements
         .iter()
@@ -152,6 +156,7 @@ pub fn selection_bounds(diagram: &Diagram, ids: &[ElementId]) -> Option<Rect> {
 
 /// Drawn bounds of every shape that is not selected.
 pub fn other_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
+    let ids: HashSet<ElementId> = ids.iter().copied().collect();
     diagram
         .elements
         .iter()

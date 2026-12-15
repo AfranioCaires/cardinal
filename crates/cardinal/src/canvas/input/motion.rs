@@ -109,9 +109,13 @@ impl Workspace {
                     return;
                 }
                 self.guides = shown;
+                if !recorded {
+                    self.begin_travel();
+                }
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
+                let from = doc.rev;
                 if !recorded {
                     doc.record(if ids.len() == 1 {
                         tr!("canvas.edit.move_element")
@@ -121,6 +125,7 @@ impl Workspace {
                 }
                 layout::move_elements(&mut doc.diagram, &ids, dx, dy);
                 doc.touch();
+                self.travel_stepped(from);
                 self.drag = Drag::Move {
                     start,
                     moved: total,

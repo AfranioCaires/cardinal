@@ -37,31 +37,53 @@ impl Workspace {
         view: Option<&HashSet<ElementId>>,
         key: u64,
     ) -> Rc<Vec<Prim>> {
-        let none = HashSet::new();
+        self.scene_parts(doc, tokens, view, key).0
+    }
+
+    /// [`Self::scene_prims`] with the range of them each element drew.
+    pub(super) fn scene_parts(
+        &self,
+        doc: &Document,
+        tokens: &Tokens,
+        view: Option<&HashSet<ElementId>>,
+        key: u64,
+    ) -> (Rc<Vec<Prim>>, Rc<Vec<scene::Part>>) {
         let cached = self
             .scene_cache
             .borrow()
             .clone()
-            .filter(|(k, _)| *k == key)
-            .map(|(_, p)| p);
-        let prims = cached.unwrap_or_else(|| {
-            Rc::new(scene::build(
-                &doc.diagram,
-                &Paint {
-                    tokens,
-                    highlight: view.unwrap_or(&none),
-                    dim_others: view.is_some(),
-                    keep_ink: true,
-                    ..Paint::plain(tokens)
-                }
-                .for_screen(
-                    self.settings.accessibility.stroke_scale(),
-                    self.settings.accessibility.color_vision,
-                ),
-            ))
+            .filter(|(k, _, _)| *k == key)
+            .map(|(_, prims, parts)| (prims, parts));
+        let (prims, parts) = cached.unwrap_or_else(|| {
+            let (prims, parts) = self.with_scene_paint(tokens, view, |paint| {
+                scene::build_parts(&doc.diagram, paint, None)
+            });
+            (Rc::new(prims), Rc::new(parts))
         });
-        *self.scene_cache.borrow_mut() = Some((key, prims.clone()));
-        prims
+        *self.scene_cache.borrow_mut() = Some((key, prims.clone(), parts.clone()));
+        (prims, parts)
+    }
+
+    /// Runs `run` with how the canvas paints its scene: highlighting `view` when given, for the screen and the
+    /// accessibility settings.
+    pub(super) fn with_scene_paint<R>(
+        &self,
+        tokens: &Tokens,
+        view: Option<&HashSet<ElementId>>,
+        run: impl FnOnce(&Paint) -> R,
+    ) -> R {
+        let none = HashSet::new();
+        run(&Paint {
+            tokens,
+            highlight: view.unwrap_or(&none),
+            dim_others: view.is_some(),
+            keep_ink: true,
+            ..Paint::plain(tokens)
+        }
+        .for_screen(
+            self.settings.accessibility.stroke_scale(),
+            self.settings.accessibility.color_vision,
+        ))
     }
 
     /// The lock badges and the outlines of the selection, for the current frame, reusing the cached ones while the
@@ -477,16 +499,33 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
 
 /// The lock badges of locked shapes, then the outlines of the selected elements.
 fn selection_outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+    let mut over = lock_badges(doc, tokens, |_| true);
+    over.extend(outlines(doc, tokens));
+    over
+}
+
+/// The lock badges of the locked shapes that `keep` accepts.
+pub(super) fn lock_badges(
+    doc: &Document,
+    tokens: &Tokens,
+    keep: impl Fn(ElementId) -> bool,
+) -> Vec<Prim> {
     let mut over: Vec<Prim> = Vec::new();
-    let zoom = doc.zoom;
     for element in doc
         .diagram
         .elements
         .iter()
-        .filter(|e| e.locked && !e.kind.is_line())
+        .filter(|e| e.locked && !e.kind.is_line() && keep(e.id))
     {
-        lock_badge(&mut over, layout::drawn_bounds(element), zoom, tokens);
+        lock_badge(&mut over, layout::drawn_bounds(element), doc.zoom, tokens);
     }
+    over
+}
+
+/// The outlines of the selected elements.
+pub(super) fn outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+    let mut over: Vec<Prim> = Vec::new();
+    let zoom = doc.zoom;
     let selected = Stroke {
         color: tokens.selection,
         width: 1.25 / zoom,

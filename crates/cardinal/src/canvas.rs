@@ -29,6 +29,8 @@ pub mod input;
 pub(crate) mod insert;
 pub(crate) mod layer;
 pub(crate) mod minimap;
+/// Moving the selection while painting the scene once.
+pub(crate) mod moving;
 /// What the quick actions offer for each kind of element.
 pub(crate) mod offer;
 mod overlay;
@@ -66,7 +68,8 @@ impl Workspace {
     /// Builds the canvas element for the active document, or an empty filler when none is open.
     ///
     /// On the first paint with a real size it fits the diagram into view, as requested by
-    /// `Document::needs_fit`. The scene is rebuilt only when [`scene_key`] changes, and always during a drag.
+    /// `Document::needs_fit`. The scene is rebuilt only when [`scene_key`] changes; while the selection moves it is
+    /// split once and shifted instead (see [`moving`]).
     /// Mouse and scroll listeners are registered at paint time and ignore events outside the canvas,
     /// except moves and releases while a drag is active so a drag can leave the window.
     pub fn render_canvas(
@@ -92,30 +95,14 @@ impl Workspace {
             return div().flex_1().into_any_element();
         };
         let needs_fit = doc.needs_fit;
-        let view = self.find_set().or_else(|| self.view_set());
-        let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
-        let prims = self.scene_prims(doc, tokens, view.as_ref(), key);
-        let selected = self.selection_prims(doc, tokens, key);
         let over = self.overlay_prims(doc, tokens);
-
         let (dox, doy, zoom) = (doc.ox, doc.oy, doc.zoom);
         let cursor = self.canvas_cursor();
-        let sheet = layer::Sheet {
-            prims,
-            ox: dox,
-            oy: doy,
-            zoom,
-            background: Some((self.settings.background(), tokens.grid)),
+        let background = Some((self.settings.background(), tokens.grid));
+        let layers = match self.travel_layers(tokens, background, cx) {
+            Some(layers) => layers,
+            None => self.scene_layers(tokens, background, cx),
         };
-        let selection = layer::Sheet {
-            prims: selected,
-            background: None,
-            ..sheet
-        };
-        let scene_layer = layer::layer_for(self.scene_layer.as_ref(), sheet, cx);
-        self.scene_layer = Some(scene_layer.clone());
-        let selection_layer = layer::layer_for(self.selection_layer.as_ref(), selection, cx);
-        self.selection_layer = Some(selection_layer.clone());
 
         div()
             .id("canvas")
@@ -155,8 +142,7 @@ impl Workspace {
                     cx.notify();
                 }
             }))
-            .child(layer::cached(scene_layer))
-            .child(layer::cached(selection_layer))
+            .children(layers.into_iter().map(layer::cached))
             .child(
                 canvas(
                     move |bounds, window, cx| {
@@ -193,6 +179,41 @@ impl Workspace {
             .children(self.render_text_edit(tokens, cx))
             .children(self.render_sprout_menu(tokens, cx))
             .into_any_element()
+    }
+}
+
+impl Workspace {
+    /// The cached layers of the scene with `background` under it, then of the selection over it.
+    fn scene_layers(
+        &mut self,
+        tokens: &Tokens,
+        background: Option<(crate::io::Background, gpui::Rgba)>,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::Entity<layer::SceneLayer>> {
+        let Some(doc) = self.doc() else {
+            return Vec::new();
+        };
+        let view = self.find_set().or_else(|| self.view_set());
+        let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
+        let sheet = layer::Sheet {
+            prims: self.scene_prims(doc, tokens, view.as_ref(), key),
+            ox: doc.ox,
+            oy: doc.oy,
+            zoom: doc.zoom,
+            background,
+        };
+        let selection = layer::Sheet {
+            prims: self.selection_prims(doc, tokens, key),
+            background: None,
+            ox: sheet.ox,
+            oy: sheet.oy,
+            zoom: sheet.zoom,
+        };
+        let scene_layer = layer::layer_for(self.scene_layer.as_ref(), sheet, cx);
+        self.scene_layer = Some(scene_layer.clone());
+        let selection_layer = layer::layer_for(self.selection_layer.as_ref(), selection, cx);
+        self.selection_layer = Some(selection_layer.clone());
+        vec![scene_layer, selection_layer]
     }
 }
 

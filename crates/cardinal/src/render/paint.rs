@@ -135,182 +135,267 @@ pub fn paint(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Paints `prims`, which hold no clip.
+/// Paints `prims`, which hold no clip, in [`layers`].
 fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
-    // A paint call that fails leaves its piece blank for one frame; the next frame tries again.
     let mask = window.content_mask().bounds;
     let tl = view.to_diagram(mask.origin);
     let br = view.to_diagram(mask.bottom_right());
     let visible = Rect::new(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-    for prim in prims.iter().filter(|p| extent(p).intersects(&visible)) {
-        match prim {
-            Prim::Rect {
-                r,
-                fill,
-                stroke,
-                radius,
-            } => {
+    let shown: Vec<&Prim> = prims
+        .iter()
+        .filter(|p| extent(p).intersects(&visible))
+        .collect();
+    for run in layers(&shown, view, mask) {
+        let Some(run) = shown.get(run) else {
+            continue;
+        };
+        window.paint_layer(|window| {
+            for prim in run {
+                paint_prim(prim, view, window, cx);
+            }
+        });
+    }
+}
+
+/// The kinds of GPUI primitive a [`Prim`] paints, in the order GPUI draws the kinds of one layer.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Quad = 1,
+    Path,
+    Sprite,
+}
+
+/// The lowest and the highest [`Kind`] `prim` paints at `view`'s zoom.
+fn kinds(prim: &Prim, view: &View) -> (Kind, Kind) {
+    let dashed = |stroke: &Option<Stroke>| stroke.as_ref().is_some_and(|s| s.dash.is_some());
+    match prim {
+        Prim::Rect { stroke, .. } if dashed(stroke) => (Kind::Quad, Kind::Path),
+        Prim::Rect { .. } => (Kind::Quad, Kind::Quad),
+        Prim::Ellipse { r, stroke, .. } if (r.w - r.h).abs() < 0.5 && !dashed(stroke) => {
+            (Kind::Quad, Kind::Quad)
+        }
+        Prim::Ellipse { .. } | Prim::Path { .. } => (Kind::Path, Kind::Path),
+        Prim::Text(text) if text.size * view.zoom < GREEK_BELOW_PX => (Kind::Quad, Kind::Quad),
+        Prim::Text(_) => (Kind::Quad, Kind::Sprite),
+        Prim::Image { .. } | Prim::Picture { .. } | Prim::Clip(_) => (Kind::Sprite, Kind::Sprite),
+    }
+}
+
+/// Side of the cells [`layers`] tracks overlaps in, in window pixels.
+const LAYER_CELL_PX: f32 = 64.0;
+
+/// Splits `prims` into runs that each paint as one GPUI layer and look the same as painting them one by one.
+///
+/// GPUI orders every primitive painted outside a layer against all the earlier ones it overlaps, through a bounds
+/// tree; with flowchart-800 fitted, replaying the cached scene's 9 000 primitives and background dots took 14 ms of
+/// every frame, and 2.5 ms in layers. A layer is placed once, but draws its primitives by kind
+/// (quads, then paths, then sprites) rather than in paint order, so a run ends before a primitive that would be
+/// drawn under an earlier one of a later kind it may overlap. Overlap is judged per cell of `mask`, conservatively.
+fn layers(prims: &[&Prim], view: &View, mask: Bounds<Pixels>) -> Vec<std::ops::Range<usize>> {
+    let columns = (f32::from(mask.size.width) / LAYER_CELL_PX).ceil().max(1.0) as usize;
+    let rows = (f32::from(mask.size.height) / LAYER_CELL_PX)
+        .ceil()
+        .max(1.0) as usize;
+    let mut highest = vec![0u8; columns * rows];
+    let cells = |prim: &Prim| {
+        let screen = view.rect(extent(prim));
+        let cell = |at: Pixels, origin: Pixels, count: usize| {
+            (f32::from(at - origin) / LAYER_CELL_PX)
+                .floor()
+                .clamp(0.0, count as f32 - 1.0) as usize
+        };
+        let left = cell(screen.origin.x - px(2.0), mask.origin.x, columns);
+        let right = cell(screen.right() + px(2.0), mask.origin.x, columns);
+        let top = cell(screen.origin.y - px(2.0), mask.origin.y, rows);
+        let bottom = cell(screen.bottom() + px(2.0), mask.origin.y, rows);
+        (top..=bottom).flat_map(move |row| (left..=right).map(move |column| row * columns + column))
+    };
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for (i, prim) in prims.iter().enumerate() {
+        let (low, high) = kinds(prim, view);
+        let hidden = cells(prim).any(|cell| highest.get(cell).is_some_and(|k| *k > low as u8));
+        if hidden {
+            runs.push(start..i);
+            start = i;
+            highest.fill(0);
+        }
+        for cell in cells(prim) {
+            if let Some(k) = highest.get_mut(cell) {
+                *k = (*k).max(high as u8);
+            }
+        }
+    }
+    runs.push(start..prims.len());
+    runs
+}
+
+/// Paints one primitive that holds no clip.
+fn paint_prim(prim: &Prim, view: &View, window: &mut Window, cx: &mut App) {
+    // A paint call that fails leaves its piece blank for one frame; the next frame tries again.
+    match prim {
+        Prim::Rect {
+            r,
+            fill,
+            stroke,
+            radius,
+        } => {
+            let screen = view.rect(*r);
+            let (bw, bc) = match stroke {
+                Some(stroke) => (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color)),
+                None => (px(0.0), gpui::transparent_black()),
+            };
+            if let Some(dashed) = stroke.as_ref().filter(|s| s.dash.is_some()) {
+                if let Some(fill) = fill {
+                    window.paint_quad(quad(
+                        screen,
+                        px(radius * view.zoom),
+                        Background::from(hsla(*fill)),
+                        px(0.0),
+                        gpui::transparent_black(),
+                        Default::default(),
+                    ));
+                }
+                let pts = [
+                    Point::new(r.x, r.y),
+                    Point::new(r.right(), r.y),
+                    Point::new(r.right(), r.bottom()),
+                    Point::new(r.x, r.bottom()),
+                ];
+                stroke_poly(view, &pts, true, dashed, window);
+            } else {
+                let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
+                window.paint_quad(quad(
+                    screen,
+                    px(radius * view.zoom),
+                    Background::from(bg),
+                    bw,
+                    bc,
+                    Default::default(),
+                ));
+            }
+        }
+        Prim::Ellipse { r, fill, stroke } => {
+            if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dash.is_some()) {
                 let screen = view.rect(*r);
                 let (bw, bc) = match stroke {
                     Some(stroke) => (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color)),
                     None => (px(0.0), gpui::transparent_black()),
                 };
-                if let Some(dashed) = stroke.as_ref().filter(|s| s.dash.is_some()) {
-                    if let Some(fill) = fill {
-                        window.paint_quad(quad(
-                            screen,
-                            px(radius * view.zoom),
-                            Background::from(hsla(*fill)),
-                            px(0.0),
-                            gpui::transparent_black(),
-                            Default::default(),
-                        ));
-                    }
-                    let pts = [
-                        Point::new(r.x, r.y),
-                        Point::new(r.right(), r.y),
-                        Point::new(r.right(), r.bottom()),
-                        Point::new(r.x, r.bottom()),
-                    ];
-                    stroke_poly(view, &pts, true, dashed, window);
-                } else {
-                    let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
-                    window.paint_quad(quad(
-                        screen,
-                        px(radius * view.zoom),
-                        Background::from(bg),
-                        bw,
-                        bc,
-                        Default::default(),
-                    ));
-                }
-            }
-            Prim::Ellipse { r, fill, stroke } => {
-                if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dash.is_some()) {
-                    let screen = view.rect(*r);
-                    let (bw, bc) = match stroke {
-                        Some(stroke) => {
-                            (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color))
-                        }
-                        None => (px(0.0), gpui::transparent_black()),
-                    };
-                    let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
-                    window.paint_quad(quad(
-                        screen,
-                        px(r.w * view.zoom / 2.0),
-                        Background::from(bg),
-                        bw,
-                        bc,
-                        Default::default(),
-                    ));
-                } else {
-                    let pts = ellipse_pts(*r);
-                    if let Some(fill) = fill {
-                        fill_poly(view, &pts, *fill, window);
-                    }
-                    if let Some(stroke) = stroke {
-                        stroke_poly(view, &pts, true, stroke, window);
-                    }
-                }
-            }
-            Prim::Path {
-                pts,
-                closed,
-                fill,
-                stroke,
-            } => {
+                let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
+                window.paint_quad(quad(
+                    screen,
+                    px(r.w * view.zoom / 2.0),
+                    Background::from(bg),
+                    bw,
+                    bc,
+                    Default::default(),
+                ));
+            } else {
+                let pts = ellipse_pts(*r);
                 if let Some(fill) = fill {
-                    fill_poly(view, pts, *fill, window);
+                    fill_poly(view, &pts, *fill, window);
                 }
                 if let Some(stroke) = stroke {
-                    stroke_poly(view, pts, *closed, stroke, window);
+                    stroke_poly(view, &pts, true, stroke, window);
                 }
             }
-            Prim::Image { r, icon } => paint_icon(view, *r, icon, window),
-            Prim::Clip(_) => {}
-            Prim::Picture {
-                r,
-                pic,
-                frame,
-                radius,
-            } => {
-                if let Some(image) = crate::render::picture::render_image(pic) {
-                    let corners = Corners::all(px(radius * view.zoom));
-                    // A frame that fails to paint a picture is redrawn on the next one; there is nothing to report.
-                    window
-                        .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)
-                        .ok();
-                }
+        }
+        Prim::Path {
+            pts,
+            closed,
+            fill,
+            stroke,
+        } => {
+            if let Some(fill) = fill {
+                fill_poly(view, pts, *fill, window);
             }
-            Prim::Text(text) => {
-                let size_px = text.size * view.zoom;
-                if size_px < GREEK_BELOW_PX {
-                    greek(text, view, window);
-                    continue;
+            if let Some(stroke) = stroke {
+                stroke_poly(view, pts, *closed, stroke, window);
+            }
+        }
+        Prim::Image { r, icon } => paint_icon(view, *r, icon, window),
+        Prim::Clip(_) => {}
+        Prim::Picture {
+            r,
+            pic,
+            frame,
+            radius,
+        } => {
+            if let Some(image) = crate::render::picture::render_image(pic) {
+                let corners = Corners::all(px(radius * view.zoom));
+                // A frame that fails to paint a picture is redrawn on the next one; there is nothing to report.
+                window
+                    .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)
+                    .ok();
+            }
+        }
+        Prim::Text(text) => {
+            let size_px = text.size * view.zoom;
+            if size_px < GREEK_BELOW_PX {
+                greek(text, view, window);
+                return;
+            }
+            let family = text.family.clone().unwrap_or_else(|| {
+                if text.mono {
+                    MONO_FONT.to_string()
+                } else {
+                    UI_FONT.to_string()
                 }
-                let family = text.family.clone().unwrap_or_else(|| {
-                    if text.mono {
-                        MONO_FONT.to_string()
+            });
+            let runs: Vec<TextRun> = text
+                .pieces()
+                .into_iter()
+                .map(|piece| {
+                    let mut run_font = font(family.clone());
+                    run_font.weight = if piece.bold {
+                        FontWeight::SEMIBOLD
                     } else {
-                        UI_FONT.to_string()
+                        FontWeight::NORMAL
+                    };
+                    run_font.style = if piece.italic {
+                        FontStyle::Italic
+                    } else {
+                        FontStyle::Normal
+                    };
+                    let thickness = px((size_px / 14.0).max(1.0));
+                    TextRun {
+                        len: piece.text.len(),
+                        font: run_font,
+                        color: hsla(piece.color),
+                        background_color: piece.highlight.map(hsla),
+                        underline: piece.underline.then_some(gpui::UnderlineStyle {
+                            thickness,
+                            color: None,
+                            wavy: false,
+                        }),
+                        strikethrough: piece.strike.then_some(gpui::StrikethroughStyle {
+                            thickness,
+                            color: None,
+                        }),
                     }
-                });
-                let runs: Vec<TextRun> = text
-                    .pieces()
-                    .into_iter()
-                    .map(|piece| {
-                        let mut run_font = font(family.clone());
-                        run_font.weight = if piece.bold {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::NORMAL
-                        };
-                        run_font.style = if piece.italic {
-                            FontStyle::Italic
-                        } else {
-                            FontStyle::Normal
-                        };
-                        let thickness = px((size_px / 14.0).max(1.0));
-                        TextRun {
-                            len: piece.text.len(),
-                            font: run_font,
-                            color: hsla(piece.color),
-                            background_color: piece.highlight.map(hsla),
-                            underline: piece.underline.then_some(gpui::UnderlineStyle {
-                                thickness,
-                                color: None,
-                                wavy: false,
-                            }),
-                            strikethrough: piece.strike.then_some(gpui::StrikethroughStyle {
-                                thickness,
-                                color: None,
-                            }),
-                        }
-                    })
-                    .collect();
-                let line_h = px(size_px * 1.3);
-                let shaped = window.text_system().shape_line(
-                    text.text.clone().into(),
-                    px(size_px),
-                    &runs,
-                    None,
-                );
-                let bounds = view.rect(text.rect);
-                let w = shaped.width;
-                let x = match text.align {
-                    Align::Left => bounds.origin.x,
-                    Align::Center => bounds.origin.x + (bounds.size.width - w) / 2.0,
-                    Align::Right => bounds.origin.x + bounds.size.width - w,
-                };
-                let y = bounds.origin.y + (bounds.size.height - line_h) / 2.0;
-                // A text run that fails to paint is redrawn on the next frame; there is nothing to report.
-                shaped
-                    .paint_background(point(x, y), line_h, TextAlign::Left, None, window, cx)
-                    .ok();
-                shaped
-                    .paint(point(x, y), line_h, TextAlign::Left, None, window, cx)
-                    .ok();
-            }
+                })
+                .collect();
+            let line_h = px(size_px * 1.3);
+            let shaped =
+                window
+                    .text_system()
+                    .shape_line(text.text.clone().into(), px(size_px), &runs, None);
+            let bounds = view.rect(text.rect);
+            let w = shaped.width;
+            let x = match text.align {
+                Align::Left => bounds.origin.x,
+                Align::Center => bounds.origin.x + (bounds.size.width - w) / 2.0,
+                Align::Right => bounds.origin.x + bounds.size.width - w,
+            };
+            let y = bounds.origin.y + (bounds.size.height - line_h) / 2.0;
+            // A text run that fails to paint is redrawn on the next frame; there is nothing to report.
+            shaped
+                .paint_background(point(x, y), line_h, TextAlign::Left, None, window, cx)
+                .ok();
+            shaped
+                .paint(point(x, y), line_h, TextAlign::Left, None, window, cx)
+                .ok();
         }
     }
 }

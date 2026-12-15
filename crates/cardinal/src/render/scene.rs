@@ -636,11 +636,24 @@ impl Ctx<'_> {
 ///
 /// Routes of links are computed once and shared for the whole call through `cardinal_core::route::with_routes`.
 pub fn build(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
-    let mut prims = cardinal_core::route::with_routes(diagram, || build_inner(diagram, paint));
+    build_parts(diagram, paint, None).0
+}
+
+/// The range of [`build`]'s primitives one element drew.
+pub type Part = (ElementId, std::ops::Range<usize>);
+
+/// [`build`] limited to the elements in `only` when given, with the range of primitives each element drew.
+pub fn build_parts(
+    diagram: &Diagram,
+    paint: &Paint,
+    only: Option<&HashSet<ElementId>>,
+) -> (Vec<Prim>, Vec<Part>) {
+    let (mut prims, parts) =
+        cardinal_core::route::with_routes(diagram, || build_inner(diagram, paint, only));
     if paint.stroke_scale != 1.0 || !paint.vision.is_standard() {
         retouch(&mut prims, paint.stroke_scale, paint.vision);
     }
-    prims
+    (prims, parts)
 }
 
 /// Widens every stroke by `scale` and remaps every color for `vision`.
@@ -687,7 +700,12 @@ fn retouch(prims: &mut [Prim], scale: f32, vision: cardinal_core::palette::Color
     }
 }
 
-fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
+fn build_inner(
+    diagram: &Diagram,
+    paint: &Paint,
+    only: Option<&HashSet<ElementId>>,
+) -> (Vec<Prim>, Vec<Part>) {
+    let mut parts = Vec::new();
     let mut cx = Ctx {
         paint,
         diagram,
@@ -700,7 +718,7 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
     let rough = cardinal_core::extra::sketch_level(&diagram.extra).unwrap_or(1) as f32;
     let preset = extra::style_preset(&diagram.extra);
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
-    let drawn = |cx: &mut Vec<Prim>, element: &Element, from: usize| {
+    let mut drawn = |cx: &mut Vec<Prim>, element: &Element, from: usize| {
         pen(&mut cx[from..], element, excalidraw);
         if !element.kind.is_line() {
             let own = element.style.fill.is_some() || element.style.border.is_some();
@@ -722,12 +740,14 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
             cx.insert(from, Prim::Clip(Some(layout::drawn_bounds(container))));
             cx.push(Prim::Clip(None));
         }
+        parts.push((element.id, from..cx.len()));
     };
     for layer in 0..diagram.layers.len().max(1) {
         let on: Vec<&Element> = diagram
             .elements
             .iter()
             .filter(|e| diagram.layer_index(e) == layer && diagram.shown(e))
+            .filter(|e| only.is_none_or(|only| only.contains(&e.id)))
             .collect();
         for item in on.iter().filter(|e| is_background(e)) {
             let from = cx.out.len();
@@ -756,7 +776,7 @@ fn build_inner(diagram: &Diagram, paint: &Paint) -> Vec<Prim> {
             drawn(&mut cx.out, item, from);
         }
     }
-    cx.out
+    (cx.out, parts)
 }
 
 /// The Excalidraw frame holding `element`, whose bounds clip it.

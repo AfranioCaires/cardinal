@@ -74,7 +74,12 @@ impl Render for SceneLayer {
                 };
                 window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
                     if let Some((background, color)) = sheet.background {
-                        super::paint_background(background, &view, bounds, color, window);
+                        // Its dots or lines share one color and never hide one another, so one layer draws them
+                        // as painted; outside a layer GPUI placed each of the thousands of dots of a fitted view
+                        // on its own (the cost is measured at `render::paint::layers`).
+                        window.paint_layer(|window| {
+                            super::paint_background(background, &view, bounds, color, window)
+                        });
                     }
                     paint::paint(&sheet.prims, &view, window, cx);
                 });
