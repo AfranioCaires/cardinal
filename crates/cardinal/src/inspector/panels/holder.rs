@@ -40,11 +40,10 @@ impl Workspace {
         ]
     }
 
-    /// The container switch for shapes that can hold others, with a count of what it holds when on.
+    /// The container switch for shapes that can hold others.
     pub(super) fn section_container(
         &self,
         tokens: &Tokens,
-        diagram: &Diagram,
         element: &Element,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -52,7 +51,7 @@ impl Workspace {
             return Vec::new();
         }
         let on = element.container;
-        let mut out = vec![
+        vec![
             div().pt(px(SPACE_10)).into_any_element(),
             ui::toggle(
                 tokens,
@@ -62,15 +61,6 @@ impl Workspace {
                 true,
                 cx.listener(move |this, _, _, cx| this.set_container(!on, cx)),
             ),
-        ];
-        if on {
-            let held = diagram
-                .elements
-                .iter()
-                .filter(|x| x.owner == Some(element.id))
-                .count();
-            out.push(muted(tokens, tr_n!("inspector.container_holds_n", held)).into_any_element());
-        }
-        out
+        ]
     }
 }

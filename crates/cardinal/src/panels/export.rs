@@ -342,13 +342,7 @@ impl Workspace {
                 prefs.embed,
                 true,
                 cx.listener(|this, _, _, cx| this.set_export_pref(cx, |p| p.embed = !p.embed)),
-            ))
-            .child(
-                div()
-                    .text_role(TextRole::Label)
-                    .text_color(tokens.text_faint)
-                    .child(tr!("canvas.export_embed_hint")),
-            );
+            ));
         dialog::body()
             .child(
                 div()

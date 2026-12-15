@@ -312,15 +312,7 @@ impl Workspace {
             .pb(px(SPACE_16))
             .child(div().pb(px(SPACE_10)).child(actions));
         if self.library.is_empty() {
-            return col
-                .child(
-                    div()
-                        .px(px(SPACE_4))
-                        .text_size(ui::text_size(ui::TextRole::Control))
-                        .text_color(tokens.text_muted)
-                        .child(tr!("side.library_empty")),
-                )
-                .into_any_element();
+            return col.into_any_element();
         }
         for i in 0..self.library.len() {
             col = col.child(self.library_row(tokens, i, cx));

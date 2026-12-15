@@ -250,8 +250,7 @@ impl Workspace {
             }));
         dialog::body()
             .id("connect")
-            .child(dialog::description(tokens, tr!("connect.description")))
-            .child(backend)
+            .child(div().pt(px(SPACE_12)).child(backend))
             .child(fields)
             .into_any_element()
     }

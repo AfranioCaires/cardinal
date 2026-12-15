@@ -133,7 +133,7 @@ impl Workspace {
         if !element.kind.is_line() {
             out.extend(self.section_links(tokens, diagram, element, cx));
         }
-        out.extend(self.section_container(tokens, diagram, element, cx));
+        out.extend(self.section_container(tokens, element, cx));
         out.extend(self.section_link(tokens, doc, element, cx));
         if !matches!(element.kind, ElementKind::Cardinality(_)) {
             out.extend(self.section_colors(tokens, &element.style, element.line().is_some(), cx));

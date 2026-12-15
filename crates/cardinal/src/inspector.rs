@@ -193,7 +193,7 @@ pub(crate) fn placeholder(key: Key) -> &'static str {
 
 fn area_placeholder(area: Area) -> &'static str {
     match area {
-        Area::Notes => tr!("inspector.ph.notes"),
+        Area::Notes => "",
         Area::Dict => tr!("inspector.ph.dict"),
         Area::Hidden => tr!("inspector.ph.hidden"),
         Area::Body => tr!("inspector.ph.body"),
