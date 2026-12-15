@@ -9,7 +9,12 @@ use super::{boxed, elbow, link, shape, square};
 fn decision_flow(texts: [&str; 8]) -> Diagram {
     let [start, first, question, yes_step, no_step, end, yes, no] = texts;
     let mut diagram = Diagram::new(DiagramKind::Flowchart, "");
-    let start = shape(&mut diagram, "flow_terminator", 300.0, 40.0, start);
+    let start = boxed(
+        &mut diagram,
+        "flow_terminator",
+        Rect::new(210.0, 18.0, 180.0, 44.0),
+        start,
+    );
     let first = shape(&mut diagram, "flow_process", 300.0, 130.0, first);
     let question = boxed(
         &mut diagram,
@@ -19,7 +24,12 @@ fn decision_flow(texts: [&str; 8]) -> Diagram {
     );
     let yes_step = shape(&mut diagram, "flow_process", 300.0, 350.0, yes_step);
     let no_step = shape(&mut diagram, "flow_process", 500.0, 235.0, no_step);
-    let end = shape(&mut diagram, "flow_terminator", 300.0, 450.0, end);
+    let end = boxed(
+        &mut diagram,
+        "flow_terminator",
+        Rect::new(210.0, 428.0, 180.0, 44.0),
+        end,
+    );
     link(&mut diagram, start, first, "");
     link(&mut diagram, first, question, "");
     link(&mut diagram, question, yes_step, yes);

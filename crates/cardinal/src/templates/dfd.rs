@@ -31,7 +31,7 @@ fn level_one(texts: [&str; 13]) -> Diagram {
     let third = boxed(
         &mut diagram,
         "dfd_process",
-        Rect::new(750.0, 30.0, 150.0, 110.0),
+        Rect::new(820.0, 30.0, 150.0, 110.0),
         third,
     );
     let store = boxed(
@@ -49,7 +49,7 @@ fn level_one(texts: [&str; 13]) -> Diagram {
     let receiver = boxed(
         &mut diagram,
         "dfd_entity",
-        Rect::new(990.0, 45.0, 150.0, 80.0),
+        Rect::new(1110.0, 45.0, 150.0, 80.0),
         receiver,
     );
     link(&mut diagram, source, first, f1);

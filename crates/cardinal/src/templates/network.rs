@@ -56,7 +56,7 @@ pub fn network() -> Diagram {
     );
     let firewall = device(&mut diagram, "net_firewall", "fw01", "", 230.0, 308.0);
     let router = device(&mut diagram, "net_router", "gw01", "", 390.0, 310.0);
-    let core = device(&mut diagram, "net_switch", "core01", "", 560.0, 315.0);
+    let core = device(&mut diagram, "net_switch", "core01", "", 590.0, 315.0);
     zone(
         &mut diagram,
         tr!("templates.network.servers"),
@@ -99,7 +99,7 @@ pub fn network() -> Diagram {
         &mut diagram,
         tr!("templates.network.office"),
         "10.0.20.0/24",
-        Rect::new(720.0, 360.0, 420.0, 270.0),
+        Rect::new(720.0, 360.0, 420.0, 300.0),
     );
     let sw_off = device(
         &mut diagram,
