@@ -18,7 +18,6 @@ use gpui::{
     canvas, div, prelude::*, px, Context, FontWeight, IntoElement, MouseMoveEvent, ParentElement,
     SharedString, Styled, Window,
 };
-use gpui_component::scroll::ScrollableElement as _;
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -96,7 +95,7 @@ impl Workspace {
             cx,
         );
 
-        let list = Self::review_list(tokens, review, cx);
+        let list = self.review_list(review, cx);
         let top = Self::review_header(tokens, review, tables, cx);
 
         div()
@@ -117,7 +116,6 @@ impl Workspace {
                             .w(px(360.0))
                             .flex_none()
                             .h_full()
-                            .overflow_y_scrollbar()
                             .bg(tokens.panel)
                             .border_l_1()
                             .border_r_1()

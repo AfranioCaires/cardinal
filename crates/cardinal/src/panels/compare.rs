@@ -114,10 +114,24 @@ impl Workspace {
             tr!("compare.pane_now").to_string(),
             cx,
         );
+        let column = div()
+            .id("cmp-list")
+            .w(px(340.0))
+            .flex_none()
+            .h_full()
+            .bg(tokens.panel)
+            .border_l_1()
+            .border_r_1()
+            .border_color(tokens.hairline);
         let middle = if compare.migration {
-            Self::compare_migration(tokens, compare, cx).into_any_element()
+            column
+                .overflow_y_scrollbar()
+                .child(Self::compare_migration(tokens, compare, cx))
+                .into_any_element()
         } else {
-            Self::compare_list(tokens, compare, &now, cx).into_any_element()
+            column
+                .child(self.compare_list(compare, cx))
+                .into_any_element()
         };
         let migratable = migration::migratable(&compare.before, &now);
         let top = Self::compare_header(tokens, compare, source, &project, migratable, cx);
@@ -133,19 +147,7 @@ impl Workspace {
                     .min_h(px(0.0))
                     .flex()
                     .child(before_pane)
-                    .child(
-                        div()
-                            .id("cmp-list")
-                            .w(px(340.0))
-                            .flex_none()
-                            .h_full()
-                            .overflow_y_scrollbar()
-                            .bg(tokens.panel)
-                            .border_l_1()
-                            .border_r_1()
-                            .border_color(tokens.hairline)
-                            .child(middle),
-                    )
+                    .child(middle)
                     .child(now_pane),
             )
             .into_any_element()

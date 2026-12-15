@@ -391,8 +391,13 @@ pub struct Panes {
     pub check_rows: super::check::CheckRows,
     /// The Comments panel's list of threads.
     pub comment_list: gpui::ListState,
+    /// The library drawer's items.
+    pub library_list: gpui::ListState,
     /// The generator problems above the SQL code.
     pub sql_problems: gpui::ListState,
+    /// The change list of the comparison screen and the decision and step lists of the review screen.
+    pub compare_list: gpui::ListState,
+    pub review_list: gpui::ListState,
     pub layers: gpui::Entity<gpui_component::list::ListState<super::layers::LayersDelegate>>,
     /// The project panel's tree and the item being renamed in it.
     pub project: crate::shell::project_panel::ProjectTree,
@@ -563,7 +568,10 @@ impl Panes {
             check_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
             check_rows: super::check::CheckRows::new(),
             comment_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
+            library_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
             sql_problems: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
+            compare_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
+            review_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(300.0)),
             layers,
             project: crate::shell::project_panel::ProjectTree::new(cx),
             recent,

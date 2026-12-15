@@ -4,239 +4,316 @@ use crate::theme::tokens::{
     SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
 };
 use crate::ui;
-use gpui::Div;
+use gpui::{list, AnyElement};
+use gpui_component::scroll::Scrollbar;
 use gpui_component::Disableable;
 
+/// A row of the middle column, which builds only the rows in view.
+#[derive(Clone, Copy)]
+enum ReviewRow {
+    Errors,
+    SyncHeading,
+    SyncNote,
+    Change(usize),
+    DecisionsHeading,
+    SingleTranslation,
+    Decision(usize),
+    StepsHeading,
+    Step(usize),
+}
+
+/// How tall an unmeasured row is assumed to be, so the scrollbar is sized before every row has been seen.
+const ROW_HINT_H: f32 = 48.0;
+
 impl Workspace {
-    pub(super) fn review_list(tokens: &Tokens, review: &Review, cx: &mut Context<Self>) -> Div {
-        let ndec = review.conv.decisions.len();
-        let mut list = div().flex().flex_col();
+    /// The middle column of the review, as a list that builds the rows in view.
+    pub(super) fn review_list(&self, review: &Review, cx: &mut Context<Self>) -> AnyElement {
+        let mut rows = Vec::new();
         if !review.conv.errors.is_empty() {
-            let mut errors = div()
-                .flex()
-                .flex_col()
-                .gap(px(SPACE_4))
-                .p(px(SPACE_12))
-                .bg(tokens.danger_wash)
-                .border_b_1()
-                .border_color(tokens.hairline);
-            for msg in &review.conv.errors {
-                errors = errors.child(
-                    div()
-                        .text_size(ui::text_size(ui::TextRole::Control))
-                        .text_color(tokens.danger)
-                        .child(SharedString::from(msg.clone())),
-                );
-            }
-            list = list.child(errors);
+            rows.push(ReviewRow::Errors);
         }
-        if let Some(st) = &review.sync {
-            let ch = &st.plan.changes;
-            list = list.child(
+        if let Some(sync) = &review.sync {
+            rows.push(ReviewRow::SyncHeading);
+            rows.push(ReviewRow::SyncNote);
+            rows.extend((0..sync.plan.changes.len()).map(ReviewRow::Change));
+        }
+        rows.push(ReviewRow::DecisionsHeading);
+        if review.conv.decisions.is_empty() {
+            rows.push(ReviewRow::SingleTranslation);
+        }
+        rows.extend((0..review.conv.decisions.len()).map(ReviewRow::Decision));
+        rows.push(ReviewRow::StepsHeading);
+        rows.extend((0..review.conv.steps.len()).map(ReviewRow::Step));
+        let state = self.panes.review_list.clone();
+        let old = state.item_count();
+        if old == 0 {
+            state.reset_with_uniform_height(rows.len(), px(ROW_HINT_H));
+        } else if old != rows.len() {
+            state.splice(0..old, rows.len());
+        }
+        let rows = Rc::new(rows);
+        let workspace = cx.entity();
+        let tokens = self.tokens();
+        div()
+            .size_full()
+            .relative()
+            .child(
+                list(state.clone(), move |ix, _, cx| {
+                    let Some(row) = rows.get(ix).copied() else {
+                        return div().into_any_element();
+                    };
+                    workspace.update(cx, |this, cx| this.review_row(row, &tokens, cx))
+                })
+                .size_full(),
+            )
+            .child(Scrollbar::new(&state))
+            .into_any_element()
+    }
+
+    fn review_row(
+        &mut self,
+        row: ReviewRow,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(review) = &self.review else {
+            return div().into_any_element();
+        };
+        match row {
+            ReviewRow::Errors => {
+                let mut errors = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(SPACE_4))
+                    .p(px(SPACE_12))
+                    .bg(tokens.danger_wash)
+                    .border_b_1()
+                    .border_color(tokens.hairline);
+                for msg in &review.conv.errors {
+                    errors = errors.child(
+                        div()
+                            .text_size(ui::text_size(ui::TextRole::Control))
+                            .text_color(tokens.danger)
+                            .child(SharedString::from(msg.clone())),
+                    );
+                }
+                errors.into_any_element()
+            }
+            ReviewRow::SyncHeading => {
+                let count = review
+                    .sync
+                    .as_ref()
+                    .map_or(0, |sync| sync.plan.changes.len());
                 div()
                     .px(px(SPACE_12))
                     .pt(px(SPACE_12))
                     .pb(px(SPACE_4))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(SharedString::from(if ch.is_empty() {
+                    .child(SharedString::from(if count == 0 {
                         tr!("review.nothing_changed").to_string()
                     } else {
-                        tr!("review.changes_heading", count = ch.len())
-                    })),
-            );
-            list = list.child(
-                div()
-                    .px(px(SPACE_12))
-                    .pb(px(SPACE_8))
-                    .text_size(ui::text_size(ui::TextRole::Label))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("review.keep_edits")),
-            );
-            for (ci, sync_change) in ch.iter().enumerate() {
+                        tr!("review.changes_heading", count = count)
+                    }))
+                    .into_any_element()
+            }
+            ReviewRow::SyncNote => div()
+                .px(px(SPACE_12))
+                .pb(px(SPACE_8))
+                .text_size(ui::text_size(ui::TextRole::Label))
+                .text_color(tokens.text_muted)
+                .child(tr!("review.keep_edits"))
+                .into_any_element(),
+            ReviewRow::Change(ci) => {
+                let Some(sync_change) = review
+                    .sync
+                    .as_ref()
+                    .and_then(|sync| sync.plan.changes.get(ci))
+                else {
+                    return div().into_any_element();
+                };
                 let (mark, color) = match sync_change.kind {
                     ChangeKind::Added => ("+", tokens.success),
                     ChangeKind::Removed => ("−", tokens.danger),
                     ChangeKind::Changed => ("~", tokens.accent_text),
                     ChangeKind::Conflict => ("!", tokens.warning),
                 };
-                list = list.child(
-                    div()
-                        .id(SharedString::from(format!("chg-{ci}")))
-                        .px(px(SPACE_12))
-                        .py(px(SPACE_4))
-                        .flex()
-                        .gap(px(SPACE_8))
-                        .text_size(ui::text_size(ui::TextRole::Control))
-                        .when(sync_change.kind == ChangeKind::Conflict, |d| {
-                            d.bg(tokens.hover)
-                        })
-                        .child(
-                            div()
-                                .w(px(16.0))
-                                .flex_none()
-                                .font_family(MONO_FONT)
-                                .text_color(color)
-                                .child(mark),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .child(SharedString::from(sync_change.message.clone())),
-                        ),
-                );
+                div()
+                    .id(SharedString::from(format!("chg-{ci}")))
+                    .px(px(SPACE_12))
+                    .py(px(SPACE_4))
+                    .flex()
+                    .gap(px(SPACE_8))
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .when(sync_change.kind == ChangeKind::Conflict, |d| {
+                        d.bg(tokens.hover)
+                    })
+                    .child(
+                        div()
+                            .w(px(16.0))
+                            .flex_none()
+                            .font_family(MONO_FONT)
+                            .text_color(color)
+                            .child(mark),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .child(SharedString::from(sync_change.message.clone())),
+                    )
+                    .into_any_element()
             }
-        }
-        list = list.child(
-            div()
-                .px(px(SPACE_12))
-                .pt(px(SPACE_12))
-                .pb(px(SPACE_4))
-                .text_size(ui::text_size(ui::TextRole::Control))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(SharedString::from(if ndec == 0 {
-                    tr!("review.no_decisions").to_string()
-                } else {
-                    tr!("review.decisions_heading", count = ndec)
-                })),
-        );
-        if ndec == 0 {
-            list = list.child(
+            ReviewRow::DecisionsHeading => {
+                let ndec = review.conv.decisions.len();
                 div()
                     .px(px(SPACE_12))
-                    .pb(px(SPACE_10))
+                    .pt(px(SPACE_12))
+                    .pb(px(SPACE_4))
                     .text_size(ui::text_size(ui::TextRole::Control))
-                    .text_color(tokens.text_muted)
-                    .child(tr!("review.single_translation")),
-            );
-        }
-        for (i, dec) in review.conv.decisions.iter().enumerate() {
-            let focused = review.focus == Some(Focus::Decision(i));
-            let mut item = div()
-                .id(SharedString::from(format!("dec-{i}")))
-                .px(px(SPACE_12))
-                .py(px(SPACE_10))
-                .flex()
-                .flex_col()
-                .gap(px(SPACE_6))
-                .border_t_1()
-                .border_color(tokens.hairline)
-                .when(focused, |d| d.bg(tokens.accent_wash))
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    this.hover_focus(Focus::Decision(i), *hovered, cx)
-                }))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(SPACE_8))
-                        .child(
-                            div()
-                                .w(px(16.0))
-                                .flex_none()
-                                .font_family(MONO_FONT)
-                                .text_size(ui::text_size(ui::TextRole::Label))
-                                .text_color(tokens.text_muted)
-                                .child(SharedString::from(format!("{}", i + 1))),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(SPACE_2))
-                                .min_w(px(0.0))
-                                .child(
-                                    div()
-                                        .text_size(ui::text_size(ui::TextRole::Control))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child(SharedString::from(dec.title.clone())),
-                                )
-                                .when(!dec.detail.is_empty(), |d| {
-                                    d.child(
-                                        div()
-                                            .text_size(ui::text_size(ui::TextRole::Label))
-                                            .text_color(tokens.text_muted)
-                                            .child(SharedString::from(dec.detail.clone())),
-                                    )
-                                }),
-                        ),
-                );
-            for (oi, opt) in dec.options.iter().enumerate() {
-                let chosen = dec.chosen == oi;
-                let key = dec.key;
-                item = item.child(
-                    ui::plain_button(SharedString::from(format!("dec-{i}-{oi}")))
-                        .disabled(!opt.enabled)
-                        .ml(px(SPACE_24))
-                        .min_h(ui::height(ui::Control::Button))
-                        .px(px(SPACE_6))
-                        .rounded(ui::radius(ui::Component::Chip))
-                        .flex()
-                        .items_center()
-                        .gap(px(SPACE_8))
-                        .text_size(ui::text_size(ui::TextRole::Control))
-                        .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(review) = &mut this.review {
-                                review.opts.choices.insert(key, oi);
-                                review.rerun();
-                                cx.notify();
-                            }
-                        }))
-                        .child(
-                            div()
-                                .size(px(13.0))
-                                .flex_none()
-                                .rounded(ui::radius(ui::Component::ListRow))
-                                .border_1()
-                                .border_color(if chosen {
-                                    tokens.accent
-                                } else {
-                                    tokens.hairline_strong
-                                })
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .when(chosen, |d| {
-                                    d.child(
-                                        div()
-                                            .size(px(7.0))
-                                            .rounded(ui::radius(ui::Component::Chip))
-                                            .bg(tokens.accent),
-                                    )
-                                }),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_x(px(SPACE_6))
-                                .whitespace_normal()
-                                .text_left()
-                                .child(
-                                    div()
-                                        .min_w(px(0.0))
-                                        .child(SharedString::from(opt.label.clone())),
-                                )
-                                .when(oi == dec.recommended, |d| {
-                                    d.child(
-                                        div()
-                                            .flex_none()
-                                            .text_size(ui::text_size(ui::TextRole::Chip))
-                                            .text_color(tokens.accent_text)
-                                            .child(tr!("review.recommended")),
-                                    )
-                                }),
-                        ),
-                );
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(SharedString::from(if ndec == 0 {
+                        tr!("review.no_decisions").to_string()
+                    } else {
+                        tr!("review.decisions_heading", count = ndec)
+                    }))
+                    .into_any_element()
             }
-            list = list.child(item);
-        }
-        list = list.child(
-            div()
+            ReviewRow::SingleTranslation => div()
+                .px(px(SPACE_12))
+                .pb(px(SPACE_10))
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .text_color(tokens.text_muted)
+                .child(tr!("review.single_translation"))
+                .into_any_element(),
+            ReviewRow::Decision(i) => {
+                let Some(dec) = review.conv.decisions.get(i) else {
+                    return div().into_any_element();
+                };
+                let focused = review.focus == Some(Focus::Decision(i));
+                let mut item = div()
+                    .id(SharedString::from(format!("dec-{i}")))
+                    .px(px(SPACE_12))
+                    .py(px(SPACE_10))
+                    .flex()
+                    .flex_col()
+                    .gap(px(SPACE_6))
+                    .border_t_1()
+                    .border_color(tokens.hairline)
+                    .when(focused, |d| d.bg(tokens.accent_wash))
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        this.hover_focus(Focus::Decision(i), *hovered, cx)
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(SPACE_8))
+                            .child(
+                                div()
+                                    .w(px(16.0))
+                                    .flex_none()
+                                    .font_family(MONO_FONT)
+                                    .text_size(ui::text_size(ui::TextRole::Label))
+                                    .text_color(tokens.text_muted)
+                                    .child(SharedString::from(format!("{}", i + 1))),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(SPACE_2))
+                                    .min_w(px(0.0))
+                                    .child(
+                                        div()
+                                            .text_size(ui::text_size(ui::TextRole::Control))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(SharedString::from(dec.title.clone())),
+                                    )
+                                    .when(!dec.detail.is_empty(), |d| {
+                                        d.child(
+                                            div()
+                                                .text_size(ui::text_size(ui::TextRole::Label))
+                                                .text_color(tokens.text_muted)
+                                                .child(SharedString::from(dec.detail.clone())),
+                                        )
+                                    }),
+                            ),
+                    );
+                for (oi, opt) in dec.options.iter().enumerate() {
+                    let chosen = dec.chosen == oi;
+                    let key = dec.key;
+                    item = item.child(
+                        ui::plain_button(SharedString::from(format!("dec-{i}-{oi}")))
+                            .disabled(!opt.enabled)
+                            .ml(px(SPACE_24))
+                            .min_h(ui::height(ui::Control::Button))
+                            .px(px(SPACE_6))
+                            .rounded(ui::radius(ui::Component::Chip))
+                            .flex()
+                            .items_center()
+                            .gap(px(SPACE_8))
+                            .text_size(ui::text_size(ui::TextRole::Control))
+                            .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(review) = &mut this.review {
+                                    review.opts.choices.insert(key, oi);
+                                    review.rerun();
+                                    cx.notify();
+                                }
+                            }))
+                            .child(
+                                div()
+                                    .size(px(13.0))
+                                    .flex_none()
+                                    .rounded(ui::radius(ui::Component::ListRow))
+                                    .border_1()
+                                    .border_color(if chosen {
+                                        tokens.accent
+                                    } else {
+                                        tokens.hairline_strong
+                                    })
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .when(chosen, |d| {
+                                        d.child(
+                                            div()
+                                                .size(px(7.0))
+                                                .rounded(ui::radius(ui::Component::Chip))
+                                                .bg(tokens.accent),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_x(px(SPACE_6))
+                                    .whitespace_normal()
+                                    .text_left()
+                                    .child(
+                                        div()
+                                            .min_w(px(0.0))
+                                            .child(SharedString::from(opt.label.clone())),
+                                    )
+                                    .when(oi == dec.recommended, |d| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .text_size(ui::text_size(ui::TextRole::Chip))
+                                                .text_color(tokens.accent_text)
+                                                .child(tr!("review.recommended")),
+                                        )
+                                    }),
+                            ),
+                    );
+                }
+                item.into_any_element()
+            }
+            ReviewRow::StepsHeading => div()
                 .px(px(SPACE_12))
                 .pt(px(SPACE_16))
                 .pb(px(SPACE_6))
@@ -247,16 +324,18 @@ impl Workspace {
                 .child(SharedString::from(tr!(
                     "review.rules_applied",
                     count = review.conv.steps.len()
-                ))),
-        );
-        for (i, step) in review.conv.steps.iter().enumerate() {
-            let focused = review.focus == Some(Focus::Step(i));
-            let linked = match review.focus {
-                Some(Focus::Concept(id)) => step.sources.contains(&id),
-                Some(Focus::Logic(id)) => step.results.contains(&id),
-                _ => false,
-            };
-            list = list.child(
+                )))
+                .into_any_element(),
+            ReviewRow::Step(i) => {
+                let Some(step) = review.conv.steps.get(i) else {
+                    return div().into_any_element();
+                };
+                let focused = review.focus == Some(Focus::Step(i));
+                let linked = match review.focus {
+                    Some(Focus::Concept(id)) => step.sources.contains(&id),
+                    Some(Focus::Logic(id)) => step.results.contains(&id),
+                    _ => false,
+                };
                 div()
                     .id(SharedString::from(format!("step-{i}")))
                     .px(px(SPACE_12))
@@ -287,9 +366,9 @@ impl Workspace {
                                 tokens.text_muted
                             })
                             .child(SharedString::from(step.rule.clone())),
-                    ),
-            );
+                    )
+                    .into_any_element()
+            }
         }
-        list
     }
 }

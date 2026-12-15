@@ -4,10 +4,11 @@ use std::rc::Rc;
 use cardinal_core::{layout, Diagram, ElementKind};
 use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, prelude::*, px, AnyElement, Context, Entity, IntoElement, ParentElement,
+    canvas, div, list, prelude::*, px, AnyElement, Context, Entity, IntoElement, ParentElement,
     SharedString, Styled, Subscription, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
+use gpui_component::scroll::Scrollbar;
 use gpui_component::Disableable;
 use gpui_kit_assets::IconName;
 
@@ -289,35 +290,64 @@ impl Workspace {
         Vec::new()
     }
 
-    /// The library panel: the saved items with a preview each, and the actions that add to it.
+    /// The library panel: the saved items with a preview each, and the actions that add to it. Only the rows in view
+    /// are built, because every row paints a preview of its diagram.
     pub fn render_library(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let picked = self.doc().is_some_and(|d| !d.selection.is_empty());
-        let actions = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(SPACE_6))
-            .child(
-                ui::button(tokens, "lib-save", tr!("side.library_save"), Kind::Quiet)
-                    .when(!picked, |b| b.opacity(0.5))
-                    .on_click(cx.listener(|this, _, _, cx| this.save_to_library(cx))),
-            )
-            .children(self.library_file_actions(tokens, cx));
-        let mut col = div()
+        let rows = self.library.len() + 1;
+        let state = self.panes.library_list.clone();
+        let old = state.item_count();
+        if old == 0 {
+            state.reset_with_uniform_height(rows, px(THUMB.1 + 2.0 * SPACE_4 + SPACE_2));
+        } else if old != rows {
+            state.splice(0..old, rows);
+        }
+        let workspace = cx.entity();
+        let tokens = *tokens;
+        div()
             .id("library")
-            .flex()
-            .flex_col()
-            .gap(px(SPACE_2))
-            .px(px(SPACE_10))
-            .pt(px(SPACE_10))
-            .pb(px(SPACE_16))
-            .child(div().pb(px(SPACE_10)).child(actions));
-        if self.library.is_empty() {
-            return col.into_any_element();
-        }
-        for i in 0..self.library.len() {
-            col = col.child(self.library_row(tokens, i, cx));
-        }
-        col.into_any_element()
+            .flex_1()
+            .min_h(px(0.0))
+            .relative()
+            .child(
+                list(state.clone(), move |ix, _, cx| {
+                    workspace.update(cx, |this, cx| this.library_entry(ix, rows, &tokens, cx))
+                })
+                .size_full(),
+            )
+            .child(Scrollbar::new(&state))
+    }
+
+    /// Row `ix` of the library list: the actions on top, then one item per row.
+    fn library_entry(
+        &mut self,
+        ix: usize,
+        rows: usize,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let body = div().px(px(SPACE_10));
+        let Some(item) = ix.checked_sub(1) else {
+            let picked = self.doc().is_some_and(|d| !d.selection.is_empty());
+            let actions = div()
+                .flex()
+                .flex_wrap()
+                .gap(px(SPACE_6))
+                .child(
+                    ui::button(tokens, "lib-save", tr!("side.library_save"), Kind::Quiet)
+                        .when(!picked, |b| b.opacity(0.5))
+                        .on_click(cx.listener(|this, _, _, cx| this.save_to_library(cx))),
+                )
+                .children(self.library_file_actions(tokens, cx));
+            return body
+                .pt(px(SPACE_10))
+                .pb(px(SPACE_10 + [SPACE_2, SPACE_16][(rows == 1) as usize]))
+                .child(actions)
+                .into_any_element();
+        };
+        body.when(ix + 1 < rows, |d| d.pb(px(SPACE_2)))
+            .when(ix + 1 == rows, |d| d.pb(px(SPACE_16)))
+            .child(self.library_row(tokens, item, cx))
+            .into_any_element()
     }
 
     /// One library item: its preview, its name or the box renaming it, and rename and delete buttons. A click inserts it.
