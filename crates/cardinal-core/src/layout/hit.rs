@@ -3,6 +3,7 @@
 use super::*;
 use crate::geom::{Point, Rect};
 use crate::model::*;
+use std::borrow::Cow;
 
 /// Bounding box of `element` as drawn: the routed path for lines, the label box for cardinalities, [`drawn_bounds`] otherwise.
 pub fn element_rect(diagram: &Diagram, element: &Element) -> Rect {
@@ -90,24 +91,51 @@ fn hit_inner(
     tol: f32,
     pick: impl Fn(&Element) -> bool,
 ) -> Option<Hit> {
-    // Groups draw nothing, so only their members can be hit.
-    let pick = |e: &&Element| pick(e) && !matches!(e.kind, ElementKind::Group);
+    let order = diagram
+        .elements
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| pick(e) && !matches!(e.kind, ElementKind::Group))
+        .collect();
+    let containers = diagram.elements.iter().rev();
+    resolve(
+        diagram,
+        point,
+        tol,
+        order,
+        containers,
+        |_, element| Cow::Owned(drawn_route(diagram, element)),
+        |_, element| card_rect(diagram, element),
+    )
+}
+
+/// The topmost hit among `order`, the pickable elements as (position in the diagram, element) in paint order, then
+/// among `containers`, every container from the last to the first. Lines and cardinality labels are measured through
+/// `line_points` and `label_rect`, so an index can answer from what it stored.
+pub(super) fn resolve<'a>(
+    diagram: &Diagram,
+    point: Point,
+    tol: f32,
+    mut order: Vec<(usize, &'a Element)>,
+    containers: impl Iterator<Item = &'a Element>,
+    line_points: impl Fn(usize, &Element) -> Cow<'a, [Point]>,
+    label_rect: impl Fn(usize, &Element) -> Rect,
+) -> Option<Hit> {
     // Front to back: the front layer first, then the paint order within each layer.
-    let mut order: Vec<&Element> = diagram.elements.iter().filter(pick).collect();
-    order.sort_by_key(|e| diagram.layer_index(e));
+    order.sort_by_key(|(_, e)| diagram.layer_index(e));
     order.reverse();
-    for element in order.iter().copied() {
+    for (at, element) in order.iter().copied() {
         if let ElementKind::Cardinality(_) = element.kind {
-            if card_rect(diagram, element).inflate(1.0).contains(point) {
+            if label_rect(at, element).inflate(1.0).contains(point) {
                 return Some(Hit::Element(element.id));
             }
         }
     }
-    for element in order {
+    for (at, element) in order {
         match &element.kind {
             ElementKind::Cardinality(_) => {}
             ElementKind::Line(_) => {
-                let pts = drawn_route(diagram, element);
+                let pts = line_points(at, element);
                 if pts
                     .windows(2)
                     .any(|w| dist_segment(point, w[0], w[1]) <= tol)
@@ -148,10 +176,7 @@ fn hit_inner(
             }
         }
     }
-    diagram
-        .elements
-        .iter()
-        .rev()
+    containers
         .filter(|e| crate::shapes::is_container(e))
         .find(|e| contains_on(e, point))
         .map(|e| Hit::Element(e.id))
