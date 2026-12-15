@@ -173,10 +173,10 @@ impl Region {
             | Region::Field
             | Region::Button
             | Region::Dialog => IconSize::Inline,
-            Region::Rail | Region::Card => IconSize::Panel,
+            Region::Card => IconSize::Panel,
             Region::StatusBar => IconSize::Status,
             Region::Message | Region::Indicator => IconSize::Small,
-            Region::Placeholder => IconSize::Large,
+            Region::Rail | Region::Placeholder => IconSize::Large,
         }
     }
 
