@@ -24,6 +24,9 @@ struct CodeLines {
     longest: usize,
 }
 
+/// The line height of text whose style sets none: gpui's golden ratio default.
+const LINE_HEIGHT_RATIO: f32 = 1.618;
+
 type Cached = (Rc<cardinal_sql::Ddl>, Target, Palette, Rc<CodeLines>);
 
 thread_local! {
@@ -92,12 +95,13 @@ pub(super) fn code_view(
     let count = lines.lines.len();
     let longest = lines.longest;
     let text = tokens.text;
+    let row_height = ui::text_size(ui::TextRole::Control) * LINE_HEIGHT_RATIO;
     uniform_list("sql-code", count, move |range, _, _| {
         range
             .filter_map(|index| lines.lines.get(index))
             .map(|line| {
                 div()
-                    .min_h(px(17.0))
+                    .h(row_height)
                     .whitespace_nowrap()
                     .text_color(text)
                     .child(StyledText::new(line.text.clone()).with_highlights(line.runs.clone()))

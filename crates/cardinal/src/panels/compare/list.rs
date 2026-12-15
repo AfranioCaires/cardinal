@@ -77,7 +77,7 @@ impl Workspace {
             .relative()
             .child(
                 list(state.clone(), move |ix, _, cx| {
-                    workspace.update(cx, |this, cx| this.compare_row(ix, &tokens, cx))
+                    ui::list_row(workspace.update(cx, |this, cx| this.compare_row(ix, &tokens, cx)))
                 })
                 .size_full(),
             )

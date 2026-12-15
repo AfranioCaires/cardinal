@@ -113,9 +113,9 @@ impl Workspace {
                 .h(px(PANEL_H))
                 .child(
                     list(state.clone(), move |ix, _, cx| {
-                        workspace.update(cx, |_, cx| {
+                        ui::list_row(workspace.update(cx, |_, cx| {
                             Self::problem_row(&tokens, &ddl, ix, fixable, cx)
-                        })
+                        }))
                     })
                     .size_full()
                     .py(px(SPACE_4)),

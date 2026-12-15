@@ -480,6 +480,17 @@ pub fn plain_button(id: impl Into<ElementId>) -> Button {
     control(id, ButtonVariant::Surface, ButtonSize::Default)
 }
 
+/// Wraps a row of a lazily built list so it takes the width the list gives it, and its content wraps inside that width
+/// instead of stretching the row.
+pub fn list_row(row: AnyElement) -> AnyElement {
+    div()
+        .w_full()
+        .min_w(px(0.0))
+        .overflow_hidden()
+        .child(row)
+        .into_any_element()
+}
+
 /// A small heading that separates groups of fields in a panel.
 pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
     div()

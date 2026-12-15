@@ -321,9 +321,9 @@ impl Workspace {
             let Some(row) = rows.get(ix).copied() else {
                 return div().into_any_element();
             };
-            workspace.update(cx, |this, cx| {
+            ui::list_row(workspace.update(cx, |this, cx| {
                 this.comment_row(row, ix == last, &list_tokens, cx)
-            })
+            }))
         });
 
         let target = match (

@@ -310,7 +310,9 @@ impl Workspace {
             .relative()
             .child(
                 list(state.clone(), move |ix, _, cx| {
-                    workspace.update(cx, |this, cx| this.library_entry(ix, rows, &tokens, cx))
+                    ui::list_row(
+                        workspace.update(cx, |this, cx| this.library_entry(ix, rows, &tokens, cx)),
+                    )
                 })
                 .size_full(),
             )

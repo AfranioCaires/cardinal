@@ -5,7 +5,7 @@
 //! - Rule switches live in the project settings under `disabled_rules`, and a table's dependency text under the element's `functional_dependencies` extra, so both travel with the saved file.
 use crate::doc::Document;
 use crate::theme::{Tokens, MONO_FONT};
-use crate::ui::Kind;
+use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
 use cardinal_analysis::normalize::{self, NormalForm};
 use cardinal_analysis::{validate, Config, RuleId, Severity};
@@ -162,7 +162,7 @@ impl Workspace {
                     let Some(row) = rows.get(ix).copied() else {
                         return div().into_any_element();
                     };
-                    workspace.update(cx, |this, cx| this.check_row(row, &tokens, cx))
+                    ui::list_row(workspace.update(cx, |this, cx| this.check_row(row, &tokens, cx)))
                 })
                 .size_full(),
             )

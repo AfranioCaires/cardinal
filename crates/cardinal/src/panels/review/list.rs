@@ -62,7 +62,7 @@ impl Workspace {
                     let Some(row) = rows.get(ix).copied() else {
                         return div().into_any_element();
                     };
-                    workspace.update(cx, |this, cx| this.review_row(row, &tokens, cx))
+                    ui::list_row(workspace.update(cx, |this, cx| this.review_row(row, &tokens, cx)))
                 })
                 .size_full(),
             )
