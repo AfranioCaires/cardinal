@@ -618,6 +618,9 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
             field_edge: control_edge(chosen),
         }))
     });
+    cx.set_global(gpui_component::menu::MenuItemHeight(crate::ui::height(
+        crate::ui::Control::MenuItem,
+    )));
     Theme::update(cx, |theme| {
         theme.apply_config(&config);
         theme.scrollbar_mode = ScrollbarMode::Scrolling;

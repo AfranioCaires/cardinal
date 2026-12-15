@@ -383,7 +383,7 @@ impl Workspace {
                 window,
                 cx,
             )
-            .max_h(fits_window(window, at.y))
+            .max_h(fits_window(window, px(0.0)))
             .scrollable(true)
         });
         let dismiss = cx.subscribe(&menu, move |this, _, _: &DismissEvent, cx| {

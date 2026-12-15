@@ -68,5 +68,9 @@ opt-level = 2
 
 # gpui-pre-windows 0.3.15 with one change: the vsync thread asks a window for a frame only when GPUI wants one
 # (see patches/gpui-pre-windows/src/platform.rs). Drop this once upstream stops invalidating idle windows.
+#
+# gpui-component 0.12.0 with one change: a menu's row height comes from the `MenuItemHeight` global when set, so menus
+# use the design system's control height instead of the kit's rem-based 26 px. Drop this once the kit can size rows.
 [patch.crates-io]
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }
+gpui-component = { path = "patches/gpui-component" }
