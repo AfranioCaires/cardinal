@@ -17,11 +17,12 @@ use cardinal_core::{
 };
 
 /// The files [`write_all`] makes, in the order it makes them.
-pub const FILES: [&str; 4] = [
+pub const FILES: [&str; 5] = [
     "logical-300.cardinal",
     "flowchart-800.cardinal",
     "architecture-300.cardinal",
     "multi-project.cardinal",
+    "lists-500.cardinal",
 ];
 
 /// Bundled service icons the architecture diagram draws, as `set/name`.
@@ -199,6 +200,46 @@ fn block(project_blocks: &mut Vec<Block>, kind: BlockKind) {
     project_blocks.push(Block::new(id, kind));
 }
 
+/// One logical model of 500 tables with ten columns each and 1,000 layers, with 300 review comments on it, so every
+/// list of the side panels holds more rows than a window shows.
+pub fn lists_project() -> Result<Project, String> {
+    let mut diagram = logical_model("Lists 500", 500, 600)?;
+    for layer in 0..1000 {
+        diagram.add_layer(&format!("Layer {layer:04}"), "Base");
+    }
+    for table in diagram.elements.iter_mut() {
+        if let ElementKind::Table(table) = &mut table.kind {
+            for column in 0..4 {
+                table.fields.push(Field {
+                    name: format!("extra_{column}"),
+                    data_type: "VARCHAR(100)".into(),
+                    ..Field::default()
+                });
+            }
+        }
+    }
+    let mut project = Project::single(diagram);
+    let model = project.models.first().map(|m| m.id.clone()).ok_or("no model")?;
+    for index in 0..300u32 {
+        let id = project.next_comment_id();
+        project.comments.push(cardinal_core::project::Comment {
+            id,
+            model: model.clone(),
+            element: None,
+            block: None,
+            author: format!("Reviewer {}", index % 7),
+            text: format!(
+                "Comment {index}: this table needs a clearer name, a documented key and a decision on how it is archived."
+            ),
+            created: String::new(),
+            resolved: false,
+            reply_to: None,
+            at: Some([100.0 + index as f32, 100.0]),
+        });
+    }
+    Ok(project)
+}
+
 /// A project of ten diagrams, five documents with live blocks and a presentation of forty slides.
 pub fn multi_project() -> Result<Project, String> {
     let mut project = Project::new("QA multi project");
@@ -323,6 +364,7 @@ pub fn write_all(dir: &Path) -> Result<Vec<PathBuf>, String> {
         Project::single(flowchart("Flowchart 800", 800)?),
         Project::single(architecture("Architecture 300", 300)?),
         multi_project()?,
+        lists_project()?,
     ];
     let mut written = Vec::new();
     for (name, project) in FILES.iter().zip(&projects) {

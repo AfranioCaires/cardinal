@@ -12,6 +12,7 @@ use gpui::{ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window};
 
 use crate::commands::Cmd;
 use crate::panels::drawer::Drawer;
+use crate::panels::side::Side;
 use crate::workspace::{Drag, Workspace};
 
 /// A thing to do while measuring.
@@ -27,6 +28,10 @@ pub enum Scenario {
     DocumentScroll,
     SlidesPresent,
     PaperType,
+    ListsLayers,
+    ListsCheck,
+    ListsSql,
+    ListsComments,
     BigLoad,
     Soak,
 }
@@ -48,7 +53,7 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 12] = [
+    pub const NAMES: [(&'static str, Scenario); 16] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("drag-many", Scenario::DragMany),
@@ -59,6 +64,10 @@ impl Scenario {
         ("document-scroll", Scenario::DocumentScroll),
         ("slides-present", Scenario::SlidesPresent),
         ("paper-type", Scenario::PaperType),
+        ("lists-layers", Scenario::ListsLayers),
+        ("lists-check", Scenario::ListsCheck),
+        ("lists-sql", Scenario::ListsSql),
+        ("lists-comments", Scenario::ListsComments),
         ("big-load", Scenario::BigLoad),
         ("soak", Scenario::Soak),
     ];
@@ -82,6 +91,10 @@ impl Scenario {
         match self {
             Scenario::Idle => 60.0,
             Scenario::BigLoad => 20.0,
+            Scenario::ListsLayers
+            | Scenario::ListsCheck
+            | Scenario::ListsSql
+            | Scenario::ListsComments => 15.0,
             Scenario::Soak => 720.0,
             _ => 30.0,
         }
@@ -99,6 +112,10 @@ impl Scenario {
                 &[DiagramKind::Logical, DiagramKind::Flowchart]
             }
             Scenario::IconsScroll => &[DiagramKind::SystemDesign],
+            Scenario::ListsLayers
+            | Scenario::ListsCheck
+            | Scenario::ListsSql
+            | Scenario::ListsComments => &[DiagramKind::Logical],
             _ => &[],
         }
     }
@@ -288,6 +305,10 @@ pub fn step(
         Scenario::DocumentScroll => scroll_document(run, workspace, cx),
         Scenario::SlidesPresent => present(run, workspace, window, cx),
         Scenario::PaperType => type_on_paper(run, workspace, window, cx),
+        Scenario::ListsLayers
+        | Scenario::ListsCheck
+        | Scenario::ListsSql
+        | Scenario::ListsComments => scroll_side(run, local, window, cx),
         Scenario::Idle | Scenario::BigLoad | Scenario::Soak => {}
     }
 }
@@ -342,6 +363,20 @@ fn enter(
                 workspace.open_presentation(&id, cx);
             }
             workspace.run_cmd(Cmd::Present(true), window, cx);
+        }
+        Scenario::ListsLayers
+        | Scenario::ListsCheck
+        | Scenario::ListsSql
+        | Scenario::ListsComments => {
+            let side = match scenario {
+                Scenario::ListsLayers => Side::Layers,
+                Scenario::ListsCheck => Side::Check,
+                Scenario::ListsSql => Side::Sql,
+                _ => Side::Comments,
+            };
+            workspace.settings.side_hidden = false;
+            workspace.side = side;
+            cx.notify();
         }
         Scenario::IconsScroll => {
             if workspace.drawer != Some(Drawer::Icons) {
@@ -617,6 +652,27 @@ fn scroll_icons(run: &mut Run, workspace: &mut Workspace, cx: &mut Context<Works
         let longest = f32::from(handle.max_offset().y).max(1.0);
         handle.set_offset(point(px(0.0), px(-(travel % longest))));
         cx.notify();
+    });
+}
+
+/// Turns the mouse wheel over the side panel as the platform delivers it, down and up again, after the current
+/// update ends because the handlers it reaches update the workspace.
+fn scroll_side(run: &Run, local: f64, window: &mut Window, cx: &mut Context<Workspace>) {
+    if run.frame < 20 {
+        return;
+    }
+    let width = f32::from(window.viewport_size().width);
+    let at = point(px(width - 150.0), px(420.0));
+    let delta = (((local * 0.8).sin() * 70.0) as f32).round();
+    window.defer(cx, move |window, cx| {
+        let event = ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-delta))),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        };
+        window.dispatch_event(gpui::PlatformInput::Scroll(event), cx);
     });
 }
 
