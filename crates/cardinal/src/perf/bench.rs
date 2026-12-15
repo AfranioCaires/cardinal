@@ -350,7 +350,7 @@ fn enter(
         }
         Scenario::DragMany | Scenario::Hover | Scenario::BigLoad | Scenario::PanZoom => {
             workspace.zoom_fit(cx)
-        },
+        }
         _ => {}
     }
 }
@@ -444,7 +444,11 @@ fn hover(
         calls += spent;
         run.hover.per_event_us.push(spent.as_secs_f64() * 1e6);
     }
-    run.hover.per_frame_ms.push(calls.as_secs_f64() * 1e3);
+    // The tests run just before a frame is drawn, so what is read here was spent for the previous frame's moves.
+    let settled = std::mem::take(&mut workspace.hover_spent);
+    run.hover
+        .per_frame_ms
+        .push((calls + settled).as_secs_f64() * 1e3);
 }
 
 fn drag_many(

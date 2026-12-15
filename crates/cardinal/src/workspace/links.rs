@@ -62,10 +62,12 @@ impl Workspace {
     pub(crate) fn link_badge_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         let diagram = &doc.diagram;
-        diagram
-            .elements
-            .iter()
+        doc.hit_index()
+            // The badge is 14 pixels plus a 3 pixel margin inside the corner, so on a small element it reaches past the left and top edges.
+            .near(point, 20.0 / doc.zoom)
+            .into_iter()
             .rev()
+            .filter_map(|at| diagram.elements.get(at))
             .filter(|e| {
                 !e.link.is_empty() && !matches!(e.kind, ElementKind::Line(_)) && diagram.shown(e)
             })

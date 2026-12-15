@@ -11,17 +11,73 @@ use crate::tools::Tool;
 use crate::workspace::{Drag, Tone, Workspace};
 
 impl Workspace {
+    /// Remembers where the pointer is and runs the hover tests just before the next frame is drawn, so a mouse that
+    /// reports a thousand moves a second costs one set of tests per frame, which shows on that same frame.
+    fn queue_hover(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let waiting = self.hover_pending.replace(position).is_some();
+        if waiting {
+            return;
+        }
+        let this = cx.weak_entity();
+        window.on_next_frame(move |_, cx| {
+            if let Some(workspace) = this.upgrade() {
+                workspace.update(cx, |workspace, cx| workspace.settle_hover(cx));
+            }
+        });
+    }
+
+    /// Runs the hover tests for the pointer position that [`Self::queue_hover`] holds, if any. A press calls it first,
+    /// so it acts on what the pointer is over.
+    pub(crate) fn settle_hover(&mut self, cx: &mut Context<Self>) {
+        let Some(position) = self.hover_pending.take() else {
+            return;
+        };
+        if self.docs.is_empty() || !matches!(self.drag, Drag::None) {
+            return;
+        }
+        #[cfg(feature = "perf")]
+        let began = std::time::Instant::now();
+        let point = self.to_diagram(position);
+        self.update_hover(point, cx);
+        #[cfg(feature = "perf")]
+        {
+            self.hover_spent += began.elapsed();
+        }
+    }
+
+    /// Runs the hit tests behind hover feedback at `point` and redraws when any of them changed.
+    fn update_hover(&mut self, point: Point, cx: &mut Context<Self>) {
+        let hovered = self.doc().and_then(|d| {
+            d.hit_index()
+                .hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom)
+        });
+        let handle = self.handle_at(point).map(|(_, i, _)| i);
+        let ports = self.port_owner_near(point);
+        let changed =
+            hovered != self.hover || handle != self.hover_handle || ports != self.port_owner;
+        self.hover = hovered;
+        self.hover_handle = handle;
+        self.port_owner = ports;
+        let on = self.port_at(point).is_some();
+        let link = self.link_badge_at(point).is_some();
+        if changed || on != self.over_port || link != self.over_link {
+            self.over_port = on;
+            self.over_link = link;
+            cx.notify();
+        }
+    }
+
     /// Updates hover feedback when idle, or advances the active drag.
     ///
     /// A move snaps the selection to other shapes and shows guides unless snapping is bypassed (Alt toggles the
     /// `snap_off` setting for the duration of the drag). A resize keeps shapes at least 14 units wide and high and rounds to whole units. A link drag records whether the pointer has left its source
     /// shape, which separates a drag from a click that arms the link.
-    pub fn mouse_move(
-        &mut self,
-        ev: &MouseMoveEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.docs.is_empty() {
             return;
         }
@@ -47,24 +103,7 @@ impl Workspace {
                 if self.tool == Tool::Hand || self.space_down {
                     crate::cursor::open_hand();
                 }
-                let hovered = self
-                    .doc()
-                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
-                let handle = self.handle_at(point).map(|(_, i, _)| i);
-                let ports = self.port_owner_near(point);
-                let changed = hovered != self.hover
-                    || handle != self.hover_handle
-                    || ports != self.port_owner;
-                self.hover = hovered;
-                self.hover_handle = handle;
-                self.port_owner = ports;
-                let on = self.port_at(point).is_some();
-                let link = self.link_badge_at(point).is_some();
-                if changed || on != self.over_port || link != self.over_link {
-                    self.over_port = on;
-                    self.over_link = link;
-                    cx.notify();
-                }
+                self.queue_hover(ev.position, window, cx);
             }
             Drag::Pan { start, ox, oy } => {
                 crate::cursor::closed_hand();

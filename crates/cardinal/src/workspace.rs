@@ -174,6 +174,11 @@ pub struct Workspace {
     /// Element whose connection ports are currently shown.
     pub port_owner: Option<ElementId>,
     pub over_port: bool,
+    /// Where the pointer last moved over the canvas with nothing dragged, until the next frame runs the hover tests for it.
+    pub(crate) hover_pending: Option<gpui::Point<gpui::Pixels>>,
+    /// Time the hover tests took since the bench last read it.
+    #[cfg(feature = "perf")]
+    pub hover_spent: std::time::Duration,
     /// Whether the pointer is on a link badge.
     pub over_link: bool,
     pub space_down: bool,
@@ -552,6 +557,9 @@ impl Workspace {
             cropping: None,
             port_owner: None,
             over_port: false,
+            hover_pending: None,
+            #[cfg(feature = "perf")]
+            hover_spent: std::time::Duration::ZERO,
             over_link: false,
             space_down: false,
             focus: cx.focus_handle(),

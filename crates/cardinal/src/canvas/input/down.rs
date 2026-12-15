@@ -21,6 +21,7 @@ impl Workspace {
     /// click opens the properties; Link starts a link from the element hit; the other tools create their element
     /// at the click and put the inspector's name field in focus. A second press while a link is armed completes it.
     pub fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_hover(cx);
         self.canvas_focus.focus(window, cx);
         self.minimap_drag = false;
         self.format_pop = None;

@@ -20,6 +20,7 @@ use web_time::Instant;
 
 use cardinal_core::disk::{DiskWatch, WriteBack};
 use cardinal_core::history::History;
+use cardinal_core::layout::HitIndex;
 #[cfg(any(test, target_family = "wasm"))]
 use cardinal_core::merge::Conflict;
 use cardinal_core::merge::{merge3, merge3_preferring, MergeError, Prefer};
@@ -76,6 +77,9 @@ pub struct RemovedModel {
     pub at: String,
 }
 
+/// What a [`HitIndex`] was built from: the document, its revision, its active model and its element count.
+type HitKey = (u64, u64, ModelId, usize);
+
 /// An open document. See the [module docs](self) for how the active model is held.
 pub struct Document {
     /// Unique within the running app; names the autosave files.
@@ -120,6 +124,8 @@ pub struct Document {
     pub disk: DiskWatch,
     /// Debounce of the writes of edits to `path`.
     pub write_back: WriteBack,
+    /// The hit index of the diagram as of one revision, built when a hover first needs it.
+    hit_cache: std::sync::Mutex<Option<(HitKey, std::sync::Arc<HitIndex>)>>,
     /// The project as last read from or written to `path`: the common ancestor of a merge with the file.
     base: Project,
     /// Conflicts of the last merge with the file, until the user chooses a side or saves.
@@ -182,6 +188,7 @@ impl Document {
             removed_models: HashMap::new(),
             disk: DiskWatch::default(),
             write_back: WriteBack::default(),
+            hit_cache: std::sync::Mutex::new(None),
             conflicts: None,
             parked: HashMap::new(),
             active_paper,
@@ -912,6 +919,27 @@ impl Document {
         change(&mut self.diagram);
         self.touch();
         self.last_edit = Some((key.to_string(), Instant::now()));
+    }
+
+    /// The hit index of the current diagram, rebuilt when the revision, the active model or the element count changed.
+    pub fn hit_index(&self) -> std::sync::Arc<HitIndex> {
+        let key = (
+            self.id,
+            self.rev,
+            self.active_model.clone(),
+            self.diagram.elements.len(),
+        );
+        let Ok(mut held) = self.hit_cache.lock() else {
+            return std::sync::Arc::new(HitIndex::build(&self.diagram));
+        };
+        if let Some((built_for, index)) = held.as_ref() {
+            if *built_for == key {
+                return index.clone();
+            }
+        }
+        let index = std::sync::Arc::new(HitIndex::build(&self.diagram));
+        *held = Some((key, index.clone()));
+        index
     }
 
     /// Marks the document changed and bumps `rev` without recording history. Groups are fitted to their members again.

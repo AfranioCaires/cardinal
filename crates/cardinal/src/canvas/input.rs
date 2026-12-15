@@ -271,10 +271,11 @@ impl Workspace {
             return None;
         }
         let reach = 22.0 / doc.zoom;
-        doc.diagram
-            .elements
-            .iter()
+        doc.hit_index()
+            .near(point, reach)
+            .into_iter()
             .rev()
+            .filter_map(|at| doc.diagram.elements.get(at))
             .filter(|e| {
                 crate::canvas::connectable(&e.kind) && e.parent.is_none() && doc.diagram.pickable(e)
             })
