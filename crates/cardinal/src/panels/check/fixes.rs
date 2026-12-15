@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_4, SPACE_6};
+use crate::theme::tokens::SPACE_4;
 use crate::ui;
 use cardinal_analysis::Fix;
 use cardinal_core::{edit, extra, ElementId};
@@ -63,9 +63,6 @@ impl Workspace {
     ) -> AnyElement {
         let small = |key: String, label: &'static str| {
             ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
-                .h(ui::height(ui::Control::Chip))
-                .px(px(SPACE_6))
-                .text_size(ui::text_size(ui::TextRole::Label))
         };
         let row = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
         if matches!(fix, Fix::SetFieldType { .. }) {
