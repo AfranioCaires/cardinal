@@ -555,13 +555,14 @@ pub(crate) struct Preview {
     pub sections: Vec<(String, usize)>,
 }
 
-/// The covers of the bundled templates for the start screen, by language and slug.
+/// The pictures of a bundled template's large preview on the start screen, by language and slug.
 #[derive(Default)]
 pub(crate) struct Covers {
     pub images: HashMap<(String, String), Arc<RenderImage>>,
     /// What the large preview of a template shows.
     pub previews: HashMap<(String, String), Preview>,
-    started: Option<String>,
+    /// The template being drawn, by language and slug.
+    drawing: Option<(String, String)>,
     _task: Option<Task<()>>,
     /// The cover of a sample document in each aesthetic, by slug, for the aesthetic picker.
     pub aesthetics: HashMap<String, Arc<RenderImage>>,
@@ -1056,63 +1057,82 @@ impl Workspace {
         self.paper.covers._aesthetics_task = Some(task);
     }
 
-    /// Draws the cover of every bundled template in the content language once, for the start screen.
-    pub(crate) fn paper_covers(&mut self, cx: &mut Context<Self>) {
-        let language = cardinal_i18n::language().to_string();
-        if self.paper.covers.started.as_deref() == Some(language.as_str()) {
+    /// Draws the cover and the inner pages of bundled template `slug` in the content language, for its large preview
+    /// on the start screen, unless they are drawn or being drawn. Only the last template drawn keeps its pictures.
+    // Drawing every template when the start screen opened kept the idle heap at 131 MB instead of 19 MB, for previews
+    // seen one at a time. One template takes 140-190 ms, inside the 600 ms between the hover and its preview.
+    pub(crate) fn paper_cover(&mut self, slug: &str, cx: &mut Context<Self>) {
+        if slug == super::BLANK_TEMPLATE {
             return;
         }
-        self.paper.covers.started = Some(language.clone());
-        let jobs: Vec<(String, cardinal_core::paper::Paper, Markup)> =
-            cardinal_paper::builtin_templates(&language)
-                .into_iter()
-                .filter_map(Result::ok)
-                .filter(|t| t.slug != super::BLANK_TEMPLATE)
-                .filter_map(|t| {
-                    let project = cardinal_core::project::Project::new(t.name.clone());
-                    let paper = t.paper(ModelId("m1".into()), t.name.clone());
-                    let markup = super::markup(&paper, &project)?;
-                    Some((t.slug, paper, markup))
-                })
-                .collect();
+        let language = cardinal_i18n::language().to_string();
+        let key = (language.clone(), slug.to_string());
+        let covers = &self.paper.covers;
+        if covers.images.contains_key(&key) || covers.drawing.as_ref() == Some(&key) {
+            return;
+        }
+        let Some(template) = cardinal_paper::builtin_templates(&language)
+            .into_iter()
+            .filter_map(Result::ok)
+            .find(|t| t.slug == slug)
+        else {
+            return;
+        };
+        let project = cardinal_core::project::Project::new(template.name.clone());
+        let paper = template.paper(ModelId("m1".into()), template.name.clone());
+        let Some(markup) = super::markup(&paper, &project) else {
+            return;
+        };
+        self.paper.covers.drawing = Some(key.clone());
         let task = cx.spawn(async move |this, cx| {
             let today = super::today();
             let drawn = cx
                 .background_executor()
                 .spawn(async move {
-                    jobs.into_iter()
-                        .filter_map(|(slug, paper, markup)| {
-                            let pages = cardinal_paper::compile(&markup, today).ok()?;
-                            let marks = pages.block_marks();
-                            let inner = inner_page(&paper, &marks, pages.len());
-                            let shown = [Some(1), inner]
-                                .into_iter()
-                                .flatten()
-                                .filter(|i| *i < pages.len())
-                                .filter_map(|i| Some((i, rasterize(&pages.svg(i)?, COVER_SCALE)?)))
-                                .collect();
-                            let preview = Preview {
-                                pages: shown,
-                                count: pages.len(),
-                                sections: cardinal_paper::sections(&paper, &marks),
-                            };
-                            Some((slug, rasterize(&pages.svg(0)?, COVER_SCALE)?, preview))
-                        })
-                        .collect::<Vec<_>>()
+                    let drawn = draw_cover(&paper, &markup, today);
+                    cardinal_paper::forget_layouts();
+                    drawn
                 })
                 .await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
-                for (slug, image, preview) in drawn {
-                    let key = (language.clone(), slug);
-                    this.paper.covers.previews.insert(key.clone(), preview);
-                    this.paper.covers.images.insert(key, image);
-                }
+                let covers = &mut this.paper.covers;
+                covers.drawing = None;
+                let Some((image, preview)) = drawn else {
+                    return;
+                };
+                covers.images.clear();
+                covers.previews.clear();
+                covers.previews.insert(key.clone(), preview);
+                covers.images.insert(key, image);
                 cx.notify();
             });
         });
         self.paper.covers._task = Some(task);
     }
+}
+
+/// The cover of template `paper` laid out from `markup`, with what its large preview shows beside it.
+fn draw_cover(
+    paper: &cardinal_core::paper::Paper,
+    markup: &Markup,
+    today: Date,
+) -> Option<(Arc<RenderImage>, Preview)> {
+    let pages = cardinal_paper::compile(markup, today).ok()?;
+    let marks = pages.block_marks();
+    let inner = inner_page(paper, &marks, pages.len());
+    let shown = [Some(1), inner]
+        .into_iter()
+        .flatten()
+        .filter(|i| *i < pages.len())
+        .filter_map(|i| Some((i, rasterize(&pages.svg(i)?, COVER_SCALE)?)))
+        .collect();
+    let preview = Preview {
+        pages: shown,
+        count: pages.len(),
+        sections: cardinal_paper::sections(paper, &marks),
+    };
+    Some((rasterize(&pages.svg(0)?, COVER_SCALE)?, preview))
 }
 
 fn aesthetic_margins(paper: &Paper) -> (f32, f32) {

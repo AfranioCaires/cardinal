@@ -230,7 +230,6 @@ impl Workspace {
 
     /// Renders the start screen: the destinations on the left, what the chosen one lists on the right.
     pub fn render_start(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        self.paper_covers(cx);
         div()
             .flex_1()
             .min_h(px(0.0))

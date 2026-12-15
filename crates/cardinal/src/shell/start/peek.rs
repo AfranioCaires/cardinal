@@ -54,6 +54,9 @@ pub(super) fn anchor_for(bounds: Bounds<Pixels>) -> Point<Pixels> {
 impl Workspace {
     /// Opens the preview of `key` at `at`.
     pub fn open_peek(&mut self, key: PeekKey, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if let PeekKey::Paper(slug) = &key {
+            self.paper_cover(slug, cx);
+        }
         self.start.peek = Some(Peek { key, at });
         cx.notify();
     }
@@ -84,6 +87,9 @@ impl Workspace {
             return;
         }
         self.start.pointer.close_task = None;
+        if let PeekKey::Paper(slug) = &key {
+            self.paper_cover(slug, cx);
+        }
         self.start.pointer.card = Some(key.clone());
         let at = anchor_for(bounds);
         let task = cx.spawn(async move |this, cx| {
