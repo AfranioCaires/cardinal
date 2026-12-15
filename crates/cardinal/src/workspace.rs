@@ -232,6 +232,10 @@ pub struct Workspace {
     pub minimap_drag: bool,
     /// Scroll position of the tab strip, and the tab it was last scrolled to, so a newly active tab is brought into view once.
     pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
+    /// Frames left to align the scrolled tab strip to a tab boundary once the new tab is in view.
+    pub tab_snap: u8,
+    /// Blank room after the last tab, so the strip can scroll far enough to leave no tab cut at its left edge.
+    pub tab_pad: f32,
     /// Window x of the active tab in the title bar, measured each frame, where the items menu opens.
     pub project_x: std::rc::Rc<std::cell::Cell<f32>>,
     /// The diagram or document the item actions menu was opened on.
@@ -580,6 +584,8 @@ impl Workspace {
             merge_hint: false,
             project_x: std::rc::Rc::new(std::cell::Cell::new(200.0)),
             tab_scroll: (gpui::ScrollHandle::new(), None),
+            tab_snap: 0,
+            tab_pad: 0.0,
             item_menu_target: None,
             narrow: std::cell::Cell::new(false),
             narrow_folded: false,
