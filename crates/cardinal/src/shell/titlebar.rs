@@ -95,8 +95,8 @@ pub(crate) fn brand_mark(tokens: &Tokens) -> impl IntoElement {
 
 /// Widest the name of the workspace gets before it is cut.
 const SPACE_NAME_W: f32 = 130.0;
-/// Narrowest a tab gets when many are open: its kind tag and close button stay visible, the title is cut.
-const MIN_TAB: f32 = 64.0;
+/// Narrowest a tab gets when many are open, enough to read a title; past that the strip scrolls.
+const MIN_TAB: f32 = 128.0;
 
 impl Workspace {
     /// Renders the title bar: the brand mark, the workspace, one tab per open project and the actions.
