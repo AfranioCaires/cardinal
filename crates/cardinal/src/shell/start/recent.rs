@@ -92,7 +92,6 @@ pub(super) struct RecentRow {
     pub(super) name: String,
     pub(super) dir: String,
     pub(super) tag: String,
-    foreign: bool,
     pub(super) modified: String,
     kind: Option<cardinal_core::DiagramKind>,
     pub(super) missing: bool,
@@ -185,16 +184,8 @@ impl ListDelegate for RecentDelegate {
                                         .flex()
                                         .items_center()
                                         .rounded(ui::radius(ui::Component::Chip))
-                                        .bg(if row.foreign {
-                                            tokens.accent_wash
-                                        } else {
-                                            tokens.raised
-                                        })
-                                        .text_color(if row.foreign {
-                                            tokens.accent_text
-                                        } else {
-                                            tokens.text_muted
-                                        })
+                                        .bg(tokens.raised)
+                                        .text_color(tokens.text_muted)
                                         .text_size(ui::text_size(ui::TextRole::Chip))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .whitespace_nowrap()
@@ -287,8 +278,6 @@ impl Workspace {
                     .map(|p| p.display().to_string())
                     .unwrap_or_default(),
                 tag: tag(recent),
-                foreign: recent.imported
-                    || recent.path.extension().is_some_and(|e| e != "cardinal"),
                 modified: modified(&recent.path, now),
                 kind: recent.kind,
                 missing: !recent.path.exists(),
