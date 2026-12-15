@@ -61,14 +61,14 @@ pub fn network() -> Diagram {
         &mut diagram,
         tr!("templates.network.servers"),
         "10.0.10.0/24",
-        Rect::new(720.0, 0.0, 420.0, 330.0),
+        Rect::new(780.0, 0.0, 420.0, 330.0),
     );
     let sw_srv = device(
         &mut diagram,
         "net_switch",
         "sw-srv",
         "10.0.10.2",
-        750.0,
+        810.0,
         145.0,
     );
     let app1 = device(
@@ -76,7 +76,7 @@ pub fn network() -> Diagram {
         "net_server",
         "app01",
         "10.0.10.11",
-        960.0,
+        1020.0,
         36.0,
     );
     let app2 = device(
@@ -84,7 +84,7 @@ pub fn network() -> Diagram {
         "net_server",
         "app02",
         "10.0.10.12",
-        960.0,
+        1020.0,
         136.0,
     );
     let db = device(
@@ -92,21 +92,21 @@ pub fn network() -> Diagram {
         "net_server",
         "db01",
         "10.0.10.20",
-        960.0,
+        1020.0,
         236.0,
     );
     zone(
         &mut diagram,
         tr!("templates.network.office"),
         "10.0.20.0/24",
-        Rect::new(720.0, 360.0, 420.0, 300.0),
+        Rect::new(780.0, 360.0, 420.0, 300.0),
     );
     let sw_off = device(
         &mut diagram,
         "net_switch",
         "sw-office",
         "10.0.20.3",
-        750.0,
+        810.0,
         495.0,
     );
     let printer = device(
@@ -114,16 +114,16 @@ pub fn network() -> Diagram {
         "net_printer",
         "prn01",
         "10.0.20.40",
-        940.0,
+        1000.0,
         410.0,
     );
-    let ap = device(&mut diagram, "net_ap", "ap01", "10.0.20.2", 940.0, 530.0);
+    let ap = device(&mut diagram, "net_ap", "ap01", "10.0.20.2", 1000.0, 530.0);
     let pc = device(
         &mut diagram,
         "net_workstation",
         "pc-31",
         "10.0.20.31",
-        1060.0,
+        1120.0,
         528.0,
     );
     let uplink = cable(&mut diagram, internet, firewall, "1 Gb", ("", "WAN"));
