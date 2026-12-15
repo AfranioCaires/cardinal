@@ -125,6 +125,8 @@ pub struct Inspector {
     bound: Option<Target>,
     /// Box to focus after the next sync, set when a new element is created so the user can type its name immediately.
     pending_focus: Option<Key>,
+    /// Language the placeholders were last written in, since the boxes keep the text they were created with.
+    language: &'static str,
     _subs: Vec<Subscription>,
 }
 
@@ -189,6 +191,15 @@ pub(crate) fn placeholder(key: Key) -> &'static str {
     }
 }
 
+fn area_placeholder(area: Area) -> &'static str {
+    match area {
+        Area::Notes => tr!("inspector.ph.notes"),
+        Area::Dict => tr!("inspector.ph.dict"),
+        Area::Hidden => tr!("inspector.ph.hidden"),
+        Area::Body => tr!("inspector.ph.body"),
+    }
+}
+
 impl Inspector {
     /// Creates every text box and wires their events to the workspace: edits go to [`Workspace::apply_input`] and [`Workspace::apply_area`], and Enter in a single-line box returns focus to the canvas (or adds the attribute, for [`Key::NewAttr`]).
     pub fn new(window: &mut Window, cx: &mut Context<Workspace>) -> Self {
@@ -225,14 +236,8 @@ impl Inspector {
             inputs.insert(k, st);
         }
         for area in [Area::Notes, Area::Dict, Area::Hidden, Area::Body] {
-            let st = cx.new(|cx| {
-                TextareaState::new(window, cx).placeholder(match area {
-                    Area::Notes => tr!("inspector.ph.notes"),
-                    Area::Dict => tr!("inspector.ph.dict"),
-                    Area::Hidden => tr!("inspector.ph.hidden"),
-                    Area::Body => tr!("inspector.ph.body"),
-                })
-            });
+            let st =
+                cx.new(|cx| TextareaState::new(window, cx).placeholder(area_placeholder(area)));
             subs.push(cx.subscribe_in(
                 &st,
                 window,
@@ -311,6 +316,7 @@ impl Inspector {
             revert: None,
             bound: None,
             pending_focus: None,
+            language: cardinal_i18n::language(),
             _subs: subs,
         }
     }
@@ -423,6 +429,25 @@ impl Inspector {
         }
     }
 
+    /// Rewrites every placeholder when the interface language changed since the boxes were created.
+    fn refresh_placeholders(&mut self, window: &mut Window, cx: &mut App) {
+        let language = cardinal_i18n::language();
+        if self.language == language {
+            return;
+        }
+        self.language = language;
+        for (key, input) in &self.inputs {
+            input.update(cx, |state, cx| {
+                state.set_placeholder(placeholder(*key), window, cx)
+            });
+        }
+        for (area, input) in &self.areas {
+            input.update(cx, |state, cx| {
+                state.set_placeholder(area_placeholder(*area), window, cx)
+            });
+        }
+    }
+
     /// Loads the selected object's properties into the text boxes, if the selection changed since the last call.
     ///
     /// With no selection, or with several, the diagram's own properties are loaded; with one element its text, notes, and the
@@ -439,6 +464,7 @@ impl Inspector {
             self.bound = None;
             return;
         };
+        self.refresh_placeholders(window, cx);
         if let Some(list) = self.lists.get(&Key::FieldType) {
             let options: &[&'static str] =
                 if doc.diagram.kind == cardinal_core::DiagramKind::Document {
