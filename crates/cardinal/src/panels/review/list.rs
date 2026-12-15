@@ -210,17 +210,27 @@ impl Workspace {
                             div()
                                 .flex_1()
                                 .min_w(px(0.0))
-                                .child(SharedString::from(opt.label.clone())),
-                        )
-                        .when(oi == dec.recommended, |d| {
-                            d.child(
-                                div()
-                                    .flex_none()
-                                    .text_size(ui::text_size(ui::TextRole::Chip))
-                                    .text_color(tokens.accent_text)
-                                    .child(tr!("review.recommended")),
-                            )
-                        }),
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_x(px(SPACE_6))
+                                .whitespace_normal()
+                                .text_left()
+                                .child(
+                                    div()
+                                        .min_w(px(0.0))
+                                        .child(SharedString::from(opt.label.clone())),
+                                )
+                                .when(oi == dec.recommended, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .text_size(ui::text_size(ui::TextRole::Chip))
+                                            .text_color(tokens.accent_text)
+                                            .child(tr!("review.recommended")),
+                                    )
+                                }),
+                        ),
                 );
             }
             list = list.child(item);
