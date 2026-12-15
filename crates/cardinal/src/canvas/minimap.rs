@@ -25,9 +25,9 @@ use gpui_component::menu::{ContextMenuExt as _, PopupMenuItem};
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-const W: f32 = 112.0;
+pub(crate) const W: f32 = 112.0;
 const H: f32 = 72.0;
-const MARGIN: f32 = 12.0;
+pub(crate) const MARGIN: f32 = 12.0;
 const PAD: f32 = 5.0;
 
 /// Mapping between diagram coordinates and minimap pixels for one frame: uniform scale, centered in the box with padding.

@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-# Development only: the frame meter, its overlay and the self-driven bench scenarios (see src/perf.rs). Never in a release.
-perf = ["dep:cardinal-perf"]
+# Development only: the self-driven bench scenarios and shots (see src/perf.rs), and the frame meter in a release build (debug builds always have the meter, see src/devmeter.rs). Never in a shipped release.
+perf = []
 
 [[bin]]
 name = "cardinal"
@@ -30,7 +30,6 @@ cardinal-excalidraw.workspace = true
 cardinal-astah.workspace = true
 cardinal-uml.workspace = true
 cardinal-paper.workspace = true
-cardinal-perf = { path = "../cardinal-perf", optional = true }
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 # Single-threaded: the multithreaded wasm build needs nightly Rust. Turning the defaults off also drops the Linux
 # window backends, so they are named again; they only reach the Linux build.
@@ -60,6 +59,7 @@ serde_json = "=1.0.154"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sha2 = "0.10"
+cardinal-perf = { path = "../cardinal-perf" }
 cardinal-reverse = { path = "../cardinal-reverse", features = ["native"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]

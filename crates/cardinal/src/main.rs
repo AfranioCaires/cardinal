@@ -48,6 +48,7 @@ mod canvas;
 mod cli;
 mod commands;
 mod cursor;
+mod devmeter;
 mod doc;
 /// The file formats Cardinal opens and saves, tried in order through one registry.
 mod formats;
@@ -217,6 +218,7 @@ fn open_main_window(
             ws.status = None;
             ws
         });
+        devmeter::attach(&ws, window, cx);
         #[cfg(feature = "perf")]
         perf::attach(&ws, window, cx, begun);
         cx.new(|cx| Root::new(ws, window, cx))

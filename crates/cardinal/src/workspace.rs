@@ -445,10 +445,16 @@ impl Render for Workspace {
         let root = root.when(self.tab_drag.is_some(), |d| {
             d.child(tabs::drag_watcher(cx.entity().downgrade()))
         });
-        #[cfg(feature = "perf")]
-        let root = root.children(crate::perf::overlay(&tokens, cx));
+        let meter = crate::devmeter::overlay(
+            &tokens,
+            self.active.is_some() && !self.home_tab && self.onboarding.is_none(),
+            self.canvas_bounds.get(),
+            window.viewport_size(),
+            cx,
+        );
+        let root = crate::devmeter::wire(root, cx);
         if let Some(show) = self.render_show(&tokens, window, cx) {
-            return actions::wire(root, cx).child(show);
+            return actions::wire(root, cx).child(show).children(meter);
         }
         actions::wire(root, cx)
             .child(self.render_titlebar(&tokens, window, cx))
@@ -464,6 +470,7 @@ impl Render for Workspace {
             )
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
             .children(self.render_toast(&tokens, cx))
+            .children(meter)
     }
 }
 

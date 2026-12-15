@@ -18,6 +18,7 @@ macro_rules! keymap {
         /// Registers every key binding with the application.
         pub fn bind_keys(cx: &mut App) {
             cx.bind_keys([$($(KeyBinding::new($key, $action, Some($ctx))),+),*]);
+            crate::devmeter::bind_keys(cx);
         }
 
         /// Attaches an action handler for each shortcut to `el`, which must be the workspace root element.
