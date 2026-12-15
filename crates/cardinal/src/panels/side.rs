@@ -116,15 +116,16 @@ impl Workspace {
                 .top_0()
                 .right_0()
                 .h(px(36.0))
-                .pr(px(SPACE_4))
+                .w(px(crate::theme::RAIL_W))
                 .flex()
                 .items_center()
+                .justify_center()
                 .child(
                     ui::region_icon_button(
                         tokens,
-                        ui::Region::PanelHeader,
+                        ui::Region::Rail,
                         "side-show",
-                        IconName::PanelRight,
+                        IconName::PanelRightOpen,
                         false,
                     )
                     .tooltip(tr!("side.show_panel"))
