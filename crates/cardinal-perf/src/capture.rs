@@ -110,6 +110,7 @@ pub fn window(_hwnd: isize) -> Option<Capture> {
 }
 
 /// Swaps blue and red and makes every pixel opaque, since GDI leaves the alpha byte undefined.
+#[cfg(any(windows, test))]
 fn to_rgba(mut bgra: Vec<u8>) -> Vec<u8> {
     for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
