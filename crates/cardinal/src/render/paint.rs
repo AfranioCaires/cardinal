@@ -5,14 +5,14 @@
 //! call for each shape (quads for rectangles and circles, paths otherwise). At very small zoom text is replaced by a gray bar,
 //! since shaping thousands of unreadable glyphs is the main cost of a zoomed-out frame.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use cardinal_core::{Point, Rect};
 use gpui::{
     font, point, px, quad, size, App, Background, Bounds, Corners, FontStyle, FontWeight, Hsla,
-    PathBuilder, Pixels, RenderImage, Rgba, TextAlign, TextRun, Window,
+    PaintedPath, PathBuilder, Pixels, RenderImage, Rgba, TextAlign, TextRun, Window,
 };
 
 use crate::render::scene::{Align, Prim, Stroke};
@@ -59,8 +59,86 @@ fn ellipse_pts(rect: Rect) -> Vec<Point> {
     rect.ellipse_points(if rect.w.max(rect.h) < 24.0 { 24 } else { 48 })
 }
 
-fn fill_poly(view: &View, pts: &[Point], color: Rgba, window: &mut Window) {
-    if pts.len() < 3 {
+/// Paths binned once and painted again, shifted, while the primitives that made them only move: one entry per
+/// primitive, by its address in a scene that outlives the cache.
+pub struct PathCache {
+    zoom: f32,
+    scale: Cell<f32>,
+    paths: RefCell<HashMap<usize, (gpui::Point<Pixels>, Vec<Option<PaintedPath>>)>>,
+}
+
+impl PathCache {
+    /// A cache for primitives painted at `zoom`.
+    pub fn new(zoom: f32) -> Self {
+        Self {
+            zoom,
+            scale: Cell::new(0.0),
+            paths: RefCell::default(),
+        }
+    }
+}
+
+/// What paints the paths of one primitive: straight into the window, or through a [`PathCache`].
+struct Pen<'a> {
+    cache: Option<&'a PathCache>,
+    key: usize,
+    next: usize,
+}
+
+impl Pen<'_> {
+    fn origin(view: &View) -> gpui::Point<Pixels> {
+        point(px(view.ox), px(view.oy))
+    }
+
+    /// Paints the next path from the cache, if it holds it, and says whether it did.
+    fn reused(&mut self, view: &View, window: &mut Window) -> bool {
+        let Some(cache) = self.cache else {
+            return false;
+        };
+        let paths = cache.paths.borrow();
+        let Some((origin, made)) = paths.get(&self.key) else {
+            return false;
+        };
+        let Some(path) = made.get(self.next) else {
+            return false;
+        };
+        self.next += 1;
+        if let Some(path) = path {
+            window.paint_prepared_path(path, Self::origin(view) - *origin);
+        }
+        true
+    }
+
+    fn paint<E>(
+        &mut self,
+        path: Result<gpui::Path, E>,
+        color: Hsla,
+        view: &View,
+        window: &mut Window,
+    ) {
+        let Some(cache) = self.cache else {
+            if let Ok(path) = path {
+                window.paint_path(path, color);
+            }
+            return;
+        };
+        let prepared = path.ok().map(|path| window.prepare_path(path, color));
+        if let Some(prepared) = &prepared {
+            window.paint_prepared_path(prepared, point(px(0.0), px(0.0)));
+        }
+        self.next += 1;
+        cache
+            .paths
+            .borrow_mut()
+            .entry(self.key)
+            .or_insert_with(|| (Self::origin(view), Vec::new()))
+            .1
+            .push(prepared);
+    }
+}
+
+fn fill_poly(view: &View, pts: &[Point], color: Rgba, pen: &mut Pen, window: &mut Window) {
+    if pts.len() < 3 || pen.reused(view, window) {
         return;
     }
     let mut path_builder = PathBuilder::fill();
@@ -69,13 +147,18 @@ fn fill_poly(view: &View, pts: &[Point], color: Rgba, window: &mut Window) {
         path_builder.line_to(view.to_screen(*point));
     }
     path_builder.close();
-    if let Ok(path) = path_builder.build() {
-        window.paint_path(path, hsla(color));
-    }
+    pen.paint(path_builder.build(), hsla(color), view, window);
 }
 
-fn stroke_poly(view: &View, pts: &[Point], closed: bool, stroke: &Stroke, window: &mut Window) {
-    if pts.len() < 2 {
+fn stroke_poly(
+    view: &View,
+    pts: &[Point],
+    closed: bool,
+    stroke: &Stroke,
+    pen: &mut Pen,
+    window: &mut Window,
+) {
+    if pts.len() < 2 || pen.reused(view, window) {
         return;
     }
     let w = (stroke.width * view.zoom).max(0.75);
@@ -90,9 +173,7 @@ fn stroke_poly(view: &View, pts: &[Point], closed: bool, stroke: &Stroke, window
     if closed {
         path_builder.close();
     }
-    if let Ok(path) = path_builder.build() {
-        window.paint_path(path, hsla(stroke.color));
-    }
+    pen.paint(path_builder.build(), hsla(stroke.color), view, window);
 }
 
 fn extent(prim: &Prim) -> Rect {
@@ -115,13 +196,31 @@ const GREEK_BELOW_PX: f32 = 5.5;
 /// Strokes are at least 0.75 pixels wide so hairlines stay visible when zoomed out. Text under 5.5 pixels on
 /// screen is drawn as a faint placeholder bar instead of shaped text.
 pub fn paint(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
+    paint_with(prims, view, None, window, cx);
+}
+
+/// [`paint`], taking the paths of `prims` from `paths` when it holds them, shifted to `view`.
+pub fn paint_with(
+    prims: &[Prim],
+    view: &View,
+    paths: Option<&PathCache>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let paths = paths.filter(|cache| cache.zoom == view.zoom);
+    if let Some(cache) = paths {
+        if cache.scale.get() != window.scale_factor() {
+            cache.scale.set(window.scale_factor());
+            cache.paths.borrow_mut().clear();
+        }
+    }
     let mut rest = prims;
     loop {
         let at = rest
             .iter()
             .position(|p| matches!(p, Prim::Clip(Some(_))))
             .unwrap_or(rest.len());
-        paint_unclipped(&rest[..at], view, window, cx);
+        paint_unclipped(&rest[..at], view, paths, window, cx);
         let Some(Prim::Clip(Some(rect))) = rest.get(at) else {
             return;
         };
@@ -129,14 +228,20 @@ pub fn paint(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
         let end = crate::render::scene::clip_end(inner);
         let bounds = view.rect(*rect);
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
-            paint(&inner[..end], view, window, cx)
+            paint_with(&inner[..end], view, paths, window, cx)
         });
         rest = inner.get(end + 1..).unwrap_or_default();
     }
 }
 
 /// Paints `prims`, which hold no clip, in [`layers`].
-fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
+fn paint_unclipped(
+    prims: &[Prim],
+    view: &View,
+    paths: Option<&PathCache>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let mask = window.content_mask().bounds;
     let tl = view.to_diagram(mask.origin);
     let br = view.to_diagram(mask.bottom_right());
@@ -151,7 +256,7 @@ fn paint_unclipped(prims: &[Prim], view: &View, window: &mut Window, cx: &mut Ap
         };
         window.paint_layer(|window| {
             for prim in run {
-                paint_prim(prim, view, window, cx);
+                paint_prim(prim, view, paths, window, cx);
             }
         });
     }
@@ -231,7 +336,18 @@ fn layers(prims: &[&Prim], view: &View, mask: Bounds<Pixels>) -> Vec<std::ops::R
 }
 
 /// Paints one primitive that holds no clip.
-fn paint_prim(prim: &Prim, view: &View, window: &mut Window, cx: &mut App) {
+fn paint_prim(
+    prim: &Prim,
+    view: &View,
+    paths: Option<&PathCache>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let pen = &mut Pen {
+        cache: paths,
+        key: std::ptr::from_ref(prim).addr(),
+        next: 0,
+    };
     // A paint call that fails leaves its piece blank for one frame; the next frame tries again.
     match prim {
         Prim::Rect {
@@ -262,7 +378,7 @@ fn paint_prim(prim: &Prim, view: &View, window: &mut Window, cx: &mut App) {
                     Point::new(r.right(), r.bottom()),
                     Point::new(r.x, r.bottom()),
                 ];
-                stroke_poly(view, &pts, true, dashed, window);
+                stroke_poly(view, &pts, true, dashed, pen, window);
             } else {
                 let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());
                 window.paint_quad(quad(
@@ -294,10 +410,10 @@ fn paint_prim(prim: &Prim, view: &View, window: &mut Window, cx: &mut App) {
             } else {
                 let pts = ellipse_pts(*r);
                 if let Some(fill) = fill {
-                    fill_poly(view, &pts, *fill, window);
+                    fill_poly(view, &pts, *fill, pen, window);
                 }
                 if let Some(stroke) = stroke {
-                    stroke_poly(view, &pts, true, stroke, window);
+                    stroke_poly(view, &pts, true, stroke, pen, window);
                 }
             }
         }
@@ -308,10 +424,10 @@ fn paint_prim(prim: &Prim, view: &View, window: &mut Window, cx: &mut App) {
             stroke,
         } => {
             if let Some(fill) = fill {
-                fill_poly(view, pts, *fill, window);
+                fill_poly(view, pts, *fill, pen, window);
             }
             if let Some(stroke) = stroke {
-                stroke_poly(view, pts, *closed, stroke, window);
+                stroke_poly(view, pts, *closed, stroke, pen, window);
             }
         }
         Prim::Image { r, icon } => paint_icon(view, *r, icon, window),

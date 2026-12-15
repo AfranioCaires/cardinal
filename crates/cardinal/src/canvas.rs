@@ -201,6 +201,7 @@ impl Workspace {
             oy: doc.oy,
             zoom: doc.zoom,
             background,
+            paths: None,
         };
         let selection = layer::Sheet {
             prims: self.selection_prims(doc, tokens, key),
@@ -208,6 +209,7 @@ impl Workspace {
             ox: sheet.ox,
             oy: sheet.oy,
             zoom: sheet.zoom,
+            paths: None,
         };
         let scene_layer = layer::layer_for(self.scene_layer.as_ref(), sheet, cx);
         self.scene_layer = Some(scene_layer.clone());

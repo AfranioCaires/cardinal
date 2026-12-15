@@ -22,6 +22,7 @@ use gpui::{
 
 use gpui_component::menu::{ContextMenuExt as _, PopupMenuItem};
 
+use super::moving::Travel;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
@@ -80,10 +81,19 @@ thread_local! {
 
 /// The outline of the active diagram, computed again only when the document, its revision or its model changed.
 ///
-/// With `plain` its lines take their plain routes: while the selection moves the revision changes on every frame,
-/// and routing the whole diagram each time took 6 ms of every frame of flowchart-800.
-fn outline(doc: &crate::doc::Document, plain: bool) -> (Option<Rect>, Rc<Vec<Rect>>) {
-    let key = (doc.id, doc.rev, doc.active_model.0.clone(), plain);
+/// While the selection moves the revision changes on every frame, so the extent comes from `travel`, the move's
+/// split of the diagram: measuring the whole of flowchart-800 took 6 ms of every frame with its lines routed, and
+/// 3.9 ms on their plain routes.
+fn outline(
+    doc: &crate::doc::Document,
+    travel: Option<(&Travel, cardinal_core::Point)>,
+) -> (Option<Rect>, Rc<Vec<Rect>>) {
+    let key = (
+        doc.id,
+        doc.rev,
+        doc.active_model.0.clone(),
+        travel.is_some(),
+    );
     OUTLINE.with(|o| {
         let mut ref_mut = o.borrow_mut();
         if let Some(hit) = ref_mut.as_ref().filter(|h| h.key == key) {
@@ -101,10 +111,9 @@ fn outline(doc: &crate::doc::Document, plain: bool) -> (Option<Rect>, Rc<Vec<Rec
             })
             .map(layout::drawn_bounds)
             .collect();
-        let extent = if plain {
-            cardinal_core::route::unrouted(|| layout::extent(diagram))
-        } else {
-            layout::extent(diagram)
+        let extent = match travel {
+            Some((travel, moved)) => travel.extent(diagram, moved),
+            None => layout::extent(diagram),
         };
         let made = Outline {
             key,
@@ -130,19 +139,23 @@ impl Workspace {
         ))
     }
 
-    /// Whether the selection is being moved, which changes the diagram on every frame.
-    fn moving(&self) -> bool {
-        matches!(
-            self.drag,
-            crate::workspace::Drag::Move { recorded: true, .. }
-        )
+    /// The split of the move of the selection in progress and how far it went, if one is.
+    fn travel(&self) -> Option<(&Travel, cardinal_core::Point)> {
+        match self.drag {
+            crate::workspace::Drag::Move {
+                recorded: true,
+                moved,
+                ..
+            } => Some((self.travel.as_ref()?, moved)),
+            _ => None,
+        }
     }
 
     fn minimap(&self) -> Option<Map> {
         if self.settings.hide_minimap {
             return None;
         }
-        let extent = outline(self.doc()?, self.moving()).0?;
+        let extent = outline(self.doc()?, self.travel()).0?;
         let view = self.viewport()?;
         Some(Map::new(extent.union(&view)))
     }
@@ -184,7 +197,7 @@ impl Workspace {
         shape.a *= 0.55;
         let mut wash = tokens.accent;
         wash.a = 0.1;
-        let rects = outline(doc, self.moving()).1;
+        let rects = outline(doc, self.travel()).1;
         let shapes = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {

@@ -21,6 +21,8 @@ pub(crate) struct Sheet {
     pub oy: f32,
     pub zoom: f32,
     pub background: Option<(crate::io::Background, Rgba)>,
+    /// The paths of `prims` binned once, for a sheet that is painted again shifted on every frame.
+    pub paths: Option<Rc<paint::PathCache>>,
 }
 
 impl Sheet {
@@ -81,7 +83,7 @@ impl Render for SceneLayer {
                             super::paint_background(background, &view, bounds, color, window)
                         });
                     }
-                    paint::paint(&sheet.prims, &view, window, cx);
+                    paint::paint_with(&sheet.prims, &view, sheet.paths.as_deref(), window, cx);
                 });
             },
         )
@@ -101,6 +103,7 @@ mod tests {
             oy: 20.0,
             zoom: 1.0,
             background: Some((Background::Dots, gpui::rgb(0x808080))),
+            paths: None,
         }
     }
 

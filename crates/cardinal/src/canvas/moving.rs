@@ -2,7 +2,8 @@
 //!
 //! On the first step of a move the scene splits into what stays, what the move carries and what it reshapes
 //! ([`cardinal_core::layout::move_reach`]). Each frame then replays what stays, paints what is carried shifted by
-//! the distance moved, and builds only what is reshaped, its lines on their plain routes. Releasing the move builds
+//! the distance moved, its paths binned on the first frame and only moved after, and builds only what is reshaped,
+//! its lines on their plain routes. Releasing the move builds
 //! the whole scene again.
 
 use std::collections::HashSet;
@@ -10,10 +11,11 @@ use std::rc::Rc;
 
 use cardinal_core::layout;
 use cardinal_core::project::ModelId;
-use cardinal_core::ElementId;
+use cardinal_core::{Diagram, ElementId, Point, Rect};
 use gpui::{App, Entity};
 
 use super::layer::{self, SceneLayer, Sheet};
+use crate::render::paint;
 use crate::render::scene::{self, Prim};
 use crate::theme::Tokens;
 use crate::workspace::{Drag, Workspace};
@@ -31,11 +33,37 @@ pub(crate) struct Travel {
     carried: Rc<Vec<Prim>>,
     /// The outlines of the selection and the lock badges of what is carried, where they were before the move.
     outlines: Rc<Vec<Prim>>,
+    /// The paths of `carried` and of `outlines`, binned on the first frame and shifted on the next ones.
+    paths: [Rc<paint::PathCache>; 2],
     /// What is drawn again on every frame.
     reshaped: HashSet<ElementId>,
+    /// The extents, lines on their plain routes, of what stays and of what is carried, where they were before the
+    /// move.
+    extents: (Option<Rect>, Option<Rect>),
     /// The scene of a move that reshapes nothing, kept so its layer is reused.
     nothing: Rc<Vec<Prim>>,
     layers: Vec<Entity<SceneLayer>>,
+}
+
+impl Travel {
+    /// The extent of `diagram` once the move has taken what it carries by `moved`, its lines on their plain routes:
+    /// what [`layout::extent`] gives under [`cardinal_core::route::unrouted`], without measuring what did not change.
+    pub(crate) fn extent(&self, diagram: &Diagram, moved: Point) -> Option<Rect> {
+        let (still, carried) = self.extents;
+        let carried = carried.map(|rect| rect.translate(moved.x, moved.y));
+        let reshaped = cardinal_core::route::unrouted(|| {
+            diagram
+                .elements
+                .iter()
+                .filter(|element| self.reshaped.contains(&element.id))
+                .map(|element| layout::element_rect(diagram, element))
+                .reduce(|sum, rect| sum.union(&rect))
+        });
+        [still, carried, reshaped]
+            .into_iter()
+            .flatten()
+            .reduce(|sum, rect| sum.union(&rect))
+    }
 }
 
 impl Workspace {
@@ -70,6 +98,22 @@ impl Workspace {
         outlines.extend(cardinal_core::route::with_routes(&doc.diagram, || {
             super::overlay::outlines(doc, &tokens)
         }));
+        let extents = cardinal_core::route::unrouted(|| {
+            let (mut still, mut carried) = (None, None);
+            for element in &doc.diagram.elements {
+                if reach.reshaped.contains(&element.id) {
+                    continue;
+                }
+                let rect = layout::element_rect(&doc.diagram, element);
+                let extent = if reach.carried.contains(&element.id) {
+                    &mut carried
+                } else {
+                    &mut still
+                };
+                *extent = Some(extent.map_or(rect, |sum: Rect| sum.union(&rect)));
+            }
+            (still, carried)
+        });
         self.travel = Some(Travel {
             doc: doc.id,
             model: doc.active_model.clone(),
@@ -78,7 +122,12 @@ impl Workspace {
             still: Rc::new(still),
             carried: Rc::new(carried),
             outlines: Rc::new(outlines),
+            paths: [
+                Rc::new(paint::PathCache::new(doc.zoom)),
+                Rc::new(paint::PathCache::new(doc.zoom)),
+            ],
             reshaped: reach.reshaped,
+            extents,
             nothing: Rc::new(Vec::new()),
             layers: Vec::new(),
         });
@@ -137,15 +186,23 @@ impl Workspace {
             oy: doc.oy + dy * doc.zoom,
             zoom: doc.zoom,
             background: None,
+            paths: None,
         };
+        let [carried_paths, outline_paths] = travel.paths.clone();
         let sheets = [
             Sheet {
                 background,
                 ..at(&travel.still, 0.0, 0.0)
             },
             at(&reshaped, 0.0, 0.0),
-            at(&travel.carried, moved.x, moved.y),
-            at(&travel.outlines, moved.x, moved.y),
+            Sheet {
+                paths: Some(carried_paths),
+                ..at(&travel.carried, moved.x, moved.y)
+            },
+            Sheet {
+                paths: Some(outline_paths),
+                ..at(&travel.outlines, moved.x, moved.y)
+            },
         ];
         let travel = self.travel.as_mut()?;
         let layers: Vec<Entity<SceneLayer>> = sheets
