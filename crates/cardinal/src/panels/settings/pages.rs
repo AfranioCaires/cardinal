@@ -530,13 +530,7 @@ impl Workspace {
                 tokens,
                 tr!("settings.a11y.group_colors"),
                 vec![
-                    row(
-                        tokens,
-                        tr!("settings.a11y.vision"),
-                        (!access.color_vision.is_standard())
-                            .then_some(tr!("settings.a11y.vision_hint")),
-                        vision,
-                    ),
+                    row(tokens, tr!("settings.a11y.vision"), None, vision),
                     row(tokens, tr!("settings.a11y.contrast"), None, contrast),
                 ],
             ),
@@ -549,18 +543,8 @@ impl Workspace {
                 tokens,
                 tr!("settings.a11y.group_size"),
                 vec![
-                    row(
-                        tokens,
-                        tr!("settings.a11y.thick_lines"),
-                        Some(tr!("settings.a11y.thick_lines_hint")),
-                        thick,
-                    ),
-                    row(
-                        tokens,
-                        tr!("settings.a11y.focus_ring"),
-                        Some(tr!("settings.a11y.focus_ring_hint")),
-                        ring,
-                    ),
+                    row(tokens, tr!("settings.a11y.thick_lines"), None, thick),
+                    row(tokens, tr!("settings.a11y.focus_ring"), None, ring),
                 ],
             ),
         ])
@@ -615,7 +599,7 @@ impl Workspace {
                     row(
                         tokens,
                         tr!("settings.rail"),
-                        Some(tr!("settings.rail_hint")),
+                        None,
                         self.rail_mode_picker(tokens, "settings-rail", cx),
                     ),
                 ],

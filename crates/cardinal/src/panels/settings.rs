@@ -83,28 +83,11 @@ impl Page {
         }
     }
 
-    /// The page this one sits under in the sidebar, if it is a sub-page.
-    fn parent(self) -> Option<Page> {
-        match self {
-            Page::Presentations => Some(Page::Editing),
-            _ => None,
-        }
-    }
-
-    /// The pages the sidebar lists while `self` is open: a sub-page shows only while it or its parent is open.
-    fn listed(self) -> Vec<Page> {
-        Page::ALL
-            .into_iter()
-            .filter(|p| p.parent().is_none_or(|parent| self == *p || self == parent))
-            .collect()
-    }
-
     /// The page `delta` places after this one in the sidebar, stopping at the ends.
     fn step(self, delta: isize) -> Page {
-        let listed = self.listed();
-        let at = listed.iter().position(|p| *p == self).unwrap_or(0) as isize;
-        let last = listed.len() as isize - 1;
-        listed
+        let at = Page::ALL.iter().position(|p| *p == self).unwrap_or(0) as isize;
+        let last = Page::ALL.len() as isize - 1;
+        Page::ALL
             .get((at + delta).clamp(0, last) as usize)
             .copied()
             .unwrap_or(self)
@@ -163,8 +146,7 @@ impl Workspace {
         let ring = cx.theme().ring;
         let nav_focused =
             self.settings_focus.is_focused(window) && window.last_input_was_keyboard();
-        let nav: Vec<_> = current
-            .listed()
+        let nav: Vec<_> = Page::ALL
             .into_iter()
             .map(|p| {
                 let on = p == current;
@@ -370,13 +352,10 @@ mod tests {
     }
 
     #[test]
-    fn presentations_is_listed_only_while_editing_or_presentations_is_open() {
-        assert!(!Page::Appearance.listed().contains(&Page::Presentations));
-        assert!(Page::Editing.listed().contains(&Page::Presentations));
-        assert!(Page::Presentations.listed().contains(&Page::Presentations));
+    fn the_sidebar_steps_through_every_page_in_order() {
         assert_eq!(Page::Accessibility.step(1), Page::Editing);
         assert_eq!(Page::Editing.step(1), Page::Presentations);
-        assert_eq!(Page::Files.step(-1), Page::Editing);
+        assert_eq!(Page::Files.step(-1), Page::Presentations);
     }
 
     #[gpui::test]
