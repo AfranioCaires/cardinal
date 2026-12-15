@@ -75,6 +75,62 @@ pub fn move_elements(diagram: &mut Diagram, ids: &[ElementId], dx: f32, dy: f32)
     }
 }
 
+/// How moving `ids` with [`move_elements`] changes the drawing of the diagram.
+#[derive(Debug, Default, PartialEq)]
+pub struct MoveReach {
+    /// Elements whose whole drawing travels with the move, unchanged in shape.
+    pub carried: HashSet<ElementId>,
+    /// Elements that stay but are drawn differently: lines with one moved end and their cardinality labels, and the
+    /// groups and containers fitted around moved members.
+    pub reshaped: HashSet<ElementId>,
+}
+
+/// What moving `ids` carries along and what it reshapes. Everything else is drawn as before.
+pub fn move_reach(diagram: &Diagram, ids: &[ElementId]) -> MoveReach {
+    let mut moved: Vec<ElementId> = ids.to_vec();
+    moved.extend(diagram.held_by(ids));
+    let mut set: HashSet<ElementId> = moved.iter().copied().collect();
+    set.extend(diagram.descendants(&moved));
+    let mut reach = MoveReach::default();
+    for element in &diagram.elements {
+        if let Some(line) = element.line() {
+            let ends = [line.a.element, line.line_end.element];
+            let attached = ends.iter().flatten().count();
+            let inside = ends.iter().flatten().filter(|id| set.contains(id)).count();
+            if inside == attached && (inside > 0 || set.contains(&element.id)) {
+                reach.carried.insert(element.id);
+            } else if inside > 0 || set.contains(&element.id) {
+                reach.reshaped.insert(element.id);
+            }
+        } else if !matches!(element.kind, ElementKind::Cardinality(_)) && set.contains(&element.id)
+        {
+            reach.carried.insert(element.id);
+        }
+    }
+    for element in &diagram.elements {
+        let ElementKind::Cardinality(card_label) = &element.kind else {
+            continue;
+        };
+        let line = card_label.line;
+        let follows = |within: &HashSet<ElementId>| line.is_some_and(|l| within.contains(&l));
+        if follows(&reach.carried) && (!card_label.manual || set.contains(&element.id)) {
+            reach.carried.insert(element.id);
+        } else if follows(&reach.carried) || follows(&reach.reshaped) {
+            reach.reshaped.insert(element.id);
+        } else if set.contains(&element.id) {
+            reach.carried.insert(element.id);
+        }
+    }
+    let around: Vec<ElementId> = reach
+        .carried
+        .iter()
+        .flat_map(|id| diagram.owner_path(*id).into_iter().skip(1))
+        .filter(|id| !reach.carried.contains(id))
+        .collect();
+    reach.reshaped.extend(around);
+    reach
+}
+
 /// Expands `ids` to everything that must travel with them (copy, delete preview).
 ///
 /// Adds children, held elements, lines whose both ends are inside, then the cardinality labels of

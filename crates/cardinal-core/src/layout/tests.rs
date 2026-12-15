@@ -127,3 +127,69 @@ fn an_elbow_line_leaves_along_the_flow_of_a_diagram_laid_out_from_text() {
     assert!((down[0].x - down[1].x).abs() < 0.5, "{down:?}");
     assert!((down[0].y - 50.0).abs() < 0.5, "{down:?}");
 }
+
+fn joined(diagram: &mut Diagram, source: ElementId, target: ElementId) -> ElementId {
+    diagram.add(
+        ElementKind::Line(Line {
+            a: LineEnd {
+                element: Some(source),
+                ..Default::default()
+            },
+            line_end: LineEnd {
+                element: Some(target),
+                ..Default::default()
+            },
+            ..Line::default()
+        }),
+        Rect::default(),
+        "",
+    )
+}
+
+#[test]
+fn a_move_carries_lines_between_moved_shapes_and_reshapes_lines_to_shapes_that_stay() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+    let shape = |d: &mut Diagram, x: f32| {
+        d.add(
+            ElementKind::Shape {
+                shape: "rect".into(),
+            },
+            Rect::new(x, 0.0, 100.0, 60.0),
+            "",
+        )
+    };
+    let (first, second, still) = (
+        shape(&mut diagram, 0.0),
+        shape(&mut diagram, 200.0),
+        shape(&mut diagram, 400.0),
+    );
+    let inside = joined(&mut diagram, first, second);
+    let outward = joined(&mut diagram, second, still);
+    let away = joined(&mut diagram, still, still);
+    let reach = move_reach(&diagram, &[first, second]);
+    assert_eq!(reach.carried, [first, second, inside].into_iter().collect());
+    assert_eq!(reach.reshaped, [outward].into_iter().collect());
+    assert!(!reach.carried.contains(&away) && !reach.reshaped.contains(&away));
+}
+
+#[test]
+fn a_move_reshapes_the_group_around_a_moved_member() {
+    let mut diagram = Diagram::new(DiagramKind::Free, "t");
+    let shape = |d: &mut Diagram, x: f32| {
+        d.add(
+            ElementKind::Shape {
+                shape: "rect".into(),
+            },
+            Rect::new(x, 0.0, 100.0, 60.0),
+            "",
+        )
+    };
+    let (member, other) = (shape(&mut diagram, 0.0), shape(&mut diagram, 200.0));
+    let group = diagram.group(&[member, other]).unwrap();
+    let reach = move_reach(&diagram, &[member]);
+    assert_eq!(reach.carried, [member].into_iter().collect());
+    assert_eq!(reach.reshaped, [group].into_iter().collect());
+    let whole = move_reach(&diagram, &[group]);
+    assert_eq!(whole.carried, [group, member, other].into_iter().collect());
+    assert!(whole.reshaped.is_empty());
+}

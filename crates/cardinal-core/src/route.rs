@@ -42,7 +42,10 @@ pub(super) type Routes = Rc<HashMap<ElementId, Vec<Point>>>;
 
 thread_local! {
     static CACHE: RefCell<Vec<(u64, Routes)>> = const { RefCell::new(Vec::new()) };
-    static PINNED: RefCell<Option<(usize, Routes)>> = const { RefCell::new(None) };
+    /// The diagram a [`with_routes`] call is running on, and its routes once a line has asked for them.
+    static PINNED: RefCell<Option<(usize, Option<Routes>)>> = const { RefCell::new(None) };
+    /// Set while [`unrouted`] runs.
+    static UNROUTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static MEMO: RefCell<Option<(usize, HashMap<ElementId, Vec<Point>>)>> = const { RefCell::new(None) };
 }
 
@@ -174,19 +177,40 @@ pub fn lookup(diagram: &Diagram, le: &Element) -> Option<Vec<Point>> {
     }
     ends(le.line()?)?;
     let here = diagram as *const Diagram as usize;
-    let pinned = PINNED.with(|p| {
-        p.borrow()
-            .as_ref()
-            .filter(|(at, _)| *at == here)
-            .map(|(_, r)| r.clone())
-    });
-    pinned
-        .unwrap_or_else(|| routes_for(diagram))
-        .get(&le.id)
-        .cloned()
+    if UNROUTED.get() {
+        return None;
+    }
+    let pinned = PINNED.with(|p| p.borrow().as_ref().is_some_and(|(at, _)| *at == here));
+    let routes = if pinned {
+        let held = PINNED.with(|p| p.borrow().as_ref().and_then(|(_, r)| r.clone()));
+        held.unwrap_or_else(|| {
+            let routes = routes_for(diagram);
+            PINNED.with(|p| {
+                if let Some((_, held)) = p.borrow_mut().as_mut() {
+                    *held = Some(routes.clone());
+                }
+            });
+            routes
+        })
+    } else {
+        routes_for(diagram)
+    };
+    routes.get(&le.id).cloned()
 }
 
-/// Runs `run` with the routes of `diagram` computed once and shared by every [`crate::layout::route`] call inside.
+/// Runs `run` with every line taking its plain route, as if the router left it alone.
+///
+/// For a gesture that changes the diagram on every frame and only shows lines until it ends: routing the whole
+/// diagram again on each frame costs far more than drawing the lines it moves.
+pub fn unrouted<R>(run: impl FnOnce() -> R) -> R {
+    let before = UNROUTED.replace(true);
+    let out = run();
+    UNROUTED.set(before);
+    out
+}
+
+/// Runs `run` with the routes of `diagram` computed at most once, when a [`crate::layout::route`] call inside first
+/// needs them, and shared by every later one.
 ///
 /// Call sites that route many lines in a row (hit testing, painting) should wrap
 /// the loop. Nesting is allowed and the previous pin is restored afterwards.
@@ -197,8 +221,7 @@ pub fn with_routes<R>(diagram: &Diagram, run: impl FnOnce() -> R) -> R {
         return run();
     }
     let memo_before = MEMO.with(|m| m.replace(Some((here, HashMap::new()))));
-    let pin_before =
-        routed(diagram.kind).then(|| PINNED.with(|p| p.replace(Some((here, routes_for(diagram))))));
+    let pin_before = routed(diagram.kind).then(|| PINNED.with(|p| p.replace(Some((here, None)))));
     let out = run();
     if let Some(before) = pin_before {
         PINNED.with(|p| *p.borrow_mut() = before);

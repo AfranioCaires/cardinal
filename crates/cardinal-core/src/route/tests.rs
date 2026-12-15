@@ -140,3 +140,38 @@ fn elbow_lines_with_a_clear_way_and_tree_kinds_are_left_alone() {
     let line = elbow(&mut diagram, source, target);
     assert!(lookup(&diagram, diagram.get(line).unwrap()).is_none());
 }
+
+#[test]
+fn an_unrouted_line_takes_its_plain_way_through_what_blocks_it() {
+    let mut diagram = Diagram::new(DiagramKind::Logical, "t");
+    let source = table(&mut diagram, 0.0, 0.0);
+    let _mid = table(&mut diagram, 250.0, 0.0);
+    let target = table(&mut diagram, 500.0, 0.0);
+    let line = link(&mut diagram, source, target);
+    let element = diagram.get(line).unwrap();
+    assert!(crate::layout::route(&diagram, element).len() > 2);
+    assert!(unrouted(|| lookup(&diagram, element)).is_none());
+    assert_eq!(
+        unrouted(|| crate::layout::route(&diagram, element)).len(),
+        2
+    );
+    assert!(lookup(&diagram, element).is_some());
+}
+
+#[test]
+fn routes_pinned_by_with_routes_are_computed_once_a_line_asks() {
+    let mut diagram = Diagram::new(DiagramKind::Logical, "t");
+    let source = table(&mut diagram, 0.0, 0.0);
+    let _mid = table(&mut diagram, 250.0, 0.0);
+    let target = table(&mut diagram, 500.0, 0.0);
+    let line = link(&mut diagram, source, target);
+    let element = diagram.get(line).unwrap();
+    let held = || PINNED.with(|p| p.borrow().as_ref().map(|(_, routes)| routes.is_some()));
+    with_routes(&diagram, || {
+        assert_eq!(held(), Some(false));
+        let first = lookup(&diagram, element);
+        assert_eq!(held(), Some(true));
+        assert_eq!(first, lookup(&diagram, element));
+    });
+    assert_eq!(held(), None);
+}

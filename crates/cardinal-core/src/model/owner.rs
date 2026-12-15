@@ -107,14 +107,15 @@ impl Diagram {
     /// The elements below `ids` at any depth through [`Element::parent`] (labels, attributes and their parts), without
     /// `ids` themselves: what moves along when `ids` move.
     pub fn descendants(&self, ids: &[ElementId]) -> HashSet<ElementId> {
+        let given: HashSet<ElementId> = ids.iter().copied().collect();
         let mut out: HashSet<ElementId> = HashSet::new();
         loop {
             let before = out.len();
             for element in &self.elements {
                 let under = element
                     .parent
-                    .is_some_and(|p| ids.contains(&p) || out.contains(&p));
-                if under && !ids.contains(&element.id) {
+                    .is_some_and(|p| given.contains(&p) || out.contains(&p));
+                if under && !given.contains(&element.id) {
                     out.insert(element.id);
                 }
             }
@@ -127,7 +128,8 @@ impl Diagram {
 
     /// Everything that `ids` hold, directly or through nested groups and containers, without `ids` themselves.
     pub fn held_by(&self, ids: &[ElementId]) -> Vec<ElementId> {
-        let mut set: HashSet<ElementId> = ids.iter().copied().collect();
+        let given: HashSet<ElementId> = ids.iter().copied().collect();
+        let mut set = given.clone();
         loop {
             let before = set.len();
             for element in &self.elements {
@@ -141,7 +143,7 @@ impl Diagram {
         }
         self.elements
             .iter()
-            .filter(|e| set.contains(&e.id) && !ids.contains(&e.id))
+            .filter(|e| set.contains(&e.id) && !given.contains(&e.id))
             .map(|e| e.id)
             .collect()
     }
