@@ -246,7 +246,7 @@ impl Workspace {
                 .child(glyph)
                 .tooltip(tip),
             Look::Row => base
-                .h(px(30.0))
+                .h(ui::height(ui::Control::ListRow))
                 .px(px(SPACE_6))
                 .gap(px(SPACE_10))
                 .child(glyph)
@@ -376,7 +376,7 @@ impl Workspace {
                 let color = if open { tokens.text } else { tokens.text_muted };
                 ui::plain_button("rail-project")
                     .w_full()
-                    .h(px(30.0))
+                    .h(ui::height(ui::Control::ListRow))
                     .px(px(SPACE_6))
                     .gap(px(SPACE_10))
                     .flex()
