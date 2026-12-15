@@ -250,14 +250,9 @@ fn open(workspace: &mut Workspace, id: &str, cx: &mut Context<Workspace>) {
     }
 }
 
-/// Selects everything and moves it 40 by 30 pixels through the canvas's pointer handlers, then releases the button
-/// when `drop`, or keeps it held. Snapping is off, as with Alt held, so both end at the same place.
-fn move_all(
-    workspace: &mut Workspace,
-    drop: bool,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
+/// Selects everything and moves it halfway, 20 by 15 pixels, through the canvas's pointer handlers, from the
+/// canvas's center. Snapping is off, as with Alt held, so the held and the dropped move end at the same place.
+fn begin_move(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     workspace.select_all(cx);
     let from = workspace.canvas_bounds.get().center();
     workspace.drag = crate::workspace::Drag::Move {
@@ -266,13 +261,19 @@ fn move_all(
         recorded: false,
         then_pick: None,
     };
-    let to = from + point(px(40.0), px(30.0));
-    let step = gpui::MouseMoveEvent {
-        position: to,
-        pressed_button: Some(gpui::MouseButton::Left),
-        modifiers: gpui::Modifiers::alt(),
-    };
-    workspace.mouse_move(&step, window, cx);
+    pointer_to(workspace, from + point(px(20.0), px(15.0)), window, cx);
+}
+
+/// Takes the move of [`begin_move`] the rest of the way, 40 by 30 pixels from where it began, so that the frame
+/// paints what was painted halfway shifted. Releases the button when `drop`, or keeps it held.
+fn move_all(
+    workspace: &mut Workspace,
+    drop: bool,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let to = workspace.canvas_bounds.get().center() + point(px(40.0), px(30.0));
+    pointer_to(workspace, to, window, cx);
     if drop {
         let release = gpui::MouseUpEvent {
             button: gpui::MouseButton::Left,
@@ -282,6 +283,21 @@ fn move_all(
         };
         workspace.mouse_up(&release, window, cx);
     }
+    cx.notify();
+}
+
+fn pointer_to(
+    workspace: &mut Workspace,
+    to: gpui::Point<gpui::Pixels>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let step = gpui::MouseMoveEvent {
+        position: to,
+        pressed_button: Some(gpui::MouseButton::Left),
+        modifiers: gpui::Modifiers::alt(),
+    };
+    workspace.mouse_move(&step, window, cx);
     cx.notify();
 }
 
@@ -805,9 +821,11 @@ fn shots(name: &str) -> Vec<Shot> {
         "storm" => vec![shot("storm", |ws, _, cx| open(ws, "EventStorming", cx))],
         "move" => vec![
             shot("move-held", |ws, _, cx| open(ws, "Delivery", cx))
-                .at(30, |ws, window, cx| move_all(ws, false, window, cx)),
+                .at(30, begin_move)
+                .at(40, |ws, window, cx| move_all(ws, false, window, cx)),
             shot("move-dropped", |ws, _, cx| open(ws, "Delivery", cx))
-                .at(30, |ws, window, cx| move_all(ws, true, window, cx)),
+                .at(30, begin_move)
+                .at(40, |ws, window, cx| move_all(ws, true, window, cx)),
         ],
         "rail-overflow" => vec![shot("rail-overflow", |ws, window, cx| {
             open(ws, "EventStorming", cx);
