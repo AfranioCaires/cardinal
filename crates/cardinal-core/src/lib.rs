@@ -52,6 +52,8 @@ pub mod icon_search;
 /// What each diagram kind means: its family, line presets, routing and how its trees branch.
 pub mod kinds;
 pub mod layout;
+/// Level of detail: bands of zoom, the sizes below which detail is dropped, and simplifying strokes.
+pub mod lod;
 /// Three-way merge of two versions of a project that share a base.
 pub mod merge;
 pub mod mind;
