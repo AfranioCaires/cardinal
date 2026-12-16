@@ -9,8 +9,10 @@ use crate::geom::Point;
 
 /// Below this many pixels on screen an element is drawn as one rectangle of its color.
 pub const TINY_PX: f32 = 4.0;
-/// Below this many pixels on screen an element is drawn without its text and icons.
+/// Below this many pixels on screen an element is drawn without its icons.
 pub const SMALL_PX: f32 = 24.0;
+/// Text whose font is smaller than this many pixels on screen is not drawn.
+pub const TEXT_PX: f32 = 4.0;
 /// Below this many pixels on screen a picture is drawn as a rectangle of its color.
 pub const PICTURE_TINY_PX: f32 = 8.0;
 /// How far, in screen pixels, a simplified stroke may stray from the stroke drawn.

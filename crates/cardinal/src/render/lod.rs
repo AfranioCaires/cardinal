@@ -1,5 +1,5 @@
-//! The canvas's scene with less detail when zoomed out ([`cardinal_core::lod`]): elements too small to read keep
-//! their outline without text and icons, elements smaller still become one rectangle of their color, and long
+//! The canvas's scene with less detail when zoomed out ([`cardinal_core::lod`]): text too small to read is not
+//! drawn, small elements keep their outline without icons, elements smaller still become one rectangle of their color, and long
 //! strokes lose the points that would not move them by a fraction of a pixel.
 
 use cardinal_core::lod::{self, Band};
@@ -13,8 +13,10 @@ use super::scene::{Part, Prim, Stroke};
 pub struct Sizes {
     /// Below it an element is one rectangle.
     pub tiny: f32,
-    /// Below it an element has no text or icons.
+    /// Below it an element has no icons.
     pub small: f32,
+    /// Below it, as a font size on screen, text is not drawn.
+    pub text: f32,
 }
 
 impl Default for Sizes {
@@ -22,6 +24,7 @@ impl Default for Sizes {
         Self {
             tiny: lod::TINY_PX,
             small: lod::SMALL_PX,
+            text: lod::TEXT_PX,
         }
     }
 }
@@ -69,7 +72,8 @@ pub fn reduce(
             let small = size < sizes.small;
             for prim in piece {
                 match prim {
-                    Prim::Text(_) | Prim::Image { .. } if small => {}
+                    Prim::Text(text) if text.size * zoom < sizes.text => {}
+                    Prim::Image { .. } if small => {}
                     Prim::Path {
                         pts,
                         closed,
@@ -280,6 +284,30 @@ mod tests {
             }]
         ));
         assert_eq!(parts, vec![(ElementId(1), 0..1)]);
+    }
+
+    #[test]
+    fn a_short_label_keeps_its_text_while_it_can_be_read() {
+        let label = vec![Prim::Text(TextPrim {
+            rect: Rect::new(0.0, 0.0, 24.0, 16.0),
+            text: "Sim".into(),
+            size: 12.0,
+            bold: false,
+            italic: false,
+            mono: false,
+            family: None,
+            color: black(),
+            align: Align::Center,
+            runs: Vec::new(),
+        })];
+        let (out, _) = reduce(
+            &label,
+            &[(ElementId(1), 0..1)],
+            band(0.7),
+            Sizes::default(),
+            |_| true,
+        );
+        assert!(matches!(out.as_slice(), [Prim::Text(_)]));
     }
 
     #[test]
