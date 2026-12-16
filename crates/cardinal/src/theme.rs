@@ -15,7 +15,7 @@ use cardinal_core::palette;
 use cardinal_core::Color;
 use std::rc::Rc;
 
-use gpui::{rgb, App, Rgba, SharedString};
+use gpui::{px, rgb, App, Rgba, SharedString};
 use gpui_base::{set_reduce_motion_preference, Easing, ReduceMotionPreference, TooltipDefaults};
 use gpui_component::scroll::ScrollbarMode;
 use gpui_component::{MotionTokens, Theme, ThemeConfig, ThemeMode};
@@ -376,9 +376,9 @@ fn hex(color: Rgba) -> SharedString {
     .into()
 }
 
-/// The edge of a field and the off track of a switch: the diagram edge color moved until it reaches 3:1 against
-/// every surface a control sits on (WCAG 1.4.11), which `hairline_strong` does not.
-pub fn control_edge(tokens: &Tokens) -> Rgba {
+/// The off track of a switch: the diagram edge color moved until it reaches 3:1 against every surface a control
+/// sits on (WCAG 1.4.11), which `hairline_strong` does not.
+fn control_edge(tokens: &Tokens) -> Rgba {
     let edge = [tokens.panel, tokens.raised, tokens.recessed]
         .into_iter()
         .fold(to_color(tokens.edge), |edge, surface| {
@@ -447,8 +447,6 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.background = slot(tokens.panel);
     colors.foreground = slot(tokens.text);
     colors.border = slot(tokens.hairline_strong);
-    // The kit also tints an outlined button's hover from this slot, so it stays the hairline; fields draw their
-    // edge in `control_edge` through `ui::input`.
     colors.input = slot(tokens.hairline_strong);
     colors.ring = slot(tokens.accent);
     colors.caret = slot(tokens.accent);
@@ -508,7 +506,8 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.status_bar = slot(tokens.chrome);
     colors.status_bar_border = slot(tokens.hairline);
     colors.tab_bar = slot(tokens.chrome);
-    colors.tab_bar_segmented = slot(mix(tokens.text, tokens.panel, 0.1));
+    colors.tab_bar_segmented = slot(tokens.chrome);
+    colors.tab_bar_segmented_border = slot(tokens.hairline);
     colors.tab = slot(tokens.chrome);
     // `text_muted` is tuned for `panel`; on the darker `chrome` of Solarized light it falls under 4.5:1.
     colors.tab_foreground = slot(from_color(
@@ -581,11 +580,10 @@ fn focus_ring_color(tokens: &Tokens, access: &Accessibility) -> Rgba {
     }
 }
 
-/// The colors a widget built without a context reads: the keyboard focus ring and the edge of a field.
+/// The colors a widget built without a context reads: the keyboard focus ring.
 #[derive(Clone, Copy)]
 pub struct Live {
     pub ring: Rgba,
-    pub field_edge: Rgba,
 }
 
 thread_local! {
@@ -598,7 +596,6 @@ pub fn live() -> Live {
         let tokens = Tokens::light();
         Live {
             ring: tokens.accent,
-            field_edge: control_edge(&tokens),
         }
     })
 }
@@ -615,8 +612,22 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
     LIVE.with(|live| {
         live.set(Some(Live {
             ring: focus_ring_color(chosen, access),
-            field_edge: control_edge(chosen),
         }))
+    });
+    cx.set_global(gpui_component::tab::SegmentedStyle {
+        radius: px(Component::Segmented.radius()),
+        item_radius: px(Component::SegmentedItem.radius()),
+        item_height: px(crate::ui::Control::SegmentedItem.height()),
+        padding: px(tokens::SEGMENTED_PADDING),
+        border: px(tokens::BORDER),
+        text_size: px(TextRole::Code.style().size),
+        font_family: MONO_FONT,
+    });
+    cx.set_global(gpui_component::color_picker::ColorPickerField {
+        height: crate::ui::height(crate::ui::Control::Input),
+        padding: px(tokens::SPACE_8),
+        text_size: px(TextRole::Control.style().size),
+        line_height: px(TextRole::Control.style().line_height),
     });
     cx.set_global(gpui_component::menu::MenuItemHeight(crate::ui::height(
         crate::ui::Control::MenuItem,
@@ -945,7 +956,7 @@ mod tests {
     }
 
     #[test]
-    fn field_edges_and_switch_tracks_reach_3_to_1_on_every_surface() {
+    fn switch_tracks_reach_3_to_1_on_every_surface() {
         for (name, tokens) in every_variant() {
             let edge = control_edge(&tokens);
             for surface in [tokens.panel, tokens.raised, tokens.recessed] {

@@ -1,6 +1,6 @@
 use gpui::{
     Anchor, AnyElement, App, ElementId, Entity, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement, RenderOnce, SharedString,
+    InteractiveElement as _, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, TextAlign, Window, div, hsla,
     linear_color_stop, linear_gradient, prelude::FluentBuilder as _,
 };
@@ -21,6 +21,17 @@ use crate::{
     tooltip::{ManagedTooltipExt as _, Tooltip},
     v_flex,
 };
+
+/// The height, inset and text of the picker's hex field, set by the application so it matches its other fields.
+#[derive(Clone, Copy)]
+pub struct ColorPickerField {
+    pub height: Pixels,
+    pub padding: Pixels,
+    pub text_size: Pixels,
+    pub line_height: Pixels,
+}
+
+impl gpui::Global for ColorPickerField {}
 
 fn color_palettes() -> Vec<Vec<Hsla>> {
     use crate::theme::DEFAULT_COLORS;
@@ -175,6 +186,7 @@ impl ColorPicker {
             .child(
                 TabBar::new("mode")
                     .segmented()
+                    .small()
                     .selected_index(active_tab)
                     .on_click(move |ix: &usize, _, cx| {
                         tab_state.update(cx, |state, cx| state.set_active_tab(*ix, cx));
@@ -202,7 +214,18 @@ impl ColorPicker {
                                 .size_5()
                                 .rounded(cx.theme().radius),
                         )
-                        .child(Input::new(self.state.read(cx).hex_input()).small().px_2p5()),
+                        .child(match cx.try_global::<ColorPickerField>().copied() {
+                            Some(field) => gpui::Styled::h(
+                                Input::new(self.state.read(cx).hex_input()).small(),
+                                field.height,
+                            )
+                            .px(field.padding)
+                            .text_size(field.text_size)
+                            .line_height(field.line_height),
+                            None => Input::new(self.state.read(cx).hex_input())
+                                .small()
+                                .px_2p5(),
+                        }),
                 )
             })
     }

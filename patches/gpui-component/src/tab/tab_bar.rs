@@ -11,7 +11,7 @@ use rust_i18n::t;
 use smallvec::SmallVec;
 
 use super::{
-    Tab, TabVariant,
+    SegmentedStyle, Tab, TabVariant,
     tab::{FOLDER_TAB_GAP, FolderTabMetrics},
 };
 use crate::button::{Button, ButtonVariants as _};
@@ -19,7 +19,7 @@ use crate::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuIt
 use crate::scroll::ScrollableMask;
 use crate::{
     ActiveTheme, ElementExt, Icon, InteractiveElementExt as _, Selectable, Sizable, Size,
-    StyledExt, h_flex, styled::raised_shadow,
+    StyledExt, h_flex,
 };
 
 struct TabIndicatorBounds {
@@ -280,7 +280,7 @@ impl TabBar {
 
         let variant = self.variant;
         let size = self.size;
-        let inner_height = variant.inner_height(size);
+        let inner_height = variant.item_height(size, cx);
         let inner_radius = variant.inner_radius(size, cx);
 
         let indicator = div()
@@ -294,9 +294,8 @@ impl TabBar {
                     div()
                         .w_full()
                         .h(inner_height)
-                        .bg(cx.theme().tokens.background)
-                        .rounded(inner_radius)
-                        .shadow(raised_shadow()),
+                        .bg(cx.theme().popover)
+                        .rounded(inner_radius),
                 ),
                 TabVariant::Pill => el.flex().items_center().child(
                     div()
@@ -402,6 +401,7 @@ impl RenderOnce for TabBar {
             Size::Large => px(16.),
             _ => px(12.),
         };
+        let segmented = SegmentedStyle::of(self.variant, cx);
         let (bg, paddings, gap): (Background, _, _) = match self.variant {
             TabVariant::Tab => {
                 let padding = Edges::all(px(0.));
@@ -445,6 +445,10 @@ impl RenderOnce for TabBar {
                 Edges::all(px(0.)),
                 FOLDER_TAB_GAP,
             ),
+        };
+        let (paddings, gap) = match segmented {
+            Some(style) => (Edges::all(style.padding), style.padding),
+            None => (paddings, gap),
         };
         let overhang = self.variant.overhang(self.size, cx);
         // Inside the tabs rather than on the bar, so the bar's prefix and
@@ -721,6 +725,15 @@ impl RenderOnce for TabBar {
                 },
             )
             .rounded(self.variant.tab_bar_radius(self.size, cx))
+            .when_some(segmented, |this, style| {
+                this.border_t(style.border)
+                    .border_b(style.border)
+                    .border_l(style.border)
+                    .border_r(style.border)
+                    .border_color(cx.theme().tokens.tab_bar_segmented_border)
+                    .text_size(style.text_size)
+                    .font_family(style.font_family)
+            })
             .paddings(paddings)
             .refine_style(&self.style)
             .when_some(self.prefix, |this, prefix| this.child(prefix))

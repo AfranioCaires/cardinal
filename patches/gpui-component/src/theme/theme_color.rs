@@ -273,6 +273,8 @@ pub struct ThemeColor {
     pub tab_bar: Hsla,
     /// TabBar segmented background color.
     pub tab_bar_segmented: Hsla,
+    /// TabBar segmented border color.
+    pub tab_bar_segmented_border: Hsla,
     /// Tab text color.
     pub tab_foreground: Hsla,
     /// Table background color.
@@ -514,6 +516,7 @@ define_theme_tokens! {
     tab_active_foreground,
     tab_bar,
     tab_bar_segmented,
+    tab_bar_segmented_border,
     tab_foreground,
     table,
     table_active,

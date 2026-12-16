@@ -111,6 +111,8 @@ pub(crate) fn toast_shadow(strength: f32) -> Vec<BoxShadow> {
 /// spreads the shadow over twice the distance, which is why
 /// [`Styled::shadow_sm`] leaves a haze around a 24px pill where shadcn draws a
 /// compact line.
+// The segmented bar drew its selected segment with it before the application styled that flat.
+#[allow(dead_code)]
 pub(crate) fn raised_shadow() -> Vec<BoxShadow> {
     let ink = hsla(0., 0., 0., SURFACE_SHADOW_INK);
     vec![

@@ -6,7 +6,6 @@
 
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder as _;
 use gpui::{
     div, px, svg, AnyElement, App, AppContext as _, BoxShadow, ElementId, Entity, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, Length, ParentElement, Pixels, RenderOnce,
@@ -244,7 +243,6 @@ pub fn input(state: &Entity<InputState>) -> Input {
     let input = Input::new(state).small();
     Styled::h(input, height(Control::Input))
         .px(px(SPACE_8))
-        .border_color(crate::theme::live().field_edge)
         .text_size(text_size(TextRole::Control))
         .line_height(line_height(TextRole::Control))
 }
@@ -287,7 +285,6 @@ pub fn number_input(state: &Entity<InputState>) -> NumberInput {
     NumberInput::new(state)
         .with_size(field_size())
         .h(height(Control::Input))
-        .border_color(crate::theme::live().field_edge)
 }
 
 /// The looks a button can have. The set is closed: a screen picks one, and the size, the type and the corners follow
@@ -312,6 +309,8 @@ pub enum ButtonVariant {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonSize {
     Default,
+    /// For the title bar, which is shorter than the rest of the chrome.
+    Bar,
     /// For the status bar, where a button is a line of text.
     Small,
 }
@@ -347,7 +346,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
     let inset = px(SPACE_10 - if edge > 0.0 { edge } else { FOCUS_RING });
     match (variant, size) {
         (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
-        (ButtonVariant::Icon, ButtonSize::Default) => button
+        (ButtonVariant::Icon, ButtonSize::Default | ButtonSize::Bar) => button
             .with_size(icon_scale(Region::Button))
             .size(height(Control::IconButton))
             .flex_none(),
@@ -355,9 +354,13 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             .with_size(icon_scale(Region::Indicator))
             .size(px(ICON_BUTTON_SMALL))
             .flex_none(),
-        (_, ButtonSize::Default) => button
+        (_, ButtonSize::Default | ButtonSize::Bar) => button
             .small()
-            .h(height(Control::Button))
+            .h(height(if size == ButtonSize::Bar {
+                Control::Bar
+            } else {
+                Control::Button
+            }))
             .px(inset)
             .text_size(text_size(TextRole::Control))
             .max_w_full(),
@@ -391,6 +394,26 @@ pub fn button(
     kind: Kind,
 ) -> Button {
     control(id, kind.variant(), ButtonSize::Default).caption(label)
+}
+
+/// A text button for the title bar, at [`Control::Bar`] height.
+pub fn bar_button(
+    _tokens: &Tokens,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: Kind,
+) -> Button {
+    control(id, kind.variant(), ButtonSize::Bar).caption(label)
+}
+
+/// A bar button whose content `content` adds to the base, for labels with an icon.
+pub fn bar_button_with(
+    _tokens: &Tokens,
+    id: impl Into<ElementId>,
+    kind: Kind,
+    content: impl FnOnce(Button) -> Button,
+) -> Button {
+    content(control(id, kind.variant(), ButtonSize::Bar))
 }
 
 /// A text button that, unless `enabled`, is disabled; the caller attaches `on_click` only when enabled.
@@ -567,45 +590,27 @@ pub fn toggle(
         .into_any_element()
 }
 
-/// A full-width segmented control showing `options` with the one at `selected` raised and edged in
-/// [`crate::theme::control_edge`], so the choice stands 3:1 off the track (the book's `.sg span.on`).
+/// A segmented control showing `options`, with the one at `selected` raised. The track hugs its options.
 ///
 /// `on_pick` receives the clicked index, including when it is the current one.
 pub fn segmented(
-    tokens: &Tokens,
+    _tokens: &Tokens,
     id: &str,
     options: &[&str],
     selected: usize,
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let symbolic = options.iter().all(|o| !o.chars().any(char::is_alphabetic));
-    let edge = crate::theme::control_edge(tokens);
-    // The kit paints the selected pill as an inner layer that takes no style and has no edge; an inset ring on the
-    // selected tab outlines it, where an outer one would fill the transparent tab.
-    let raised = vec![BoxShadow {
-        color: edge.into(),
-        offset: gpui::point(px(0.0), px(0.0)),
-        blur_radius: px(0.0),
-        spread_radius: px(BORDER),
-        inset: true,
-    }];
-    TabBar::new(SharedString::from(id.to_string()))
+    let track = TabBar::new(SharedString::from(id.to_string()))
         .segmented()
         .small()
-        .w_full()
         .selected_index(selected)
         .on_click(move |index, window, cx| on_pick(*index, window, cx))
-        .children(options.iter().enumerate().map(|(i, o)| {
-            let tab = Tab::new()
-                .label(SharedString::from(o.to_string()))
-                .when(i == selected, |tab| tab.shadow(raised.clone()));
-            if symbolic {
-                tab.font_family(MONO_FONT)
-            } else {
-                tab
-            }
-        }))
-        .into_any_element()
+        .children(
+            options
+                .iter()
+                .map(|option| Tab::new().label(SharedString::from(option.to_string()))),
+        );
+    div().flex().child(track).into_any_element()
 }
 
 /// One option of a [`select`]: its position in the list and what it shows.
@@ -705,7 +710,6 @@ pub fn select(
         .small()
         .w(width)
         .h(height(Control::Select))
-        .border_color(crate::theme::live().field_edge)
         .text_size(text_size(TextRole::Control))
         .menu_width(width)
         .accessibility_label(name)

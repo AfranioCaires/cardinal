@@ -45,6 +45,30 @@ impl FolderTabMetrics {
     }
 }
 
+/// The measures of a segmented bar, set by the application so the bar follows its design system instead of the
+/// kit's own sizes: the track's corner radius, the corner radius and height of one segment, and the padding and
+/// border around the segments, and the size and family of their text.
+#[derive(Clone, Copy)]
+pub struct SegmentedStyle {
+    pub radius: Pixels,
+    pub item_radius: Pixels,
+    pub item_height: Pixels,
+    pub padding: Pixels,
+    pub border: Pixels,
+    pub text_size: Pixels,
+    pub font_family: &'static str,
+}
+
+impl gpui::Global for SegmentedStyle {}
+
+impl SegmentedStyle {
+    pub(super) fn of(variant: TabVariant, cx: &App) -> Option<Self> {
+        (variant == TabVariant::Segmented)
+            .then(|| cx.try_global::<SegmentedStyle>().copied())
+            .flatten()
+    }
+}
+
 /// Tab variants.
 #[derive(Debug, Clone, Default, Copy, PartialEq, Eq, Hash)]
 pub enum TabVariant {
@@ -80,6 +104,10 @@ impl TabVariant {
                 _ => px(32.),
             },
         }
+    }
+
+    pub(super) fn item_height(&self, size: Size, cx: &App) -> Pixels {
+        SegmentedStyle::of(*self, cx).map_or_else(|| self.inner_height(size), |style| style.item_height)
     }
 
     pub(super) fn inner_height(&self, size: Size) -> Pixels {
@@ -244,9 +272,9 @@ impl TabVariant {
                 fg: cx.theme().tab_active_foreground,
                 bg: cx.theme().transparent.into(),
                 inner_bg: if selected {
-                    cx.theme().tokens.background.into()
+                    cx.theme().popover.into()
                 } else {
-                    cx.theme().transparent.into()
+                    cx.theme().list_hover.into()
                 },
                 ..Default::default()
             },
@@ -298,8 +326,7 @@ impl TabVariant {
             TabVariant::Segmented => TabStyle {
                 fg: cx.theme().tab_active_foreground,
                 bg: cx.theme().transparent.into(),
-                inner_bg: cx.theme().tokens.background.into(),
-                shadow: true,
+                inner_bg: cx.theme().popover.into(),
                 ..Default::default()
             },
             TabVariant::Underline => TabStyle {
@@ -366,7 +393,7 @@ impl TabVariant {
                 fg: cx.theme().muted_foreground,
                 bg: cx.theme().tokens.tab_bar.into(),
                 inner_bg: if selected {
-                    cx.theme().tokens.background.into()
+                    cx.theme().popover.into()
                 } else {
                     cx.theme().transparent.into()
                 },
@@ -395,6 +422,9 @@ impl TabVariant {
     }
 
     pub(super) fn tab_bar_radius(&self, size: Size, cx: &App) -> Pixels {
+        if let Some(style) = SegmentedStyle::of(*self, cx) {
+            return style.radius;
+        }
         if *self != TabVariant::Segmented {
             return px(0.);
         }
@@ -419,6 +449,9 @@ impl TabVariant {
     }
 
     pub(super) fn inner_radius(&self, size: Size, cx: &App) -> Pixels {
+        if let Some(style) = SegmentedStyle::of(*self, cx) {
+            return style.item_radius;
+        }
         match self {
             // The inset the active pill sits at, taken off the bar's own radius
             // so the two curves stay concentric. Floored at zero: a square bar
@@ -806,8 +839,12 @@ impl RenderOnce for Tab {
         let inner_radius = self.variant.inner_radius(self.size, cx);
         let inner_paddings = self.variant.inner_paddings(self.size);
         let inner_margins = self.variant.inner_margins(self.size);
-        let inner_height = self.variant.inner_height(self.size);
-        let height = self.variant.height(self.size);
+        let inner_height = self.variant.item_height(self.size, cx);
+        let height = match SegmentedStyle::of(self.variant, cx) {
+            Some(style) => style.item_height,
+            None => self.variant.height(self.size),
+        };
+        let styled_segments = SegmentedStyle::of(self.variant, cx).is_some();
         let aria_label = self.a11y_label();
         let folder = self.variant == TabVariant::Folder;
         let metrics = FolderTabMetrics::new(self.size, cx);
@@ -819,7 +856,14 @@ impl RenderOnce for Tab {
             self.selected && segmented_indicator_active && !self.indicator_ready;
         let inline_inner_bg = tab_style.inner_bg;
         let (inner_bg, hover_inner_bg) = if segmented_indicator_active && self.indicator_ready {
-            (cx.theme().transparent.into(), cx.theme().transparent.into())
+            (
+                cx.theme().transparent.into(),
+                if self.selected {
+                    cx.theme().transparent.into()
+                } else {
+                    hover_style.inner_bg
+                },
+            )
         } else if has_inline_inner_bg {
             (inline_inner_bg, inline_inner_bg)
         } else {
@@ -985,6 +1029,7 @@ impl RenderOnce for Tab {
             // A folder tab's curves reach past its bounds.
             .when(!folder, |this| this.overflow_hidden())
             .map(|this| match self.size {
+                _ if styled_segments => this,
                 Size::XSmall => this.text_xs(),
                 Size::Large => this.text_base(),
                 _ => this.text_sm(),
