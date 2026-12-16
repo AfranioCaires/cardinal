@@ -2,9 +2,7 @@
 //! `TitleBar`, except on Windows, where the caption buttons are the system's own (see [`frame`]).
 //!
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
-#[cfg(windows)]
-use crate::theme::tokens::SPACE_12;
-use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
 use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -170,10 +168,10 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(px(SPACE_6))
-            .pr(px(SPACE_8))
+            .pr(px(SPACE_12))
             .child(
                 ui::plain_button("palette-btn")
-                    .h(ui::height(ui::Control::Button))
+                    .h(ui::height(ui::Control::Bar))
                     .px(px(SPACE_8))
                     .flex()
                     .items_center()
@@ -213,7 +211,7 @@ impl Workspace {
             .when(editing && self.paper_is_open(), |d| {
                 let workspace = cx.entity().downgrade();
                 d.child(
-                    ui::button(
+                    ui::bar_button(
                         tokens,
                         "paper-export",
                         tr!("paper.export.label"),
@@ -241,7 +239,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    ui::button(
+                    ui::bar_button(
                         tokens,
                         "paper-pdf",
                         tr!("paper.export.generate_pdf"),
@@ -254,7 +252,7 @@ impl Workspace {
             .when(editing && self.slides_open(), |d| {
                 let workspace = cx.entity().downgrade();
                 d.child(
-                    ui::button(
+                    ui::bar_button(
                         tokens,
                         "slides-export",
                         tr!("paper.export.label"),
@@ -281,7 +279,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    ui::button_with(tokens, "slides-present", Kind::Primary, |button| {
+                    ui::bar_button_with(tokens, "slides-present", Kind::Primary, |button| {
                         button.icon_caption(IconName::Play, tr!("slides.present.label"))
                     })
                     .on_click(cx.listener(
@@ -299,7 +297,7 @@ impl Workspace {
             })
             .when_some(primary, |d, label| {
                 d.child(
-                    ui::button(tokens, "primary", label, Kind::Primary)
+                    ui::bar_button(tokens, "primary", label, Kind::Primary)
                         .child(ui::kbd(
                             &Tokens {
                                 text_muted: tokens.on_primary,
