@@ -149,6 +149,16 @@ pub(crate) fn connectable(kind: &ElementKind) -> bool {
     )
 }
 
+/// Below this many pixels on screen, across its narrower side, a shape shows no link ports or resize handles: the
+/// eight handles' grab squares, [`HANDLE`] pixels each way, would cover all of it, and its ports would sit on top of
+/// one another.
+const GRIPS_FROM_PX: f32 = 16.0;
+
+/// Whether a shape whose drawn bounds are `rect` is big enough at `zoom` to show its ports and handles.
+pub(crate) fn grips_fit(rect: Rect, zoom: f32) -> bool {
+    rect.w.min(rect.h) * zoom >= GRIPS_FROM_PX
+}
+
 /// The four link ports (top, right, bottom, left) placed just outside `rect`, at a fixed screen distance from it regardless of `zoom`.
 pub(crate) fn ports(rect: Rect, zoom: f32) -> [Point; 4] {
     let offset = PORT_OUT / zoom;
@@ -202,5 +212,19 @@ pub(crate) fn push_outline(
                 radius: 3.0,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shape_a_few_pixels_big_shows_no_ports_or_handles() {
+        let shape = Rect::new(0.0, 0.0, 100.0, 60.0);
+        assert!(grips_fit(shape, 1.0));
+        assert!(grips_fit(shape, 0.27));
+        assert!(!grips_fit(shape, 0.26));
+        assert!(!grips_fit(Rect::new(0.0, 0.0, 300.0, 10.0), 1.0));
     }
 }

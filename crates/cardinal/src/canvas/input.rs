@@ -58,7 +58,7 @@ impl Workspace {
             return None;
         }
         let element = doc.diagram.get(doc.selection[0])?;
-        if !element.kind.is_box() {
+        if !element.kind.is_box() || !grips_fit(layout::drawn_bounds(element), doc.zoom) {
             return None;
         }
         let tol = (HANDLE / doc.zoom).max(4.0);
@@ -288,6 +288,9 @@ impl Workspace {
         let doc = self.doc()?;
         let id = self.port_owner.or_else(|| self.port_owner_near(point))?;
         let element = doc.diagram.get(id)?;
+        if !crate::canvas::grips_fit(layout::drawn_bounds(element), doc.zoom) {
+            return None;
+        }
         let tol = (crate::canvas::PORT_R + 2.0) / doc.zoom;
         crate::canvas::ports(layout::drawn_bounds(element), doc.zoom)
             .iter()

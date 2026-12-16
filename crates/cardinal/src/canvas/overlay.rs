@@ -10,7 +10,7 @@ use cardinal_core::lod::Band;
 use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
-use super::{handle_cursor, handle_points, ports, push_outline, HANDLE, KNOB, PORT_R};
+use super::{grips_fit, handle_cursor, handle_points, ports, push_outline, HANDLE, KNOB, PORT_R};
 use crate::doc::Document;
 use crate::render::lod;
 use crate::render::scene::{self, Paint, Prim, Stroke, DASH};
@@ -188,6 +188,7 @@ impl Workspace {
             .port_owner
             .filter(|_| show_ports)
             .and_then(|id| doc.diagram.get(id))
+            .filter(|owner| grips_fit(layout::drawn_bounds(owner), zoom))
         {
             // Arrows pointing away from the shape: click one for a linked copy on that side, drag it for a link.
             let size = PORT_R * 1.5 / zoom;
@@ -283,7 +284,7 @@ impl Workspace {
             if let Some(element) = doc
                 .diagram
                 .get(doc.selection[0])
-                .filter(|e| e.kind.is_box())
+                .filter(|e| e.kind.is_box() && grips_fit(layout::drawn_bounds(e), zoom))
             {
                 let size = HANDLE / zoom;
                 let pts = handle_points(element, zoom);
