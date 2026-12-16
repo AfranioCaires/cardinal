@@ -38,6 +38,8 @@ impl Sheet {
 /// starts with no cached paint.
 pub(crate) struct SceneLayer {
     sheet: Sheet,
+    /// The [`crate::render::picture::generation`] it was made at: a later one may paint its pictures smaller.
+    pictures: u64,
 }
 
 /// The layer for `sheet`: `current` when it already paints the same picture, else a new one.
@@ -46,9 +48,12 @@ pub(crate) fn layer_for(
     sheet: Sheet,
     cx: &mut App,
 ) -> Entity<SceneLayer> {
+    let pictures = crate::render::picture::generation();
     match current {
-        Some(layer) if layer.read(cx).sheet.same(&sheet) => layer.clone(),
-        _ => cx.new(|_| SceneLayer { sheet }),
+        Some(layer) if layer.read(cx).sheet.same(&sheet) && layer.read(cx).pictures == pictures => {
+            layer.clone()
+        }
+        _ => cx.new(|_| SceneLayer { sheet, pictures }),
     }
 }
 

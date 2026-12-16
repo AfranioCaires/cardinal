@@ -191,6 +191,14 @@ fn extent(prim: &Prim) -> Rect {
 
 const GREEK_BELOW_PX: f32 = 5.5;
 
+/// The color to paint picture `pic` in instead of the picture, when zoomed out so far that `frame` is a few pixels
+/// big ([`cardinal_core::lod::PICTURE_TINY_PX`]) and the picture's color is known.
+fn picture_color(pic: &cardinal_core::Picture, frame: &Rect, view: &View) -> Option<Rgba> {
+    let tiny =
+        view.zoom < 1.0 && frame.w.max(frame.h) * view.zoom < cardinal_core::lod::PICTURE_TINY_PX;
+    tiny.then(|| crate::render::picture::color(pic)).flatten()
+}
+
 /// Paints `prims` in order. Primitives whose padded extent does not intersect the visible area are skipped.
 ///
 /// Strokes are at least 0.75 pixels wide so hairlines stay visible when zoomed out. Text under 5.5 pixels on
@@ -282,6 +290,9 @@ fn kinds(prim: &Prim, view: &View) -> (Kind, Kind) {
         Prim::Ellipse { .. } | Prim::Path { .. } => (Kind::Path, Kind::Path),
         Prim::Text(text) if text.size * view.zoom < GREEK_BELOW_PX => (Kind::Quad, Kind::Quad),
         Prim::Text(_) => (Kind::Quad, Kind::Sprite),
+        Prim::Picture { pic, frame, .. } if picture_color(pic, frame, view).is_some() => {
+            (Kind::Quad, Kind::Quad)
+        }
         Prim::Image { .. } | Prim::Picture { .. } | Prim::Clip(_) => (Kind::Sprite, Kind::Sprite),
     }
 }
@@ -438,8 +449,18 @@ fn paint_prim(
             frame,
             radius,
         } => {
-            if let Some(image) = crate::render::picture::render_image(pic) {
-                let corners = Corners::all(px(radius * view.zoom));
+            let corners = Corners::all(px(radius * view.zoom));
+            if let Some(color) = picture_color(pic, frame, view) {
+                window.paint_quad(gpui::fill(view.rect(*frame), hsla(color)).corner_radii(corners));
+                return;
+            }
+            let image = if view.zoom < 1.0 {
+                let side = r.w.max(r.h) * view.zoom * window.scale_factor();
+                crate::render::picture::image_for(pic, side, cx)
+            } else {
+                crate::render::picture::render_image(pic)
+            };
+            if let Some(image) = image {
                 // A frame that fails to paint a picture is redrawn on the next one; there is nothing to report.
                 window
                     .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)

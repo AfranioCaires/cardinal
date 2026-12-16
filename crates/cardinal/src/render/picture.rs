@@ -1,10 +1,10 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::sync::Arc;
 
 use cardinal_core::Picture;
-use gpui::RenderImage;
+use gpui::{App, RenderImage, Rgba};
 use image::RgbaImage;
 
 /// Longest side in pixels a picture is kept at on screen; larger images are shrunk once when first drawn.
@@ -83,8 +83,20 @@ fn svg_rgba(bytes: &[u8], max: u32) -> Option<RgbaImage> {
     RgbaImage::from_raw(w, h, data)
 }
 
+/// How many times a picture is halved for [`image_for`]: down to 1/64 of its decoded size.
+const LEVELS: usize = 6;
+
 thread_local! {
     static SCREEN: RefCell<HashMap<u64, Option<Arc<RenderImage>>>> = RefCell::default();
+    /// The halvings of the pictures in `SCREEN`, by picture and level, 1 for half; with all its levels a picture
+    /// takes a third more memory, and they are dropped with it.
+    static HALVES: RefCell<HashMap<(u64, usize), Arc<RenderImage>>> = RefCell::default();
+    /// The color of each picture in `HALVES`, the average of its pixels.
+    static COLOR: RefCell<HashMap<u64, Rgba>> = RefCell::default();
+    /// Pictures whose halvings are being made.
+    static PENDING: RefCell<HashSet<u64>> = RefCell::default();
+    /// Counts the halvings made, so the canvas knows to paint its cached layers again.
+    static GENERATION: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Picture `pic` ready for GPUI to paint, decoded once and kept for later frames; `None` when it does not decode.
@@ -96,6 +108,8 @@ pub(crate) fn render_image(pic: &Picture) -> Option<Arc<RenderImage>> {
         }
         if cache.len() > 256 {
             cache.clear();
+            HALVES.with_borrow_mut(HashMap::clear);
+            COLOR.with_borrow_mut(HashMap::clear);
         }
         let made = rgba(pic, SCREEN_MAX).map(gpui_image);
         cache.insert(pic.id(), made.clone());
@@ -103,17 +117,142 @@ pub(crate) fn render_image(pic: &Picture) -> Option<Arc<RenderImage>> {
     })
 }
 
-/// Bytes of the pictures [`render_image`] keeps.
+/// Bytes of the pictures [`render_image`] and [`image_for`] keep.
 #[cfg(feature = "perf")]
 pub(crate) fn held_bytes() -> u64 {
-    SCREEN.with(|cache| {
+    let screen: u64 = SCREEN.with(|cache| {
         cache
             .borrow()
             .values()
             .flatten()
             .map(|image| bytes_of(image))
             .sum()
-    })
+    });
+    let halves: u64 =
+        HALVES.with_borrow(|halves| halves.values().map(|image| bytes_of(image)).sum());
+    screen + halves
+}
+
+/// Changes each time halvings of pictures are ready, which [`image_for`] may then paint instead.
+pub(crate) fn generation() -> u64 {
+    GENERATION.get()
+}
+
+/// The color of picture `pic` once [`image_for`] has made its halvings.
+pub(crate) fn color(pic: &Picture) -> Option<Rgba> {
+    COLOR.with_borrow(|colors| colors.get(&pic.id()).copied())
+}
+
+/// Picture `pic` to paint `side` device pixels long on its longer side: the smallest halving of the decoded picture
+/// that still covers `side`. Halvings are made off the main thread the first time one is wanted; until they are
+/// ready the decoded picture is painted.
+pub(crate) fn image_for(pic: &Picture, side: f32, cx: &mut App) -> Option<Arc<RenderImage>> {
+    let image = render_image(pic)?;
+    let size = image.size(0);
+    let longer = u32::try_from(size.width.0.max(size.height.0)).unwrap_or(0);
+    let wanted = level_for(longer, side);
+    if wanted == 0 {
+        return Some(image);
+    }
+    let id = pic.id();
+    let ready = HALVES.with_borrow(|halves| {
+        (1..=wanted)
+            .rev()
+            .find_map(|level| halves.get(&(id, level)).cloned())
+    });
+    if let Some(ready) = ready {
+        return Some(ready);
+    }
+    let started = PENDING.with_borrow_mut(|pending| pending.insert(id));
+    let source = image.as_bytes(0).map(<[u8]>::to_vec);
+    if let (true, Some(bytes)) = (started, source) {
+        let (w, h) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
+        let made = cx
+            .background_executor()
+            .spawn(async move { halvings(&bytes, w, h, LEVELS) });
+        cx.spawn(async move |cx| {
+            let levels = made.await;
+            PENDING.with_borrow_mut(|pending| pending.remove(&id));
+            let average = levels.last().map(|(_, _, bytes)| average_bgra(bytes));
+            HALVES.with_borrow_mut(|halves| {
+                for (level, (w, h, bytes)) in levels.into_iter().enumerate() {
+                    if let Some(frame) = RgbaImage::from_raw(w, h, bytes) {
+                        let image = RenderImage::new(vec![image::Frame::new(frame)]);
+                        halves.insert((id, level + 1), Arc::new(image));
+                    }
+                }
+            });
+            if let Some(average) = average {
+                COLOR.with_borrow_mut(|colors| colors.insert(id, average));
+            }
+            GENERATION.set(GENERATION.get() + 1);
+            cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    }
+    Some(image)
+}
+
+/// The level, in halvings of a picture `longer` pixels on its longer side, to paint it `side` pixels long: the
+/// most halvings that still leave at least `side` pixels, at most [`LEVELS`].
+pub(crate) fn level_for(longer: u32, side: f32) -> usize {
+    (1..=LEVELS)
+        .take_while(|level| (longer >> level) as f32 >= side.max(1.0))
+        .last()
+        .unwrap_or(0)
+}
+
+/// `levels` halvings of a `w` by `h` picture of four bytes a pixel, each the average of two by two pixels of the
+/// one before, with their sizes; a side never goes under one pixel.
+pub(crate) fn halvings(bytes: &[u8], w: u32, h: u32, levels: usize) -> Vec<(u32, u32, Vec<u8>)> {
+    let mut out: Vec<(u32, u32, Vec<u8>)> = Vec::with_capacity(levels);
+    let (mut from_w, mut from_h, mut from) = (w, h, bytes.to_vec());
+    for _ in 0..levels {
+        let (to_w, to_h) = ((from_w / 2).max(1), (from_h / 2).max(1));
+        let mut to = vec![0u8; (to_w * to_h * 4) as usize];
+        for y in 0..to_h {
+            for x in 0..to_w {
+                let mut sum = [0u32; 4];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let (sx, sy) = ((2 * x + dx).min(from_w - 1), (2 * y + dy).min(from_h - 1));
+                    let at = ((sy * from_w + sx) * 4) as usize;
+                    for (channel, total) in sum.iter_mut().enumerate() {
+                        *total += u32::from(from.get(at + channel).copied().unwrap_or(0));
+                    }
+                }
+                let at = ((y * to_w + x) * 4) as usize;
+                for (channel, total) in sum.iter().enumerate() {
+                    if let Some(byte) = to.get_mut(at + channel) {
+                        *byte = ((total + 2) / 4) as u8;
+                    }
+                }
+            }
+        }
+        out.push((to_w, to_h, to.clone()));
+        (from_w, from_h, from) = (to_w, to_h, to);
+    }
+    out
+}
+
+/// The average color of a picture of four bytes a pixel in GPUI's blue, green, red, alpha order, its channels
+/// weighted by alpha.
+fn average_bgra(bytes: &[u8]) -> Rgba {
+    let mut sum = [0.0f32; 4];
+    for pixel in bytes.as_chunks::<4>().0 {
+        let alpha = f32::from(pixel[3]) / 255.0;
+        sum[0] += f32::from(pixel[2]) * alpha;
+        sum[1] += f32::from(pixel[1]) * alpha;
+        sum[2] += f32::from(pixel[0]) * alpha;
+        sum[3] += alpha;
+    }
+    let count = (bytes.len() / 4).max(1) as f32;
+    let weight = sum[3].max(f32::MIN_POSITIVE) * 255.0;
+    Rgba {
+        r: sum[0] / weight,
+        g: sum[1] / weight,
+        b: sum[2] / weight,
+        a: sum[3] / count,
+    }
 }
 
 /// Bytes of the first frame of `image`.
@@ -156,6 +295,37 @@ mod tests {
         let img = rgba(&Picture::from_bytes("image/svg+xml", svg), 80).unwrap();
         assert_eq!(img.dimensions(), (80, 40));
         assert!(rgba(&Picture::from_bytes("image/png", b"nope"), 64).is_none());
+    }
+
+    #[test]
+    fn a_picture_is_painted_from_the_smallest_halving_that_covers_it() {
+        assert_eq!(level_for(1024, 2000.0), 0);
+        assert_eq!(level_for(1024, 1024.0), 0);
+        assert_eq!(level_for(1024, 512.0), 1);
+        assert_eq!(level_for(1024, 300.0), 1);
+        assert_eq!(level_for(1024, 100.0), 3);
+        assert_eq!(level_for(1024, 1.0), LEVELS);
+        assert_eq!(level_for(0, 10.0), 0);
+    }
+
+    #[test]
+    fn halving_averages_two_by_two_pixels_down_to_one() {
+        let bytes: Vec<u8> = [
+            [0, 0, 0, 255],
+            [200, 100, 40, 255],
+            [0, 0, 0, 255],
+            [200, 100, 40, 255],
+        ]
+        .concat();
+        let levels = halvings(&bytes, 2, 2, 3);
+        assert_eq!(levels.len(), 3);
+        assert_eq!(levels[0], (1, 1, vec![100, 50, 20, 255]));
+        assert_eq!(levels[2], (1, 1, vec![100, 50, 20, 255]));
+        let odd = halvings(&[255; 5 * 3 * 4], 5, 3, 1);
+        assert_eq!((odd[0].0, odd[0].1), (2, 1));
+        let color = average_bgra(&levels[0].2);
+        assert!((color.r - 20.0 / 255.0).abs() < 1e-6 && (color.b - 100.0 / 255.0).abs() < 1e-6);
+        assert!((color.a - 1.0).abs() < 1e-6);
     }
 
     #[test]
