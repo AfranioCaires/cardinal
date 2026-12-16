@@ -145,7 +145,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 61] = [
+pub const NAMES: [&str; 62] = [
     "start",
     "app-menu",
     "mine",
