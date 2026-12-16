@@ -13,16 +13,18 @@ use cardinal_core::presentation::{
 };
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{
-    extra, format, shapes, Diagram, DiagramKind, ElementId, ElementKind, Field, Point, Rect, Table,
+    extra, format, shapes, Diagram, DiagramKind, Element, ElementId, ElementKind, Field, Line,
+    Picture, Point, Rect, Table,
 };
 
 /// The files [`write_all`] makes, in the order it makes them.
-pub const FILES: [&str; 5] = [
+pub const FILES: [&str; 6] = [
     "logical-300.cardinal",
     "flowchart-800.cardinal",
     "architecture-300.cardinal",
     "multi-project.cardinal",
     "lists-500.cardinal",
+    "board-images.cardinal",
 ];
 
 /// Bundled service icons the architecture diagram draws, as `set/name`.
@@ -193,6 +195,83 @@ fn link_chain(diagram: &mut Diagram, ids: &[ElementId], skip: usize) -> Result<(
         }
     }
     Ok(())
+}
+
+/// A whiteboard of `pictures` images, 256 by 192 pixels each, among `strokes` freehand pen strokes of 150 points.
+pub fn board(name: &str, pictures: usize, strokes: usize) -> Result<Diagram, String> {
+    let mut diagram = Diagram::new(DiagramKind::Excalidraw, name);
+    let mut sequence = Sequence(7);
+    let columns = columns_for(pictures);
+    for index in 0..pictures {
+        let png = picture_png(&mut sequence)?;
+        let at = grid(index, columns, (220.0, 170.0));
+        edit::create_picture(
+            &mut diagram,
+            Picture::from_bytes("image/png", &png),
+            at,
+            (160.0, 120.0),
+        );
+    }
+    let span = (
+        columns as f32 * 220.0,
+        pictures.div_ceil(columns) as f32 * 170.0,
+    );
+    for _ in 0..strokes {
+        let start = Point::new(
+            sequence.below(span.0 as usize) as f32,
+            sequence.below(span.1 as usize) as f32,
+        );
+        let turn = sequence.below(628) as f32 / 100.0;
+        let pts: Vec<Point> = (0..150)
+            .map(|i| {
+                let t = i as f32 * 0.08;
+                let wobble = (t * 3.0 + turn).sin() * 12.0;
+                Point::new(
+                    start.x + t * 40.0 * turn.cos() - wobble * turn.sin(),
+                    start.y + t * 40.0 * turn.sin() + wobble * turn.cos(),
+                )
+            })
+            .collect();
+        let bounds = Rect::around(&pts).unwrap_or_default();
+        let id = diagram.next_id();
+        let line = Line {
+            points: pts,
+            smart: false,
+            width: 1.5,
+            ..Line::default()
+        };
+        let mut element = Element::new(id, ElementKind::Line(line), bounds, "");
+        element.extra.insert(extra::FREEHAND.into(), "1".into());
+        diagram.elements.push(element);
+    }
+    Ok(diagram)
+}
+
+/// A 256 by 192 PNG: a diagonal blend between two colors drawn from `sequence`, crossed by stripes.
+fn picture_png(sequence: &mut Sequence) -> Result<Vec<u8>, String> {
+    let mut color = || {
+        [
+            sequence.below(256) as f32,
+            sequence.below(256) as f32,
+            sequence.below(256) as f32,
+        ]
+    };
+    let (from, to) = (color(), color());
+    let image = image::RgbImage::from_fn(256, 192, |x, y| {
+        let t = (x + y) as f32 / (256.0 + 192.0);
+        let stripe = if (x / 16 + y / 16) % 2 == 0 {
+            1.0
+        } else {
+            0.85
+        };
+        let mix = |channel: usize| ((from[channel] * (1.0 - t) + to[channel] * t) * stripe) as u8;
+        image::Rgb([mix(0), mix(1), mix(2)])
+    });
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|error| error.to_string())?;
+    Ok(png)
 }
 
 fn block(project_blocks: &mut Vec<Block>, kind: BlockKind) {
@@ -373,6 +452,7 @@ pub fn write_all(dir: &Path) -> Result<Vec<PathBuf>, String> {
         Project::single(architecture("Architecture 300", 300)?),
         multi_project()?,
         lists_project()?,
+        Project::single(board("Board", 150, 400)?),
     ];
     let mut written = Vec::new();
     for (name, project) in FILES.iter().zip(&projects) {
@@ -472,6 +552,32 @@ mod tests {
             .filter_map(|block| block.kind.linked_model())
             .all(|model| project.model(model).is_some());
         assert!(linked);
+    }
+
+    #[test]
+    fn the_board_holds_its_pictures_and_freehand_strokes() {
+        let board = board("Board", 6, 10).unwrap();
+        assert_eq!(
+            count(&board, |kind| matches!(kind, ElementKind::Shape { .. })),
+            6
+        );
+        assert!(
+            board
+                .elements
+                .iter()
+                .filter(|e| e.picture.is_some())
+                .count()
+                == 6
+        );
+        let strokes: Vec<_> = board
+            .elements
+            .iter()
+            .filter(|e| extra::freehand(&e.extra))
+            .collect();
+        assert_eq!(strokes.len(), 10);
+        assert!(strokes
+            .iter()
+            .all(|e| e.line().is_some_and(|l| l.points.len() == 150)));
     }
 
     #[test]

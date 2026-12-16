@@ -1115,6 +1115,7 @@ dependencies = [
  "gpui-component",
  "gpui-pre",
  "gpui-pre-platform",
+ "image",
  "windows-sys 0.61.2",
 ]
 

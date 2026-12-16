@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cardinal_core::DiagramKind;
+use cardinal_perf::generate;
 use gpui::{point, px, App, AppContext, AsyncApp, Context, Entity, Window};
 
 use crate::commands::Cmd;
@@ -165,6 +166,7 @@ pub const NAMES: [&str; 61] = [
     "layers",
     "storm",
     "move",
+    "lod",
     "slides",
     "paper",
     "paper-start",
@@ -249,6 +251,32 @@ fn open(workspace: &mut Workspace, id: &str, cx: &mut Context<Workspace>) {
         workspace.open_template(template, cx);
         workspace.zoom_fit(cx);
     }
+}
+
+/// Opens `made`, a project of the performance QA, as the only tab, fitted to the canvas or at `zoom` around its
+/// center.
+fn open_generated(
+    workspace: &mut Workspace,
+    made: Result<cardinal_core::Diagram, String>,
+    zoom: Option<f32>,
+    cx: &mut Context<Workspace>,
+) {
+    close_all(workspace, cx);
+    let Ok(diagram) = made else {
+        return;
+    };
+    let id = workspace.new_doc_id();
+    workspace.add_doc(crate::doc::Document::new(id, diagram), cx);
+    workspace.zoom_fit(cx);
+    let bounds = workspace.canvas_bounds.get();
+    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    if let (Some(zoom), Some(doc)) = (zoom, workspace.doc_mut()) {
+        let center = ((w / 2.0 - doc.ox) / doc.zoom, (h / 2.0 - doc.oy) / doc.zoom);
+        doc.zoom = zoom;
+        doc.ox = w / 2.0 - center.0 * zoom;
+        doc.oy = h / 2.0 - center.1 * zoom;
+    }
+    cx.notify();
 }
 
 /// Selects everything and moves it halfway, 20 by 15 pixels, through the canvas's pointer handlers, from the
@@ -838,6 +866,25 @@ fn shots(name: &str) -> Vec<Shot> {
             }
         })],
         "storm" => vec![shot("storm", |ws, _, cx| open(ws, "EventStorming", cx))],
+        "lod" => vec![
+            shot("lod-flowchart", |ws, _, cx| {
+                open_generated(ws, generate::flowchart("Flowchart 800", 800), None, cx)
+            }),
+            shot("lod-flowchart-far", |ws, _, cx| {
+                open_generated(
+                    ws,
+                    generate::flowchart("Flowchart 800", 800),
+                    Some(0.03),
+                    cx,
+                )
+            }),
+            shot("lod-board", |ws, _, cx| {
+                open_generated(ws, generate::board("Board", 150, 400), None, cx)
+            }),
+            shot("lod-board-far", |ws, _, cx| {
+                open_generated(ws, generate::board("Board", 150, 400), Some(0.04), cx)
+            }),
+        ],
         "move" => vec![
             shot("move-held", |ws, _, cx| open(ws, "Delivery", cx))
                 .at(30, begin_move)

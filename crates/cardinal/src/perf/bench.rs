@@ -20,6 +20,8 @@ use crate::workspace::{Drag, Workspace};
 pub enum Scenario {
     Idle,
     PanZoom,
+    /// [`Scenario::PanZoom`] over a whiteboard of pictures and freehand strokes.
+    PanZoomBoard,
     DragMany,
     Hover,
     Type,
@@ -53,9 +55,10 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 16] = [
+    pub const NAMES: [(&'static str, Scenario); 17] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
+        ("pan-zoom-board", Scenario::PanZoomBoard),
         ("drag-many", Scenario::DragMany),
         ("hover", Scenario::Hover),
         ("type", Scenario::Type),
@@ -116,6 +119,7 @@ impl Scenario {
             | Scenario::ListsCheck
             | Scenario::ListsSql
             | Scenario::ListsComments => &[DiagramKind::Logical],
+            Scenario::PanZoomBoard => &[DiagramKind::Excalidraw],
             _ => &[],
         }
     }
@@ -296,7 +300,7 @@ pub fn step(
     let Some(phase) = phase else { return };
     let local = elapsed - run.phase_began;
     match phase {
-        Scenario::PanZoom => pan_zoom(run, local, workspace, window, cx),
+        Scenario::PanZoom | Scenario::PanZoomBoard => pan_zoom(run, local, workspace, window, cx),
         Scenario::DragMany => drag_many(run, workspace, window, cx),
         Scenario::Hover => hover(run, local, workspace, window, cx),
         Scenario::Type => type_text(run, workspace, window, cx),
@@ -383,9 +387,11 @@ fn enter(
                 workspace.toggle_drawer(Drawer::Icons, cx);
             }
         }
-        Scenario::DragMany | Scenario::Hover | Scenario::BigLoad | Scenario::PanZoom => {
-            workspace.zoom_fit(cx)
-        }
+        Scenario::DragMany
+        | Scenario::Hover
+        | Scenario::BigLoad
+        | Scenario::PanZoom
+        | Scenario::PanZoomBoard => workspace.zoom_fit(cx),
         _ => {}
     }
 }
