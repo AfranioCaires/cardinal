@@ -194,6 +194,17 @@ pub struct Workspace {
             Rc<Vec<crate::render::scene::Part>>,
         )>,
     >,
+    /// The band of zoom the scene was last drawn in ([`cardinal_core::lod::Band`]).
+    pub(crate) lod_band: std::cell::Cell<Option<cardinal_core::lod::Band>>,
+    /// The scene with the detail of a band: the scene's key, the band, its primitives and their parts.
+    pub(crate) lod_cache: std::cell::RefCell<
+        Option<(
+            u64,
+            cardinal_core::lod::Band,
+            Rc<Vec<crate::render::scene::Prim>>,
+            Rc<Vec<crate::render::scene::Part>>,
+        )>,
+    >,
     /// The cached view that paints the scene, replaced when the scene, the viewport or the background changes.
     pub(crate) scene_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
     /// The lock badges and selection outlines, and the key they were built for.
@@ -567,6 +578,8 @@ impl Workspace {
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),
             format_bar_width: Rc::new(Cell::new(0.0)),
             scene_cache: Default::default(),
+            lod_band: Default::default(),
+            lod_cache: Default::default(),
             scene_layer: None,
             selection_cache: Default::default(),
             selection_layer: None,

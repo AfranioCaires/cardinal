@@ -6,11 +6,13 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use cardinal_core::layout::{self, Hit};
+use cardinal_core::lod::Band;
 use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
 use super::{handle_cursor, handle_points, ports, push_outline, HANDLE, KNOB, PORT_R};
 use crate::doc::Document;
+use crate::render::lod;
 use crate::render::scene::{self, Paint, Prim, Stroke, DASH};
 use crate::theme::Tokens;
 use crate::tools::Tool;
@@ -40,8 +42,46 @@ impl Workspace {
         self.scene_parts(doc, tokens, view, key).0
     }
 
-    /// [`Self::scene_prims`] with the range of them each element drew.
+    /// [`Self::scene_prims`] with the range of them each element drew, with the detail of the zoom's band
+    /// ([`crate::render::lod`]).
     pub(super) fn scene_parts(
+        &self,
+        doc: &Document,
+        tokens: &Tokens,
+        view: Option<&HashSet<ElementId>>,
+        key: u64,
+    ) -> (Rc<Vec<Prim>>, Rc<Vec<scene::Part>>) {
+        let (prims, parts) = self.full_scene_parts(doc, tokens, view, key);
+        let band = Band::of(self.lod_band.get(), doc.zoom);
+        self.lod_band.set(band);
+        let Some(band) = band else {
+            return (prims, parts);
+        };
+        let cached = self
+            .lod_cache
+            .borrow()
+            .clone()
+            .filter(|(k, b, _, _)| *k == key && *b == band)
+            .map(|(_, _, prims, parts)| (prims, parts));
+        let (prims, parts) = cached.unwrap_or_else(|| {
+            let connectors: HashSet<ElementId> = doc
+                .diagram
+                .elements
+                .iter()
+                .filter(|e| e.kind.is_connector())
+                .map(|e| e.id)
+                .collect();
+            let (prims, parts) = lod::reduce(&prims, &parts, band, lod::Sizes::default(), |id| {
+                !connectors.contains(&id)
+            });
+            (Rc::new(prims), Rc::new(parts))
+        });
+        *self.lod_cache.borrow_mut() = Some((key, band, prims.clone(), parts.clone()));
+        (prims, parts)
+    }
+
+    /// The whole scene and its parts, built again only when `key` changes.
+    fn full_scene_parts(
         &self,
         doc: &Document,
         tokens: &Tokens,

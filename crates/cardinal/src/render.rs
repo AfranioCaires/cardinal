@@ -24,6 +24,8 @@ pub mod glyphs;
 mod golden;
 /// Pictures on the tiles of system design shapes.
 mod icons;
+/// Less detail for the canvas when zoomed out.
+pub mod lod;
 pub mod notation;
 pub mod paint;
 pub mod pdf;
