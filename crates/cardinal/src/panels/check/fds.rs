@@ -26,13 +26,7 @@ impl Workspace {
             );
         }
         let mut out = vec![
-            heading(tokens, tr!("check.normalization_heading")).into_any_element(),
-            div()
-                .pb(px(SPACE_6))
-                .text_size(ui::text_size(ui::TextRole::Label))
-                .text_color(tokens.text_muted)
-                .child(tr!("check.fd_help"))
-                .into_any_element(),
+            ui::section_label(tokens, tr!("check.normalization_heading")).into_any_element(),
             div()
                 .font_family(MONO_FONT)
                 .child(ui::textarea(&self.panes.fd_input, ui::Lines::Regular))

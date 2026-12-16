@@ -3,14 +3,49 @@
 //! Findings come from the validation cached per revision, shared with the corner badge.
 //! Toggling a rule is stored through `Document::edit_project`, so it is undoable and saved with the project.
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_6, SPACE_8};
 use crate::ui;
 use cardinal_analysis::Finding;
 
 impl Workspace {
     /// The heading of the findings and either the note that there are none or the count of each severity.
-    pub(super) fn findings_header(&self, tokens: &Tokens, findings: &[Finding]) -> Vec<AnyElement> {
-        let mut out = vec![heading(tokens, tr!("check.review_heading")).into_any_element()];
+    /// The rules button shares the heading's row.
+    pub(super) fn findings_header(
+        &self,
+        tokens: &Tokens,
+        findings: &[Finding],
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let open = self.panes.rules_open;
+        let rules_button = ui::button(
+            tokens,
+            "rules-toggle",
+            if open {
+                tr!("check.hide_rules")
+            } else {
+                tr!("check.choose_rules")
+            },
+            Kind::Quiet,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.panes.rules_open = !this.panes.rules_open;
+            cx.notify();
+        }));
+        let mut out = vec![div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .pt(px(SPACE_8))
+            .pb(px(SPACE_4))
+            .child(
+                div()
+                    .text_size(ui::text_size(ui::TextRole::Label))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tokens.text_muted)
+                    .child(tr!("check.review_heading")),
+            )
+            .child(rules_button)
+            .into_any_element()];
         if findings.is_empty() {
             out.push(
                 div()
@@ -24,6 +59,7 @@ impl Workspace {
         let count = |wanted: Severity| findings.iter().filter(|f| f.severity == wanted).count();
         out.push(
             div()
+                .pb(px(SPACE_4))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .child(SharedString::from(tr!(
                     "check.summary",
@@ -47,8 +83,8 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(px(SPACE_6))
-            .pt(px(SPACE_8))
-            .pb(px(SPACE_2))
+            .pt(px(SPACE_10))
+            .pb(px(SPACE_4))
             .text_size(ui::text_size(ui::TextRole::Control))
             .font_weight(FontWeight::SEMIBOLD)
             .child(
@@ -78,6 +114,8 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
+            .gap(px(SPACE_4))
+            .mb(px(SPACE_6))
             .mx(px(-6.0))
             .child(
                 ui::plain_button(SharedString::from(format!("finding-{index}")))
@@ -93,7 +131,7 @@ impl Workspace {
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.0))
-                            .gap(px(SPACE_2))
+                            .gap(px(SPACE_4))
                             .text_left()
                             .child(
                                 div()
@@ -106,8 +144,6 @@ impl Workspace {
                                     .whitespace_normal()
                                     .text_size(ui::text_size(ui::TextRole::Label))
                                     .text_color(tokens.text_muted)
-                                    .line_clamp(2)
-                                    .text_ellipsis()
                                     .child(SharedString::from(finding.why.clone())),
                             ),
                     ),
@@ -130,25 +166,7 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let disabled = config_of(doc).disabled;
         let open = self.panes.rules_open;
-        let mut out = vec![div()
-            .pt(px(SPACE_10))
-            .child(
-                ui::button(
-                    tokens,
-                    "rules-toggle",
-                    if open {
-                        tr!("check.hide_rules")
-                    } else {
-                        tr!("check.choose_rules")
-                    },
-                    Kind::Quiet,
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.panes.rules_open = !this.panes.rules_open;
-                    cx.notify();
-                })),
-            )
-            .into_any_element()];
+        let mut out = Vec::new();
         if !open {
             return out;
         }

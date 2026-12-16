@@ -178,7 +178,7 @@ impl Workspace {
         let findings = self.panes.check_rows.findings.clone();
         let body = div().flex().flex_col().px(px(14.0));
         match row {
-            CheckRow::Findings => body.children(self.findings_header(tokens, &findings)),
+            CheckRow::Findings => body.children(self.findings_header(tokens, &findings, cx)),
             CheckRow::Group(severity, count) => {
                 body.child(Self::findings_group(tokens, severity, count))
             }

@@ -11,16 +11,6 @@ pub(super) fn severity_color(tokens: &Tokens, severity: Severity) -> gpui::Rgba 
     }
 }
 
-pub(super) fn heading(tokens: &Tokens, text: impl Into<SharedString>) -> impl IntoElement {
-    div()
-        .pt(px(SPACE_12))
-        .pb(px(SPACE_6))
-        .text_size(ui::text_size(ui::TextRole::Label))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(tokens.text_muted)
-        .child(text.into())
-}
-
 pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyElement> {
     let small = |text: String, color| {
         div()
