@@ -47,19 +47,30 @@ impl FolderTabMetrics {
 
 /// The measures of a segmented bar, set by the application so the bar follows its design system instead of the
 /// kit's own sizes: the track's corner radius, the corner radius and height of one segment, and the padding and
-/// border around the segments, and the size and family of their text.
+/// inset of the segments and of their text, and the size, family and weight of that text.
 #[derive(Clone, Copy)]
 pub struct SegmentedStyle {
     pub radius: Pixels,
     pub item_radius: Pixels,
     pub item_height: Pixels,
     pub padding: Pixels,
-    pub border: Pixels,
+    pub item_padding: Pixels,
     pub text_size: Pixels,
     pub font_family: &'static str,
+    pub font_weight: gpui::FontWeight,
 }
 
 impl gpui::Global for SegmentedStyle {}
+
+/// The selected segment's lift: a soft drop shadow and a 1 px edge drawn inside it, so the track's padding never clips it.
+pub(super) fn segment_shadow(edge: gpui::Hsla) -> Vec<gpui::BoxShadow> {
+    vec![
+        gpui::BoxShadow::new(px(0.), px(1.), gpui::hsla(0., 0., 0., 0.12)).blur_radius(px(2.)),
+        gpui::BoxShadow::new(px(0.), px(0.), edge)
+            .spread_radius(px(1.))
+            .inset(),
+    ]
+}
 
 impl SegmentedStyle {
     pub(super) fn of(variant: TabVariant, cx: &App) -> Option<Self> {
@@ -274,7 +285,7 @@ impl TabVariant {
                 inner_bg: if selected {
                     cx.theme().popover.into()
                 } else {
-                    cx.theme().list_hover.into()
+                    cx.theme().transparent.into()
                 },
                 ..Default::default()
             },
@@ -858,11 +869,7 @@ impl RenderOnce for Tab {
         let (inner_bg, hover_inner_bg) = if segmented_indicator_active && self.indicator_ready {
             (
                 cx.theme().transparent.into(),
-                if self.selected {
-                    cx.theme().transparent.into()
-                } else {
-                    hover_style.inner_bg
-                },
+                cx.theme().transparent.into(),
             )
         } else if has_inline_inner_bg {
             (inline_inner_bg, inline_inner_bg)
@@ -937,7 +944,14 @@ impl RenderOnce for Tab {
                         _ => this.size_4(),
                     })),
                 None => this
-                    .paddings(inner_paddings)
+                    .paddings(match SegmentedStyle::of(self.variant, cx) {
+                        Some(style) => Edges {
+                            left: style.item_padding,
+                            right: style.item_padding,
+                            ..Default::default()
+                        },
+                        None => inner_paddings,
+                    })
                     .map(|this| match (self.label, max_width) {
                         // Text always takes its natural width, so it needs a box
                         // that is allowed to shrink to ellipsize inside of.

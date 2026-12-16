@@ -589,9 +589,6 @@ pub struct ThemeConfigColors {
     /// TabBar segmented background color.
     #[serde(rename = "tab_bar.segmented.background")]
     pub tab_bar_segmented: Option<SharedString>,
-    /// TabBar segmented border color.
-    #[serde(rename = "tab_bar.segmented.border")]
-    pub tab_bar_segmented_border: Option<SharedString>,
     /// Tab text color.
     #[serde(rename = "tab.foreground")]
     pub tab_foreground: Option<SharedString>,
@@ -1023,7 +1020,6 @@ impl ThemeColor {
         apply_color!(tab_active_foreground, fallback = self.foreground);
         apply_background_color!(tab_bar, fallback = tokens.background);
         apply_background_color!(tab_bar_segmented, fallback = tokens.secondary);
-        apply_color!(tab_bar_segmented_border, fallback = self.border);
         apply_color!(tab_foreground, fallback = self.foreground);
         apply_background_color!(table, fallback = tokens.list);
         apply_background_color!(table_active, fallback = tokens.list_active);

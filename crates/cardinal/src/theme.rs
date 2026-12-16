@@ -506,8 +506,7 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.status_bar = slot(tokens.chrome);
     colors.status_bar_border = slot(tokens.hairline);
     colors.tab_bar = slot(tokens.chrome);
-    colors.tab_bar_segmented = slot(tokens.chrome);
-    colors.tab_bar_segmented_border = slot(tokens.hairline);
+    colors.tab_bar_segmented = slot(tokens.recessed);
     colors.tab = slot(tokens.chrome);
     // `text_muted` is tuned for `panel`; on the darker `chrome` of Solarized light it falls under 4.5:1.
     colors.tab_foreground = slot(from_color(
@@ -615,13 +614,14 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         }))
     });
     cx.set_global(gpui_component::tab::SegmentedStyle {
-        radius: px(Component::Segmented.radius()),
+        radius: px(Component::Control.radius()),
         item_radius: px(Component::SegmentedItem.radius()),
         item_height: px(crate::ui::Control::SegmentedItem.height()),
         padding: px(tokens::SEGMENTED_PADDING),
-        border: px(tokens::BORDER),
-        text_size: px(TextRole::Code.style().size),
-        font_family: MONO_FONT,
+        item_padding: px(tokens::SPACE_8),
+        text_size: px(tokens::SEGMENTED_TEXT),
+        font_family: UI_FONT,
+        font_weight: gpui::FontWeight::MEDIUM,
     });
     cx.set_global(gpui_component::color_picker::ColorPickerField {
         height: crate::ui::height(crate::ui::Control::Input),

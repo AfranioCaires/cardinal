@@ -248,12 +248,12 @@ impl Control {
             | Control::IconButton
             | Control::Input
             | Control::Select
+            | Control::Segmented
             | Control::Tab
             | Control::MenuItem
             | Control::Tooltip => 28.0,
-            Control::Segmented => 26.0,
             Control::Bar => 24.0,
-            Control::SegmentedItem => 26.0 - 2.0 * (SEGMENTED_PADDING + BORDER),
+            Control::SegmentedItem => 28.0 - 2.0 * SEGMENTED_PADDING,
             Control::ListRow | Control::RailTool => 32.0,
             Control::Chip => 20.0,
             Control::Target => 24.0,
@@ -266,6 +266,9 @@ pub const MENU_PADDING: f32 = 6.0;
 /// Inset between a segmented track's edge and its options.
 pub const SEGMENTED_PADDING: f32 = 2.0;
 
+/// The text size of a segmented option, which is the book's 12 px medium rather than the control type.
+pub const SEGMENTED_TEXT: f32 = 12.0;
+
 /// A shape whose corner radius the design system fixes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Component {
@@ -275,8 +278,6 @@ pub enum Component {
     ListRow,
     /// A row inside a menu.
     MenuItem,
-    /// A segmented track.
-    Segmented,
     /// An option inside a segmented track.
     SegmentedItem,
     Tooltip,
@@ -288,11 +289,10 @@ pub enum Component {
 }
 
 impl Component {
-    pub const ALL: [Component; 9] = [
+    pub const ALL: [Component; 8] = [
         Component::Chip,
         Component::ListRow,
         Component::MenuItem,
-        Component::Segmented,
         Component::SegmentedItem,
         Component::Tooltip,
         Component::Control,
@@ -307,8 +307,7 @@ impl Component {
             Component::Chip => 4.0,
             Component::ListRow | Component::Tooltip => 7.0,
             Component::MenuItem => inner_radius(Component::Menu, MENU_PADDING),
-            Component::Segmented => 6.0,
-            Component::SegmentedItem => inner_radius(Component::Segmented, SEGMENTED_PADDING),
+            Component::SegmentedItem => inner_radius(Component::Control, SEGMENTED_PADDING),
             Component::Control => 8.0,
             Component::Menu => 12.0,
             Component::Dialog => 14.0,
@@ -321,7 +320,6 @@ impl Component {
             Component::Chip => Some(Control::Chip.height()),
             Component::ListRow => Some(Control::ListRow.height()),
             Component::MenuItem => Some(Control::MenuItem.height()),
-            Component::Segmented => Some(Control::Segmented.height()),
             Component::SegmentedItem => Some(Control::SegmentedItem.height()),
             Component::Tooltip => Some(Control::Tooltip.height()),
             Component::Control => Some(Control::Button.height()),
@@ -541,6 +539,7 @@ mod tests {
             Control::IconButton,
             Control::Input,
             Control::Select,
+            Control::Segmented,
             Control::Tab,
         ];
         assert!(row
@@ -558,7 +557,7 @@ mod tests {
         );
         assert_eq!(
             Component::SegmentedItem.radius(),
-            Component::Segmented.radius() - SEGMENTED_PADDING
+            Component::Control.radius() - SEGMENTED_PADDING
         );
         assert_eq!(inner_radius(Component::Chip, 10.0), 0.0);
     }
