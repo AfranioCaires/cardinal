@@ -97,7 +97,7 @@ impl Workspace {
         self.library = crate::library::load(self.settings.space_dir());
         self.my_templates = crate::templates::mine::load(self.settings.space_dir());
         self.library_rename = None;
-        cardinal_i18n::set_language(
+        crate::ui::set_language(
             self.settings
                 .language
                 .as_deref()

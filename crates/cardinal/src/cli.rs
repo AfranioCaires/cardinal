@@ -29,7 +29,7 @@ const PROTOCOL: u32 = 1;
 /// Returns `Some(exit_code)` after running a command, or `None` when `args` is not a command and the GUI should
 /// start.
 pub fn run(args: &[String]) -> Option<i32> {
-    cardinal_i18n::set_language(cardinal_i18n::system_language());
+    crate::ui::set_language(cardinal_i18n::system_language());
     let (command, json) = match args::parse(args.get(1..).unwrap_or_default()) {
         Ok(Parsed::Gui) => return None,
         Ok(Parsed::Run { command, json }) => (command, json),

@@ -1175,7 +1175,7 @@ fn shots(name: &str) -> Vec<Shot> {
                 shot(
                     format!("lang-{code}").to_lowercase(),
                     move |ws, window, cx| {
-                        cardinal_i18n::set_language(code);
+                        crate::ui::set_language(code);
                         window.resize(gpui::size(px(1024.0), px(720.0)));
                         open(ws, "Logical", cx);
                         select_first(ws);

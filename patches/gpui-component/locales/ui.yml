@@ -319,6 +319,7 @@ Dock:
 ColorPicker:
   Palette:
     en: Palette
+    es: Paleta
     ja: "パレット"
     pt-BR: "Paleta"
     ru: "Палитра"
@@ -328,6 +329,7 @@ ColorPicker:
     it: Tavolozza
   HSLA:
     en: HSLA
+    es: HSLA
     ja: "HSLA"
     pt-BR: "HSLA"
     ru: "HSLA"
@@ -337,6 +339,7 @@ ColorPicker:
     it: HSLA
   Hue:
     en: Hue
+    es: Tono
     ja: "色相"
     pt-BR: "Matiz"
     ru: "Оттенок"
@@ -346,6 +349,7 @@ ColorPicker:
     it: Tonalità
   Saturation:
     en: Saturation
+    es: Saturación
     ja: "彩度"
     pt-BR: "Saturação"
     ru: "Насыщенность"
@@ -355,6 +359,7 @@ ColorPicker:
     it: Saturazione
   Lightness:
     en: Lightness
+    es: Luminosidad
     ja: "明度"
     pt-BR: "Luminosidade"
     ru: "Светлота"
@@ -364,6 +369,7 @@ ColorPicker:
     it: Luminosità
   Alpha:
     en: Alpha
+    es: Alfa
     ja: "アルファ"
     pt-BR: "Opacidade"
     ru: "Непрозрачность"

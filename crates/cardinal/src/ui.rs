@@ -44,6 +44,13 @@ pub trait TextRoleExt: Styled + Sized {
 impl<T: Styled> TextRoleExt for T {}
 
 /// The font size of `role`, for text whose family, weight and line height stay as they are.
+/// Switches the app's language and the Kit's with it, so the Kit's own labels (the colour picker's tabs, the
+/// calendar) follow the catalogs.
+pub fn set_language(code: &str) {
+    cardinal_i18n::set_language(code);
+    gpui_component::set_locale(cardinal_i18n::language());
+}
+
 pub fn text_size(role: TextRole) -> Pixels {
     px(role.style().size)
 }

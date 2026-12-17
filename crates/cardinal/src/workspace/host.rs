@@ -298,7 +298,7 @@ impl Workspace {
         {
             self.say(error.to_string(), crate::workspace::Tone::Error);
         }
-        cardinal_i18n::set_language(
+        crate::ui::set_language(
             self.settings
                 .language
                 .as_deref()

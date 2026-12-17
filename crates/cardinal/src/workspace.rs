@@ -536,7 +536,7 @@ impl Workspace {
         let space_error = settings.open_space(cardinal_i18n::tr!("workspace.space_default_name"));
         let first_run =
             show_onboarding(&settings).then_some(crate::shell::onboarding::Step::Welcome);
-        cardinal_i18n::set_language(
+        crate::ui::set_language(
             settings
                 .language
                 .as_deref()

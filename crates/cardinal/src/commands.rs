@@ -336,7 +336,7 @@ impl Workspace {
             }
             Cmd::Settings => self.open_settings(window, cx),
             Cmd::Language(code) => {
-                cardinal_i18n::set_language(code);
+                crate::ui::set_language(code);
                 self.settings.language = Some(code.to_string());
                 self.settings.save();
                 cx.notify();
