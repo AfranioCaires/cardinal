@@ -68,6 +68,8 @@ pub mod paper;
 pub mod presentation;
 pub mod project;
 pub mod route;
+/// Which writes of one document's file may run: one at a time, the rest coalesced, and clean only if unchanged.
+pub mod save_gate;
 /// The save conversation between the embedded editor and its host page: one save in flight, refusals and echoes.
 pub mod save_sync;
 pub mod shapes;

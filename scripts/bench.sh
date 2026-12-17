@@ -6,9 +6,9 @@
 #   scripts/bench.sh                 every scenario, soak included (about 20 minutes)
 #   scripts/bench.sh idle pan-zoom   only the scenarios named
 #
-# Scenarios: idle pan-zoom pan-zoom-board drag-many hover type tabs icons-scroll document-scroll slides-present
+# Scenarios: idle pan-zoom pan-zoom-board drag-many hover type type-while-saving pan-while-saving tabs icons-scroll document-scroll slides-present
 #            big-load soak lists-layers lists-check lists-sql lists-comments (the lists ones are not in the default
-#            set: they run on lists-500)
+#            set: they run on lists-500; the two while-saving ones are not either)
 # Do not touch the mouse or keyboard while it runs: the windows are real and in front.
 #
 # Environment:
@@ -37,6 +37,8 @@ project_for() {
     idle | big-load) echo "logical-300.cardinal" ;;
     pan-zoom | drag-many | hover) echo "flowchart-800.cardinal" ;;
     pan-zoom-board) echo "board-images.cardinal" ;;
+    type-while-saving) echo "lists-500.cardinal" ;;
+    pan-while-saving) echo "board-images.cardinal" ;;
     type) echo "logical-300.cardinal" ;;
     icons-scroll) echo "architecture-300.cardinal" ;;
     tabs | document-scroll | slides-present | soak) echo "multi-project.cardinal" ;;

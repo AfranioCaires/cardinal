@@ -38,6 +38,10 @@ impl Workspace {
             let Some(path) = doc.path.clone() else {
                 continue;
             };
+            // Our own write is replacing the file: its new stamp is not a foreign change.
+            if self.saving.get(&doc.id).is_some_and(|slot| !slot.is_idle()) {
+                continue;
+            }
             match doc.disk.poll(io::stamp(&path), now) {
                 Poll::Idle => {}
                 Poll::Deleted => deleted.push(doc.title()),
@@ -62,19 +66,18 @@ impl Workspace {
     /// The write is the app's own: [`io::write_back`] records the new stamp, so the next poll sees nothing foreign and no
     /// reload follows. A file that another program changed and the tab has not absorbed yet is left alone.
     pub(super) fn write_back_tick(&mut self, force: bool, cx: &mut Context<Self>) {
-        if let Some(error) = self.write_back_docs(force) {
-            self.say(error, Tone::Error);
-            cx.notify();
+        for (id, path) in self.due_write_backs(force) {
+            self.write_back_in_background(id, path, cx);
         }
     }
 
-    /// Does the work of [`Workspace::write_back_tick`] and returns the first error, translated.
-    pub(super) fn write_back_docs(&mut self, force: bool) -> Option<String> {
+    /// The `.cardinal` tabs whose edits are due to be written to their file, as document id and path.
+    fn due_write_backs(&mut self, force: bool) -> Vec<(u64, std::path::PathBuf)> {
         if self.settings.write_back_off {
-            return None;
+            return Vec::new();
         }
         let now = now_ms();
-        let mut failure = None;
+        let mut due = Vec::new();
         for doc in &mut self.docs {
             let Some(path) = doc.path.clone() else {
                 continue;
@@ -85,12 +88,28 @@ impl Workspace {
             if !is_cardinal || doc.conflicts.is_some() || doc.disk.stale() {
                 continue;
             }
+            if self.saving.get(&doc.id).is_some_and(|slot| !slot.is_idle()) {
+                continue;
+            }
             if !doc.write_back.due(doc.rev, doc.dirty, now, force) {
                 continue;
             }
             if !doc.disk.knows(io::stamp(&path)) {
                 continue;
             }
+            due.push((doc.id, path));
+        }
+        due
+    }
+
+    /// Writes the due edits at once, on this thread, and returns the first error, translated. For quitting, when
+    /// nothing is left to run a background write.
+    pub(super) fn write_back_docs(&mut self, force: bool) -> Option<String> {
+        let mut failure = None;
+        for (id, path) in self.due_write_backs(force) {
+            let Some(doc) = self.docs.iter_mut().find(|doc| doc.id == id) else {
+                continue;
+            };
             let rev = doc.rev;
             match io::write_back(doc, &path) {
                 Ok(true) => doc.write_back.attempted(rev),

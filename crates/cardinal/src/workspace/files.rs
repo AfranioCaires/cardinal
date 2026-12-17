@@ -240,7 +240,8 @@ impl Workspace {
         self.save_then(as_new, cx, |_, _| {});
     }
 
-    /// Like [`Workspace::save`], and runs `after` only once the file was actually written.
+    /// Like [`Workspace::save`], and runs `after` only once the file was actually written and the document has not
+    /// been edited since.
     pub fn save_then(
         &mut self,
         as_new: bool,
@@ -250,9 +251,7 @@ impl Workspace {
         let Some(i) = self.active else { return };
         let id = self.docs[i].id;
         if let (Some(path), false) = (self.docs[i].path.clone(), as_new) {
-            if self.write_doc(id, &path, cx) {
-                after(self, cx);
-            }
+            self.write_doc(id, path, Box::new(after), cx);
             return;
         }
         let sug = io::suggested_path(&self.docs[i]);
@@ -269,42 +268,45 @@ impl Workspace {
                 } else {
                     path
                 };
-                if this.write_doc(id, &path, cx) {
-                    after(this, cx);
-                }
+                this.write_doc(id, path, Box::new(after), cx);
             },
         );
     }
 
-    /// Writes document `id` to `path`; returns whether it succeeded and reports the outcome.
-    pub(crate) fn write_doc(
+    /// Writes document `id` to `path` off the UI thread and reports the outcome; `after` runs once it worked.
+    #[cfg(not(target_family = "wasm"))]
+    fn write_doc(
         &mut self,
         id: u64,
-        path: &std::path::Path,
+        path: std::path::PathBuf,
+        after: saving::After,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
+        self.save_to(id, path, Some(after), cx);
+    }
+
+    /// Writes document `id` to `path`, which on the web is a download, and reports the outcome.
+    #[cfg(target_family = "wasm")]
+    fn write_doc(
+        &mut self,
+        id: u64,
+        path: std::path::PathBuf,
+        after: Box<dyn FnOnce(&mut Self, &mut Context<Self>)>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
-            return false;
+            return;
         };
         let kind = doc.diagram.kind;
-        let ok = match io::save(doc, path) {
+        match io::save(doc, &path) {
             Ok(()) => {
-                self.settings.push_recent(path, false, kind);
-                let msg = if cfg!(target_family = "wasm") {
-                    tr!("workspace.downloaded", path = path.display())
-                } else {
-                    tr!("workspace.saved_to", path = path.display())
-                };
-                self.say(msg, Tone::Ok);
-                true
+                self.settings.push_recent(&path, false, kind);
+                self.say(tr!("workspace.downloaded", path = path.display()), Tone::Ok);
+                after(self, cx);
             }
-            Err(error) => {
-                self.say(format!("{error:#}"), Tone::Error);
-                false
-            }
-        };
+            Err(error) => self.say(format!("{error:#}"), Tone::Error),
+        }
         cx.notify();
-        ok
     }
 
     /// Closes tab `i`, asking first when it has unsaved changes.
@@ -408,14 +410,20 @@ impl Workspace {
 
     /// Autosaves every document modified since its last autosave.
     pub fn autosave_tick(&mut self, cx: &mut Context<Self>) {
-        let mut any = false;
-        for doc in &mut self.docs {
-            if doc.dirty && doc.rev != doc.autosaved_rev {
-                io::autosave(doc);
-                doc.autosaved_rev = doc.rev;
-                any = true;
+        #[cfg(not(target_family = "wasm"))]
+        let any = self.autosave_in_background(cx);
+        #[cfg(target_family = "wasm")]
+        let any = {
+            let mut any = false;
+            for doc in &mut self.docs {
+                if doc.dirty && doc.rev != doc.autosaved_rev {
+                    io::autosave(doc);
+                    doc.autosaved_rev = doc.rev;
+                    any = true;
+                }
             }
-        }
+            any
+        };
         if any {
             self.last_autosave = Some(Instant::now());
             cx.notify();
@@ -424,6 +432,8 @@ impl Workspace {
 
     /// Autosaves dirty documents and clears the autosaves of clean ones.
     pub(crate) fn on_quit(&mut self) {
+        #[cfg(not(target_family = "wasm"))]
+        self.settle_saves();
         // A failed write leaves the document dirty, so the recovery copy below still keeps the edits.
         #[cfg(not(target_family = "wasm"))]
         let _ = self.write_back_docs(true);

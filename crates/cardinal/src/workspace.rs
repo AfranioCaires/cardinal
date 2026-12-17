@@ -25,6 +25,9 @@ mod merge;
 /// Reloading a tab when its file is rewritten by another program.
 #[cfg(not(target_family = "wasm"))]
 mod reload;
+/// Writing documents to their files and to the autosave area off the UI thread.
+#[cfg(not(target_family = "wasm"))]
+mod saving;
 mod spaces;
 pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
@@ -321,6 +324,14 @@ pub struct Workspace {
     pub start: crate::shell::start::StartState,
     /// When the last autosave ran, for the status bar.
     pub last_autosave: Option<Instant>,
+    /// The file write of each document that has one running or waiting, by document id.
+    #[cfg(not(target_family = "wasm"))]
+    saving: std::collections::HashMap<u64, saving::SaveSlot>,
+    /// Documents whose autosave copy is being written.
+    #[cfg(not(target_family = "wasm"))]
+    autosaving: std::collections::HashSet<u64>,
+    #[cfg(not(target_family = "wasm"))]
+    flight: std::sync::Arc<saving::Flight>,
     /// Last copied payload, used as a fallback when the system clipboard cannot be read.
     pub clipboard_cache: Option<String>,
     /// Last view key rendered, so switching screens cancels any in-progress drag.
@@ -644,6 +655,12 @@ impl Workspace {
             recovered: io::recoverable().len(),
             start: crate::shell::start::StartState::new(window, cx),
             last_autosave: None,
+            #[cfg(not(target_family = "wasm"))]
+            saving: std::collections::HashMap::new(),
+            #[cfg(not(target_family = "wasm"))]
+            autosaving: std::collections::HashSet::new(),
+            #[cfg(not(target_family = "wasm"))]
+            flight: std::sync::Arc::default(),
             clipboard_cache: None,
             last_view: None,
             #[cfg(target_family = "wasm")]

@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 use cardinal_core::format;
+use cardinal_core::model::Diagram;
+use cardinal_core::project::Project;
 use cardinal_core::space::{self, SpaceError, SpaceManifest, SpacePrefs};
 #[cfg(not(target_family = "wasm"))]
 use cardinal_core::space::{SpaceFiles, Transfer};
@@ -599,6 +601,7 @@ pub fn open_bytes(
 ///
 /// The file is written to a temporary sibling and renamed, so a crash cannot leave a
 /// truncated file. Also deletes the document's autosave.
+#[cfg(any(target_family = "wasm", test))]
 pub fn save(doc: &mut Document, path: &Path) -> Result<()> {
     save_with(doc, path, false).map(|_| ())
 }
@@ -613,21 +616,28 @@ pub fn write_back(doc: &mut Document, path: &Path) -> Result<bool> {
     save_with(doc, path, true)
 }
 
-fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    let project = doc.project();
-    let text = crate::formats::registry()
-        .writer(&ext)
-        .and_then(|f| f.write(&project, &doc.diagram))
+/// The file text of `project` for the extension `ext`: the writer of that format, or the native one.
+fn encode(project: &Project, diagram: &Diagram, ext: &str) -> Result<Vec<u8>> {
+    crate::formats::registry()
+        .writer(ext)
+        .and_then(|f| f.write(project, diagram))
         .unwrap_or_else(|| {
-            format::write(&project)
+            format::write(project)
                 .map(String::into_bytes)
                 .map_err(|e| e.to_string())
         })
-        .map_err(|e| anyhow!("{e}"))?;
+        .map_err(|e| anyhow!("{e}"))
+}
+
+fn extension_of(path: &Path) -> String {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
+    let project = doc.project();
+    let text = encode(&project, &doc.diagram, &extension_of(path))?;
     #[cfg(not(target_family = "wasm"))]
     {
         let guard = guarded.then_some(&doc.disk);
@@ -655,9 +665,107 @@ fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
     Ok(true)
 }
 
+/// A copy of a document taken on the UI thread, to be written to its file elsewhere with [`SaveJob::run`].
+///
+/// Cloning the project costs a few milliseconds on a big one; serializing it costs ten times that.
+#[cfg(not(target_family = "wasm"))]
+pub struct SaveJob {
+    id: u64,
+    rev: u64,
+    path: PathBuf,
+    guarded: bool,
+    project: Project,
+    active_model: cardinal_core::project::ModelId,
+    /// The diagram to write when the project has no model for the active one.
+    orphan: Option<Diagram>,
+    guard: Option<cardinal_core::disk::DiskWatch>,
+}
+
+/// The outcome of a [`SaveJob`], to be applied to the document it came from.
+#[cfg(not(target_family = "wasm"))]
+pub struct Saved {
+    pub id: u64,
+    pub rev: u64,
+    pub path: PathBuf,
+    /// Whether it was the unattended write of edits to the document's own file ([`write_back`]).
+    pub guarded: bool,
+    project: Project,
+    pub result: Result<Replaced>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl SaveJob {
+    /// Snapshots `doc` to be written to `path`; `guarded` has the same meaning as for [`write_back`].
+    pub fn new(doc: &Document, path: &Path, guarded: bool) -> Self {
+        let project = doc.project();
+        let orphan = project
+            .model(&doc.active_model)
+            .is_none()
+            .then(|| doc.diagram.clone());
+        Self {
+            id: doc.id,
+            rev: doc.rev,
+            path: path.to_path_buf(),
+            guarded,
+            project,
+            active_model: doc.active_model.clone(),
+            orphan,
+            guard: guarded.then(|| doc.disk.clone()),
+        }
+    }
+
+    /// Serializes the snapshot and writes it, atomically. Meant for a background thread.
+    pub fn run(self) -> Saved {
+        let result = self.write();
+        Saved {
+            id: self.id,
+            rev: self.rev,
+            path: self.path,
+            guarded: self.guarded,
+            project: self.project,
+            result,
+        }
+    }
+
+    fn write(&self) -> Result<Replaced> {
+        let diagram = self
+            .project
+            .model(&self.active_model)
+            .map(|model| &model.diagram)
+            .or(self.orphan.as_ref())
+            .ok_or_else(|| anyhow!("{}", tr!("files.nothing_recoverable")))?;
+        let text = encode(&self.project, diagram, &extension_of(&self.path))?;
+        replace_file(&self.path, &text, self.guard.as_ref(), || {}).map_err(|e| {
+            anyhow!(
+                "{}",
+                tr!("files.write_failed", path = self.path.display(), error = e)
+            )
+        })
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Saved {
+    /// Records the write in `doc`, which may have been edited since the snapshot: it stays dirty then. Returns
+    /// whether the file was replaced.
+    pub fn apply(self, doc: &mut Document) -> bool {
+        let Ok(Replaced::Done(own_stamp)) = self.result else {
+            return false;
+        };
+        doc.disk.synced(own_stamp);
+        doc.path = Some(self.path);
+        doc.set_base(self.project);
+        if doc.rev == self.rev {
+            doc.dirty = false;
+            clear_autosave(doc.id);
+        }
+        true
+    }
+}
+
 /// What [`replace_file`] did.
 #[cfg(not(target_family = "wasm"))]
-enum Replaced {
+pub enum Replaced {
     /// The file was replaced; carries the stamp of the content the app wrote.
     Done(Option<cardinal_core::disk::Stamp>),
     /// The guard found a foreign change, so the file was left alone.
@@ -717,19 +825,40 @@ struct AutosaveMeta {
     source: Option<PathBuf>,
 }
 
+/// A copy of a document taken on the UI thread, to be stored in the autosave area elsewhere with [`AutosaveJob::run`].
+pub struct AutosaveJob {
+    id: u64,
+    project: Project,
+    meta: AutosaveMeta,
+}
+
+impl AutosaveJob {
+    pub fn new(doc: &Document) -> Self {
+        Self {
+            id: doc.id,
+            project: doc.project(),
+            meta: AutosaveMeta {
+                path: doc.path.clone(),
+                source: doc.source.clone(),
+            },
+        }
+    }
+
+    /// Stores the copy. Silently skipped when serialization or storage fails.
+    pub fn run(self) {
+        let Ok(text) = format::write(&self.project) else {
+            return;
+        };
+        store::write(&autosave_name(self.id, format::EXTENSION), &text);
+        if let Ok(text) = serde_json::to_string(&self.meta) {
+            store::write(&autosave_name(self.id, "json"), &text);
+        }
+    }
+}
+
 /// Stores a copy of the document and its path in the autosave area. Silently skipped when serialization or storage fails.
 pub fn autosave(doc: &Document) {
-    let Ok(text) = format::write(&doc.project()) else {
-        return;
-    };
-    store::write(&autosave_name(doc.id, format::EXTENSION), &text);
-    let meta = AutosaveMeta {
-        path: doc.path.clone(),
-        source: doc.source.clone(),
-    };
-    if let Ok(text) = serde_json::to_string(&meta) {
-        store::write(&autosave_name(doc.id, "json"), &text);
-    }
+    AutosaveJob::new(doc).run();
 }
 
 /// The autosaved copy of document `id`, if there is one.
@@ -1128,6 +1257,76 @@ mod tests {
     }
 
     use super::*;
+
+    #[cfg(not(target_family = "wasm"))]
+    fn bench_document() -> Document {
+        let diagram = cardinal_interop::dsl::parse(
+            "model logical \"m\"
+table t { id: INT pk; name: TEXT; }
+table u { id: INT pk; t_id: INT; }
+",
+        )
+        .unwrap()
+        .diagram;
+        Document::new(3, diagram)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_background_save_writes_the_bytes_of_the_synchronous_save() {
+        let dir = std::env::temp_dir().join(format!("cardinal-bgsave-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut doc = bench_document();
+        doc.touch();
+        let background = dir.join("background.cardinal");
+        let saved = SaveJob::new(&doc, &background, false).run();
+        assert!(saved.apply(&mut doc));
+        let direct = dir.join("direct.cardinal");
+        save(&mut doc, &direct).unwrap();
+        assert_eq!(
+            std::fs::read(&background).unwrap(),
+            std::fs::read(&direct).unwrap()
+        );
+        assert_eq!(
+            std::fs::read_to_string(&direct).unwrap(),
+            format::write(&doc.project()).unwrap()
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_background_save_cleans_the_document_only_if_it_was_not_edited_meanwhile() {
+        let dir = std::env::temp_dir().join(format!("cardinal-bgrev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.cardinal");
+        let mut doc = bench_document();
+        doc.touch();
+        let job = SaveJob::new(&doc, &path, false);
+        doc.touch();
+        assert!(job.run().apply(&mut doc));
+        assert!(doc.dirty, "an edit made during the save is not saved yet");
+        assert_eq!(doc.path.as_deref(), Some(path.as_path()));
+        let job = SaveJob::new(&doc, &path, false);
+        assert!(job.run().apply(&mut doc));
+        assert!(!doc.dirty);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_failed_background_save_leaves_the_document_dirty() {
+        let path = std::env::temp_dir()
+            .join("cardinal-no-such-dir")
+            .join("a.cardinal");
+        let mut doc = bench_document();
+        doc.touch();
+        let saved = SaveJob::new(&doc, &path, false).run();
+        assert!(saved.result.is_err());
+        assert!(!saved.apply(&mut doc));
+        assert!(doc.dirty);
+        assert!(doc.path.is_none());
+    }
 
     #[cfg(not(target_family = "wasm"))]
     #[test]

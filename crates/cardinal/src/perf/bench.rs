@@ -25,6 +25,10 @@ pub enum Scenario {
     DragMany,
     Hover,
     Type,
+    /// [`Scenario::Type`] while the project is saved and autosaved every second or so.
+    TypeWhileSaving,
+    /// [`Scenario::PanZoomBoard`] while the project is saved and autosaved every second or so.
+    PanWhileSaving,
     Tabs,
     IconsScroll,
     DocumentScroll,
@@ -55,13 +59,15 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 17] = [
+    pub const NAMES: [(&'static str, Scenario); 19] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("pan-zoom-board", Scenario::PanZoomBoard),
         ("drag-many", Scenario::DragMany),
         ("hover", Scenario::Hover),
         ("type", Scenario::Type),
+        ("type-while-saving", Scenario::TypeWhileSaving),
+        ("pan-while-saving", Scenario::PanWhileSaving),
         ("tabs", Scenario::Tabs),
         ("icons-scroll", Scenario::IconsScroll),
         ("document-scroll", Scenario::DocumentScroll),
@@ -111,15 +117,17 @@ impl Scenario {
     /// The kinds of diagram the scenario works on, in order of preference; empty when it does not care.
     fn wants(self) -> &'static [DiagramKind] {
         match self {
-            Scenario::PanZoom | Scenario::DragMany | Scenario::Hover | Scenario::Type => {
-                &[DiagramKind::Logical, DiagramKind::Flowchart]
-            }
+            Scenario::PanZoom
+            | Scenario::DragMany
+            | Scenario::Hover
+            | Scenario::Type
+            | Scenario::TypeWhileSaving => &[DiagramKind::Logical, DiagramKind::Flowchart],
             Scenario::IconsScroll => &[DiagramKind::SystemDesign],
             Scenario::ListsLayers
             | Scenario::ListsCheck
             | Scenario::ListsSql
             | Scenario::ListsComments => &[DiagramKind::Logical],
-            Scenario::PanZoomBoard => &[DiagramKind::Excalidraw],
+            Scenario::PanZoomBoard | Scenario::PanWhileSaving => &[DiagramKind::Excalidraw],
             _ => &[],
         }
     }
@@ -301,6 +309,14 @@ pub fn step(
     let local = elapsed - run.phase_began;
     match phase {
         Scenario::PanZoom | Scenario::PanZoomBoard => pan_zoom(run, local, workspace, window, cx),
+        Scenario::PanWhileSaving => {
+            pan_zoom(run, local, workspace, window, cx);
+            force_saves(run, workspace, cx);
+        }
+        Scenario::TypeWhileSaving => {
+            type_text(run, workspace, window, cx);
+            force_saves(run, workspace, cx);
+        }
         Scenario::DragMany => drag_many(run, workspace, window, cx),
         Scenario::Hover => hover(run, local, workspace, window, cx),
         Scenario::Type => type_text(run, workspace, window, cx),
@@ -329,7 +345,7 @@ pub fn leave(
         release(workspace, from, window, cx);
     }
     match finished {
-        Scenario::Type => workspace.commit_text(cx),
+        Scenario::Type | Scenario::TypeWhileSaving => workspace.commit_text(cx),
         Scenario::IconsScroll => workspace.drawer = None,
         Scenario::SlidesPresent => workspace.end_show(window, cx),
         _ => {}
@@ -350,6 +366,15 @@ fn enter(
         workspace.run_cmd(Cmd::SwitchModel(id), window, cx);
     }
     match scenario {
+        Scenario::TypeWhileSaving | Scenario::PanWhileSaving => {
+            // The saves go to a copy, never over the project that was opened.
+            if let Some(doc) = workspace.doc_mut() {
+                doc.path = Some(std::env::temp_dir().join("cardinal-bench-save.cardinal"));
+            }
+            if scenario == Scenario::PanWhileSaving {
+                workspace.zoom_fit(cx);
+            }
+        }
         Scenario::PaperType => open_bench_paper(workspace, cx),
         Scenario::DocumentScroll => {
             if let Some(id) = workspace
@@ -569,6 +594,31 @@ fn grab_point(workspace: &Workspace) -> Option<gpui::Point<gpui::Pixels>> {
         rect.x + rect.w / 2.0,
         rect.y + rect.h / 2.0,
     )))
+}
+
+/// Edits the document and saves it and autosaves it once a second at 60 frames a second, one of the edits landing while
+/// the save runs.
+fn force_saves(run: &Run, workspace: &mut Workspace, cx: &mut Context<Workspace>) {
+    if run.frame < 30 {
+        return;
+    }
+    let edit = |workspace: &mut Workspace| {
+        if let Some(doc) = workspace.doc_mut() {
+            doc.touch();
+        }
+    };
+    match run.frame % 60 {
+        0 => {
+            edit(workspace);
+            workspace.autosave_tick(cx);
+        }
+        20 => {
+            edit(workspace);
+            workspace.save(false, cx);
+        }
+        40 => edit(workspace),
+        _ => {}
+    }
 }
 
 fn type_text(
