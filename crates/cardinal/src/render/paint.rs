@@ -204,6 +204,12 @@ fn picture_color(pic: &cardinal_core::Picture, frame: &Rect, view: &View) -> Opt
     tiny.then(|| crate::render::picture::color(pic)).flatten()
 }
 
+/// A picture's `frame`, its corners rounded by `radius`, filled with `color`: what stands in for the picture where
+/// it is not painted, covering exactly what it would.
+fn picture_fill(frame: Rect, radius: f32, color: Rgba, view: &View) -> gpui::PaintQuad {
+    gpui::fill(view.rect(frame), hsla(color)).corner_radii(Corners::all(px(radius * view.zoom)))
+}
+
 /// Paints `prims` in order. Primitives whose padded extent does not intersect the visible area are skipped.
 ///
 /// Strokes are at least 0.75 pixels wide so hairlines stay visible when zoomed out. Text under 5.5 pixels on
@@ -295,7 +301,9 @@ fn kinds(prim: &Prim, view: &View) -> (Kind, Kind) {
         Prim::Ellipse { .. } | Prim::Path { .. } => (Kind::Path, Kind::Path),
         Prim::Text(text) if text.size * view.zoom < GREEK_BELOW_PX => (Kind::Quad, Kind::Quad),
         Prim::Text(_) => (Kind::Quad, Kind::Sprite),
-        Prim::Picture { pic, frame, .. } if picture_color(pic, frame, view).is_some() => {
+        Prim::Picture { pic, frame, .. }
+            if picture_color(pic, frame, view).is_some() || !crate::render::picture::shown(pic) =>
+        {
             (Kind::Quad, Kind::Quad)
         }
         Prim::Image { .. } | Prim::Picture { .. } | Prim::Clip(_) => (Kind::Sprite, Kind::Sprite),
@@ -453,24 +461,31 @@ fn paint_prim(
             pic,
             frame,
             radius,
+            placeholder,
         } => {
-            let corners = Corners::all(px(radius * view.zoom));
             if let Some(color) = picture_color(pic, frame, view) {
-                window.paint_quad(gpui::fill(view.rect(*frame), hsla(color)).corner_radii(corners));
+                window.paint_quad(picture_fill(*frame, *radius, color, view));
                 return;
             }
+            let image = match crate::render::picture::decoded(pic, cx) {
+                crate::render::picture::Decoded::Ready(image) => image,
+                crate::render::picture::Decoded::Pending => {
+                    window.paint_quad(picture_fill(*frame, *radius, *placeholder, view));
+                    return;
+                }
+                crate::render::picture::Decoded::Unreadable => return,
+            };
             let image = if view.zoom < 1.0 {
                 let side = r.w.max(r.h) * view.zoom * window.scale_factor();
-                crate::render::picture::image_for(pic, side, cx)
+                crate::render::picture::image_for(pic, image, side, cx)
             } else {
-                crate::render::picture::render_image(pic)
+                image
             };
-            if let Some(image) = image {
-                // A frame that fails to paint a picture is redrawn on the next one; there is nothing to report.
-                window
-                    .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)
-                    .ok();
-            }
+            let corners = Corners::all(px(radius * view.zoom));
+            // A frame that fails to paint a picture is redrawn on the next one; there is nothing to report.
+            window
+                .paint_image(view.rect(*frame), view.rect(*r), corners, image, 0, false)
+                .ok();
         }
         Prim::Text(text) => {
             let size_px = text.size * view.zoom;
@@ -638,4 +653,22 @@ fn icon_image(id: &str, side: u32) -> Option<Arc<RenderImage>> {
     }
     let buffer = image::RgbaImage::from_raw(side, side, data)?;
     Some(crate::render::picture::gpui_image(buffer))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_placeholder_covers_exactly_the_picture() {
+        let view = View {
+            ox: 12.5,
+            oy: -40.0,
+            zoom: 0.35,
+        };
+        let frame = Rect::new(100.0, 60.0, 256.0, 192.0);
+        let placeholder = picture_fill(frame, 8.0, gpui::rgb(0xeeeeee), &view);
+        assert_eq!(placeholder.bounds, view.rect(frame));
+        assert_eq!(placeholder.corner_radii, Corners::all(px(8.0 * view.zoom)));
+    }
 }

@@ -95,29 +95,82 @@ thread_local! {
     static COLOR: RefCell<HashMap<u64, Rgba>> = RefCell::default();
     /// Pictures whose halvings are being made.
     static PENDING: RefCell<HashSet<u64>> = RefCell::default();
-    /// Counts the halvings made, so the canvas knows to paint its cached layers again.
+    /// Pictures being decoded for `SCREEN`.
+    #[cfg(not(target_family = "wasm"))]
+    static DECODING: RefCell<HashSet<u64>> = RefCell::default();
+    /// Counts the pictures decoded and the halvings made, so the canvas knows to paint its cached layers again.
     static GENERATION: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Picture `pic` ready for GPUI to paint, decoded once and kept for later frames; `None` when it does not decode.
-pub(crate) fn render_image(pic: &Picture) -> Option<Arc<RenderImage>> {
-    SCREEN.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if let Some(found) = cache.get(&pic.id()) {
-            return found.clone();
-        }
-        if cache.len() > 256 {
-            cache.clear();
-            HALVES.with_borrow_mut(HashMap::clear);
-            COLOR.with_borrow_mut(HashMap::clear);
-        }
-        let made = rgba(pic, SCREEN_MAX).map(gpui_image);
-        cache.insert(pic.id(), made.clone());
-        made
-    })
+/// What [`decoded`] has of a picture.
+pub(crate) enum Decoded {
+    Ready(Arc<RenderImage>),
+    /// Being decoded off the main thread; a placeholder of its frame stands in for it until it is ready.
+    // The web build decodes in place, so it is never waiting.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    Pending,
+    /// Not an image this app reads.
+    Unreadable,
 }
 
-/// Bytes of the pictures [`render_image`] and [`image_for`] keep.
+impl From<Option<Arc<RenderImage>>> for Decoded {
+    fn from(image: Option<Arc<RenderImage>>) -> Self {
+        image.map_or(Decoded::Unreadable, Decoded::Ready)
+    }
+}
+
+/// Picture `pic` ready for GPUI to paint, decoded once and kept for later frames.
+///
+/// Decoding the 150 pictures of a fitted whiteboard took 114 ms of one frame on the main thread, so outside the web
+/// a picture first shown is decoded in the background, and the windows are painted again when it is ready.
+pub(crate) fn decoded(pic: &Picture, cx: &mut App) -> Decoded {
+    if let Some(found) = SCREEN.with_borrow(|cache| cache.get(&pic.id()).cloned()) {
+        return found.into();
+    }
+    if SCREEN.with_borrow(HashMap::len) > 256 {
+        SCREEN.with_borrow_mut(HashMap::clear);
+        HALVES.with_borrow_mut(HashMap::clear);
+        COLOR.with_borrow_mut(HashMap::clear);
+    }
+    decode(pic, cx)
+}
+
+/// Whether [`decoded`] would paint `pic` rather than a placeholder of it.
+pub(crate) fn shown(pic: &Picture) -> bool {
+    cfg!(target_family = "wasm") || SCREEN.with_borrow(|cache| cache.contains_key(&pic.id()))
+}
+
+/// The single-threaded web build has no thread to decode on, so it decodes in place.
+#[cfg(target_family = "wasm")]
+fn decode(pic: &Picture, _cx: &mut App) -> Decoded {
+    let made = rgba(pic, SCREEN_MAX).map(gpui_image);
+    SCREEN.with_borrow_mut(|cache| cache.insert(pic.id(), made.clone()));
+    made.into()
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn decode(pic: &Picture, cx: &mut App) -> Decoded {
+    let id = pic.id();
+    if !DECODING.with_borrow_mut(|decoding| decoding.insert(id)) {
+        return Decoded::Pending;
+    }
+    let made = cx.background_executor().spawn({
+        let pic = pic.clone();
+        async move { rgba(&pic, SCREEN_MAX).map(bgra) }
+    });
+    cx.spawn(async move |cx| {
+        let made = made.await;
+        DECODING.with_borrow_mut(|decoding| decoding.remove(&id));
+        let image = made.map(|img| Arc::new(RenderImage::new(vec![image::Frame::new(img)])));
+        SCREEN.with_borrow_mut(|cache| cache.insert(id, image));
+        GENERATION.set(GENERATION.get() + 1);
+        cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+    Decoded::Pending
+}
+
+/// Bytes of the pictures [`decoded`] and [`image_for`] keep.
 #[cfg(feature = "perf")]
 pub(crate) fn held_bytes() -> u64 {
     let screen: u64 = SCREEN.with(|cache| {
@@ -133,7 +186,8 @@ pub(crate) fn held_bytes() -> u64 {
     screen + halves
 }
 
-/// Changes each time halvings of pictures are ready, which [`image_for`] may then paint instead.
+/// Changes each time pictures are decoded or their halvings are ready, which the canvas then paints instead of
+/// what it painted before.
 pub(crate) fn generation() -> u64 {
     GENERATION.get()
 }
@@ -143,16 +197,20 @@ pub(crate) fn color(pic: &Picture) -> Option<Rgba> {
     COLOR.with_borrow(|colors| colors.get(&pic.id()).copied())
 }
 
-/// Picture `pic` to paint `side` device pixels long on its longer side: the smallest halving of the decoded picture
-/// that still covers `side`. Halvings are made off the main thread the first time one is wanted; until they are
-/// ready the decoded picture is painted.
-pub(crate) fn image_for(pic: &Picture, side: f32, cx: &mut App) -> Option<Arc<RenderImage>> {
-    let image = render_image(pic)?;
+/// Picture `pic`, decoded as `image`, to paint `side` device pixels long on its longer side: the smallest halving of
+/// `image` that still covers `side`. Halvings are made off the main thread the first time one is wanted; until they
+/// are ready `image` is painted.
+pub(crate) fn image_for(
+    pic: &Picture,
+    image: Arc<RenderImage>,
+    side: f32,
+    cx: &mut App,
+) -> Arc<RenderImage> {
     let size = image.size(0);
     let longer = u32::try_from(size.width.0.max(size.height.0)).unwrap_or(0);
     let wanted = level_for(longer, side);
     if wanted == 0 {
-        return Some(image);
+        return image;
     }
     let id = pic.id();
     let ready = HALVES.with_borrow(|halves| {
@@ -161,7 +219,7 @@ pub(crate) fn image_for(pic: &Picture, side: f32, cx: &mut App) -> Option<Arc<Re
             .find_map(|level| halves.get(&(id, level)).cloned())
     });
     if let Some(ready) = ready {
-        return Some(ready);
+        return ready;
     }
     let started = PENDING.with_borrow_mut(|pending| pending.insert(id));
     let source = image.as_bytes(0).map(<[u8]>::to_vec);
@@ -190,7 +248,7 @@ pub(crate) fn image_for(pic: &Picture, side: f32, cx: &mut App) -> Option<Arc<Re
         })
         .detach();
     }
-    Some(image)
+    image
 }
 
 /// The level, in halvings of a picture `longer` pixels on its longer side, to paint it `side` pixels long: the
@@ -262,11 +320,16 @@ pub(crate) fn bytes_of(image: &RenderImage) -> u64 {
 }
 
 /// `img` as a GPUI image, swapped to the BGRA order GPUI uploads.
-pub(crate) fn gpui_image(mut img: image::RgbaImage) -> Arc<RenderImage> {
+pub(crate) fn gpui_image(img: image::RgbaImage) -> Arc<RenderImage> {
+    Arc::new(RenderImage::new(vec![image::Frame::new(bgra(img))]))
+}
+
+/// `img` swapped to the BGRA order GPUI uploads.
+fn bgra(mut img: image::RgbaImage) -> image::RgbaImage {
     for px in img.pixels_mut() {
         px.0.swap(0, 2);
     }
-    Arc::new(RenderImage::new(vec![image::Frame::new(img)]))
+    img
 }
 
 #[cfg(test)]
@@ -295,6 +358,36 @@ mod tests {
         let img = rgba(&Picture::from_bytes("image/svg+xml", svg), 80).unwrap();
         assert_eq!(img.dimensions(), (80, 40));
         assert!(rgba(&Picture::from_bytes("image/png", b"nope"), 64).is_none());
+    }
+
+    #[gpui::test]
+    fn a_picture_is_decoded_in_the_background_once_and_then_kept(cx: &mut gpui::TestAppContext) {
+        let pic = Picture::from_bytes("image/png", &tiny_png());
+        let before = generation();
+        assert!(!shown(&pic));
+        assert!(matches!(
+            cx.update(|cx| decoded(&pic, cx)),
+            Decoded::Pending
+        ));
+        assert!(
+            matches!(cx.update(|cx| decoded(&pic, cx)), Decoded::Pending),
+            "asked again before it is ready, it is not decoded twice"
+        );
+        cx.run_until_parked();
+        assert!(shown(&pic));
+        assert!(generation() > before, "the canvas paints it once ready");
+        let Decoded::Ready(image) = cx.update(|cx| decoded(&pic, cx)) else {
+            panic!("decoded");
+        };
+        assert_eq!((image.size(0).width.0, image.size(0).height.0), (3, 2));
+        assert_eq!(&image.as_bytes(0).unwrap()[..4], &[0, 0, 255, 255], "BGRA");
+        let broken = Picture::from_bytes("image/png", b"nope");
+        cx.update(|cx| decoded(&broken, cx));
+        cx.run_until_parked();
+        assert!(matches!(
+            cx.update(|cx| decoded(&broken, cx)),
+            Decoded::Unreadable
+        ));
     }
 
     #[test]

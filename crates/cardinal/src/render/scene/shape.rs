@@ -274,6 +274,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
                 pic: pic.clone(),
                 frame: bounds,
                 radius,
+                placeholder: cx.paint.tokens.recessed,
             };
             match element.crop {
                 Some(_) => cx

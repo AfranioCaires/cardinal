@@ -133,6 +133,7 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
                 pic,
                 frame,
                 radius,
+                ..
             } => {
                 let round = *radius > 0.5;
                 if round {

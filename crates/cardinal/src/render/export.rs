@@ -260,6 +260,7 @@ fn svg_framed(
                 pic,
                 frame,
                 radius,
+                ..
             } => {
                 let round = *radius > 0.5;
                 if round {

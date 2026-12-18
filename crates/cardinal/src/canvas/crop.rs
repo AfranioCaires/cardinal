@@ -119,6 +119,7 @@ impl Workspace {
             pic: pic.clone(),
             frame: w,
             radius: 0.0,
+            placeholder: tokens.recessed,
         });
         let mut veil = tokens.sheet;
         veil.a = 0.65;
