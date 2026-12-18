@@ -222,9 +222,9 @@ impl Tokens {
             accent_hover: c(0xA81832),
             accent_text: c(0xC41E3A),
             on_accent: c(0xFFFFFF),
-            accent_wash: c(0xFBE8EB),
+            accent_wash: c(0xFBE9EC),
             danger: c(0xC2410C),
-            danger_wash: c(0xFCEBEA),
+            danger_wash: c(0xFDEDE5),
             warning: c(0x7A6200),
             warning_wash: c(0xFBF5DC),
             success: c(0x0A0A0A),
@@ -343,11 +343,11 @@ impl Tokens {
             on_primary: c(0x0A0A0A),
             accent: c(0xFF5C72),
             accent_hover: c(0xFF7A8C),
-            accent_text: c(0xFF5C72),
+            accent_text: c(0xFF8A99),
             on_accent: c(0x2A0A0D),
-            accent_wash: c(0x3A1A21),
+            accent_wash: c(0x2A1218),
             danger: c(0xFF7A45),
-            danger_wash: c(0x2A1513),
+            danger_wash: c(0x2A160C),
             warning: c(0xE2BE45),
             warning_wash: c(0x241F0C),
             success: c(0xEDEDED),
@@ -485,6 +485,12 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.info = slot(tokens.accent);
     colors.info_foreground = slot(tokens.on_accent);
     colors.danger = slot(tokens.danger);
+    // The book's `.cb.dg`: filled with the error color, white text on light and near-black on dark, darker when
+    // hovered and pressed.
+    colors.button_danger = slot(tokens.danger);
+    colors.button_danger_hover = slot(mix(tokens.danger, rgb(0x000000), 0.92));
+    colors.button_danger_active = slot(mix(tokens.danger, rgb(0x000000), 0.84));
+    colors.button_danger_foreground = slot(rgb(if tokens.dark { 0x0A0A0A } else { 0xFFFFFF }));
     colors.warning = slot(tokens.warning);
     colors.success = slot(tokens.success);
     colors.link = slot(tokens.accent_text);
@@ -638,6 +644,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         padding: px(tokens::SPACE_8),
         text_size: px(TextRole::Control.style().size),
         line_height: px(TextRole::Control.style().line_height),
+        font_family: MONO_FONT,
     });
     cx.set_global(gpui_component::menu::MenuItemHeight(crate::ui::height(
         crate::ui::Control::MenuItem,
@@ -761,7 +768,7 @@ mod tests {
                 light,
                 [
                     0x0A0A0A, 0x666666, 0x767676, 0xFFFFFF, 0xFAFAFA, 0xF2F2F2, 0xFFFFFF, 0xE3E3E3,
-                    0xC9C9C9, 0xEDEDED, 0x27272A, 0xFFFFFF, 0xC41E3A, 0xC2410C, 0xFCEBEA, 0x7A6200,
+                    0xC9C9C9, 0xEDEDED, 0x27272A, 0xFFFFFF, 0xC41E3A, 0xC2410C, 0xFDEDE5, 0x7A6200,
                     0xFBF5DC, 0xFAFAFA, 0xD4D4D4, 0x858585,
                 ],
             ),
@@ -769,7 +776,7 @@ mod tests {
                 dark,
                 [
                     0xEDEDED, 0xA1A1A1, 0x8A8A8A, 0x0A0A0A, 0x111111, 0x1C1C1C, 0x161616, 0x2A2A2A,
-                    0x454545, 0x1F1F1F, 0xD4D4D4, 0x0A0A0A, 0xFF5C72, 0xFF7A45, 0x2A1513, 0xE2BE45,
+                    0x454545, 0x1F1F1F, 0xD4D4D4, 0x0A0A0A, 0xFF5C72, 0xFF7A45, 0x2A160C, 0xE2BE45,
                     0x241F0C, 0x0D0D0D, 0x2A2A2A, 0x7A7A7A,
                 ],
             ),

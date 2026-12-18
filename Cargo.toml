@@ -73,11 +73,11 @@ opt-level = 2
 # use the design system's control height instead of the kit's rem-based 26 px. Drop this once the kit can size rows.
 # It also lets the application set the look of a segmented bar (SegmentedStyle in src/tab/tab.rs: track and segment
 # radius, segment height, padding, text) and of the color picker's hex field (ColorPickerField in
-# src/color_picker.rs), and draws the selected segment raised with a soft shadow and an inner edge. Drop this once the
-# kit can style those from its theme. Its motion tokens also carry a menu fade and an indicator slide
-# (src/theme/motion.rs): a menu the pointer opens fades in over the former (src/menu/popup_menu.rs), and a tab
-# indicator glides over the latter on the enter curve instead of a spring, at once from the keyboard
-# (src/tab/tab_bar.rs).
+# src/color_picker.rs, its family included, so the hex value is set as data), and draws the selected segment raised
+# with a soft shadow and an inner edge. Drop this once the kit can style those from its theme. Its motion tokens also
+# carry a menu fade and an indicator slide (src/theme/motion.rs): a menu the pointer opens fades in over the former
+# (src/menu/popup_menu.rs), and a tab indicator glides over the latter on the enter curve instead of a spring, at once
+# from the keyboard (src/tab/tab_bar.rs).
 #
 # gpui-pre 0.3.15 with one addition: a binned path can be painted again moved, so a moving selection does not bin
 # its paths on every frame. PaintedPath gets an offset that append_to adds to its tiles and curves

@@ -316,7 +316,12 @@ impl Workspace {
         } else {
             chosen.light.accent
         });
-        let warns = reads_like_error(chosen_color, tokens.danger);
+        let own_danger = if tokens.dark {
+            chosen.dark.danger
+        } else {
+            chosen.light.danger
+        };
+        let warns = own_danger.is_none() && reads_like_error(chosen_color, tokens.danger);
         let accent_row = stacked(
             tokens,
             tr!("settings.accent"),

@@ -29,6 +29,8 @@ pub struct ColorPickerField {
     pub padding: Pixels,
     pub text_size: Pixels,
     pub line_height: Pixels,
+    /// The family of the hex value, which is data.
+    pub font_family: &'static str,
 }
 
 impl gpui::Global for ColorPickerField {}
@@ -221,7 +223,8 @@ impl ColorPicker {
                             )
                             .px(field.padding)
                             .text_size(field.text_size)
-                            .line_height(field.line_height),
+                            .line_height(field.line_height)
+                            .font_family(field.font_family),
                             None => Input::new(self.state.read(cx).hex_input())
                                 .small()
                                 .px_2p5(),

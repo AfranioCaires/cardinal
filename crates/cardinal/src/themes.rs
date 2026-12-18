@@ -22,6 +22,8 @@ pub struct Accent {
     pub text: u32,
     /// Color of canvas selection outlines, which may differ from the accent for contrast.
     pub selection: u32,
+    /// The error color and its wash for an accent close to the family's own error color, which takes them instead.
+    pub danger: Option<(u32, u32)>,
 }
 
 /// An accent offered by a family, with separate colors for each mode.
@@ -76,6 +78,16 @@ const fn acc(accent: u32, on: u32, wash: u32, text: u32, selection: u32) -> Acce
         wash,
         text,
         selection,
+        danger: None,
+    }
+}
+
+impl Accent {
+    const fn with_danger(self, danger: u32, wash: u32) -> Accent {
+        Accent {
+            danger: Some((danger, wash)),
+            ..self
+        }
     }
 }
 
@@ -113,8 +125,8 @@ const CARDINAL: [AccentDef; 12] = [
     def(
         "cardinal",
         "Cardinal",
-        acc(0xC41E3A, 0xFFFFFF, 0xFBE8EB, 0xC41E3A, 0xC41E3A),
-        acc(0xFF5C72, 0x2A0A0D, 0x3A1A21, 0xFF5C72, 0xFF5C72),
+        acc(0xC41E3A, 0xFFFFFF, 0xFBE9EC, 0xC41E3A, 0xC41E3A),
+        acc(0xFF5C72, 0x2A0A0D, 0x2A1218, 0xFF8A99, 0xFF5C72),
     ),
     def(
         "blue",
@@ -131,8 +143,8 @@ const CARDINAL: [AccentDef; 12] = [
     def(
         "violet",
         "Violet",
-        acc(0x4D41D2, 0xFFFFFF, 0xECEAFB, 0x4D41D2, 0x4D41D2),
-        acc(0x8C82FF, 0x12103A, 0x26224F, 0x8C82FF, 0x8C82FF),
+        acc(0x4D41D2, 0xFFFFFF, 0xEEEDFC, 0x4D41D2, 0x4D41D2).with_danger(0xC0291E, 0xFCEBEA),
+        acc(0x8C82FF, 0x12103A, 0x1E1B3A, 0xA79FFF, 0x8C82FF).with_danger(0xFF6B5E, 0x2A1513),
     ),
     def(
         "teal",
@@ -149,8 +161,8 @@ const CARDINAL: [AccentDef; 12] = [
     def(
         "orange",
         "Orange",
-        acc(0xF25C05, 0x1A0A00, 0xFDEDE4, 0xB23C0B, 0xF25C05),
-        acc(0xFF7B2E, 0x2E1203, 0x45281A, 0xFF7B2E, 0xFF7B2E),
+        acc(0xF25C05, 0x1A0A00, 0xFEEFE6, 0xB84500, 0xF25C05).with_danger(0xC0291E, 0xFCEBEA),
+        acc(0xFF7B2E, 0x2E1203, 0x2A1A10, 0xFF9D5C, 0xFF7B2E).with_danger(0xFF6B5E, 0x2A1513),
     ),
     def(
         "cyan",
@@ -471,6 +483,10 @@ fn compose(mut tokens: Tokens, accent: Accent, wash: f32) -> Tokens {
         a: wash,
         ..rgb(accent.selection)
     };
+    if let Some((danger, danger_wash)) = accent.danger {
+        tokens.danger = rgb(danger);
+        tokens.danger_wash = rgb(danger_wash);
+    }
     tokens
 }
 
@@ -493,6 +509,25 @@ mod tests {
         );
         let fresh = Appearance::from_settings(&Settings::default());
         assert_eq!(fresh, Appearance::default());
+    }
+
+    #[test]
+    fn the_orange_and_violet_accents_bring_their_own_error_red() {
+        let dress = |accent: &'static str, mode: Mode| {
+            Appearance {
+                accent,
+                mode,
+                ..Default::default()
+            }
+            .resolve(false)
+        };
+        assert_eq!(dress("orange", Mode::Light).danger, rgb(0xC0291E));
+        assert_eq!(dress("orange", Mode::Dark).danger, rgb(0xFF6B5E));
+        assert_eq!(dress("violet", Mode::Light).danger_wash, rgb(0xFCEBEA));
+        assert_eq!(
+            dress("cardinal", Mode::Light).danger,
+            Tokens::light().danger
+        );
     }
 
     #[test]
