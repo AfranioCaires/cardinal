@@ -233,16 +233,6 @@ impl Workspace {
         }
     }
 
-    /// Asks, beside the Discard button, whether to delete the autosaves left by the last session.
-    pub(crate) fn discard_autosaves(
-        &mut self,
-        _window: &mut gpui::Window,
-        cx: &mut gpui::Context<Self>,
-    ) {
-        self.start.discard_open = true;
-        cx.notify();
-    }
-
     /// Deletes the autosaves left by the last session without opening them.
     pub(crate) fn confirm_discard(&mut self, cx: &mut gpui::Context<Self>) {
         self.start.discard_open = false;

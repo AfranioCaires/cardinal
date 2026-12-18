@@ -175,39 +175,41 @@ impl Workspace {
                 // Drawn as the book's search field (`.fi`), since it opens a search: the field's border, fill and
                 // type, the hint in the placeholder color, and the key chips inset from the right edge as far as
                 // they are from the top and bottom (a 20 px chip in a 28 px field).
-                ui::plain_button("palette-btn")
-                    .h(ui::height(ui::Control::Input))
-                    .w(px(COMMANDS_W))
-                    .pl(px(inset::CONTROL))
-                    .pr(px(inset::ICON))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::INSIDE))
-                    .rounded(ui::radius(ui::Component::Control))
-                    .border_1()
-                    .border_color(tokens.hairline_strong)
-                    .hover(|style| style.border_color(tokens.border_hover))
-                    .bg(tokens.panel)
-                    .text_size(ui::text_size(ui::TextRole::Control))
-                    .font_weight(FontWeight::NORMAL)
-                    .text_color(tokens.text_muted)
-                    .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
-                    .child(ui::icon_sized(
-                        IconName::Search,
-                        tokens.text_muted,
-                        ui::Region::Field,
-                    ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .truncate()
-                            .child(tr!("shell.commands")),
-                    )
-                    .child(ui::kbd(
-                        tokens,
-                        &crate::workspace::actions::hint(&crate::commands::Cmd::Palette),
-                    )),
+                ui::control(
+                    "palette-btn",
+                    ui::ButtonVariant::Secondary,
+                    ui::ButtonSize::Default,
+                )
+                .h(ui::height(ui::Control::Input))
+                .w(px(COMMANDS_W))
+                .pl(px(inset::CONTROL))
+                .pr(px(inset::ICON))
+                .flex()
+                .items_center()
+                .gap(px(space::INSIDE))
+                .rounded(ui::radius(ui::Component::Control))
+                .border_color(tokens.hairline_strong)
+                .bg(tokens.panel)
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .font_weight(FontWeight::NORMAL)
+                .text_color(tokens.text_muted)
+                .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
+                .child(ui::icon_sized(
+                    IconName::Search,
+                    tokens.text_muted,
+                    ui::Region::Field,
+                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(tr!("shell.commands")),
+                )
+                .child(ui::kbd(
+                    tokens,
+                    &crate::workspace::actions::hint(&crate::commands::Cmd::Palette),
+                )),
             )
             .when(self.docs.is_empty(), |d| {
                 d.child(

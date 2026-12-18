@@ -1081,7 +1081,7 @@ impl Workspace {
             .filter_map(|template| {
                 let project = cardinal_core::project::Project::new(template.name.clone());
                 let paper = template.paper(ModelId("m1".into()), template.name.clone());
-                Some((template.slug.clone(), super::markup(&paper, &project)?))
+                Some((template.slug, super::markup(&paper, &project)?))
             })
             .collect();
         let task = cx.spawn(async move |this, cx| {

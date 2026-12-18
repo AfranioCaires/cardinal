@@ -276,6 +276,7 @@ impl Workspace {
                             .text_size(ui::text_size(ui::TextRole::Body))
                             .line_height(ui::line_height(ui::TextRole::Code))
                             .font_weight(FontWeight::MEDIUM)
+                            .whitespace_normal()
                             .line_clamp(2)
                             .text_ellipsis()
                             .child(SharedString::from(template.title.clone())),

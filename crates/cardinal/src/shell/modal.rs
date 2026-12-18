@@ -722,7 +722,7 @@ table t { id: INT pk; }
         .unwrap()
         .diagram;
         crate::io::autosave(&crate::doc::Document::new(7, diagram));
-        cx.update(|window, cx| workspace.update(cx, |this, cx| this.discard_autosaves(window, cx)));
+        cx.update(|_, cx| workspace.update(cx, |this, _| this.start.discard_open = true));
         settle(cx);
         assert!(workspace.read_with(cx, |this, _| this.start.discard_open));
         assert_eq!(crate::io::recoverable().len(), 1);

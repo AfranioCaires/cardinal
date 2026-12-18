@@ -598,7 +598,7 @@ fn shots(name: &str) -> Vec<Shot> {
             close_all(ws, cx);
             start(StartTab::All, ws, window, cx);
             ws.recovered = ws.recovered.max(29);
-            ws.discard_autosaves(window, cx);
+            ws.start.discard_open = true;
         })],
         "primary" => vec![shot("primary", |ws, _, cx| open(ws, "Conceptual", cx))],
         "home-tab" => vec![shot("home-tab", |ws, window, cx| {
@@ -974,9 +974,9 @@ fn shots(name: &str) -> Vec<Shot> {
         "caption-maximize" | "caption-restore" => {
             vec![shot(name, |_, _, _| {}).then(caption_step)]
         }
-        "modal" => vec![shot("modal", |ws, window, cx| {
+        "modal" => vec![shot("modal", |ws, _, _| {
             ws.recovered = ws.recovered.max(1);
-            ws.discard_autosaves(window, cx);
+            ws.start.discard_open = true;
         })],
         "sql-bar" => vec![shot("sql-bar", |ws, _, cx| open(ws, "Logical", cx))],
         "layers" => vec![shot("layers", |ws, _, cx| {
