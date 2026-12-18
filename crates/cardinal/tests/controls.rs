@@ -65,7 +65,7 @@ const SIZE_METHODS: [&str; 6] = [
 const ALLOWED_SIZES: [(&str, &str, &str); 6] = [
     (
         "inspector/colors.rs",
-        ".rounded(px(radius + 2.0))",
+        ".rounded(px(radius + optical::RING_GAP))",
         "a color swatch rounds its frame to follow the corner of the swatch inside it",
     ),
     (
