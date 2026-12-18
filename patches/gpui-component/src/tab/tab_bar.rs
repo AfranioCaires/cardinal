@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
     Anchor, AnyElement, App, Background, Bounds, ClickEvent, Context, Edges, ElementId, Entity,
@@ -6,6 +6,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point,
     prelude::FluentBuilder as _, px,
 };
+use gpui_base::motion::{Transition, transition};
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, spring};
 use rust_i18n::t;
 use smallvec::SmallVec;
@@ -259,24 +260,24 @@ impl TabBar {
             return None;
         }
 
-        // The springs hold the indicator's own position and velocity, so a tab
-        // switched again mid-slide is redirected from where the indicator
-        // actually is rather than restarted from the tab it left.
+        // A tab switched again mid-slide sends the indicator on from where it
+        // is rather than from the tab it left. Arrow keys move it at once.
         let indicator_key = format!("{}-tab-indicator", self.id);
-        let left = spring(
+        let motion = cx.theme().motion_tokens();
+        let duration = if window.last_input_was_keyboard() {
+            Duration::ZERO
+        } else {
+            motion.duration_indicator
+        };
+        let policy = Transition::new(duration).easing(motion.easing_enter.clone());
+        let left = transition(
             (indicator_key.clone(), "left"),
             to_left,
-            cx.theme().motion_tokens().spring_move,
+            policy.clone(),
             window,
             cx,
         );
-        let width = spring(
-            (indicator_key, "width"),
-            to_width,
-            cx.theme().motion_tokens().spring_move,
-            window,
-            cx,
-        );
+        let width = transition((indicator_key, "width"), to_width, policy, window, cx);
 
         let variant = self.variant;
         let size = self.size;
