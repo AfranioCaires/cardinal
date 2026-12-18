@@ -235,7 +235,7 @@ impl Workspace {
                     .cloned();
                 let hover = tokens.border_hover;
                 let page = div()
-                    .w(px(PAPER_W))
+                    .w_full()
                     .aspect_ratio(210.0 / 297.0)
                     .rounded(ui::radius(ui::Component::Chip))
                     .overflow_hidden()

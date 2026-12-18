@@ -45,6 +45,15 @@ fn tag(recent: &Recent) -> String {
 }
 
 /// How long ago `path` was modified, such as `2 h ago`, or an empty string when it cannot be read.
+/// `dir` as the platform writes folders, so a path saved with `/` on Windows reads like the workspace's own.
+fn folder(dir: &Path) -> String {
+    let text = dir.display().to_string();
+    if std::path::MAIN_SEPARATOR == '/' {
+        return text;
+    }
+    text.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 fn modified(path: &Path, now: SystemTime) -> String {
     let Some(at) = std::fs::metadata(path).and_then(|m| m.modified()).ok() else {
         return String::new();
@@ -272,11 +281,7 @@ impl Workspace {
                     .file_name()
                     .map(|f| f.to_string_lossy().to_string())
                     .unwrap_or_default(),
-                dir: recent
-                    .path
-                    .parent()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default(),
+                dir: recent.path.parent().map(folder).unwrap_or_default(),
                 tag: tag(recent),
                 modified: modified(&recent.path, now),
                 kind: recent.kind,
@@ -375,34 +380,23 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let path = row.path.clone();
-        div()
-            .w_full()
-            .min_w(px(0.0))
+        let art = div()
+            .size_full()
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
-            .child(
-                div()
-                    .w_full()
-                    .aspect_ratio(1.6)
-                    .rounded(ui::radius(ui::Component::Control))
-                    .bg(tokens.panel)
-                    .border_1()
-                    .border_color(tokens.hairline)
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(SPACE_6))
-                    .text_size(ui::text_size(ui::TextRole::Control))
-                    .text_color(tokens.danger)
-                    .child(ui::icon_sized(
-                        IconName::TriangleAlert,
-                        tokens.danger,
-                        ui::Region::Placeholder,
-                    ))
-                    .child(tr!("start.missing")),
-            )
+            .items_center()
+            .justify_center()
+            .gap(px(SPACE_6))
+            .text_size(ui::text_size(ui::TextRole::Control))
+            .text_color(tokens.danger)
+            .child(ui::icon_sized(
+                IconName::TriangleAlert,
+                tokens.danger,
+                ui::Region::Placeholder,
+            ))
+            .child(tr!("start.missing"));
+        let body = parts::stack(8.0)
+            .child(parts::thumb(tokens, 1.6, 14.0, art.into_any_element()))
             .child(
                 div()
                     .w_full()
@@ -445,7 +439,11 @@ impl Workspace {
                             },
                         )),
                     ),
-            )
+            );
+        ui::plain_button(SharedString::from(format!("recent-missing-{index}")))
+            .w_full()
+            .p_0()
+            .child(body)
             .into_any_element()
     }
 

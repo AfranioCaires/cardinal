@@ -45,6 +45,31 @@ const DROP_GROUP: &str = "start-drop";
 /// Examples shown per category before "See all".
 const EXAMPLES_PER_ROW: usize = 4;
 
+/// Width of the start screen's sidebar, and of its icon-only form in a narrow window.
+const SIDEBAR_W: f32 = 220.0;
+const SIDEBAR_NARROW_W: f32 = 56.0;
+
+/// Narrowest column of the "all kinds" grid that still shows the longest kind name whole, at 1360 px six fit.
+const KIND_ROW_MIN_W: f32 = 165.0;
+const KIND_GRID_GAP: f32 = 12.0;
+
+/// Narrowest the start search field gets before the title beside it gives way.
+const SEARCH_MIN_W: f32 = 200.0;
+/// How far the kinds grid reaches past the content edges on each side together, so its icons line up with the text.
+const KIND_GRID_BLEED: f32 = 16.0;
+
+/// How many columns of at least `min_w` fit in `width` with `gap` between them, kept between `fewest` and `most`.
+fn fit_columns(width: f32, min_w: f32, gap: f32, fewest: u16, most: u16) -> u16 {
+    let fit = ((width + gap) / (min_w + gap)).floor();
+    if !fit.is_finite() || fit < f32::from(fewest) {
+        return fewest;
+    }
+    if fit > f32::from(most) {
+        return most;
+    }
+    fit as u16
+}
+
 /// What the start screen remembers between renders.
 pub struct StartState {
     pub tab: StartTab,
@@ -299,6 +324,15 @@ impl Workspace {
     }
 
     /// Columns of the grids of large tiles.
+    /// Columns of the "all kinds" grid: as many as fit with each name whole, between three and six.
+    fn kind_columns(&self) -> u16 {
+        let narrow = self.narrow.get();
+        let sidebar = if narrow { SIDEBAR_NARROW_W } else { SIDEBAR_W };
+        let padding = if narrow { 32.0 } else { 40.0 };
+        let content = self.viewport_w.get() - sidebar - 2.0 * padding + KIND_GRID_BLEED;
+        fit_columns(content, KIND_ROW_MIN_W, KIND_GRID_GAP, 3, 6)
+    }
+
     fn start_columns(&self, wide: u16, narrow: u16) -> u16 {
         if self.narrow.get() {
             narrow
@@ -393,7 +427,8 @@ impl Workspace {
                 parts::grid(tiles, 16.0, 16.0, items),
             ));
         }
-        out.push(self.kinds_section(tokens, tiles, cx));
+        let kind_columns = self.kind_columns();
+        out.push(self.kinds_section(tokens, kind_columns, cx));
         out.push(self.documents_section(tokens, "", Some(usize::from(tiles)), cx));
         let examples: Vec<_> = catalog::examples(None)
             .take(usize::from(self.start_columns(4, 2)))
@@ -486,11 +521,12 @@ impl Workspace {
                         .gap(px(SPACE_6))
                         .children(chips),
                 )
-                .child(
-                    div()
-                        .mx(px(-8.0))
-                        .child(parts::grid(columns, 12.0, 2.0, rows)),
-                )
+                .child(div().mx(px(-KIND_GRID_BLEED / 2.0)).child(parts::grid(
+                    columns,
+                    KIND_GRID_GAP,
+                    2.0,
+                    rows,
+                )))
                 .when(more, |d| {
                     d.child(
                         div().flex().ml(px(-10.0)).mt(px(SPACE_8)).child(
@@ -826,9 +862,20 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .text_size(ui::text_size(ui::TextRole::Body))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(if on {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::NORMAL
+                })
                 .text_color(tint)
                 .when(on, |d| d.bg(tokens.selected))
+                .when(!on, |d| {
+                    let half = gpui::Rgba {
+                        a: tokens.selected.a * 0.5,
+                        ..tokens.selected
+                    };
+                    d.hover(move |style| style.bg(half))
+                })
                 .when(narrow, |d| d.w(px(36.0)).tooltip(label))
                 .when(!narrow, |d| d.w_full().px(px(SPACE_10)))
                 .on_click(
@@ -861,7 +908,7 @@ impl Workspace {
                 )
         };
         div()
-            .w(px(if narrow { 56.0 } else { 220.0 }))
+            .w(px(if narrow { SIDEBAR_NARROW_W } else { SIDEBAR_W }))
             .flex_none()
             .px(px(SPACE_10))
             .py(px(SPACE_12))
@@ -949,39 +996,48 @@ impl Workspace {
                     .text_color(tokens.text_muted)
                     .child(SharedString::from(path))
             }));
-        let header =
-            div()
-                .flex_none()
-                .px(px(padding))
-                .pt(px(SPACE_12))
-                .pb(px(SPACE_16))
-                .flex()
-                .items_center()
-                .gap(px(SPACE_16))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .text_size(ui::text_size(ui::TextRole::Heading))
-                        .font_family(DISPLAY_FONT)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .whitespace_nowrap()
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .w(px(if narrow { 260.0 } else { 380.0 }))
-                        .flex_none()
-                        .child(ui::input(&self.start.search).cleanable(true).prefix(
-                            ui::icon_sized(IconName::Search, tokens.text_muted, ui::Region::Field),
-                        )),
-                )
-                .child(
-                    ui::button_with(tokens, "start-import", ui::Kind::Quiet, |button| {
-                        button.icon_caption(IconName::Upload, tr!("start.import"))
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
-                );
+        let header = div()
+            .flex_none()
+            .px(px(padding))
+            .pt(px(SPACE_12))
+            .pb(px(SPACE_16))
+            .flex()
+            .items_center()
+            .gap(px(SPACE_16))
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .text_size(ui::text_size(ui::TextRole::Heading))
+                    .font_family(DISPLAY_FONT)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .truncate()
+                    .child(title),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(SEARCH_MIN_W))
+                    .flex()
+                    .justify_end()
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(px(if narrow { 260.0 } else { 380.0 }))
+                            .child(ui::input(&self.start.search).cleanable(true).prefix(
+                                ui::icon_sized(
+                                    IconName::Search,
+                                    tokens.text_muted,
+                                    ui::Region::Field,
+                                ),
+                            )),
+                    ),
+            )
+            .child(
+                ui::button_with(tokens, "start-import", ui::Kind::Quiet, |button| {
+                    button.icon_caption(IconName::Upload, tr!("start.import"))
+                })
+                .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
+            );
         div().flex_none().child(caption).child(header)
     }
 

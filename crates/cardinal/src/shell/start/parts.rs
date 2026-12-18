@@ -104,9 +104,21 @@ pub(crate) fn empty(
     title: impl Into<SharedString>,
     action: Option<AnyElement>,
 ) -> AnyElement {
+    empty_inset(tokens, illustration, title, action, 48.0)
+}
+
+/// An [`empty`] state `inset` from the top and bottom of where it is placed: none inside a dialog, whose frame
+/// already has its inset.
+pub(crate) fn empty_inset(
+    tokens: &Tokens,
+    illustration: Illustration,
+    title: impl Into<SharedString>,
+    action: Option<AnyElement>,
+    inset: f32,
+) -> AnyElement {
     div()
         .w_full()
-        .py(px(48.0))
+        .py(px(inset))
         .flex()
         .flex_col()
         .items_center()
@@ -122,6 +134,7 @@ pub(crate) fn empty(
                 .text_size(ui::text_size(ui::TextRole::Title))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tokens.text)
+                .text_center()
                 .child(title.into()),
         )
         .children(action.map(|action| div().mt(px(SPACE_10)).child(action)))
@@ -217,19 +230,7 @@ pub(super) fn link(
 
 /// The short monospace tag of a file format or kind.
 pub(super) fn tag(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
-    div()
-        .h(ui::height(ui::Control::Chip))
-        .px(px(SPACE_6))
-        .flex()
-        .flex_none()
-        .items_center()
-        .rounded(ui::radius(ui::Component::Chip))
-        .bg(tokens.recessed)
-        .text_color(tokens.text_muted)
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(ui::text_size(ui::TextRole::Chip))
-        .whitespace_nowrap()
-        .child(text.into())
+    ui::chip(tokens, text, false)
 }
 
 /// The picture box of a card: `art` on the panel color with a hairline, `aspect` wide per high.

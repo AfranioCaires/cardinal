@@ -286,3 +286,26 @@ fn clicking_an_example_template_opens_a_copy_directly_and_hovering_a_document_te
     assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
     assert_eq!(workspace.read_with(cx, |this, _| this.docs.len()), 1);
 }
+
+#[test]
+fn the_kinds_grid_drops_columns_before_names_are_cut() {
+    use super::{fit_columns, KIND_GRID_BLEED, KIND_GRID_GAP, KIND_ROW_MIN_W};
+    let content = |window: f32| window - 220.0 - 80.0 + KIND_GRID_BLEED;
+    assert_eq!(
+        fit_columns(content(1360.0), KIND_ROW_MIN_W, KIND_GRID_GAP, 3, 6),
+        6
+    );
+    assert_eq!(
+        fit_columns(content(1024.0), KIND_ROW_MIN_W, KIND_GRID_GAP, 3, 6),
+        4
+    );
+    assert_eq!(
+        fit_columns(content(880.0), KIND_ROW_MIN_W, KIND_GRID_GAP, 3, 6),
+        3
+    );
+    assert_eq!(fit_columns(4000.0, KIND_ROW_MIN_W, KIND_GRID_GAP, 3, 6), 6);
+    assert_eq!(
+        fit_columns(f32::NAN, KIND_ROW_MIN_W, KIND_GRID_GAP, 3, 6),
+        3
+    );
+}
