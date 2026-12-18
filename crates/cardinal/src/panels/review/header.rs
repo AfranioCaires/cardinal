@@ -50,7 +50,7 @@ impl Workspace {
                             .child(SharedString::from(tr!(
                                 "review.summary",
                                 decisions = tr_n!("review.decisions", ndec),
-                                tables = tables,
+                                tables = tr_n!("review.tables", tables),
                                 changed = if changed > 0 {
                                     tr!("review.changed_suffix", n = changed)
                                 } else {

@@ -8,7 +8,10 @@ impl Workspace {
     pub fn open_review(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         if !doc.diagram.elements.iter().any(|e| e.kind.is_entity()) {
-            self.say(tr!("review.no_entities"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("review.no_entities")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         }
@@ -96,7 +99,13 @@ impl Workspace {
             let to = doc.add_model(logical);
             let link = sync::link_new(review.model.clone(), to, &review.conv, &review.opts);
             doc.edit_project(|p| p.links.push(link));
-            self.say(tr!("review.created", tables = tables), Tone::Ok);
+            self.say(
+                crate::workspace::said!(tr!(
+                    "review.created",
+                    tables = tr_n!("review.tables", tables)
+                )),
+                Tone::Ok,
+            );
         }
         self.after_switch(cx);
     }

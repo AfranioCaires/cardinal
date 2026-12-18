@@ -248,9 +248,10 @@ impl Workspace {
                             .ml(px(SPACE_24))
                             .min_h(ui::height(ui::Control::Button))
                             .px(px(SPACE_6))
+                            .py(px(SPACE_6))
                             .rounded(ui::radius(ui::Component::Chip))
                             .flex()
-                            .items_center()
+                            .items_start()
                             .gap(px(SPACE_8))
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
@@ -261,29 +262,7 @@ impl Workspace {
                                     cx.notify();
                                 }
                             }))
-                            .child(
-                                div()
-                                    .size(px(13.0))
-                                    .flex_none()
-                                    .rounded(ui::radius(ui::Component::ListRow))
-                                    .border_1()
-                                    .border_color(if chosen {
-                                        tokens.accent
-                                    } else {
-                                        tokens.hairline_strong
-                                    })
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .when(chosen, |d| {
-                                        d.child(
-                                            div()
-                                                .size(px(7.0))
-                                                .rounded(ui::radius(ui::Component::Chip))
-                                                .bg(tokens.accent),
-                                        )
-                                    }),
-                            )
+                            .child(ui::radio_mark(tokens, chosen))
                             .child(
                                 div()
                                     .flex_1()
@@ -304,7 +283,7 @@ impl Workspace {
                                             div()
                                                 .flex_none()
                                                 .text_size(ui::text_size(ui::TextRole::Chip))
-                                                .text_color(tokens.accent_text)
+                                                .text_color(tokens.text_muted)
                                                 .child(tr!("review.recommended")),
                                         )
                                     }),

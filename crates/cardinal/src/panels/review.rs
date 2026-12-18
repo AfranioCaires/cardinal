@@ -81,9 +81,15 @@ impl Workspace {
             cx,
         );
         let right_label = if syncing {
-            tr!("review.pane_synced", tables = tables)
+            tr!(
+                "review.pane_synced",
+                tables = tr_n!("review.tables", tables)
+            )
         } else {
-            tr!("review.pane_preview", tables = tables)
+            tr!(
+                "review.pane_preview",
+                tables = tr_n!("review.tables", tables)
+            )
         };
         let right = Self::review_pane(
             tokens,
