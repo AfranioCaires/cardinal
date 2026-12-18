@@ -332,6 +332,14 @@ impl Workspace {
             },
             Cmd::ToolNames,
         );
+        add!(
+            if self.settings.frame_meter {
+                tr!("palette.hide_frame_meter")
+            } else {
+                tr!("palette.show_frame_meter")
+            },
+            Cmd::FrameMeter,
+        );
         for mode in crate::io::RailMode::ALL {
             add!(
                 &tr!("palette.rail_mode", name = mode.label()),

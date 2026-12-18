@@ -613,6 +613,16 @@ impl Workspace {
             ),
             group(
                 tokens,
+                tr!("settings.diagnostics"),
+                vec![switch(
+                    "settings-frame-meter",
+                    tr!("settings.frame_meter"),
+                    self.settings.frame_meter,
+                    Cmd::FrameMeter,
+                )],
+            ),
+            group(
+                tokens,
                 tr!("settings.authoring"),
                 vec![row(
                     tokens,

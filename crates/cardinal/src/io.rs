@@ -315,6 +315,9 @@ pub struct Settings {
     /// True when the tools float in a bar at the bottom of the canvas instead of the rail on the left.
     #[serde(default)]
     pub floating_tools: bool,
+    /// Whether the frame rate and memory show in a corner of the window.
+    #[serde(default)]
+    pub frame_meter: bool,
     /// How the tool rail shows the tools.
     #[serde(default)]
     pub tool_rail: RailMode,

@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use cardinal_perf::process::Sampler;
 use gpui::{
-    actions, div, prelude::*, px, AnyElement, App, Bounds, Context, Entity, Global,
-    InteractiveElement, KeyBinding, Pixels, SharedString, Size, Window,
+    div, prelude::*, px, AnyElement, App, Bounds, Entity, Global, Pixels, SharedString, Size,
+    Window,
 };
 
 use crate::canvas::minimap;
@@ -14,8 +14,6 @@ use crate::theme::tokens::{inset, space};
 use crate::theme::{Tokens, MONO_FONT, STATUS_H};
 use crate::ui::{self, TextRole};
 use crate::workspace::Workspace;
-
-actions!(cardinal, [ToggleFpsMeter]);
 
 /// How far back the figures look: frames per second count the frames of this last stretch.
 const WINDOW: Duration = Duration::from_secs(1);
@@ -105,12 +103,12 @@ struct Handle(Rc<RefCell<State>>);
 
 impl Global for Handle {}
 
-/// Starts the meter for `workspace`: shown, refreshing the corner a few times a second while its figures change and
+/// Starts the meter for `workspace`, hidden until [`overlay`] is asked to show it; while shown it refreshes the corner a few times a second while its figures change and
 /// reading the process's memory once a second. An idle window with unchanged figures draws nothing.
 pub fn attach(workspace: &Entity<Workspace>, _window: &mut Window, cx: &mut App) {
     let handle = Handle(Rc::new(RefCell::new(State {
         frames: Frames::default(),
-        visible: true,
+        visible: false,
         memory_mb: None,
         shown: Shown::default(),
         began: None,
@@ -154,30 +152,10 @@ pub fn attach(workspace: &Entity<Workspace>, _window: &mut Window, cx: &mut App)
     .detach();
 }
 
-/// Binds Ctrl+Shift+F12, which shows or hides the meter for the rest of the session.
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new(
-        "ctrl-shift-f12",
-        ToggleFpsMeter,
-        Some("Workspace"),
-    )]);
-}
-
-/// Attaches the shortcut's handler to the workspace root, `element`.
-pub fn wire<E: InteractiveElement>(element: E, cx: &mut Context<Workspace>) -> E {
-    element.on_action(cx.listener(|_, _: &ToggleFpsMeter, _, cx| {
-        if let Some(handle) = cx.try_global::<Handle>() {
-            let mut state = handle.0.borrow_mut();
-            state.visible = !state.visible;
-            state.shown = Shown::default();
-        }
-        cx.notify();
-    }))
-}
-
-/// Counts this render as a frame and draws the meter at the bottom right of the canvas, left of the minimap. Where
-/// there is no canvas it sits at the window's corner, above the status bar when `status_shown`.
+/// Counts this render as a frame and, when `visible`, draws the meter at the bottom right of the canvas, left of the
+/// minimap. Where there is no canvas it sits at the window's corner, above the status bar when `status_shown`.
 pub fn overlay(
+    visible: bool,
     tokens: &Tokens,
     status_shown: bool,
     canvas: Bounds<Pixels>,
@@ -187,7 +165,11 @@ pub fn overlay(
     let handle = cx.try_global::<Handle>()?;
     let mut state = handle.0.borrow_mut();
     let own_refresh = std::mem::take(&mut state.refreshing);
-    if !state.visible {
+    if state.visible != visible {
+        state.visible = visible;
+        state.shown = Shown::default();
+    }
+    if !visible {
         return None;
     }
     let began = Instant::now();

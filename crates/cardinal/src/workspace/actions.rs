@@ -18,7 +18,6 @@ macro_rules! keymap {
         /// Registers every key binding with the application.
         pub fn bind_keys(cx: &mut App) {
             cx.bind_keys([$($(KeyBinding::new($key, $action, Some($ctx))),+),*]);
-            crate::devmeter::bind_keys(cx);
         }
 
         /// Attaches an action handler for each shortcut to `el`, which must be the workspace root element.
@@ -99,6 +98,7 @@ keymap! {
     RotateLeft => Cmd::Rotate(Some(-90)), [("ctrl-shift-r", "Canvas")];
     ItemsMenu => Cmd::ItemsMenu, [("ctrl-p", "Workspace")];
     ProjectPanel => Cmd::ProjectPanel, [("ctrl-shift-e", "Workspace")];
+    FrameMeter => Cmd::FrameMeter, [("ctrl-shift-f12", "Workspace")];
     NextTab => Cmd::NextTab(1), [("ctrl-tab", "Workspace")];
     PrevTab => Cmd::NextTab(-1), [("ctrl-shift-tab", "Workspace")];
     Cancel => Cmd::Cancel, [("escape", "Workspace")];

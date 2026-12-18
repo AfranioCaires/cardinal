@@ -114,6 +114,8 @@ pub enum Cmd {
     FloatingTools,
     /// Shows or hides the names in the tool rail.
     ToolNames,
+    /// Shows or hides the frame rate and memory in a corner of the window.
+    FrameMeter,
     /// Switches how the tool rail shows the tools.
     Rail(crate::io::RailMode),
     /// Runs the first-run setup again.
@@ -383,6 +385,11 @@ impl Workspace {
             Cmd::Onboarding => self.open_onboarding(window, cx),
             Cmd::Pins => {
                 self.settings.hide_pins = !self.settings.hide_pins;
+                self.settings.save();
+                cx.notify();
+            }
+            Cmd::FrameMeter => {
+                self.settings.frame_meter = !self.settings.frame_meter;
                 self.settings.save();
                 cx.notify();
             }

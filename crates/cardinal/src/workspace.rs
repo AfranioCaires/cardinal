@@ -552,13 +552,13 @@ impl Render for Workspace {
             d.child(tabs::drag_watcher(cx.entity().downgrade()))
         });
         let meter = crate::devmeter::overlay(
+            self.settings.frame_meter,
             &tokens,
             self.active.is_some() && !self.home_tab && self.onboarding.is_none(),
             self.canvas_bounds.get(),
             window.viewport_size(),
             cx,
         );
-        let root = crate::devmeter::wire(root, cx);
         if let Some(show) = self.render_show(&tokens, window, cx) {
             return actions::wire(root, cx).child(show).children(meter);
         }
