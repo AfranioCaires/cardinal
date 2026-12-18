@@ -549,7 +549,7 @@ impl Workspace {
             .min_h(px(0.0))
             .child(self.render_pages(tokens, window, cx))
             .child(gpui_component::scroll::Scrollbar::new(&self.paper.scroll));
-        let toast = self.render_pdf_toast(tokens, cx);
+        let toast = self.render_pdf_toast(tokens, window, cx);
         let menu = self.render_insert_menu(tokens, cx);
         let links = self.render_link_layers(tokens, cx);
         let anchor = self.render_autoscroll_anchor(tokens);

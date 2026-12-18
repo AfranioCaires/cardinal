@@ -297,6 +297,8 @@ pub struct Workspace {
     pub onboarding_setup: crate::shell::onboarding::Setup,
     /// The document the setup just opened, while its empty state still offers the way back.
     pub arrival: Option<u64>,
+    /// When the setup first opened a diagram this session; its drawing rises into place only then.
+    pub arrival_at: Option<web_time::Instant>,
     /// Recent file whose actions menu is open on the start screen.
     pub recent_menu: Option<PathBuf>,
     /// The dialog that names a workspace, while it is open.
@@ -512,7 +514,7 @@ impl Render for Workspace {
                 |d| d.child(self.render_status(&tokens, cx)),
             )
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
-            .children(self.render_toast(&tokens, cx))
+            .children(self.render_toast(&tokens, window, cx))
             .children(meter)
     }
 }
@@ -641,6 +643,7 @@ impl Workspace {
             onboarding: first_run,
             onboarding_setup: Default::default(),
             arrival: None,
+            arrival_at: None,
             recent_menu: None,
             space_dialog: None,
             space_search: None,

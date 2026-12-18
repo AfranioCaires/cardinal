@@ -27,6 +27,7 @@ use crate::theme::tokens::{BORDER, FOCUS_RING, SPACE_10, SPACE_6, SPACE_8};
 use crate::theme::{Tokens, MONO_FONT};
 
 pub mod dialog;
+pub mod motion;
 
 // The screens adopt these helpers batch by batch; until then some have no caller.
 #[allow(dead_code)]

@@ -20,6 +20,7 @@ use gpui_kit_assets::IconName;
 use super::props::select;
 use crate::shell::modal::Modal;
 use crate::theme::{Tokens, MONO_FONT};
+use crate::ui::motion::{self, Presence};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
 
@@ -30,6 +31,8 @@ pub(crate) struct PdfJob {
     pub path: PathBuf,
     pub markup: cardinal_paper::Markup,
     pub state: PdfState,
+    /// The notice's arrival through the top edge and its departure through the same edge.
+    presence: Presence,
 }
 
 pub(crate) enum PdfState {
@@ -317,16 +320,57 @@ impl Workspace {
             path,
             markup,
             state: PdfState::Running { _task: task },
+            presence: Presence::new(motion::now(cx)),
         });
         cx.notify();
     }
 
-    /// Writes the failed PDF again to the same file.
+    /// Writes the failed PDF again to the same file, in the notice that is already showing.
     fn retry_paper_pdf(&mut self, cx: &mut Context<Self>) {
         let Some(job) = self.paper.pdf.take() else {
             return;
         };
+        let presence = job.presence;
         self.write_paper_pdf(job.doc, job.paper, job.path, job.markup, cx);
+        if let Some(job) = self.paper.pdf.as_mut() {
+            job.presence = presence;
+        }
+    }
+
+    /// Stops a PDF still being written and sends the notice out through the top edge, dropping it once it is gone.
+    fn close_pdf_notice(&mut self, cx: &mut Context<Self>) {
+        let motion = motion::tokens(cx);
+        let now = motion::now(cx);
+        let Some(job) = self
+            .paper
+            .pdf
+            .as_mut()
+            .filter(|job| !job.presence.closing())
+        else {
+            return;
+        };
+        if let PdfState::Running { _task: task } = &mut job.state {
+            *task = Task::ready(());
+        }
+        job.presence.close(now, motion.normal, &motion);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(motion.fast).await;
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    if this
+                        .paper
+                        .pdf
+                        .as_ref()
+                        .is_some_and(|job| job.presence.closing())
+                    {
+                        this.paper.pdf = None;
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+        cx.notify();
     }
 
     /// Asks for the folder the PDF goes to.
@@ -596,9 +640,13 @@ impl Workspace {
     pub(super) fn render_pdf_toast(
         &self,
         tokens: &Tokens,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let job = self.paper.pdf.as_ref()?;
+        let motion = motion::tokens(cx);
+        let frame = job.presence.sample(motion::now(cx), motion.normal, &motion);
+        frame.request(window);
         let file = job
             .path
             .file_name()
@@ -695,24 +743,19 @@ impl Workspace {
         let end = if closable {
             ui::small_icon_button("paper-pdf-close", IconName::X)
                 .accessibility_label(tr!("paper.pdf.close"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.paper.pdf = None;
-                    cx.notify();
-                }))
+                .on_click(cx.listener(|this, _, _, cx| this.close_pdf_notice(cx)))
                 .into_any_element()
         } else {
             small("paper-pdf-cancel-run", tr!("paper.pdf.cancel"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.paper.pdf = None;
-                    cx.notify();
-                }))
+                .on_click(cx.listener(|this, _, _, cx| this.close_pdf_notice(cx)))
                 .into_any_element()
         };
         Some(
             div()
                 .id("paper-pdf-toast")
                 .absolute()
-                .top(px(56.0))
+                .top(px(56.0 - frame.offset))
+                .opacity(frame.shown)
                 .right(px(8.0))
                 .w(px(320.0))
                 .p(px(SPACE_12))
@@ -720,7 +763,10 @@ impl Workspace {
                 .bg(tokens.raised)
                 .border_1()
                 .border_color(tokens.hairline)
-                .shadow(ui::shadow(tokens, ui::Elevation::Floating))
+                .shadow(motion::fade_shadows(
+                    ui::shadow(tokens, ui::Elevation::Floating),
+                    frame.shown,
+                ))
                 .occlude()
                 .flex()
                 .items_start()
