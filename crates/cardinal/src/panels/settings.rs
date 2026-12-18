@@ -12,6 +12,7 @@ use crate::commands::Cmd;
 use crate::shell::modal::Modal;
 use crate::theme::Tokens;
 use crate::ui;
+use crate::ui::track::track;
 use crate::workspace::Workspace;
 
 /// The credits and licenses page.
@@ -150,40 +151,45 @@ impl Workspace {
             .into_iter()
             .map(|p| {
                 let on = p == current;
-                ui::plain_button(SharedString::from(format!("settings-page-{p:?}")))
-                    .h(ui::height(ui::Control::ListRow))
-                    .w_full()
-                    .pl(px(inset::CONTROL))
-                    .pr(px(inset::CONTROL))
-                    .rounded(ui::radius(ui::Component::ListRow))
-                    .flex()
-                    .items_center()
-                    .justify_start()
-                    .gap(px(space::INSIDE))
-                    .text_size(ui::text_size(ui::TextRole::Body))
-                    .font_weight(FontWeight::MEDIUM)
-                    .role(Role::Tab)
-                    .accessibility_label(SharedString::from(p.label()))
-                    .selected(on)
-                    .toggled(on)
-                    .tab_stop(false)
-                    .when(on, |d| d.bg(tokens.selected).text_color(tokens.text))
-                    .when(on && nav_focused, |d| d.border_2().border_color(ring))
-                    .when(!on, |d| d.text_color(tokens.text_muted))
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_settings_page(p, cx)))
-                    .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::INSIDE))
-                            .child(ui::icon_sized(
-                                p.icon(),
-                                if on { tokens.text } else { tokens.text_muted },
-                                ui::Region::ListRow,
-                            ))
-                            .child(p.label()),
-                    )
+                let text = if on { tokens.text } else { tokens.text_muted };
+                ui::track_button(
+                    SharedString::from(format!("settings-page-{p:?}")),
+                    text,
+                    tokens.text,
+                    cx,
+                )
+                .h(ui::height(ui::Control::ListRow))
+                .w_full()
+                .pl(px(inset::CONTROL))
+                .pr(px(inset::CONTROL))
+                .rounded(ui::radius(ui::Component::ListRow))
+                .flex()
+                .items_center()
+                .justify_start()
+                .gap(px(space::INSIDE))
+                .text_size(ui::text_size(ui::TextRole::Body))
+                .font_weight(FontWeight::MEDIUM)
+                .role(Role::Tab)
+                .accessibility_label(SharedString::from(p.label()))
+                .selected(on)
+                .toggled(on)
+                .tab_stop(false)
+                .text_color(text)
+                .when(on && nav_focused, |d| d.border_2().border_color(ring))
+                .on_click(cx.listener(move |this, _, _, cx| this.set_settings_page(p, cx)))
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::INSIDE))
+                        .child(ui::icon_sized(
+                            p.icon(),
+                            if on { tokens.text } else { tokens.text_muted },
+                            ui::Region::ListRow,
+                        ))
+                        .child(p.label()),
+                )
             })
             .collect();
         let body = match current {
@@ -241,7 +247,19 @@ impl Workspace {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr!("settings.title")),
                     )
-                    .children(nav),
+                    .child(
+                        track(
+                            "settings-pages",
+                            div().flex().flex_col().gap(px(space::TIGHT)),
+                        )
+                        .selected(
+                            Page::ALL.iter().position(|p| *p == current),
+                            tokens.selected,
+                        )
+                        .hover(tokens.hover)
+                        .rounded(ui::radius(ui::Component::ListRow))
+                        .items(nav),
+                    ),
             )
             .child(
                 div()

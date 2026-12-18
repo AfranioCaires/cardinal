@@ -28,6 +28,7 @@ use crate::theme::{Tokens, MONO_FONT};
 
 pub mod dialog;
 pub mod motion;
+pub mod track;
 
 // The screens adopt these helpers batch by batch; until then some have no caller.
 #[allow(dead_code)]
@@ -553,6 +554,17 @@ pub fn face_button(
 /// or `accessibility_label`, a screen reader reads its text content.
 pub fn plain_button(id: impl Into<ElementId>) -> Button {
     control(id, ButtonVariant::Surface, ButtonSize::Default)
+}
+
+/// A [`plain_button`] for an item of a [`track::Track`]: it paints no fill of its own, since the track's highlights
+/// glide under it, and its text turns `hover_text` under the pointer.
+pub fn track_button(id: impl Into<ElementId>, text: Rgba, hover_text: Rgba, cx: &App) -> Button {
+    use gpui_component::button::ButtonCustomVariant;
+    plain_button(id).custom(
+        ButtonCustomVariant::new(cx)
+            .foreground(text.into())
+            .hover_foreground(hover_text.into()),
+    )
 }
 
 /// Wraps a row of a lazily built list so it takes the width the list gives it, and its content wraps inside that width

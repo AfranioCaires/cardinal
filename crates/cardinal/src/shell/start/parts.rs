@@ -254,8 +254,10 @@ pub(super) fn chip(
     label: impl Into<SharedString>,
     count: usize,
     on: bool,
+    cx: &gpui::App,
 ) -> gpui_component::button::Button {
-    ui::plain_button(id)
+    let text = if on { tokens.on_primary } else { tokens.text };
+    ui::track_button(id, text, text, cx)
         .h(ui::height(ui::Control::Button))
         .px(px(inset::BUTTON))
         .rounded(ui::radius(ui::Component::Control))
@@ -270,7 +272,7 @@ pub(super) fn chip(
         } else {
             tokens.hairline_strong
         })
-        .when(on, |b| b.bg(tokens.text).text_color(tokens.on_primary))
+        .when(on, |b| b.bg(tokens.text))
         .child(label.into())
         .child(
             div()
