@@ -59,28 +59,36 @@ fn ellipse_pts(rect: Rect) -> Vec<Point> {
     rect.ellipse_points(if rect.w.max(rect.h) < 24.0 { 24 } else { 48 })
 }
 
-/// Paths binned once and painted again, shifted, while the primitives that made them only move: one entry per
-/// primitive, by its address in a scene that outlives the cache.
+/// Paths binned once and painted again, shifted and scaled, while the primitives that made them only move or the
+/// view only pans and zooms: one entry per primitive, by its address in a scene that outlives the cache.
+#[derive(Default)]
 pub struct PathCache {
-    zoom: f32,
     scale: Cell<f32>,
-    paths: RefCell<HashMap<usize, (gpui::Point<Pixels>, Vec<Option<PaintedPath>>)>>,
+    paths: RefCell<HashMap<usize, Binned>>,
 }
 
-impl PathCache {
-    /// A cache for primitives painted at `zoom`.
-    pub fn new(zoom: f32) -> Self {
-        Self {
-            zoom,
-            scale: Cell::new(0.0),
-            paths: RefCell::default(),
-        }
-    }
+/// The paths of one primitive, with the view they were binned at.
+struct Binned {
+    origin: gpui::Point<Pixels>,
+    zoom: f32,
+    paths: Vec<Option<PaintedPath>>,
+}
 
-    /// The zoom its paths are painted at.
-    pub fn zoom(&self) -> f32 {
-        self.zoom
-    }
+/// How far, as a factor either way, a binned path is scaled to a later zoom before it is binned again: a hairline
+/// binned far out would otherwise be painted several pixels wide after a long zoom in.
+const RESCALE_WITHIN: f32 = 2.0;
+
+/// The scale and then the offset that take what was painted at `origin` and `zoom` to where `view` paints it:
+/// `view`'s origin plus `zoom` times a diagram point equals the scale times the old screen point plus the offset.
+fn refit(origin: gpui::Point<Pixels>, zoom: f32, view: &View) -> (f32, gpui::Point<Pixels>) {
+    let scale = view.zoom / zoom;
+    (
+        scale,
+        point(
+            px(view.ox) - origin.x * scale,
+            px(view.oy) - origin.y * scale,
+        ),
+    )
 }
 
 /// What paints the paths of one primitive: straight into the window, or through a [`PathCache`].
@@ -95,21 +103,27 @@ impl Pen<'_> {
         point(px(view.ox), px(view.oy))
     }
 
-    /// Paints the next path from the cache, if it holds it, and says whether it did.
+    /// Paints the next path from the cache, if it holds it for a zoom near enough to `view`'s, and says whether it
+    /// did. A primitive binned too far from `view`'s zoom is forgotten, to be binned again.
     fn reused(&mut self, view: &View, window: &mut Window) -> bool {
         let Some(cache) = self.cache else {
             return false;
         };
-        let paths = cache.paths.borrow();
-        let Some((origin, made)) = paths.get(&self.key) else {
+        let mut paths = cache.paths.borrow_mut();
+        let Some(binned) = paths.get(&self.key) else {
             return false;
         };
-        let Some(path) = made.get(self.next) else {
+        let (scale, offset) = refit(binned.origin, binned.zoom, view);
+        if self.next == 0 && !(1.0 / RESCALE_WITHIN..=RESCALE_WITHIN).contains(&scale) {
+            paths.remove(&self.key);
+            return false;
+        }
+        let Some(path) = binned.paths.get(self.next) else {
             return false;
         };
         self.next += 1;
         if let Some(path) = path {
-            window.paint_prepared_path(path, Self::origin(view) - *origin);
+            window.paint_prepared_path(path, scale, offset);
         }
         true
     }
@@ -129,15 +143,19 @@ impl Pen<'_> {
         };
         let prepared = path.ok().map(|path| window.prepare_path(path, color));
         if let Some(prepared) = &prepared {
-            window.paint_prepared_path(prepared, point(px(0.0), px(0.0)));
+            window.paint_prepared_path(prepared, 1.0, point(px(0.0), px(0.0)));
         }
         self.next += 1;
         cache
             .paths
             .borrow_mut()
             .entry(self.key)
-            .or_insert_with(|| (Self::origin(view), Vec::new()))
-            .1
+            .or_insert_with(|| Binned {
+                origin: Self::origin(view),
+                zoom: view.zoom,
+                paths: Vec::new(),
+            })
+            .paths
             .push(prepared);
     }
 }
@@ -218,7 +236,7 @@ pub fn paint(prims: &[Prim], view: &View, window: &mut Window, cx: &mut App) {
     paint_with(prims, view, None, window, cx);
 }
 
-/// [`paint`], taking the paths of `prims` from `paths` when it holds them, shifted to `view`.
+/// [`paint`], taking the paths of `prims` from `paths` when it holds them, shifted and scaled to `view`.
 pub fn paint_with(
     prims: &[Prim],
     view: &View,
@@ -226,7 +244,6 @@ pub fn paint_with(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let paths = paths.filter(|cache| cache.zoom == view.zoom);
     if let Some(cache) = paths {
         if cache.scale.get() != window.scale_factor() {
             cache.scale.set(window.scale_factor());
@@ -670,5 +687,51 @@ mod tests {
         let placeholder = picture_fill(frame, 8.0, gpui::rgb(0xeeeeee), &view);
         assert_eq!(placeholder.bounds, view.rect(frame));
         assert_eq!(placeholder.corner_radii, Corners::all(px(8.0 * view.zoom)));
+    }
+
+    #[test]
+    fn a_path_refit_to_another_view_lands_where_that_view_paints_its_points() {
+        let from = View {
+            ox: 40.0,
+            oy: -12.0,
+            zoom: 0.3,
+        };
+        let to = View {
+            ox: -75.5,
+            oy: 210.25,
+            zoom: 0.45,
+        };
+        let (scale, offset) = refit(Pen::origin(&from), from.zoom, &to);
+        assert!((scale - 1.5).abs() < 1e-6);
+        for at in [
+            Point::new(0.0, 0.0),
+            Point::new(812.5, -96.0),
+            Point::new(-40.0, 3000.0),
+        ] {
+            let before = from.to_screen(at);
+            let after = to.to_screen(at);
+            let moved = point(before.x * scale + offset.x, before.y * scale + offset.y);
+            assert!((f32::from(moved.x - after.x)).abs() < 1e-2, "{at:?}");
+            assert!((f32::from(moved.y - after.y)).abs() < 1e-2, "{at:?}");
+        }
+    }
+
+    #[test]
+    fn a_path_refit_to_its_own_zoom_is_only_shifted() {
+        let from = View {
+            ox: 40.0,
+            oy: -12.0,
+            zoom: 0.3,
+        };
+        let to = View {
+            ox: 55.0,
+            oy: 8.0,
+            ..from
+        };
+        let (scale, offset) = refit(Pen::origin(&from), from.zoom, &to);
+        assert_eq!(scale, 1.0);
+        assert_eq!(offset, point(px(15.0), px(20.0)));
+        let (scale, offset) = refit(Pen::origin(&from), from.zoom, &from);
+        assert_eq!((scale, offset), (1.0, point(px(0.0), px(0.0))));
     }
 }

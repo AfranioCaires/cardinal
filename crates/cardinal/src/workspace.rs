@@ -264,15 +264,16 @@ pub struct Workspace {
     >,
     /// The cached view that paints the scene, replaced when the scene, the viewport or the background changes.
     pub(crate) scene_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
-    /// Whether the scene is being panned, so its paths are shifted rather than binned again.
-    pub(crate) panning: cardinal_core::lod::Panning,
-    /// The paths shifted while the scene is panned.
-    pub(crate) pan_paths: Option<crate::canvas::layer::PanPaths>,
-    /// Paints the scene afresh once panning stops.
-    pub(crate) pan_rest: Option<gpui::Task<()>>,
-    /// The lock badges and selection outlines, and the key they were built for.
+    /// Whether the view is being panned or zoomed, so the scene's paths are shifted and scaled rather than binned
+    /// again, and the selection's outlines are kept.
+    pub(crate) motion: cardinal_core::lod::Motion,
+    /// The paths of the scene and of the selection shifted and scaled while the view moves.
+    pub(crate) moving_paths: [Option<crate::canvas::layer::MovingPaths>; 2],
+    /// Paints the scene and the selection afresh once the view stops.
+    pub(crate) motion_rest: Option<gpui::Task<()>>,
+    /// The lock badges and selection outlines, the key they were built for and the zoom they were sized for.
     pub(crate) selection_cache:
-        std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
+        std::cell::RefCell<Option<(u64, f32, Rc<Vec<crate::render::scene::Prim>>)>>,
     /// The cached view that paints them.
     pub(crate) selection_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
     /// The scene split for the move of the selection in progress, if one is.
@@ -672,9 +673,9 @@ impl Workspace {
             lod_band: Default::default(),
             lod_cache: Default::default(),
             scene_layer: None,
-            panning: Default::default(),
-            pan_paths: None,
-            pan_rest: None,
+            motion: Default::default(),
+            moving_paths: Default::default(),
+            motion_rest: None,
             selection_cache: Default::default(),
             selection_layer: None,
             travel: None,

@@ -36,29 +36,27 @@ impl Sheet {
     }
 }
 
-/// The paths of a scene binned while it was panned, with the scene they belong to.
-pub(crate) type PanPaths = (Rc<Vec<Prim>>, Rc<paint::PathCache>);
+/// The paths of a sheet binned while the view moved, with the primitives they belong to.
+pub(crate) type MovingPaths = (Rc<Vec<Prim>>, Rc<paint::PathCache>);
 
-/// The paths for a sheet of `prims` at `zoom` to shift instead of binning them again, when `shifting`
-/// ([`cardinal_core::lod::Panning`]). `kept` holds them from one pan to the next while the scene and zoom stay;
-/// holding the scene keeps the addresses the cache is keyed by from being reused.
-pub(crate) fn pan_paths(
-    kept: &mut Option<PanPaths>,
+/// The paths for a sheet of `prims` to shift and scale instead of binning them again, when `moving`
+/// ([`cardinal_core::lod::Motion`]). `kept` holds them from one pan or zoom to the next while the primitives stay;
+/// holding the primitives keeps the addresses the cache is keyed by from being reused.
+pub(crate) fn moving_paths(
+    kept: &mut Option<MovingPaths>,
     prims: &Rc<Vec<Prim>>,
-    zoom: f32,
-    shifting: bool,
+    moving: bool,
 ) -> Option<Rc<paint::PathCache>> {
     if kept
         .as_ref()
-        .is_some_and(|(scene, paths)| !Rc::ptr_eq(scene, prims) || paths.zoom() != zoom)
+        .is_some_and(|(scene, _)| !Rc::ptr_eq(scene, prims))
     {
         *kept = None;
     }
-    if !shifting {
+    if !moving {
         return None;
     }
-    let (_, paths) =
-        kept.get_or_insert_with(|| (prims.clone(), Rc::new(paint::PathCache::new(zoom))));
+    let (_, paths) = kept.get_or_insert_with(|| (prims.clone(), Rc::default()));
     Some(paths.clone())
 }
 
@@ -163,35 +161,35 @@ mod tests {
             ..sheet(&prims)
         }));
         assert!(!current.same(&Sheet {
-            paths: Some(Rc::new(paint::PathCache::new(1.0))),
+            paths: Some(Rc::default()),
             ..sheet(&prims)
         }));
     }
 
     #[test]
-    fn a_panned_scene_keeps_its_paths_until_the_scene_or_the_zoom_changes() {
+    fn a_moving_view_keeps_the_paths_until_the_primitives_change() {
         let mut kept = None;
         let scene = Rc::new(Vec::new());
-        assert!(pan_paths(&mut kept, &scene, 0.2, false).is_none());
-        let first = pan_paths(&mut kept, &scene, 0.2, true).unwrap();
-        let again = pan_paths(&mut kept, &scene, 0.2, true).unwrap();
-        assert!(Rc::ptr_eq(&first, &again));
+        assert!(moving_paths(&mut kept, &scene, false).is_none());
+        let first = moving_paths(&mut kept, &scene, true).unwrap();
+        let again = moving_paths(&mut kept, &scene, true).unwrap();
+        assert!(Rc::ptr_eq(&first, &again), "across pans and zooms");
         assert!(
-            pan_paths(&mut kept, &scene, 0.2, false).is_none(),
-            "at rest"
+            moving_paths(&mut kept, &scene, false).is_none(),
+            "at rest the sheet is painted afresh"
         );
-        let after_rest = pan_paths(&mut kept, &scene, 0.2, true).unwrap();
+        let after_rest = moving_paths(&mut kept, &scene, true).unwrap();
         assert!(Rc::ptr_eq(&first, &after_rest));
         let edited = Rc::new(Vec::new());
-        let fresh = pan_paths(&mut kept, &edited, 0.2, true).unwrap();
+        let fresh = moving_paths(&mut kept, &edited, true).unwrap();
         assert!(
             !Rc::ptr_eq(&first, &fresh),
-            "an edit, theme or band builds a new scene"
+            "an edit, theme, band or selection builds new primitives"
         );
-        let zoomed = pan_paths(&mut kept, &edited, 0.25, true).unwrap();
-        assert!(!Rc::ptr_eq(&fresh, &zoomed));
-        assert_eq!(zoomed.zoom(), 0.25);
-        pan_paths(&mut kept, &scene, 0.25, false);
-        assert!(kept.is_none(), "another scene drops the paths even at rest");
+        moving_paths(&mut kept, &scene, false);
+        assert!(
+            kept.is_none(),
+            "other primitives drop the paths even at rest"
+        );
     }
 }

@@ -5282,11 +5282,11 @@ impl Window {
         )
     }
 
-    /// Paint a path from [`Self::prepare_path`] moved by `offset`, at the current z-index
-    /// and within the current content mask.
+    /// Paint a path from [`Self::prepare_path`] scaled by `scale` about the window's origin and
+    /// then moved by `offset`, at the current z-index and within the current content mask.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
-    pub fn paint_prepared_path(&mut self, path: &PaintedPath, offset: Point<Pixels>) {
+    pub fn paint_prepared_path(&mut self, path: &PaintedPath, scale: f32, offset: Point<Pixels>) {
         self.invalidator.debug_assert_paint();
 
         let scale_factor = self.scale_factor();
@@ -5297,7 +5297,7 @@ impl Window {
         );
         self.next_frame
             .scene
-            .insert_primitive(path.translated(offset, content_mask));
+            .insert_primitive(path.transformed(scale, offset, content_mask));
     }
 
     /// Paint an underline into the scene for the next frame at the current z-index.

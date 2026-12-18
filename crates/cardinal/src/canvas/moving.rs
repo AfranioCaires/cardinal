@@ -122,10 +122,7 @@ impl Workspace {
             still: Rc::new(still),
             carried: Rc::new(carried),
             outlines: Rc::new(outlines),
-            paths: [
-                Rc::new(paint::PathCache::new(doc.zoom)),
-                Rc::new(paint::PathCache::new(doc.zoom)),
-            ],
+            paths: [Rc::default(), Rc::default()],
             reshaped: reach.reshaped,
             extents,
             nothing: Rc::new(Vec::new()),

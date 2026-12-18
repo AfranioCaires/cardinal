@@ -1254,6 +1254,8 @@ pub struct PaintedPath {
     bounds: Bounds<ScaledPixels>,
     tiles: Rc<PathTiles>,
     paint: PathPaint,
+    /// How much the tiles and curves are scaled, about the window's origin, before `offset` moves them.
+    scale: f32,
     /// How far the tiles and curves are moved when drawn, in device pixels.
     offset: Point<f32>,
 }
@@ -1282,30 +1284,43 @@ impl PaintedPath {
             bounds: tiles.painted_bounds(),
             tiles: Rc::new(tiles),
             paint,
+            scale: 1.0,
             offset: Point::default(),
         }
     }
 
-    /// The same path moved by `offset` device pixels and clipped to `content_mask`,
-    /// sharing its binned tiles instead of binning it again.
-    pub fn translated(&self, offset: Point<f32>, content_mask: ContentMask<ScaledPixels>) -> Self {
-        let shift = |bounds: Bounds<ScaledPixels>| Bounds {
+    /// The same path scaled by `scale` about the window's origin, then moved by `offset` device
+    /// pixels and clipped to `content_mask`, sharing its binned tiles instead of binning it again.
+    pub fn transformed(
+        &self,
+        scale: f32,
+        offset: Point<f32>,
+        content_mask: ContentMask<ScaledPixels>,
+    ) -> Self {
+        let place = |bounds: Bounds<ScaledPixels>| Bounds {
             origin: point(
-                bounds.origin.x + ScaledPixels(offset.x),
-                bounds.origin.y + ScaledPixels(offset.y),
+                bounds.origin.x * scale + ScaledPixels(offset.x),
+                bounds.origin.y * scale + ScaledPixels(offset.y),
             ),
-            size: bounds.size,
+            size: Size {
+                width: bounds.size.width * scale,
+                height: bounds.size.height * scale,
+            },
         };
         Self {
             order: self.order,
-            bounds: shift(self.bounds),
+            bounds: place(self.bounds),
             tiles: self.tiles.clone(),
             paint: PathPaint {
-                bounds: shift(self.paint.bounds),
+                bounds: place(self.paint.bounds),
                 content_mask,
                 ..self.paint
             },
-            offset: point(self.offset.x + offset.x, self.offset.y + offset.y),
+            scale: self.scale * scale,
+            offset: point(
+                self.offset.x * scale + offset.x,
+                self.offset.y * scale + offset.y,
+            ),
         }
     }
 
@@ -1322,8 +1337,8 @@ impl PaintedPath {
         let paint_index = paints.len() as u32;
         let curve_start = curves.len() as u32;
         paints.push(self.paint);
-        let offset = self.offset;
-        if offset == Point::default() {
+        let (scale, offset) = (self.scale, self.offset);
+        if scale == 1.0 && offset == Point::default() {
             curves.extend_from_slice(self.tiles.curves());
             tiles.extend(self.tiles.tiles().iter().map(|tile| PathTile {
                 paint: paint_index,
@@ -1332,20 +1347,25 @@ impl PaintedPath {
             }));
             return;
         }
-        let shift = |p: Point<f32>| point(p.x + offset.x, p.y + offset.y);
+        // A uniform scale keeps every curve in the tiles it was binned into, in the same order,
+        // and keeps the winding at each tile's reference corner, so only the points change.
+        let place = |p: Point<f32>| point(p.x * scale + offset.x, p.y * scale + offset.y);
+        let stretch = |v: Point<f32>| point(v.x * scale, v.y * scale);
         curves.extend(self.tiles.curves().iter().map(|curve| PathCurve {
-            p0: shift(curve.p0),
-            p1: shift(curve.p1),
+            p0: place(curve.p0),
+            p1: place(curve.p1),
+            a: stretch(curve.a),
+            b: stretch(curve.b),
             ..*curve
         }));
         tiles.extend(self.tiles.tiles().iter().map(|tile| PathTile {
             paint: paint_index,
             curve_start: curve_start + tile.curve_start,
-            top_left: shift(tile.top_left),
-            bottom_right: shift(tile.bottom_right),
-            reference: shift(tile.reference),
-            curves_top_left: shift(tile.curves_top_left),
-            curves_bottom_right: shift(tile.curves_bottom_right),
+            top_left: place(tile.top_left),
+            bottom_right: place(tile.bottom_right),
+            reference: place(tile.reference),
+            curves_top_left: place(tile.curves_top_left),
+            curves_bottom_right: place(tile.curves_bottom_right),
             ..*tile
         }));
     }

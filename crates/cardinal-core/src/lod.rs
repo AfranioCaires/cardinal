@@ -97,29 +97,26 @@ pub fn simplify(pts: &[Point], tolerance: f32) -> Vec<Point> {
     kept
 }
 
-/// Tells a canvas zoomed out below 1 when it is being panned, so the paths painted for one place can be shifted to
-/// the next instead of being built again, and when it has come to rest and is painted afresh.
+/// Tells a canvas when its view is being panned or zoomed, so what was painted for one view can be shifted and scaled
+/// to the next instead of being built again, and when it has come to rest and is painted afresh.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Panning {
-    /// The scene, zoom and origin of the last frame.
-    last: Option<(u64, f32, Point)>,
+pub struct Motion {
+    /// The zoom and origin of the last frame.
+    last: Option<(f32, Point)>,
     moving: bool,
 }
 
-impl Panning {
-    /// Notes a frame of scene `scene` at `zoom`, its origin at `origin` on screen, and says whether to paint it
-    /// shifted: the same scene, at the same zoom below 1, has moved since the view last rested.
-    pub fn frame(&mut self, scene: u64, zoom: f32, origin: Point) -> bool {
-        let same = self
-            .last
-            .is_some_and(|(last, at_zoom, _)| last == scene && at_zoom == zoom);
-        let moved = same && self.last.is_some_and(|(_, _, at)| at != origin);
-        self.moving = (self.moving && same) || moved;
-        self.last = Some((scene, zoom, origin));
-        self.moving && zoom < 1.0
+impl Motion {
+    /// Notes a frame at `zoom`, the diagram's origin at `origin` on screen, and says whether the view is moving: it
+    /// has panned or zoomed since it last rested.
+    pub fn frame(&mut self, zoom: f32, origin: Point) -> bool {
+        let moved = self.last.is_some_and(|last| last != (zoom, origin));
+        self.moving |= moved;
+        self.last = Some((zoom, origin));
+        self.moving
     }
 
-    /// Notes that the view came to rest, and says whether it was being panned and so needs painting afresh.
+    /// Notes that the view came to rest, and says whether it was moving and so needs painting afresh.
     pub fn rest(&mut self) -> bool {
         std::mem::take(&mut self.moving)
     }
@@ -171,36 +168,19 @@ mod tests {
     }
 
     #[test]
-    fn a_zoomed_out_scene_is_shifted_once_it_moves_and_until_it_rests() {
-        let mut panning = Panning::default();
+    fn a_view_moves_once_it_pans_or_zooms_and_until_it_rests() {
+        let mut motion = Motion::default();
         let at = |x: f32| Point::new(x, 0.0);
-        assert!(!panning.frame(1, 0.2, at(0.0)));
-        assert!(!panning.frame(1, 0.2, at(0.0)));
-        assert!(panning.frame(1, 0.2, at(5.0)));
-        assert!(panning.frame(1, 0.2, at(5.0)));
-        assert!(panning.rest());
-        assert!(!panning.frame(1, 0.2, at(5.0)));
-        assert!(!panning.rest());
-        assert!(panning.frame(1, 0.2, at(9.0)));
-    }
-
-    #[test]
-    fn a_new_scene_or_zoom_is_painted_afresh() {
-        let mut panning = Panning::default();
-        let at = |x: f32| Point::new(x, 0.0);
-        panning.frame(1, 0.2, at(0.0));
-        assert!(panning.frame(1, 0.2, at(5.0)));
-        assert!(!panning.frame(2, 0.2, at(5.0)), "an edit, theme or band");
-        assert!(panning.frame(2, 0.2, at(6.0)));
-        assert!(!panning.frame(2, 0.25, at(9.0)), "a zoom");
-        assert!(!panning.rest());
-    }
-
-    #[test]
-    fn a_scene_at_full_zoom_is_never_shifted() {
-        let mut panning = Panning::default();
-        panning.frame(1, 1.0, Point::new(0.0, 0.0));
-        assert!(!panning.frame(1, 1.0, Point::new(5.0, 0.0)));
+        assert!(!motion.frame(0.2, at(0.0)));
+        assert!(!motion.frame(0.2, at(0.0)), "a frame of the same view");
+        assert!(motion.frame(0.2, at(5.0)), "a pan");
+        assert!(motion.frame(0.2, at(5.0)), "still until it rests");
+        assert!(motion.rest());
+        assert!(!motion.frame(0.2, at(5.0)));
+        assert!(!motion.rest(), "nothing to paint afresh");
+        assert!(motion.frame(0.25, at(5.0)), "a zoom");
+        assert!(motion.frame(2.0, at(9.0)), "at any zoom");
+        assert!(motion.rest());
     }
 
     #[test]

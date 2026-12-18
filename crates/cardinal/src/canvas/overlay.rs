@@ -127,32 +127,34 @@ impl Workspace {
     }
 
     /// The lock badges and the outlines of the selection, for the current frame, reusing the cached ones while the
-    /// scene, the selection and the zoom stay the same.
+    /// scene, the selection and the zoom stay the same, or at a zoom near theirs while the view is `moving`.
     ///
     /// They are painted by a cached layer between the scene and the rest of the overlay: with all 1 600 elements of
-    /// flowchart-800 selected, building them took 10 ms and painting them 4 ms of every frame of a drag.
+    /// flowchart-800 selected, building them took 10 ms and painting them 4 ms of every frame of a drag, and
+    /// building them again took 4–5 ms of every step of a zoom while their outlines were only a little off in width.
     pub(super) fn selection_prims(
         &self,
         doc: &Document,
         tokens: &Tokens,
         scene_key: u64,
+        moving: bool,
     ) -> Rc<Vec<Prim>> {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (scene_key, &doc.selection, doc.zoom.to_bits()).hash(&mut hasher);
+        (scene_key, &doc.selection).hash(&mut hasher);
         let key = hasher.finish();
-        if let Some((_, prims)) = self
+        if let Some((_, _, prims)) = self
             .selection_cache
             .borrow()
             .as_ref()
-            .filter(|(cached, _)| *cached == key)
+            .filter(|(cached, zoom, _)| outlines_fit(*cached, *zoom, key, doc.zoom, moving))
         {
             return prims.clone();
         }
         let prims = Rc::new(cardinal_core::route::with_routes(&doc.diagram, || {
             selection_outlines(doc, tokens)
         }));
-        *self.selection_cache.borrow_mut() = Some((key, prims.clone()));
+        *self.selection_cache.borrow_mut() = Some((key, doc.zoom, prims.clone()));
         prims
     }
 
@@ -538,6 +540,18 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
     ]));
 }
 
+/// How far, as a factor either way, the zoom goes while the view moves before outlines sized for another zoom are
+/// built again: their width on screen is off by that factor.
+const OUTLINES_RESCALE_WITHIN: f32 = std::f32::consts::SQRT_2;
+
+/// Whether outlines built for `cached` at `built_zoom` still serve `key` at `zoom`: the same scene and selection, at the
+/// zoom their widths were sized for, or near it while the view is `moving`, to be built again at rest.
+fn outlines_fit(cached: u64, built_zoom: f32, key: u64, zoom: f32, moving: bool) -> bool {
+    let near =
+        (1.0 / OUTLINES_RESCALE_WITHIN..=OUTLINES_RESCALE_WITHIN).contains(&(zoom / built_zoom));
+    cached == key && (built_zoom == zoom || (moving && near))
+}
+
 /// The lock badges of locked shapes, then the outlines of the selected elements.
 fn selection_outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
     let mut over = lock_badges(doc, tokens, |_| true);
@@ -614,4 +628,26 @@ fn lock_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
         stroke: None,
         radius: 1.5 * unit,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::outlines_fit;
+
+    #[test]
+    fn selection_outlines_are_kept_across_zoom_only_while_the_view_moves() {
+        assert!(outlines_fit(7, 0.5, 7, 0.5, false));
+        assert!(!outlines_fit(7, 0.5, 7, 0.6, false), "at rest, sized again");
+        assert!(outlines_fit(7, 0.5, 7, 0.6, true), "zooming");
+        assert!(outlines_fit(7, 0.5, 7, 0.4, true));
+        assert!(
+            !outlines_fit(7, 0.5, 7, 0.75, true),
+            "too far from the zoom they were sized for"
+        );
+        assert!(!outlines_fit(7, 0.5, 7, 0.3, true));
+        assert!(
+            !outlines_fit(7, 0.5, 8, 0.5, true),
+            "a new selection, edit or theme"
+        );
+    }
 }

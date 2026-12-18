@@ -208,16 +208,21 @@ impl Workspace {
         let view = self.find_set().or_else(|| self.view_set());
         let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
         let prims = self.scene_prims(doc, tokens, view.as_ref(), key);
-        let selection_prims = self.selection_prims(doc, tokens, key);
         let (ox, oy, zoom) = (doc.ox, doc.oy, doc.zoom);
-        let scene = std::rc::Rc::as_ptr(&prims).addr() as u64;
-        let shifting = self
-            .panning
-            .frame(scene, zoom, cardinal_core::Point::new(ox, oy));
-        let paths = layer::pan_paths(&mut self.pan_paths, &prims, zoom, shifting);
-        if shifting {
-            self.rest_after_pan(cx);
+        let moving = self.motion.frame(zoom, cardinal_core::Point::new(ox, oy));
+        if moving {
+            self.rest_after_motion(cx);
         }
+        let Some(doc) = self.doc() else {
+            return Vec::new();
+        };
+        let selection_prims = self.selection_prims(doc, tokens, key, moving);
+        // Above zoom 1 the whole scene seldom fits on screen, and a cached path is binned whole rather than cut to
+        // the screen: a large one off to the side would cost more than painting it cut.
+        let reuse = moving && zoom < 1.0;
+        let [scene_paths, selection_paths] = &mut self.moving_paths;
+        let paths = layer::moving_paths(scene_paths, &prims, reuse);
+        let outline_paths = layer::moving_paths(selection_paths, &selection_prims, reuse);
         let sheet = layer::Sheet {
             prims,
             ox,
@@ -232,7 +237,7 @@ impl Workspace {
             ox: sheet.ox,
             oy: sheet.oy,
             zoom: sheet.zoom,
-            paths: None,
+            paths: outline_paths,
         };
         let scene_layer = layer::layer_for(self.scene_layer.as_ref(), sheet, cx);
         self.scene_layer = Some(scene_layer.clone());
@@ -242,18 +247,20 @@ impl Workspace {
     }
 }
 
-/// How long the view stays still before a panned scene, painted with shifted paths, is painted afresh.
-const PAN_REST: std::time::Duration = std::time::Duration::from_millis(150);
+/// How long the view stays still before a scene panned or zoomed, painted with shifted and scaled paths and the
+/// selection outlines of an earlier zoom, is painted afresh.
+const MOTION_REST: std::time::Duration = std::time::Duration::from_millis(150);
 
 impl Workspace {
-    /// Paints the scene afresh once it has not been panned for [`PAN_REST`]. Shifted paths can differ from fresh
-    /// ones by a level of antialiasing at fractional offsets, so a view at rest is always painted the plain way.
-    fn rest_after_pan(&mut self, cx: &mut Context<Self>) {
-        self.pan_rest = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(PAN_REST).await;
+    /// Paints the scene and the selection afresh once the view has not moved for [`MOTION_REST`]. Shifted and scaled
+    /// paths can differ from fresh ones by a level of antialiasing, scaled strokes are a little off in width, and
+    /// the outlines were sized for another zoom, so a view at rest is always painted the plain way.
+    fn rest_after_motion(&mut self, cx: &mut Context<Self>) {
+        self.motion_rest = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(MOTION_REST).await;
             if let Some(this) = this.upgrade() {
                 this.update(cx, |this, cx| {
-                    if this.panning.rest() {
+                    if this.motion.rest() {
                         cx.notify();
                     }
                 });
