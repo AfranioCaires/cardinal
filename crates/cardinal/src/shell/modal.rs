@@ -724,9 +724,10 @@ table t { id: INT pk; }
         crate::io::autosave(&crate::doc::Document::new(7, diagram));
         cx.update(|window, cx| workspace.update(cx, |this, cx| this.discard_autosaves(window, cx)));
         settle(cx);
-        assert!(asking(cx, &workspace));
+        assert!(workspace.read_with(cx, |this, _| this.start.discard_open));
         assert_eq!(crate::io::recoverable().len(), 1);
-        answer(cx, &workspace, 0);
+        cx.update(|_, cx| workspace.update(cx, |this, cx| this.confirm_discard(cx)));
+        settle(cx);
         assert!(crate::io::recoverable().is_empty());
         std::fs::remove_dir_all(dir).ok();
     }

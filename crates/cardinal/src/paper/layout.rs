@@ -568,6 +568,11 @@ pub(crate) struct Covers {
     pub aesthetics: HashMap<String, Arc<RenderImage>>,
     aesthetics_started: bool,
     _aesthetics_task: Option<Task<()>>,
+    /// The first page of every bundled template, by language and slug, for the cards of the start screen.
+    pub thumbs: HashMap<(String, String), Arc<RenderImage>>,
+    /// The language whose thumbnails are drawn or being drawn.
+    thumbs_language: Option<String>,
+    _thumbs_task: Option<Task<()>>,
 }
 
 impl Workspace {
@@ -588,6 +593,7 @@ impl Workspace {
             .flat_map(|preview| preview.pages.iter().map(|(_, image)| &**image));
         pages
             .chain(covers.images.values().map(|image| &**image))
+            .chain(covers.thumbs.values().map(|image| &**image))
             .chain(covers.aesthetics.values().map(|image| &**image))
             .chain(previews)
             .map(bytes_of)
@@ -1055,6 +1061,51 @@ impl Workspace {
             });
         });
         self.paper.covers._aesthetics_task = Some(task);
+    }
+
+    /// Draws the first page of every bundled template in the content language once, one after the other in the
+    /// background, so each card of the start screen shows its document.
+    // Each template's layout is forgotten once its page is drawn: keeping them all held 131 MB (see `paper_cover`).
+    // The pages themselves take about 0.5 MB each at the cover scale.
+    pub(crate) fn paper_thumbs(&mut self, cx: &mut Context<Self>) {
+        let language = cardinal_i18n::language().to_string();
+        if self.paper.covers.thumbs_language.as_ref() == Some(&language) {
+            return;
+        }
+        self.paper.covers.thumbs_language = Some(language.clone());
+        self.paper.covers.thumbs.clear();
+        let jobs: Vec<(String, Markup)> = cardinal_paper::builtin_templates(&language)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|template| template.slug != super::BLANK_TEMPLATE)
+            .filter_map(|template| {
+                let project = cardinal_core::project::Project::new(template.name.clone());
+                let paper = template.paper(ModelId("m1".into()), template.name.clone());
+                Some((template.slug.clone(), super::markup(&paper, &project)?))
+            })
+            .collect();
+        let task = cx.spawn(async move |this, cx| {
+            let today = super::today();
+            for (slug, markup) in jobs {
+                let drawn = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let pages = cardinal_paper::compile(&markup, today).ok();
+                        let image = pages.and_then(|pages| rasterize(&pages.svg(0)?, COVER_SCALE));
+                        cardinal_paper::forget_layouts();
+                        image
+                    })
+                    .await;
+                let Some(image) = drawn else { continue };
+                let Some(entity) = this.upgrade() else { return };
+                let key = (language.clone(), slug);
+                entity.update(cx, |this, cx| {
+                    this.paper.covers.thumbs.insert(key, image);
+                    cx.notify();
+                });
+            }
+        });
+        self.paper.covers._thumbs_task = Some(task);
     }
 
     /// Draws the cover and the inner pages of bundled template `slug` in the content language, for its large preview

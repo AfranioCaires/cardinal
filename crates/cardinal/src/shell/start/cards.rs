@@ -232,11 +232,12 @@ impl Workspace {
             .map(|(index, template)| {
                 let slug = template.slug.clone();
                 let is_blank = slug == blank;
-                let cover = self
-                    .paper
-                    .covers
-                    .images
-                    .get(&(language.clone(), slug.clone()))
+                let key = (language.clone(), slug.clone());
+                let covers = &self.paper.covers;
+                let cover = covers
+                    .thumbs
+                    .get(&key)
+                    .or_else(|| covers.images.get(&key))
                     .cloned();
                 let hover = tokens.border_hover;
                 let page = div()
@@ -269,10 +270,14 @@ impl Workspace {
                         div()
                             .w_full()
                             .mt(px(space::LABEL))
+                            // Two lines, always: a long name wraps whole instead of losing its end, and the
+                            // cards of a row keep one height.
+                            .h(ui::line_height(ui::TextRole::Code) * 2.0)
                             .text_size(ui::text_size(ui::TextRole::Body))
                             .line_height(ui::line_height(ui::TextRole::Code))
                             .font_weight(FontWeight::MEDIUM)
-                            .truncate()
+                            .line_clamp(2)
+                            .text_ellipsis()
                             .child(SharedString::from(template.title.clone())),
                     )
                     .child(

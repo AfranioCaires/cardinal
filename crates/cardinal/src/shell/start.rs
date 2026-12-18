@@ -7,6 +7,7 @@ use gpui::{
     ParentElement, SharedString, Styled, Subscription, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
+use gpui_component::popover::Popover;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
@@ -40,6 +41,9 @@ pub use recent::RecentDelegate;
 
 /// Group name tying the drop overlay to the start screen area files are dragged over.
 const DROP_GROUP: &str = "start-drop";
+
+/// Width of the question that confirms discarding the autosaves: the book's small dialog, less its 20 px inset.
+const DISCARD_W: f32 = 320.0;
 
 /// Examples shown per category before "See all".
 const EXAMPLES_PER_ROW: usize = 4;
@@ -87,6 +91,8 @@ pub struct StartState {
     /// The open preview.
     pub peek: Option<Peek>,
     pub pointer: PeekPointer,
+    /// Whether the question that confirms discarding the last session's autosaves is open beside its button.
+    pub discard_open: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -116,6 +122,7 @@ impl StartState {
             search,
             peek: None,
             pointer: PeekPointer::default(),
+            discard_open: false,
             _subs: vec![sub],
         }
     }
@@ -226,34 +233,27 @@ impl Workspace {
         }
     }
 
-    /// Asks for confirmation, then deletes the autosaves left by the last session without opening them.
+    /// Asks, beside the Discard button, whether to delete the autosaves left by the last session.
     pub(crate) fn discard_autosaves(
         &mut self,
-        window: &mut gpui::Window,
+        _window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
-        let confirm = crate::panels::confirm::Confirm::new(
-            tr!("shell.discard_title"),
-            tr!("shell.discard_detail"),
-            vec![
-                (tr!("shell.discard"), ui::Kind::Danger),
-                (tr!("shell.cancel"), ui::Kind::Quiet),
-            ],
-            1,
-            |this, choice, _, cx| {
-                if choice != 0 {
-                    return;
-                }
-                crate::io::discard_recoverable();
-                this.recovered = 0;
-                cx.notify();
-            },
-        );
-        self.ask(confirm, window, cx);
+        self.start.discard_open = true;
+        cx.notify();
+    }
+
+    /// Deletes the autosaves left by the last session without opening them.
+    pub(crate) fn confirm_discard(&mut self, cx: &mut gpui::Context<Self>) {
+        self.start.discard_open = false;
+        crate::io::discard_recoverable();
+        self.recovered = 0;
+        cx.notify();
     }
 
     /// Renders the start screen: the destinations on the left, what the chosen one lists on the right.
     pub fn render_start(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        self.paper_thumbs(cx);
         div()
             .flex_1()
             .min_h(px(0.0))
@@ -935,9 +935,9 @@ impl Workspace {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(space::INSIDE))
+                                .gap(px(space::RELATED))
                                 .min_w(px(0.0))
-                                .child(ui::icon_sized(icon, tint, ui::Region::ListRow))
+                                .child(ui::icon_sized(icon, tint, ui::Region::Sidebar))
                                 .when(!narrow, |d| d.child(label)),
                         )
                         .when(!narrow, |d| {
@@ -1096,6 +1096,99 @@ impl Workspace {
     }
 
     /// The banner offering to restore documents autosaved by a previous session, if any.
+    /// The Discard button of the recovery banner, and the question it asks in a popover under it: a destructive
+    /// action is confirmed where it was asked for, not in a dialog across the screen.
+    fn discard_question(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let workspace = cx.entity().downgrade();
+        let tokens = *tokens;
+        Popover::new("discard-question")
+            .anchor(gpui::Anchor::TopRight)
+            .open(self.start.discard_open)
+            .on_open_change({
+                let workspace = workspace.clone();
+                move |open, _, cx| {
+                    let open = *open;
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| {
+                            this.start.discard_open = open;
+                            cx.notify();
+                        });
+                    }
+                }
+            })
+            .trigger(ui::button(
+                &tokens,
+                "discard",
+                tr!("shell.discard"),
+                ui::Kind::Quiet,
+            ))
+            .content(move |_, _, _| {
+                let cancel = workspace.clone();
+                let confirm = workspace.clone();
+                div()
+                    .w(px(DISCARD_W))
+                    .p(px(inset::CARD))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::GROUPS))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::LABEL))
+                            .child(
+                                div()
+                                    .text_size(ui::text_size(ui::TextRole::Body))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tokens.text)
+                                    .child(tr!("shell.discard_title")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(ui::text_size(ui::TextRole::Body))
+                                    .text_color(tokens.text_muted)
+                                    .child(tr!("shell.discard_detail")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap(px(space::RELATED))
+                            .child(
+                                ui::button(
+                                    &tokens,
+                                    "discard-cancel",
+                                    tr!("shell.cancel"),
+                                    ui::Kind::Quiet,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    if let Some(workspace) = cancel.upgrade() {
+                                        workspace.update(cx, |this, cx| {
+                                            this.start.discard_open = false;
+                                            cx.notify();
+                                        });
+                                    }
+                                }),
+                            )
+                            .child(
+                                ui::button(
+                                    &tokens,
+                                    "discard-confirm",
+                                    tr!("shell.discard"),
+                                    ui::Kind::Danger,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    if let Some(workspace) = confirm.upgrade() {
+                                        workspace.update(cx, |this, cx| this.confirm_discard(cx));
+                                    }
+                                }),
+                            ),
+                    )
+            })
+            .into_any_element()
+    }
+
     fn render_recovery(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let recovered = self.recovered;
         (recovered > 0).then(|| {
@@ -1127,12 +1220,7 @@ impl Workspace {
                     div()
                         .flex()
                         .gap(px(space::TIGHT))
-                        .child(
-                            ui::button(tokens, "discard", tr!("shell.discard"), ui::Kind::Quiet)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.discard_autosaves(window, cx)
-                                })),
-                        )
+                        .child(self.discard_question(tokens, cx))
                         .child(
                             ui::button(tokens, "recover", tr!("shell.recover"), ui::Kind::Primary)
                                 .on_click(cx.listener(|this, _, _, cx| this.recover(cx))),

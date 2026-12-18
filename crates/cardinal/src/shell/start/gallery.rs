@@ -14,6 +14,7 @@ impl Workspace {
     /// Opens the gallery of blank kinds and templates over the editor.
     pub fn open_gallery(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         self.gallery_open = true;
+        self.paper_thumbs(cx);
         self.open_modal(Modal::Gallery, window, cx);
         cx.notify();
     }

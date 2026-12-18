@@ -182,11 +182,11 @@ impl Workspace {
                         .w_full()
                         .flex()
                         .items_center()
-                        .gap(px(space::INSIDE))
+                        .gap(px(space::RELATED))
                         .child(ui::icon_sized(
                             p.icon(),
                             if on { tokens.text } else { tokens.text_muted },
-                            ui::Region::ListRow,
+                            ui::Region::Sidebar,
                         ))
                         .child(p.label()),
                 )
