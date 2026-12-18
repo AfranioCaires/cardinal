@@ -13,7 +13,6 @@ use gpui_kit_assets::IconName;
 
 use crate::theme::{Tokens, DISPLAY_FONT};
 use crate::ui;
-use crate::ui::track::track;
 use crate::workspace::Workspace;
 
 /// The tiles and cards that create diagrams and open examples and templates.
@@ -468,7 +467,6 @@ impl Workspace {
             tr!("start.filter_all"),
             DiagramKind::ALL.len(),
             filter.is_none(),
-            cx,
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.start.kinds_filter = None;
@@ -486,7 +484,6 @@ impl Workspace {
                         c.label(),
                         c.kind_count(),
                         filter == Some(c),
-                        cx,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.start.kinds_filter = Some(c);
@@ -515,17 +512,12 @@ impl Workspace {
             ),
             div()
                 .child(
-                    track(
-                        "kinds-chips",
-                        div()
-                            .mb(px(space::ROWS))
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(space::RELATED)),
-                    )
-                    .hover(tokens.hover)
-                    .rounded(ui::radius(ui::Component::Control))
-                    .items(chips),
+                    div()
+                        .mb(px(space::ROWS))
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(space::RELATED))
+                        .children(chips),
                 )
                 .child(div().mx(px(-KIND_GRID_BLEED / 2.0)).child(parts::grid(
                     columns,
@@ -626,7 +618,6 @@ impl Workspace {
             tr!("start.filter_all"),
             templates.len(),
             filter.is_none(),
-            cx,
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.start.documents_filter = None;
@@ -641,7 +632,6 @@ impl Workspace {
                 label,
                 count,
                 on,
-                cx,
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.start.documents_filter = Some(category.clone());
@@ -649,18 +639,13 @@ impl Workspace {
             }))
             .into_any_element()
         }));
-        let mut out = vec![track(
-            "documents-chips",
-            div()
-                .mb(px(space::GROUPS))
-                .flex()
-                .flex_wrap()
-                .gap(px(space::RELATED)),
-        )
-        .hover(tokens.hover)
-        .rounded(ui::radius(ui::Component::Control))
-        .items(chips)
-        .into_any_element()];
+        let mut out = vec![div()
+            .mb(px(space::GROUPS))
+            .flex()
+            .flex_wrap()
+            .gap(px(space::RELATED))
+            .children(chips)
+            .into_any_element()];
         let cards = self.paper_cards(tokens, query, filter.as_deref(), cx);
         if cards.is_empty() {
             out.push(self.no_results(tokens, query, cx));
@@ -771,7 +756,6 @@ impl Workspace {
             tr!("start.filter_all"),
             crate::templates::Template::ALL.len(),
             filter.is_none(),
-            cx,
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.start.examples_filter = None;
@@ -789,7 +773,6 @@ impl Workspace {
                         c.label(),
                         c.example_count(),
                         filter == Some(c),
-                        cx,
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.start.examples_filter = Some(c);
@@ -798,18 +781,13 @@ impl Workspace {
                     .into_any_element()
                 }),
         );
-        let mut out = vec![track(
-            "examples-chips",
-            div()
-                .mb(px(space::GROUPS))
-                .flex()
-                .flex_wrap()
-                .gap(px(space::RELATED)),
-        )
-        .hover(tokens.hover)
-        .rounded(ui::radius(ui::Component::Control))
-        .items(chips)
-        .into_any_element()];
+        let mut out = vec![div()
+            .mb(px(space::GROUPS))
+            .flex()
+            .flex_wrap()
+            .gap(px(space::RELATED))
+            .children(chips)
+            .into_any_element()];
         let found: Vec<_> = catalog::examples_matching(query)
             .into_iter()
             .filter(|t| filter.is_none_or(|c| crate::kinds::ui(t.kind).category == c))
@@ -898,7 +876,7 @@ impl Workspace {
                     tab: StartTab| {
             let on = current == tab;
             let tint = if on { tokens.text } else { tokens.text_muted };
-            ui::track_button(id, tint, tokens.text, cx)
+            ui::plain_button(id)
                 .h(ui::height(ui::Control::ListRow))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .flex()
@@ -910,6 +888,7 @@ impl Workspace {
                     FontWeight::NORMAL
                 })
                 .text_color(tint)
+                .when(on, |d| d.bg(tokens.selected))
                 .when(narrow, |d| d.w(px(36.0)).tooltip(label))
                 .when(!narrow, |d| d.w_full().px(px(inset::CONTROL)))
                 .on_click(
@@ -941,44 +920,6 @@ impl Workspace {
                         }),
                 )
         };
-        const TABS: [StartTab; 4] = [
-            StartTab::All,
-            StartTab::Examples,
-            StartTab::Recent,
-            StartTab::Mine,
-        ];
-        let rows = track("start-tabs", div().flex().flex_col().gap(px(space::TIGHT)))
-            .selected(TABS.iter().position(|tab| *tab == current), tokens.selected)
-            .hover(tokens.hover)
-            .rounded(ui::radius(ui::Component::ListRow))
-            .item(item(
-                "start-all",
-                IconName::LayoutGrid,
-                tr!("start.all_templates"),
-                None,
-                StartTab::All,
-            ))
-            .item(item(
-                "start-examples",
-                IconName::Image,
-                tr!("start.examples"),
-                Some(crate::templates::Template::ALL.len()),
-                StartTab::Examples,
-            ))
-            .item(item(
-                "start-recent",
-                IconName::Clock,
-                tr!("start.recent"),
-                Some(self.settings.recent.len()),
-                StartTab::Recent,
-            ))
-            .item(item(
-                "start-mine",
-                IconName::Star,
-                tr!("start.mine"),
-                Some(self.my_templates.len()),
-                StartTab::Mine,
-            ));
         div()
             .w(px(if narrow { SIDEBAR_NARROW_W } else { SIDEBAR_W }))
             .flex_none()
@@ -989,7 +930,35 @@ impl Workspace {
             .border_color(tokens.hairline)
             .flex()
             .flex_col()
-            .child(rows)
+            .gap(px(space::TIGHT))
+            .child(item(
+                "start-all",
+                IconName::LayoutGrid,
+                tr!("start.all_templates"),
+                None,
+                StartTab::All,
+            ))
+            .child(item(
+                "start-examples",
+                IconName::Image,
+                tr!("start.examples"),
+                Some(crate::templates::Template::ALL.len()),
+                StartTab::Examples,
+            ))
+            .child(item(
+                "start-recent",
+                IconName::Clock,
+                tr!("start.recent"),
+                Some(self.settings.recent.len()),
+                StartTab::Recent,
+            ))
+            .child(item(
+                "start-mine",
+                IconName::Star,
+                tr!("start.mine"),
+                Some(self.my_templates.len()),
+                StartTab::Mine,
+            ))
             .child(div().flex_1())
             .child(self.render_start_footer(tokens, cx))
     }
