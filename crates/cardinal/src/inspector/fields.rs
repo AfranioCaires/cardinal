@@ -278,8 +278,11 @@ impl Workspace {
                             })),
                     ),
             );
-            col = col.child(ui::section_label(tokens, tr!("inspector.data_dictionary")));
-            col = col.child(self.area(Area::Dict, tr!("inspector.data_dictionary")));
+            col = col.child(div().pt(px(SPACE_10)).child(super::panels::row(
+                tokens,
+                tr!("inspector.data_dictionary"),
+                self.area(Area::Dict, tr!("inspector.data_dictionary")),
+            )));
         }
         col.into_any_element()
     }

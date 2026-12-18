@@ -72,7 +72,7 @@ impl Workspace {
         let own = language_name(code);
         let label = language_label(code);
         ui::plain_button(SharedString::from(format!("lang-{code}")))
-            .h(px(if label == own { 34.0 } else { 44.0 }))
+            .h(px(44.0))
             .flex_none()
             .px(px(SPACE_10))
             .flex()

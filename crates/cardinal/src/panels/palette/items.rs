@@ -7,19 +7,6 @@ pub(super) struct Item {
     pub(super) cmd: Cmd,
 }
 
-/// Lowercases the first letter of a kind name for use mid-sentence, keeping acronyms such as `UML` or `WBS`.
-fn in_sentence(label: &str) -> String {
-    let first = label.split_whitespace().next().unwrap_or("");
-    if first.chars().count() > 1 && first.chars().all(|c| !c.is_lowercase()) {
-        return label.to_string();
-    }
-    let mut chars = label.chars();
-    chars
-        .next()
-        .map(|f| f.to_lowercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 impl Workspace {
     pub(super) fn element_items(&self) -> Vec<Item> {
         let Some(doc) = self.doc() else {
@@ -69,10 +56,7 @@ impl Workspace {
         }
         for diagram_kind in DiagramKind::ALL {
             add!(
-                &tr!(
-                    "palette.new_diagram_kind",
-                    kind = in_sentence(diagram_kind.label())
-                ),
+                &tr!("palette.new_diagram_kind", kind = diagram_kind.label()),
                 Cmd::New(diagram_kind),
             );
         }
@@ -223,25 +207,16 @@ impl Workspace {
             }
             for diagram_kind in DiagramKind::ALL {
                 add!(
-                    &tr!(
-                        "palette.add_kind_to_project",
-                        kind = in_sentence(diagram_kind.label())
-                    ),
+                    &tr!("palette.add_kind_to_project", kind = diagram_kind.label()),
                     Cmd::AddModel(diagram_kind),
                 );
             }
             add!(
-                &tr!(
-                    "palette.add_kind_to_project",
-                    kind = in_sentence(tr!("paper.kind"))
-                ),
+                &tr!("palette.add_kind_to_project", kind = tr!("paper.kind")),
                 Cmd::AddPaper,
             );
             add!(
-                &tr!(
-                    "palette.add_kind_to_project",
-                    kind = in_sentence(tr!("slides.kind"))
-                ),
+                &tr!("palette.add_kind_to_project", kind = tr!("slides.kind")),
                 Cmd::AddPresentation,
             );
             if doc.active_presentation.is_some() {

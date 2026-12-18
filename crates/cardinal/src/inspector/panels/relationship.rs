@@ -421,6 +421,7 @@ impl Workspace {
                     .rounded(ui::radius(ui::Component::Chip))
                     .flex()
                     .items_center()
+                    .justify_start()
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(doc) = this.doc_mut() {

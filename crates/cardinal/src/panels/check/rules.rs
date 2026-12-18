@@ -122,7 +122,8 @@ impl Workspace {
                     .w_full()
                     .justify_start()
                     .py(px(SPACE_6))
-                    .px(px(SPACE_6))
+                    .pl(px(SPACE_4))
+                    .pr(px(SPACE_6))
                     .rounded(ui::radius(ui::Component::Chip))
                     .on_click(cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)))
                     .child(

@@ -8,7 +8,7 @@ use gpui::{
     RenderImage, SharedString, Styled, WeakEntity, Window,
 };
 use gpui_component::list::{List, ListDelegate, ListItem, ListState};
-use gpui_component::{IndexPath, Selectable as _};
+use gpui_component::IndexPath;
 use gpui_kit_assets::IconName;
 
 use crate::render::paint::icon_picture;
@@ -16,6 +16,7 @@ use crate::render::services::{self, ServiceIcon, ICONS};
 use crate::shell::start::parts::{empty, Illustration};
 use crate::theme::Tokens;
 use crate::ui;
+use crate::ui::TextRoleExt as _;
 use crate::workspace::Workspace;
 
 /// The sets the filter offers after "all", as they are named in the manifest.
@@ -146,6 +147,7 @@ impl ListDelegate for IconsDelegate {
         Some(
             ListItem::new(SharedString::from(format!("icon-row-{}", ix.row)))
                 .h(px(CELL + 2.0))
+                .px_0()
                 .child(
                     div()
                         .flex()
@@ -282,7 +284,12 @@ impl Workspace {
     }
 
     /// The chips that filter by set, each with how many icons it holds for the search.
-    fn icon_chips(&self, query: &IconQuery, cx: &mut Context<Self>) -> impl IntoElement {
+    fn icon_chips(
+        &self,
+        tokens: &Tokens,
+        query: &IconQuery,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let counts = set_counts(query);
         let names = [
             tr!("side.icons_general"),
@@ -299,11 +306,20 @@ impl Workspace {
             .map(|(i, (name, count))| {
                 let on = self.panes.icon_set == i;
                 ui::plain_button(SharedString::from(format!("icon-set-{i}")))
-                    .px(px(SPACE_8))
-                    .py(px(SPACE_2))
-                    .rounded(ui::radius(ui::Component::Menu))
-                    .text_size(ui::text_size(ui::TextRole::Label))
-                    .selected(on)
+                    .h(ui::height(ui::Control::Chip))
+                    .px(px(SPACE_6))
+                    .rounded(ui::radius(ui::Component::Chip))
+                    .bg(if on {
+                        tokens.accent_wash
+                    } else {
+                        tokens.recessed
+                    })
+                    .text_color(if on {
+                        tokens.accent_text
+                    } else {
+                        tokens.text_muted
+                    })
+                    .text_role(ui::TextRole::Chip)
                     .toggled(on)
                     .child(SharedString::from(format!("{name} {count}")))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -371,7 +387,7 @@ impl Workspace {
                 tokens.text_muted,
                 ui::Region::Field,
             )))
-            .child(self.icon_chips(&query, cx))
+            .child(self.icon_chips(tokens, &query, cx))
             .children(self.picking_banner(tokens, cx))
             .children(browsing.then(|| self.recent_icons(tokens, cx)).flatten())
             .child(if none {

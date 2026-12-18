@@ -152,11 +152,17 @@ impl Workspace {
                 };
                 match res {
                     Ok(()) => this.say(
-                        tr!("workspace.image_exported", path = path.display()),
+                        crate::workspace::said!(tr!(
+                            "workspace.image_exported",
+                            path = path.display()
+                        )),
                         Tone::Ok,
                     ),
                     Err(error) => this.say(
-                        tr!("workspace.export_failed", error = format!("{error:#}")),
+                        crate::workspace::said!(tr!(
+                            "workspace.export_failed",
+                            error = format!("{error:#}")
+                        )),
                         Tone::Error,
                     ),
                 }
@@ -200,10 +206,16 @@ impl Workspace {
                 cx.write_to_clipboard(ClipboardItem::new_image(&image));
                 #[cfg(windows)]
                 crate::render::dib::add_to_clipboard(&crate::render::dib::encode(&_pix));
-                self.say(tr!("workspace.image_copied"), Tone::Ok);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.image_copied")),
+                    Tone::Ok,
+                );
             }
             Err(error) => self.say(
-                tr!("workspace.export_failed", error = format!("{error:#}")),
+                crate::workspace::said!(tr!(
+                    "workspace.export_failed",
+                    error = format!("{error:#}")
+                )),
                 Tone::Error,
             ),
         }
@@ -291,9 +303,9 @@ impl Workspace {
                 ui::segmented(
                     tokens,
                     "exp-format",
-                    &["SVG", "PNG"],
-                    prefs.png as usize,
-                    pick(|this, i, cx| this.set_export_pref(cx, |p| p.png = i == 1)),
+                    &["PNG", "SVG"],
+                    usize::from(!prefs.png),
+                    pick(|this, i, cx| this.set_export_pref(cx, |p| p.png = i == 0)),
                 ),
             ))
             .child(row(
@@ -352,7 +364,11 @@ impl Workspace {
                     .child(preview)
                     .child(
                         div()
-                            .text_role(TextRole::Label)
+                            .text_role(if prefs.png {
+                                TextRole::Code
+                            } else {
+                                TextRole::Label
+                            })
                             .text_color(tokens.text_muted)
                             .child(caption),
                     ),
