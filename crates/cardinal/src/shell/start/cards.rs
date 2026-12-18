@@ -135,6 +135,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         ui::plain_button(SharedString::from(format!("used-{kind:?}")))
+            .group(parts::CARD)
             .w_full()
             .max_w(px(USED_TILE_MAX_W))
             .p_0()
@@ -200,6 +201,7 @@ impl Workspace {
                     ),
             );
         let card = ui::plain_button(SharedString::from(id.clone()))
+            .group(parts::CARD)
             .w_full()
             .p_0()
             .on_click(cx.listener(move |this, _, _, cx| this.new_from_template(template, cx)))
@@ -239,31 +241,33 @@ impl Workspace {
                     .get(&key)
                     .or_else(|| covers.images.get(&key))
                     .cloned();
-                let hover = tokens.border_hover;
-                let page = div()
-                    .w_full()
-                    .aspect_ratio(210.0 / 297.0)
-                    .rounded(ui::radius(ui::Component::Chip))
-                    .overflow_hidden()
-                    .bg(gpui::white())
-                    .border_1()
-                    .border_color(tokens.hairline_strong)
-                    .group_hover("paper-card", move |page| page.border_color(hover))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(match cover.filter(|_| !is_blank) {
-                        Some(image) => gpui::img(gpui::ImageSource::Render(image))
-                            .size_full()
-                            .object_fit(gpui::ObjectFit::Cover)
-                            .into_any_element(),
-                        None => ui::icon_sized(
-                            gpui_kit_assets::IconName::Plus,
-                            tokens.text_faint,
-                            ui::Region::Placeholder,
-                        )
+                let page = ui::pick_edge(
+                    div()
+                        .w_full()
+                        .aspect_ratio(210.0 / 297.0)
+                        .rounded(ui::radius(ui::Component::Chip))
+                        .overflow_hidden()
+                        .bg(gpui::white())
+                        .border_1(),
+                    tokens,
+                    parts::CARD,
+                    false,
+                )
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(match cover.filter(|_| !is_blank) {
+                    Some(image) => gpui::img(gpui::ImageSource::Render(image))
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Cover)
                         .into_any_element(),
-                    });
+                    None => ui::icon_sized(
+                        gpui_kit_assets::IconName::Plus,
+                        tokens.text_faint,
+                        ui::Region::Placeholder,
+                    )
+                    .into_any_element(),
+                });
                 let body = parts::stack(space::RELATED)
                     .child(page)
                     .child(
@@ -292,7 +296,7 @@ impl Workspace {
                 let id = format!("paper-template-{slug}");
                 let hover_slug = slug.clone();
                 let card = ui::plain_button(SharedString::from(id.clone()))
-                    .group("paper-card")
+                    .group(parts::CARD)
                     .w(px(PAPER_W))
                     .p_0()
                     .debug_selector(|| format!("paper-card-{index}"))
@@ -320,6 +324,7 @@ impl Workspace {
             .filter(|(_, m)| super::catalog::matches(query, &[&m.name, m.diagram.kind.label()]))
             .map(|(i, m)| {
                 ui::plain_button(SharedString::from(format!("mine-{i}")))
+                    .group(parts::CARD)
                     .w_full()
                     .p_0()
                     .tooltip(tr!("start.mine_tip"))

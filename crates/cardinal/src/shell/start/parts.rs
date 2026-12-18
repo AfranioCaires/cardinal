@@ -235,17 +235,24 @@ pub(super) fn tag(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
 
 /// The picture box of a card: `art` on the panel color with a hairline, `aspect` wide per high.
 pub(super) fn thumb(tokens: &Tokens, aspect: f32, pad: f32, art: AnyElement) -> Div {
-    div()
-        .w_full()
-        .aspect_ratio(aspect)
-        .p(px(pad))
-        .rounded(ui::radius(ui::Component::Control))
-        .bg(tokens.panel)
-        .border_1()
-        .border_color(tokens.hairline)
-        .overflow_hidden()
-        .child(art)
+    ui::pick_edge(
+        div()
+            .w_full()
+            .aspect_ratio(aspect)
+            .p(px(pad))
+            .rounded(ui::radius(ui::Component::Control))
+            .bg(tokens.panel)
+            .border_1()
+            .overflow_hidden()
+            .child(art),
+        tokens,
+        CARD,
+        false,
+    )
 }
+
+/// The group every start-screen card button joins, so its picture's edge answers the pointer anywhere on the card.
+pub(super) const CARD: &str = "start-card";
 
 /// One filter chip; the active one is filled.
 pub(super) fn chip(

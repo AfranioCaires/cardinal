@@ -360,6 +360,7 @@ impl Workspace {
                     ),
             );
         let card = ui::plain_button(SharedString::from(id.clone()))
+            .group(parts::CARD)
             .w_full()
             .p_0()
             .on_click({
@@ -451,6 +452,7 @@ impl Workspace {
                     ),
             );
         ui::plain_button(SharedString::from(format!("recent-missing-{index}")))
+            .group(parts::CARD)
             .w_full()
             .p_0()
             .child(body)

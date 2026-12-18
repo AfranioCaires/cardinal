@@ -545,6 +545,12 @@ pub fn picked(button: Button, tokens: &Tokens, on: bool) -> Button {
     }
 }
 
+/// The edge a bordered pickable item takes under the pointer: clearly darker than its resting hairline in both
+/// themes, and lighter than the ink of a chosen one.
+pub fn pick_hover_edge(tokens: &Tokens) -> Rgba {
+    tokens.text_faint
+}
+
 /// The one look of a bordered item the pointer can pick (a picture choice, a card): its edge darkens under the
 /// pointer and turns ink when `on`, never the accent. `group` names the element that takes the pointer when the
 /// edge is drawn by a child of it.
@@ -554,7 +560,7 @@ pub fn pick_edge<E: gpui::InteractiveElement + Styled>(
     group: &'static str,
     on: bool,
 ) -> E {
-    let hover = tokens.border_hover;
+    let hover = pick_hover_edge(tokens);
     if on {
         element.border_color(tokens.text)
     } else {

@@ -320,7 +320,7 @@ impl Workspace {
                 } else {
                     ring(tokens.hairline, 1.0)
                 }]);
-            let hover_ring = ring(tokens.border_hover, 1.0);
+            let hover_ring = ring(ui::pick_hover_edge(tokens), 1.0);
             let thumbnail = thumbnail.when(!on, move |thumbnail| {
                 thumbnail.group_hover("slide-thumb", move |style| style.shadow(vec![hover_ring]))
             });
