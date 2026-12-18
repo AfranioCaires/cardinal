@@ -535,13 +535,13 @@ impl Workspace {
                             ui::Region::Indicator,
                         )),
                 )
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     let bounds = this.paper.insert_button.get();
                     let at = gpui::point(
                         bounds.origin.x - px(2.0),
                         bounds.origin.y + bounds.size.height + px(2.0),
                     );
-                    this.toggle_insert_menu(at, cx)
+                    this.toggle_insert_menu(at, window, cx)
                 })),
             )
             .child(

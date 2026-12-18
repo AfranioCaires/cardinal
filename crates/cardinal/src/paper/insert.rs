@@ -7,8 +7,9 @@ use cardinal_core::paper::{edit, BlockId, BlockKind};
 use cardinal_core::project::ModelId;
 use cardinal_i18n::tr;
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Context, Div, ElementId,
-    FontWeight, MouseButton, Pixels, Point, SharedString, Stateful, Styled, Task,
+    anchored, deferred, div, point, prelude::*, px, Anchor, Animation, AnimationExt as _,
+    AnyElement, Context, Div, ElementId, FontWeight, MouseButton, Pixels, Point, SharedString,
+    Stateful, Styled, Task, Window,
 };
 use gpui_component::button::Button;
 use gpui_kit_assets::IconName;
@@ -35,6 +36,8 @@ pub(crate) struct InsertMenu {
     pub replace: Option<BlockId>,
     /// The row the pending preview is for, with its timer; only that row leaving the pointer cancels it.
     preview_task: Option<(ModelId, Task<()>)>,
+    /// Whether the menu fades in: the pointer opened it. A menu the keyboard opened shows at once.
+    fade: bool,
 }
 
 /// A row of a menu: an icon, a name and what `trailing` adds at its end, washed when `on`.
@@ -107,7 +110,12 @@ pub(crate) fn chip(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
 
 impl Workspace {
     /// Opens the Insert menu under the toolbar button, or closes it when it shows.
-    pub(crate) fn toggle_insert_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_insert_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let just_closed = self
             .paper
             .insert_closed
@@ -124,6 +132,7 @@ impl Workspace {
             hovered: None,
             replace: None,
             preview_task: None,
+            fade: !window.last_input_was_keyboard(),
         });
         cx.notify();
     }
@@ -163,6 +172,7 @@ impl Workspace {
             hovered: None,
             replace,
             preview_task: None,
+            fade: false,
         });
         cx.notify();
     }
@@ -260,20 +270,29 @@ impl Workspace {
                 cx,
             )));
         }
+        let layer = div()
+            .id("paper-insert-layer")
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_insert_menu(cx)))
+            .child(row);
+        let motion = ui::motion::tokens(cx);
+        let layer = match Some(motion.menu).filter(|d| menu.fade && !d.is_zero()) {
+            Some(duration) => layer
+                .with_animation(
+                    "paper-insert-fade",
+                    Animation::new(duration)
+                        .with_easing(move |t| ui::motion::ease(motion.easing_enter, t)),
+                    |layer, delta| layer.opacity(delta),
+                )
+                .into_any_element(),
+            None => layer.into_any_element(),
+        };
         Some(
             deferred(
                 anchored()
                     .position(menu.at)
                     .anchor(Anchor::TopLeft)
                     .snap_to_window_with_margin(px(8.0))
-                    .child(
-                        div()
-                            .id("paper-insert-layer")
-                            .on_mouse_down_out(
-                                cx.listener(|this, _, _, cx| this.close_insert_menu(cx)),
-                            )
-                            .child(row),
-                    ),
+                    .child(layer),
             )
             .with_priority(gpui_base::POPUP_PRIORITY)
             .into_any_element(),

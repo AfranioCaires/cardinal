@@ -6,9 +6,9 @@ use crate::scroll::ScrollableElement;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
 use crate::{Side, Size, kbd::Kbd};
 use gpui::{
-    Action, Anchor, AnyElement, App, AppContext, Bounds, Context, DismissEvent, Edges, Entity,
-    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding,
-    ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
+    Action, Anchor, Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context,
+    DismissEvent, Edges, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, KeyBinding, ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, deferred, div,
     prelude::FluentBuilder, px, rems,
 };
@@ -390,6 +390,8 @@ pub struct PopupMenu {
     priority: usize,
 
     _subscriptions: Vec<Subscription>,
+    /// Whether the menu fades in. A menu the keyboard opened shows at once.
+    fade_in: bool,
 }
 
 impl PopupMenu {
@@ -417,6 +419,7 @@ impl PopupMenu {
             submenu_anchor: (Anchor::TopLeft, Pixels::ZERO),
             priority: gpui_base::POPUP_PRIORITY,
             _subscriptions: vec![],
+            fade_in: false,
         }
     }
 
@@ -425,7 +428,12 @@ impl PopupMenu {
         cx: &mut App,
         f: impl FnOnce(Self, &mut Window, &mut Context<PopupMenu>) -> Self,
     ) -> Entity<Self> {
-        cx.new(|cx| f(Self::new(cx), window, cx))
+        let fade_in = !window.last_input_was_keyboard();
+        cx.new(|cx| {
+            let mut menu = f(Self::new(cx), window, cx);
+            menu.fade_in = fade_in;
+            menu
+        })
     }
 
     /// Set the focus handle of Entity to handle actions.
@@ -1727,7 +1735,13 @@ impl Render for PopupMenu {
             radius: cx.theme().radius.min(px(8.)),
         };
 
-        v_flex()
+        let motion = cx.theme().motion_tokens();
+        let fade =
+            Some(motion.duration_menu).filter(|duration| self.fade_in && !duration.is_zero());
+        let easing = motion.easing_enter.clone();
+        let ring = crate::styled::popover_ring(cx);
+
+        let menu = v_flex()
             .id("popup-menu")
             .test_support()
             .role(Role::Menu)
@@ -1802,7 +1816,26 @@ impl Render for PopupMenu {
             })
             .when(self.scrollable, |this| {
                 this.vertical_scrollbar(&self.scroll_handle)
-            })
+            });
+
+        // Only the opening fades; a closing menu goes in one frame, and its rows'
+        // hover highlight never eases.
+        match fade {
+            Some(duration) => menu
+                .with_animation(
+                    "popup-menu-fade",
+                    Animation::new(duration).with_easing(move |t| easing.sample(t)),
+                    move |menu, delta| {
+                        // GPUI paints the shadow under the menu without group
+                        // compositing; ramping its ink by the cube keeps it from
+                        // showing through the translucent menu.
+                        menu.opacity(delta)
+                            .shadow(crate::styled::popover_shadow(ring, delta * delta * delta))
+                    },
+                )
+                .into_any_element(),
+            None => menu.into_any_element(),
+        }
     }
 }
 
