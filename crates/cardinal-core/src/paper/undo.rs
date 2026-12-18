@@ -5,7 +5,7 @@
 //! (the web build has no monotonic clock in `std`). A caller that also wants a pause to end a step calls
 //! [`EditHistory::seal`].
 
-use crate::history::History;
+use crate::history::{History, Undoable};
 
 use super::selection::Selection;
 
@@ -42,6 +42,22 @@ struct Snapshot<T> {
     selection: Option<Selection>,
 }
 
+impl<T: Clone> Undoable for Snapshot<T> {
+    type Kept = Self;
+
+    fn keep(state: &Self, _: Option<&Self>) -> Self {
+        state.clone()
+    }
+
+    fn keep_owned(state: Self, _: Option<&Self>) -> Self {
+        state
+    }
+
+    fn restore(kept: Self) -> Self {
+        kept
+    }
+}
+
 /// The open run of coalesced edits: their kind, and the selection the last one left.
 struct Run {
     kind: EditKind,
@@ -70,7 +86,7 @@ impl Run {
 }
 
 /// Bounded undo and redo of a paper (or any block list `T`) together with its selection.
-pub struct EditHistory<T> {
+pub struct EditHistory<T: Clone> {
     steps: History<Snapshot<T>>,
     run: Option<Run>,
 }

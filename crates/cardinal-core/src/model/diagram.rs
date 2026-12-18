@@ -63,6 +63,26 @@ impl Diagram {
         }
     }
 
+    /// A copy of everything but the elements, for the history, which keeps those apart.
+    pub(crate) fn without_elements(&self) -> Diagram {
+        Diagram {
+            kind: self.kind,
+            name: self.name.clone(),
+            author: self.author.clone(),
+            notes: self.notes.clone(),
+            elements: Vec::new(),
+            layers: self.layers.clone(),
+            extra: self.extra.clone(),
+            index: Default::default(),
+        }
+    }
+
+    /// Moves the elements out, leaving the list empty.
+    pub(crate) fn take_elements(&mut self) -> Vec<Element> {
+        self.index = Default::default();
+        std::mem::take(&mut self.elements)
+    }
+
     /// One above the highest current id, so ids of removed elements can be reused once the highest one is deleted.
     pub fn next_id(&self) -> ElementId {
         ElementId(self.elements.iter().map(|e| e.id.0).max().unwrap_or(0) + 1)
