@@ -237,7 +237,7 @@ pub fn kbd_in(fill: Rgba, edge: Rgba, text: Rgba, keys: &str) -> Div {
     }
     chip.h(height(Control::Chip))
         .min_w(px(20.0))
-        .px(px(SPACE_6))
+        .px(px(inset::ICON))
         .flex()
         .flex_none()
         .items_center()
@@ -567,7 +567,7 @@ pub fn list_row(row: AnyElement) -> AnyElement {
 pub fn chip(tokens: &Tokens, text: impl Into<SharedString>, on: bool) -> Div {
     div()
         .h(height(Control::Chip))
-        .px(px(SPACE_6))
+        .px(px(inset::CONTROL))
         .flex()
         .flex_none()
         .items_center()
@@ -874,6 +874,83 @@ mod tests {
             offenders("with_icon_label(", &allowed),
             Vec::<String>::new()
         );
+    }
+
+    /// The gap, padding and margin calls of GPUI's builder.
+    const SPACING_CALLS: [&str; 17] = [
+        "gap", "gap_x", "gap_y", "p", "px", "py", "pt", "pb", "pl", "pr", "m", "mx", "my", "mt",
+        "mb", "ml", "mr",
+    ];
+
+    /// The text up to the parenthesis that closes the one just before `text`.
+    fn argument(text: &str) -> &str {
+        let mut depth = 1;
+        for (at, c) in text.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' if depth == 1 => return &text[..at],
+                ')' => depth -= 1,
+                _ => {}
+            }
+        }
+        text
+    }
+
+    /// Whether `argument` writes a number in place; halving or doubling a named size is a derivation, not a value.
+    fn writes_a_number(argument: &str) -> bool {
+        let argument = argument.replace("/ 2.0", "").replace("* 2.0", "");
+        let mut previous = ' ';
+        argument.chars().any(|c| {
+            let number =
+                c.is_ascii_digit() && !(previous.is_ascii_alphanumeric() || previous == '_');
+            previous = c;
+            number
+        })
+    }
+
+    /// Whether `call` is one of GPUI's fixed spacing steps, such as `gap_2` or `mx_neg_1`, other than zero.
+    fn is_spacing_step(call: &str) -> bool {
+        SPACING_CALLS.iter().any(|base| {
+            call.strip_prefix(base)
+                .and_then(|rest| rest.strip_prefix('_'))
+                .map(|step| step.strip_prefix("neg_").unwrap_or(step))
+                .is_some_and(|step| step != "0" && step.starts_with(|c: char| c.is_ascii_digit()))
+        })
+    }
+
+    #[test]
+    fn spacing_comes_from_the_relation_tokens() {
+        // A gap, padding or margin names a relation (`space::`, `inset::`), an optical exception (`optical::`) or a
+        // size it derives from. A number in place, or a GPUI step such as `.gap_2()`, is a value with no relation
+        // behind it. Slide content scales with the presentation (`* scale`): it is drawing, not spacing.
+        let mut found = Vec::new();
+        for (name, text) in sources() {
+            if name.ends_with("tests.rs") || name.contains("/tests/") {
+                continue;
+            }
+            let code = text
+                .split("#[cfg(test)]\nmod tests")
+                .next()
+                .unwrap_or_default();
+            for (at, _) in code.match_indices('.') {
+                let rest = &code[at + 1..];
+                let length = rest
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(rest.len());
+                let (call, after) = rest.split_at(length);
+                if let Some(open) = after.strip_prefix('(') {
+                    let argument = argument(open);
+                    let spacing = SPACING_CALLS.contains(&call);
+                    if spacing && !argument.contains("scale") && writes_a_number(argument) {
+                        found.push(format!("{name}: .{call}({argument})"));
+                    }
+                    if is_spacing_step(call) && argument.is_empty() {
+                        found.push(format!("{name}: .{call}()"));
+                    }
+                }
+            }
+        }
+        assert_eq!(found, Vec::<String>::new());
     }
     use std::{cell::Cell, rc::Rc};
 

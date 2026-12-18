@@ -122,7 +122,7 @@ impl Workspace {
                 .min_w(px(0.0))
                 .flex()
                 .items_center()
-                .gap(px(SPACE_6))
+                .gap(px(space::INSIDE))
                 .children(
                     mark.filter(|_| !message.is_empty())
                         .map(|mark| ui::icon_sized(mark, tone_color, ui::Region::StatusBar)),

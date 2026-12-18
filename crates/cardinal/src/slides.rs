@@ -18,7 +18,7 @@ mod stage;
 mod tests;
 mod text;
 
-use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -34,6 +34,9 @@ use gpui_component::input::{InputEvent, InputState, TextareaState};
 
 use crate::theme::Tokens;
 use crate::workspace::{Tone, Workspace};
+
+/// Room left at the toolbar's right end for the hidden side area's reopen button.
+const SIDE_REOPEN_ROOM: f32 = 40.0;
 
 pub(crate) use export::SlidesFormat;
 pub(crate) use show::Show;
@@ -459,12 +462,16 @@ impl Workspace {
             .id("slides-toolbar")
             .h(px(40.0))
             .flex_none()
-            .pl(px(SPACE_8))
+            .pl(px(inset::CONTROL))
             // A hidden side area leaves its reopen button over the right end of this row.
-            .pr(px(if self.settings.side_hidden { 40.0 } else { 8.0 }))
+            .pr(px(if self.settings.side_hidden {
+                SIDE_REOPEN_ROOM
+            } else {
+                inset::CONTROL
+            }))
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)
@@ -475,7 +482,7 @@ impl Workspace {
             .child(div().flex_1())
             .child(
                 div()
-                    .pr(px(SPACE_6))
+                    .pr(px(inset::CONTROL))
                     .font_family(crate::theme::MONO_FONT)
                     .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)

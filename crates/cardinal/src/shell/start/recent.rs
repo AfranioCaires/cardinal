@@ -401,7 +401,12 @@ impl Workspace {
             ))
             .child(tr!("start.missing"));
         let body = parts::stack(space::RELATED)
-            .child(parts::thumb(tokens, 1.6, inset::CARD, art.into_any_element()))
+            .child(parts::thumb(
+                tokens,
+                1.6,
+                inset::CARD,
+                art.into_any_element(),
+            ))
             .child(
                 div()
                     .w_full()

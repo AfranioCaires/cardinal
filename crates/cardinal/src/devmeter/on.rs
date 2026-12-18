@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::canvas::minimap;
-use crate::theme::tokens::{SPACE_4, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::theme::{Tokens, MONO_FONT, STATUS_H};
 use crate::ui::{self, TextRole};
 use crate::workspace::Workspace;
@@ -218,7 +218,7 @@ pub fn overlay(
         div()
             .flex()
             .items_baseline()
-            .gap(px(SPACE_4))
+            .gap(px(space::TIGHT))
             .child(
                 div()
                     .font_family(MONO_FONT)
@@ -237,7 +237,10 @@ pub fn overlay(
             f32::from(window_size.height - canvas.bottom()) + minimap::MARGIN,
         )
     } else {
-        (SPACE_8, SPACE_8 + if status_shown { STATUS_H } else { 0.0 })
+        (
+            inset::OVERLAY,
+            inset::OVERLAY + if status_shown { STATUS_H } else { 0.0 },
+        )
     };
     let worst_label = cardinal_i18n::tr!("devmeter.worst");
     Some(
@@ -247,9 +250,9 @@ pub fn overlay(
             .bottom(px(bottom))
             .flex()
             .items_baseline()
-            .gap(px(SPACE_8))
-            .px(px(SPACE_8))
-            .py(px(SPACE_4))
+            .gap(px(space::RELATED))
+            .px(px(inset::CONTROL))
+            .py(px(inset::ICON))
             .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.raised)
             .border_1()

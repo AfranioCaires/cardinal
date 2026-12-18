@@ -278,7 +278,7 @@ impl Workspace {
                             })),
                     ),
             );
-            col = col.child(div().pt(px(SPACE_10)).child(super::panels::row(
+            col = col.child(div().pt(px(space::ROWS)).child(super::panels::row(
                 tokens,
                 tr!("inspector.data_dictionary"),
                 self.area(Area::Dict, tr!("inspector.data_dictionary")),

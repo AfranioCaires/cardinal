@@ -354,13 +354,10 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, _, cx| this.save_to_library(cx))),
                 )
                 .children(self.library_file_actions(tokens, cx));
+            let alone = rows == 1;
             return body
                 .pt(px(inset::PANEL))
-                .pb(px(if rows == 1 {
-                    space::SECTIONS
-                } else {
-                    space::ROWS
-                }))
+                .pb(px(if alone { space::SECTIONS } else { space::ROWS }))
                 .child(actions)
                 .into_any_element();
         };

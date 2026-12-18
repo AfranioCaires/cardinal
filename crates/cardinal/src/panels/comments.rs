@@ -3,7 +3,7 @@
 //! Comments live in the project ([`cardinal_core::project::Comment`]), not in a diagram, and are filtered by the active model.
 //! A comment with `reply_to` set belongs to the thread of its parent; `thread.rs` draws one thread and `time.rs` converts timestamps.
 use crate::doc::Document;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
@@ -193,10 +193,10 @@ impl Workspace {
                 })
         };
         let body = div()
-            .px(px(SPACE_12))
-            .when(last, |d| d.pb(px(SPACE_10)))
+            .px(px(inset::PANEL))
+            .when(last, |d| d.pb(px(space::ROWS)))
             .when(!last && matches!(row, CommentRow::Thread(_)), |d| {
-                d.pb(px(SPACE_10))
+                d.pb(px(space::ROWS))
             });
         match row {
             CommentRow::Header => {
@@ -204,13 +204,13 @@ impl Workspace {
                     Some(name) => tr!("comments.scope_element", name = name),
                     None => tr!("comments.scope_model").to_string(),
                 };
-                body.pt(px(SPACE_10))
+                body.pt(px(inset::PANEL))
                     .child(
                         div()
                             .flex()
                             .justify_between()
                             .items_center()
-                            .pb(px(SPACE_8))
+                            .pb(px(space::RELATED))
                             .text_size(ui::text_size(ui::TextRole::Label))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tokens.text_muted)
@@ -338,9 +338,9 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
-            .px(px(SPACE_12))
-            .py(px(SPACE_10))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .py(px(inset::PANEL))
             .border_t_1()
             .border_color(tokens.hairline)
             .child(
@@ -371,7 +371,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .child(
                         div().flex_1().child(
                             ui::input(&self.panes.author_input)
