@@ -13,7 +13,6 @@ use gpui::{
     anchored, deferred, point, px, Anchor, Context, DismissEvent, Entity, IntoElement, MouseButton,
     ParentElement, Pixels, Styled, Subscription, WeakEntity, Window,
 };
-use gpui_component::kbd::Kbd;
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use gpui_component::ActiveTheme as _;
 use gpui_component::Side;
@@ -29,7 +28,7 @@ use cardinal_core::DiagramKind;
 mod entries;
 
 /// The tallest a menu can be that starts `top` from the window's top edge and stays inside the window, so a long menu
-/// scrolls instead of being cut at the kit's default of half the window.
+/// scrolls instead of being cut at the kit's default of half the window, or pushed up over the trigger it hangs from.
 fn fits_window(window: &Window, top: Pixels) -> Pixels {
     (window.viewport_size().height - top - px(SPACE_16)).max(px(MENU_MIN_H))
 }
@@ -137,6 +136,23 @@ pub enum Which {
     Present,
 }
 
+impl Which {
+    /// Whether the menu opens under a button or tab and must stay below it, rather than at the pointer where it may
+    /// move up to fit.
+    fn hangs_from_trigger(self) -> bool {
+        matches!(
+            self,
+            Which::App
+                | Which::Space
+                | Which::SpaceActions
+                | Which::Items
+                | Which::NewItem
+                | Which::TabActions
+                | Which::Present
+        )
+    }
+}
+
 /// The menu that is open, and where.
 pub struct OpenMenu {
     pub which: Which,
@@ -146,13 +162,18 @@ pub struct OpenMenu {
     _dismiss: Subscription,
 }
 
-/// The shortcut of `cmd` as the kit shows it, when it has one.
-fn shortcut(cmd: &Cmd) -> Option<Kbd> {
-    if let Some(keystroke) = crate::workspace::actions::keystroke(cmd) {
-        return Some(Kbd::new(keystroke).appearance(false));
-    }
+/// The shortcut of `cmd` in the key chip, in the colors of the kit's theme, when it has one.
+fn shortcut(cmd: &Cmd) -> Option<impl Fn(&gpui::App) -> gpui::Div + Clone> {
     let hint = crate::workspace::actions::hint(cmd);
-    (!hint.is_empty()).then(|| Kbd::label(hint).appearance(false))
+    (!hint.is_empty()).then_some(move |cx: &gpui::App| {
+        let theme = cx.theme();
+        ui::kbd_in(
+            theme.muted.into(),
+            theme.border.into(),
+            theme.muted_foreground.into(),
+            &hint,
+        )
+    })
 }
 
 /// The click handler of a menu row: runs `cmd` once the menu has closed.
@@ -201,7 +222,7 @@ fn kind_row(kind: DiagramKind, cmd: Cmd, workspace: WeakEntity<Workspace>) -> Po
                     )
                     .child(shown.clone()),
             )
-            .children(keys.clone())
+            .children(keys.as_ref().map(|keys| keys(cx)))
     })
     .accessibility_label(label)
     .on_click(runner(cmd, workspace))
@@ -232,81 +253,101 @@ fn kind_rows(
     menu
 }
 
-/// A menu row that runs `cmd` once the menu has closed.
+/// Whether `cmd` removes or deletes something, so its row is drawn in the danger color.
+fn destroys(cmd: &Cmd) -> bool {
+    matches!(
+        cmd,
+        Cmd::Delete
+            | Cmd::RemoveItem(_)
+            | Cmd::RemoveSpace
+            | Cmd::RemoveView
+            | Cmd::RemoveSlide
+            | Cmd::ForgetRecent(_)
+    )
+}
+
+/// A menu row that runs `cmd` once the menu has closed. Every row is an element row, so the kit keeps it at the
+/// menu row height whether or not it has a shortcut.
 fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
     let checked =
         chosen || matches!(&cmd, Cmd::Language(code) if *code == cardinal_i18n::language());
+    let danger = destroys(&cmd);
     let run = runner(cmd.clone(), workspace);
-    match shortcut(&cmd) {
-        Some(kbd) => {
-            let text = gpui::SharedString::from(label);
-            let shown = text.clone();
-            let workspace_row = matches!(cmd, Cmd::Space(_));
-            let initial: gpui::SharedString = text
-                .chars()
-                .next()
-                .map(|c| c.to_uppercase().collect::<String>())
-                .unwrap_or_default()
-                .into();
-            PopupMenuItem::element(move |_, cx| {
-                let theme = cx.theme();
-                let foreground = theme.foreground;
-                let check = move || {
-                    crate::ui::icon_sized(
-                        IconName::Check,
-                        foreground.into(),
-                        crate::ui::Region::Indicator,
-                    )
-                };
-                let badge = gpui::div()
-                    .size(px(20.0))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(ui::radius(ui::Component::ListRow))
-                    .border_1()
-                    .border_color(theme.border)
-                    .text_size(ui::text_size(ui::TextRole::Chip))
-                    .text_color(theme.muted_foreground)
-                    .child(initial.clone());
+    let kbd = shortcut(&cmd);
+    // A row with a shortcut draws its own check; the others leave it to the kit, on the side the menu puts it.
+    let own_check = kbd.is_some();
+    let text = gpui::SharedString::from(label);
+    let shown = text.clone();
+    let workspace_row = matches!(cmd, Cmd::Space(_));
+    let initial: gpui::SharedString = text
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>())
+        .unwrap_or_default()
+        .into();
+    PopupMenuItem::element(move |_, cx| {
+        let theme = cx.theme();
+        let foreground = theme.foreground;
+        let check = move || {
+            crate::ui::icon_sized(
+                IconName::Check,
+                foreground.into(),
+                crate::ui::Region::Indicator,
+            )
+        };
+        let badge = gpui::div()
+            .size(px(20.0))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(ui::radius(ui::Component::ListRow))
+            .border_1()
+            .border_color(theme.border)
+            .text_size(ui::text_size(ui::TextRole::Chip))
+            .text_color(theme.muted_foreground)
+            .child(initial.clone());
+        gpui::div()
+            .flex()
+            .flex_1()
+            .min_w(px(0.0))
+            .items_center()
+            .justify_between()
+            .gap(px(SPACE_16))
+            .when(danger, |row| row.text_color(theme.danger))
+            .child(
                 gpui::div()
                     .flex()
-                    .flex_1()
+                    .min_w(px(0.0))
                     .items_center()
-                    .justify_between()
-                    .gap(px(SPACE_16))
-                    .child(
-                        gpui::div()
-                            .flex()
-                            .items_center()
-                            .gap(px(SPACE_6))
-                            .when(workspace_row, |row| row.child(badge))
-                            .when(checked && !workspace_row, |row| row.child(check()))
-                            .child(shown.clone()),
-                    )
-                    .child(
-                        gpui::div()
-                            .flex()
-                            .items_center()
-                            .gap(px(SPACE_8))
-                            .child(kbd.clone())
-                            .when(workspace_row, |row| {
-                                row.child(
-                                    gpui::div()
-                                        .w(px(16.0))
-                                        .flex()
-                                        .justify_center()
-                                        .children(checked.then(check)),
-                                )
-                            }),
-                    )
-            })
-            .accessibility_label(text)
-            .on_click(run)
-        }
-        None => PopupMenuItem::new(label).checked(checked).on_click(run),
-    }
+                    .gap(px(SPACE_6))
+                    .when(workspace_row, |row| row.child(badge))
+                    .when(checked && own_check && !workspace_row, |row| {
+                        row.child(check())
+                    })
+                    .child(gpui::div().min_w(px(0.0)).truncate().child(shown.clone())),
+            )
+            .child(
+                gpui::div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(SPACE_8))
+                    .children(kbd.as_ref().map(|kbd| kbd(cx)))
+                    .when(workspace_row, |row| {
+                        row.child(
+                            gpui::div()
+                                .w(px(16.0))
+                                .flex()
+                                .justify_center()
+                                .children(checked.then(check)),
+                        )
+                    }),
+            )
+    })
+    .checked(checked && !own_check)
+    .accessibility_label(text)
+    .on_click(run)
 }
 
 /// Fills `menu` with `entries`, the submenus included.
@@ -373,6 +414,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let entries = self.menu_entries(which);
+        let top = if which.hangs_from_trigger() {
+            at.y
+        } else {
+            px(0.0)
+        };
         let workspace = cx.entity().downgrade();
         let canvas = self.canvas_focus.clone();
         let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
@@ -383,7 +429,7 @@ impl Workspace {
                 window,
                 cx,
             )
-            .max_h(fits_window(window, px(0.0)))
+            .max_h(fits_window(window, top))
             .scrollable(true)
         });
         let dismiss = cx.subscribe(&menu, move |this, _, _: &DismissEvent, cx| {

@@ -134,10 +134,9 @@ impl Workspace {
 
     /// Every kind of diagram, then a document, to add to the active project.
     pub(super) fn new_item_entries(&self) -> Vec<Entry> {
-        let mut entries = vec![Entry::Heading(tr!("shell.items.new_diagram"))];
-        entries.push(Entry::Kinds {
+        let mut entries = vec![Entry::Kinds {
             make: Cmd::AddModel,
-        });
+        }];
         entries.push(Entry::Rule);
         entries.push(Entry::item(tr!("shell.items.new_document"), Cmd::AddPaper));
         entries.push(Entry::item(

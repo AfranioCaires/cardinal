@@ -142,24 +142,16 @@ pub fn hint(cmd: &Cmd) -> String {
         .unwrap_or_default()
 }
 
-/// The first key bound to `cmd`, for the kit's shortcut tag.
-pub fn keystroke(cmd: &Cmd) -> Option<gpui::Keystroke> {
-    table()
-        .into_iter()
-        .find(|(c, _)| c == cmd)
-        .and_then(|(_, key)| gpui::Keystroke::parse(key).ok())
-}
-
 fn shown(key: &str) -> String {
     let (mods, last) = match key.strip_suffix("--") {
         Some(rest) => (rest, "-"),
         None => key.rsplit_once('-').unwrap_or(("", key)),
     };
     let last = match last {
-        "enter" => "↵".to_string(),
+        "enter" => "Enter".to_string(),
         "delete" => "Del".to_string(),
         "escape" => "Esc".to_string(),
-        "backspace" => "⌫".to_string(),
+        "backspace" => "Backspace".to_string(),
         "tab" => "Tab".to_string(),
         k => k.to_uppercase(),
     };
@@ -184,7 +176,7 @@ mod tests {
     #[test]
     fn hints_read_like_the_keys_people_press() {
         assert_eq!(hint(&Cmd::SaveAs), "Ctrl Shift S");
-        assert_eq!(hint(&Cmd::Primary), "Ctrl ↵");
+        assert_eq!(hint(&Cmd::Primary), "Ctrl Enter");
         assert_eq!(hint(&Cmd::ZoomOut), "Ctrl -");
         assert_eq!(hint(&Cmd::Delete), "Del");
         assert_eq!(hint(&Cmd::Gallery), "");
