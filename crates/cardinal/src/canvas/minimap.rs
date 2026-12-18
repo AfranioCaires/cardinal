@@ -200,8 +200,8 @@ impl Workspace {
         };
         let mut shape = tokens.ink_muted;
         shape.a *= 0.55;
-        let mut wash = tokens.accent;
-        wash.a = 0.1;
+        let mut wash = tokens.text;
+        wash.a = 0.06;
         let rects = outline(doc, self.travel()).1;
         let shapes = canvas(
             |_, _, _| {},
@@ -268,7 +268,7 @@ impl Workspace {
                     .h(px(rect.h))
                     .rounded(ui::radius(ui::Component::Chip))
                     .border_1()
-                    .border_color(tokens.accent)
+                    .border_color(tokens.text_muted)
                     .bg(wash),
             )
             .context_menu(move |menu, _, _| {
