@@ -155,6 +155,10 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
 pub const NAMES: [&str; 66] = [
     "start",
+    "home-tab",
+    "documents",
+    "discard",
+    "primary",
     "app-menu",
     "mine",
     "recent",
@@ -584,6 +588,21 @@ fn shots(name: &str) -> Vec<Shot> {
     match name {
         "start" => vec![shot("start", |ws, window, cx| {
             close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+        })],
+        "documents" => vec![shot("documents", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::Documents, ws, window, cx);
+        })],
+        "discard" => vec![shot("discard", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+            ws.recovered = ws.recovered.max(29);
+            ws.discard_autosaves(window, cx);
+        })],
+        "primary" => vec![shot("primary", |ws, _, cx| open(ws, "Conceptual", cx))],
+        "home-tab" => vec![shot("home-tab", |ws, window, cx| {
+            open(ws, "Delivery", cx);
             start(StartTab::All, ws, window, cx);
         })],
         "app-menu" => vec![shot("app-menu", |ws, window, cx| {

@@ -93,6 +93,8 @@ pub(crate) fn brand_mark(tokens: &Tokens) -> impl IntoElement {
 
 /// Widest the name of the workspace gets before it is cut.
 const SPACE_NAME_W: f32 = 130.0;
+/// Width of the commands field: room for its hint and the key chips, like a search field of a toolbar.
+const COMMANDS_W: f32 = 200.0;
 /// Narrowest a tab gets when many are open, enough to read a title; past that the strip scrolls.
 const MIN_TAB: f32 = 128.0;
 /// Width of the fade that shows the tab strip has more tabs past an edge.
@@ -170,25 +172,38 @@ impl Workspace {
             .gap(px(space::RELATED))
             .pr(px(inset::BUTTON))
             .child(
+                // Drawn as the book's search field (`.fi`), since it opens a search: the field's border, fill and
+                // type, the hint in the placeholder color, and the key chips inset from the right edge as far as
+                // they are from the top and bottom (a 20 px chip in a 28 px field).
                 ui::plain_button("palette-btn")
-                    .h(ui::height(ui::Control::Bar))
-                    .px(px(inset::CONTROL))
+                    .h(ui::height(ui::Control::Input))
+                    .w(px(COMMANDS_W))
+                    .pl(px(inset::CONTROL))
+                    .pr(px(inset::ICON))
                     .flex()
                     .items_center()
                     .gap(px(space::INSIDE))
-                    .rounded(ui::radius(ui::Component::ListRow))
+                    .rounded(ui::radius(ui::Component::Control))
                     .border_1()
-                    .border_color(tokens.hairline)
+                    .border_color(tokens.hairline_strong)
+                    .hover(|style| style.border_color(tokens.border_hover))
                     .bg(tokens.panel)
                     .text_size(ui::text_size(ui::TextRole::Control))
+                    .font_weight(FontWeight::NORMAL)
                     .text_color(tokens.text_muted)
                     .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
                     .child(ui::icon_sized(
                         IconName::Search,
                         tokens.text_muted,
-                        ui::Region::TitleBar,
+                        ui::Region::Field,
                     ))
-                    .child(tr!("shell.commands"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(tr!("shell.commands")),
+                    )
                     .child(ui::kbd(
                         tokens,
                         &crate::workspace::actions::hint(&crate::commands::Cmd::Palette),
@@ -214,7 +229,7 @@ impl Workspace {
             .when(editing && self.paper_is_open(), |d| {
                 let workspace = cx.entity().downgrade();
                 d.child(
-                    ui::bar_button(
+                    ui::button(
                         tokens,
                         "paper-export",
                         tr!("paper.export.label"),
@@ -242,7 +257,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    ui::bar_button(
+                    ui::button(
                         tokens,
                         "paper-pdf",
                         tr!("paper.export.generate_pdf"),
@@ -255,7 +270,7 @@ impl Workspace {
             .when(editing && self.slides_open(), |d| {
                 let workspace = cx.entity().downgrade();
                 d.child(
-                    ui::bar_button(
+                    ui::button(
                         tokens,
                         "slides-export",
                         tr!("paper.export.label"),
@@ -282,7 +297,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    ui::bar_button_with(tokens, "slides-present", Kind::Primary, |button| {
+                    ui::button_with(tokens, "slides-present", Kind::Primary, |button| {
                         button.icon_caption(IconName::Play, tr!("slides.present.label"))
                     })
                     .on_click(cx.listener(
@@ -300,7 +315,7 @@ impl Workspace {
             })
             .when_some(primary, |d, label| {
                 d.child(
-                    ui::bar_button(tokens, "primary", label, Kind::Primary)
+                    ui::button(tokens, "primary", label, Kind::Primary)
                         .child(ui::kbd_on_primary(
                             tokens,
                             &crate::workspace::actions::hint(&crate::commands::Cmd::Primary),
@@ -333,7 +348,7 @@ impl Workspace {
             .border_1()
             .border_color(gpui::transparent_black())
             .when(hint, |d| {
-                d.bg(tokens.accent_wash).border_color(tokens.accent)
+                d.bg(tokens.hover).border_color(tokens.border_hover)
             })
             .track_scroll(&self.tab_scroll.0)
             .overflow_x_scroll();
@@ -349,8 +364,7 @@ impl Workspace {
             let active = self.active == Some(i) && !self.home_tab;
             let hov = tokens.hover;
             let tag = document.open_chip();
-            let (ws, title, tokens, accent) =
-                (ws.clone(), document.title(), *tokens, tokens.accent);
+            let (ws, title, tokens) = (ws.clone(), document.title(), *tokens);
             let x_cell = self.project_x.clone();
             strip = strip.child(
                 div()
@@ -405,9 +419,7 @@ impl Workspace {
                             crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
                         },
                     )
-                    .drag_over::<crate::workspace::tabs::TabDrag>(move |s, _, _, _| {
-                        s.border_l_2().border_color(accent)
-                    })
+                    .drag_over::<crate::workspace::tabs::TabDrag>(move |s, _, _, _| s.bg(hov))
                     .on_drop(cx.listener(
                         move |this, drag: &crate::workspace::tabs::TabDrag, _, cx| {
                             this.tab_drop_on(drag, i, cx)
@@ -484,12 +496,11 @@ impl Workspace {
                     .min_w(px(MIN_TAB))
                     .flex_none()
                     .occlude()
-                    .bg(tokens.panel)
-                    .border_1()
-                    .border_color(tokens.hairline)
+                    // The start screen's tab is the one shown, so it looks like an open document's active tab.
+                    .bg(tokens.selected)
                     .child(ui::icon_sized(
                         IconName::House,
-                        tokens.accent_text,
+                        tokens.text,
                         ui::Region::TitleBar,
                     ))
                     .child(
@@ -527,7 +538,7 @@ impl Workspace {
                     .h(ui::height(ui::Control::Chip))
                     .flex_none()
                     .rounded(ui::radius(ui::Component::Chip))
-                    .bg(tokens.accent),
+                    .bg(tokens.text),
             )
         });
         let scrolled = -f32::from(self.tab_scroll.0.offset().x);
@@ -563,27 +574,31 @@ impl Workspace {
             .child(strip)
             .when(scrolled > 0.5, |d| d.child(fade(true)))
             .when(room - scrolled > 0.5, |d| d.child(fade(false)));
+        // On the start screen the button would open the screen already shown.
+        let home = self.docs.is_empty() || self.home_tab;
         div()
             .flex()
             .items_center()
             .gap(px(space::TIGHT))
             .min_w(px(0.0))
             .child(strip)
-            .child(
-                ui::icon_button(tokens, "new-tab", IconName::Plus, false)
-                    .flex_none()
-                    .occlude()
-                    .when(self.app_menu.is_none(), |b| {
-                        b.tooltip(tr!("shell.new_tab_tip"))
-                    })
-                    // Like a browser's new tab: the start screen, where every kind and template is.
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.app_menu = None;
-                        this.gallery_open = false;
-                        this.home_tab = true;
-                        cx.notify();
-                    })),
-            )
+            .when(!home, |d| {
+                d.child(
+                    ui::icon_button(tokens, "new-tab", IconName::Plus, false)
+                        .flex_none()
+                        .occlude()
+                        .when(self.app_menu.is_none(), |b| {
+                            b.tooltip(tr!("shell.new_tab_tip"))
+                        })
+                        // Like a browser's new tab: the start screen, where every kind and template is.
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.app_menu = None;
+                            this.gallery_open = false;
+                            this.home_tab = true;
+                            cx.notify();
+                        })),
+                )
+            })
     }
 
     /// The workspace name with a chevron; it opens the menu that switches workspaces, and a right click opens the

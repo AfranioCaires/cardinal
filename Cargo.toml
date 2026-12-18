@@ -83,6 +83,9 @@ opt-level = 2
 # to an open submenu without closing it (the grace triangle in src/menu/popup_menu.rs).
 # Its scroll areas, lists, command list and tree scroll themselves instead of
 # letting gpui-base's ScrollBounce take the wheel (`scroll_wheel(false)`), so a wheel notch glides there as everywhere.
+# A tooltip takes the application's look from the `TooltipLook` global
+# (src/tooltip.rs), and a command palette its field and row sizes from the `CommandLook` global
+# (src/command/state.rs), so both follow the design system instead of the kit's rem-based popover look.
 #
 # gpui-pre 0.3.15 with one addition: a binned path can be painted again moved and scaled, so a moving selection,
 # a pan or a zoom does not bin its paths on every frame. PaintedPath gets a uniform scale and an offset that

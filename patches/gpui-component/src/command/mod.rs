@@ -10,6 +10,6 @@ mod state;
 
 pub use command::Command;
 pub use item::{CommandEntry, CommandGroup, CommandItem};
-pub use state::CommandState;
+pub use state::{CommandLook, CommandState};
 
 pub(crate) use state::init;

@@ -199,7 +199,7 @@ impl Workspace {
                             .items_center()
                             .justify_center()
                             .text_role(ui::TextRole::Chip)
-                            .text_color(crate::tools::STICKY_PEN)
+                            .text_color(color)
                             .child(cue),
                     )
                 })
@@ -512,10 +512,15 @@ impl Workspace {
             .when(!compact, |d| {
                 d.w_full().px(px(inset::CONTROL)).items_center()
             })
-            .when(compact, |d| d.flex_col().items_center())
-            .child(settings)
-            .when(!compact, |d| d.child(div().flex_1()))
-            .when(named, |d| d.child(names));
+            .when(compact, |d| d.flex_col().items_center());
+        // The names button keeps its place when the rail widens or narrows: last in the column, first in the row,
+        // both at the rail's bottom left, so a second click undoes the first without chasing it.
+        let names = named.then_some(names);
+        let footer = if compact {
+            footer.child(settings).children(names)
+        } else {
+            footer.children(names).child(div().flex_1()).child(settings)
+        };
         div()
             .id("rail")
             .w(px(self.rail_own_width()))

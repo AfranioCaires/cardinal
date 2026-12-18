@@ -10,7 +10,7 @@ use crate::shell::modal::Modal;
 use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::tools::Tool;
-use crate::ui::{self, Component, TextRole, TextRoleExt as _};
+use crate::ui::{self, Component, TextRole};
 use crate::workspace::Workspace;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
@@ -22,8 +22,11 @@ use gpui_component::IndexPath;
 
 mod items;
 
+/// Rows the list shows before it scrolls: a whole number of them, so the last one is never cut.
+const LIST_ROWS: f32 = 14.0;
 /// Tallest the list grows before it scrolls, in pixels.
-const LIST_HEIGHT: f32 = 420.0;
+const LIST_HEIGHT: f32 =
+    LIST_ROWS * crate::theme::tokens::Control::MenuItem.height() + 2.0 * inset::POPOVER;
 
 /// State of the open palette.
 pub struct PaletteState {
@@ -77,7 +80,6 @@ impl Workspace {
                     .items_center()
                     .justify_between()
                     .gap(px(space::ROWS))
-                    .text_role(TextRole::Control)
                     .child(div().min_w_0().truncate().child(label.clone()))
                     .child(ui::kbd(&tokens, &hint))
             })
@@ -91,12 +93,18 @@ impl Workspace {
             .rounded(ui::radius(Component::Dialog))
             .max_h(px(LIST_HEIGHT))
             .placeholder(tr!("palette.placeholder"))
-            .empty(move |_, _, _| {
-                div()
-                    .px(px(inset::PANEL))
-                    .py(px(inset::CONTROL))
-                    .text_role(TextRole::Control)
-                    .child(tr!("palette.no_match"))
+            .empty({
+                let muted = tokens.text_muted;
+                move |_, _, _| {
+                    div()
+                        .px(px(inset::CONTROL))
+                        .h(ui::height(ui::Control::MenuItem))
+                        .flex()
+                        .items_center()
+                        .text_size(ui::text_size(TextRole::Control))
+                        .text_color(muted)
+                        .child(tr!("palette.no_match"))
+                }
             })
             .on_query(move |_, _, cx| on_query.update(cx, |_, cx| cx.notify()))
             .on_confirm(move |IndexPath { row, .. }, window, cx| {

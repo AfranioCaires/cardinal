@@ -29,6 +29,24 @@ use crate::{
 
 pub(crate) const CONTEXT: &str = "Command";
 
+/// The sizes of a palette the application sets in place of the kit's rem-based ones: the search field's height, side
+/// inset and text size, the inset of the list around its rows, and each row's height, side inset, text size and
+/// weight. Rows under this look all share one height.
+#[derive(Clone, Copy)]
+pub struct CommandLook {
+    pub field_height: Pixels,
+    pub field_inset: Pixels,
+    pub field_text_size: Pixels,
+    pub field_icon_size: Pixels,
+    pub list_inset: Pixels,
+    pub row_height: Pixels,
+    pub row_inset: Pixels,
+    pub row_text_size: Pixels,
+    pub row_weight: FontWeight,
+}
+
+impl gpui::Global for CommandLook {}
+
 /// The row a separator occupies: a one-pixel rule with a little air on
 /// either side. Fixed, so that only the item and heading rows need measuring.
 const SEPARATOR_ROW_HEIGHT: f32 = 9.;
@@ -743,7 +761,10 @@ impl CommandState {
             (false, Some(radius)) => (radius.to_pixels(rem_size), px(0.)),
             (false, None) => return theme.radius,
         };
-        (outer - rem_size * 0.25 - border).max(px(0.))
+        let inset = cx
+            .try_global::<CommandLook>()
+            .map_or(rem_size * 0.25, |look| look.list_inset);
+        (outer - inset - border).max(px(0.))
     }
 
     /// The frame every item row shares, so that the measured height matches the
@@ -755,9 +776,14 @@ impl CommandState {
             .items_center()
             .w_full()
             .gap_2()
-            .px_2()
-            .py_1p5()
-            .text_sm()
+            .map(|this| match cx.try_global::<CommandLook>() {
+                Some(look) => this
+                    .h(look.row_height)
+                    .px(look.row_inset)
+                    .text_size(look.row_text_size)
+                    .font_weight(look.row_weight),
+                None => this.px_2().py_1p5().text_sm(),
+            })
             .rounded(self.item_radius(window, cx))
             // The fill under the selected row is the list's gliding highlight.
             .when(selected, |this| {
@@ -1029,7 +1055,10 @@ impl Render for CommandState {
                 this.child(
                     div()
                         .flex_none()
-                        .px_3()
+                        .map(|this| match cx.try_global::<CommandLook>() {
+                            Some(look) => this.px(look.field_inset),
+                            None => this.px_3(),
+                        })
                         .border_b_1()
                         .border_color(cx.theme().border)
                         .child(
@@ -1037,10 +1066,18 @@ impl Render for CommandState {
                                 .with_size(self.options.size)
                                 .prefix(
                                     Icon::new(IconName::Search)
-                                        .text_color(cx.theme().muted_foreground),
+                                        .text_color(cx.theme().muted_foreground)
+                                        .when_some(cx.try_global::<CommandLook>(), |icon, look| {
+                                            icon.with_size(crate::Size::Size(look.field_icon_size))
+                                        }),
                                 )
                                 .appearance(false)
-                                .p_0(),
+                                .p_0()
+                                .map(|this| match cx.try_global::<CommandLook>() {
+                                    Some(look) => Styled::h(this, look.field_height)
+                                        .text_size(look.field_text_size),
+                                    None => this,
+                                }),
                         ),
                 )
             })
@@ -1055,7 +1092,12 @@ impl Render for CommandState {
                     // surrounding dividers; only the empty slot needs the
                     // container padding, and only while it is shown, so a
                     // loading list leaves no blank strip under the query.
-                    .when(rows_count == 0 && !self.loading, |this| this.p_1())
+                    .when(rows_count == 0 && !self.loading, |this| {
+                        match cx.try_global::<CommandLook>() {
+                            Some(look) => this.p(look.list_inset),
+                            None => this.p_1(),
+                        }
+                    })
                     .on_prepaint({
                         let measure_state = command_state.clone();
                         move |bounds, window, cx| {
@@ -1072,8 +1114,11 @@ impl Render for CommandState {
                                 state.set_list_measurement_key(
                                     ListMeasurementKey {
                                         content_width: (bounds.size.width
-                                            - window.rem_size() * 0.5)
-                                            .max(px(0.)),
+                                            - cx.try_global::<CommandLook>()
+                                                .map_or(window.rem_size() * 0.5, |look| {
+                                                    look.list_inset * 2.
+                                                }))
+                                        .max(px(0.)),
                                         rem_size: window.rem_size(),
                                         line_height: window.line_height(),
                                         text_shape: TextShapeKey {
@@ -1118,7 +1163,10 @@ impl Render for CommandState {
                             // scroll-padding: the scroll ends keep their inset
                             // while scrolled-under rows paint and clip at the
                             // list edge.
-                            .p_1()
+                            .map(|list| match cx.try_global::<CommandLook>() {
+                                Some(look) => list.p(look.list_inset),
+                                None => list.p_1(),
+                            })
                             .with_sizing_behavior(ListSizingBehavior::Infer)
                             .track_scroll(&self.scroll_handle)
                             .map(|list| {

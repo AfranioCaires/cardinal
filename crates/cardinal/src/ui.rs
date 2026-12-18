@@ -22,7 +22,7 @@ use gpui_component::IndexPath;
 use gpui_component::{Disableable, FocusableExt as _, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::tokens::{inset, optical, space, BORDER, FOCUS_RING};
+use crate::theme::tokens::{inset, space, BORDER, FOCUS_RING};
 pub use crate::theme::tokens::{Component, Control, Elevation, Region, TextRole};
 use crate::theme::{Tokens, MONO_FONT};
 
@@ -213,13 +213,13 @@ pub fn list_keys<D: ListDelegate>(
     }
 }
 
-/// A keyboard shortcut such as `Ctrl S` in the book's key chip (`.kbd`), or nothing when `keys` is empty. Every
-/// shortcut shown next to a command comes from here, spelled by [`crate::workspace::actions::hint`].
+/// A keyboard shortcut such as `Ctrl S` as the book's key chips (`.kbd`), one per key, or nothing when `keys` is empty.
+/// Every shortcut shown next to a command comes from here, spelled by [`crate::workspace::actions::hint`].
 pub fn kbd(tokens: &Tokens, keys: &str) -> Div {
     kbd_in(tokens.recessed, tokens.hairline, tokens.text_muted, keys)
 }
 
-/// The key chip on a primary button: no fill, a half-grey edge and the button's own text color.
+/// The key chips on a primary button: no fill, a half-grey edge and the button's own text color.
 pub fn kbd_on_primary(tokens: &Tokens, keys: &str) -> Div {
     let edge = Rgba {
         r: 0.5,
@@ -230,31 +230,32 @@ pub fn kbd_on_primary(tokens: &Tokens, keys: &str) -> Div {
     kbd_in(transparent(), edge, tokens.on_primary, keys).opacity(0.8)
 }
 
-/// The key chip in the given colors, for places that read them from the kit's theme instead of the tokens.
+/// The key chips in the given colors, for places that read them from the kit's theme instead of the tokens. Each key
+/// is a chip of its own: a mono space inside one chip reads as a gap twice the chips' own.
 pub fn kbd_in(fill: Rgba, edge: Rgba, text: Rgba, keys: &str) -> Div {
-    let chip = div();
-    if keys.is_empty() {
-        return chip;
-    }
-    chip.h(height(Control::Chip))
-        .min_w(px(20.0))
-        .px(px(inset::ICON))
+    div()
         .flex()
         .flex_none()
         .items_center()
-        .justify_center()
-        .rounded(radius(Component::Chip))
-        .bg(fill)
-        .border_1()
-        .border_color(edge)
-        .text_role(TextRole::Chip)
-        .text_color(text)
-        .whitespace_nowrap()
-        .gap(px(optical::KEY_GAP))
-        .children(
-            keys.split_whitespace()
-                .map(|key| SharedString::from(key.to_string())),
-        )
+        .gap(px(space::TIGHT))
+        .children(keys.split_whitespace().map(|key| {
+            div()
+                .h(height(Control::Chip))
+                .min_w(px(20.0))
+                .px(px(inset::ICON))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(radius(Component::Chip))
+                .bg(fill)
+                .border_1()
+                .border_color(edge)
+                .text_role(TextRole::Chip)
+                .text_color(text)
+                .whitespace_nowrap()
+                .child(SharedString::from(key.to_string()))
+        }))
 }
 
 fn transparent() -> Rgba {
@@ -362,8 +363,6 @@ pub enum ButtonVariant {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonSize {
     Default,
-    /// For the title bar, which is shorter than the rest of the chrome.
-    Bar,
     /// For the status bar, where a button is a line of text.
     Small,
 }
@@ -399,7 +398,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
     let side = px(inset::BUTTON - if edge > 0.0 { edge } else { FOCUS_RING });
     match (variant, size) {
         (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
-        (ButtonVariant::Icon, ButtonSize::Default | ButtonSize::Bar) => button
+        (ButtonVariant::Icon, ButtonSize::Default) => button
             .with_size(icon_scale(Region::Button))
             .size(height(Control::IconButton))
             .flex_none(),
@@ -407,13 +406,9 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             .with_size(icon_scale(Region::Indicator))
             .size(px(ICON_BUTTON_SMALL))
             .flex_none(),
-        (_, ButtonSize::Default | ButtonSize::Bar) => button
+        (_, ButtonSize::Default) => button
             .small()
-            .h(height(if size == ButtonSize::Bar {
-                Control::Bar
-            } else {
-                Control::Button
-            }))
+            .h(height(Control::Button))
             .px(side)
             .text_size(text_size(TextRole::Control))
             .max_w_full(),
@@ -447,26 +442,6 @@ pub fn button(
     kind: Kind,
 ) -> Button {
     control(id, kind.variant(), ButtonSize::Default).caption(label)
-}
-
-/// A text button for the title bar, at [`Control::Bar`] height.
-pub fn bar_button(
-    _tokens: &Tokens,
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    kind: Kind,
-) -> Button {
-    control(id, kind.variant(), ButtonSize::Bar).caption(label)
-}
-
-/// A bar button whose content `content` adds to the base, for labels with an icon.
-pub fn bar_button_with(
-    _tokens: &Tokens,
-    id: impl Into<ElementId>,
-    kind: Kind,
-    content: impl FnOnce(Button) -> Button,
-) -> Button {
-    content(control(id, kind.variant(), ButtonSize::Bar))
 }
 
 /// A text button that, unless `enabled`, is disabled; the caller attaches `on_click` only when enabled.
@@ -968,6 +943,24 @@ mod tests {
         }
         assert_eq!(found, Vec::<String>::new());
     }
+    #[test]
+    fn no_surface_carries_a_coloured_side_stripe() {
+        // A thick border on one side of a card, toast, row or tab reads as a status stripe, which the design rules
+        // never use. A side rule is a 1 px hairline; a state is a fill, an icon or a word.
+        let mut found = Vec::new();
+        for (name, text) in sources() {
+            for side in ["l", "r", "t", "b"] {
+                for width in 2..=8 {
+                    let call = format!(".border_{side}_{width}(");
+                    if text.contains(&call) {
+                        found.push(format!("{name}: {call}"));
+                    }
+                }
+            }
+        }
+        assert_eq!(found, Vec::<String>::new());
+    }
+
     use std::{cell::Cell, rc::Rc};
 
     thread_local! {

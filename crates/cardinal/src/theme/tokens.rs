@@ -125,6 +125,8 @@ pub enum Region {
     PanelHeader,
     /// Rows of lists, trees, the inspector and the settings pages.
     ListRow,
+    /// The destinations of a page's side bar: the start screen's and the settings'.
+    Sidebar,
     Menu,
     /// The prefix or suffix of a text field.
     Field,
@@ -145,12 +147,13 @@ pub enum Region {
 }
 
 impl Region {
-    pub const ALL: [Region; 14] = [
+    pub const ALL: [Region; 15] = [
         Region::TitleBar,
         Region::Toolbar,
         Region::Rail,
         Region::PanelHeader,
         Region::ListRow,
+        Region::Sidebar,
         Region::Menu,
         Region::Field,
         Region::Button,
@@ -173,7 +176,7 @@ impl Region {
             | Region::Field
             | Region::Button
             | Region::Dialog => IconSize::Inline,
-            Region::Card => IconSize::Panel,
+            Region::Card | Region::Sidebar => IconSize::Panel,
             Region::StatusBar => IconSize::Status,
             Region::Message | Region::Indicator => IconSize::Small,
             Region::Rail | Region::Placeholder => IconSize::Large,
@@ -191,7 +194,7 @@ impl Region {
             | Region::Field
             | Region::Button
             | Region::Indicator => Some(TextRole::Control),
-            Region::Dialog | Region::Card => Some(TextRole::Body),
+            Region::Dialog | Region::Card | Region::Sidebar => Some(TextRole::Body),
             Region::StatusBar | Region::Message => Some(TextRole::Label),
             Region::Rail | Region::Placeholder => None,
         }
@@ -202,8 +205,6 @@ impl Region {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     Button,
-    /// A button, search field or key hint inside the title bar, which is shorter than the rest of the chrome.
-    Bar,
     IconButton,
     Input,
     Select,
@@ -225,9 +226,8 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 14] = [
+    pub const ALL: [Control; 13] = [
         Control::Button,
-        Control::Bar,
         Control::IconButton,
         Control::Input,
         Control::Select,
@@ -252,7 +252,6 @@ impl Control {
             | Control::Tab
             | Control::MenuItem
             | Control::Tooltip => 28.0,
-            Control::Bar => 24.0,
             Control::SegmentedItem => 28.0 - 2.0 * optical::SEGMENTED_INSET,
             Control::ListRow | Control::RailTool => 32.0,
             Control::Chip => 20.0,
@@ -263,6 +262,9 @@ impl Control {
 
 /// The text size of a segmented option, which is the book's 12 px medium rather than the control type.
 pub const SEGMENTED_TEXT: f32 = 12.0;
+
+/// The text size of a tooltip, the book's 12 px medium (`.tip`).
+pub const TOOLTIP_TEXT: f32 = 12.0;
 
 /// A shape whose corner radius the design system fixes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -393,6 +395,10 @@ const _: () = {
     assert!(inset::CARD >= space::GROUPS);
     assert!(inset::DIALOG >= space::GROUPS);
     assert!(inset::PAGE >= space::SECTIONS);
+    // Key chips at the end of a field sit as far from its right edge as from its top and bottom.
+    assert!(Control::Chip.height() + 2.0 * inset::ICON == Control::Input.height());
+    // The palette's search text starts on its rows' text edge.
+    assert!(inset::POPOVER + inset::CONTROL == inset::PANEL);
 };
 
 /// Optical adjustments, which sit off the spacing scale on purpose: each corrects how a shape reads, not how far
@@ -408,9 +414,6 @@ pub mod optical {
     pub const RING_GAP: f32 = 2.0;
     /// The drop that centres a 16 px icon on the 20 px first line of the text beside it.
     pub const ICON_ON_LINE: f32 = 2.0;
-    /// The gap between the keys of a shortcut chip ("Ctrl K"). A space in the mono face is about 7 px and reads as
-    /// two chips' worth of air.
-    pub const KEY_GAP: f32 = 3.0;
 }
 
 /// Width of hairlines and control borders.

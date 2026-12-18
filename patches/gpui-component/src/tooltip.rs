@@ -24,6 +24,23 @@ use crate::{
     text::Text,
 };
 
+/// The look of a tooltip the application sets in place of the kit's popover look: one height, the fill and text
+/// colors, the corner radius, the side inset, the gap before a key binding and the text's size and weight. A
+/// tooltip under this look has no border or shadow.
+#[derive(Clone, Copy)]
+pub struct TooltipLook {
+    pub background: gpui::Hsla,
+    pub foreground: gpui::Hsla,
+    pub height: Pixels,
+    pub radius: Pixels,
+    pub inset: Pixels,
+    pub gap: Pixels,
+    pub text_size: Pixels,
+    pub font_weight: gpui::FontWeight,
+}
+
+impl gpui::Global for TooltipLook {}
+
 pub(crate) fn init(_cx: &mut App) {
     // No app-level init needed — TooltipOverlay is per-window via Root.
 }
@@ -117,18 +134,31 @@ impl Render for Tooltip {
                 .h_flex()
                 .font_family(cx.theme().font_family.clone())
                 .m_3()
-                .bg(cx.theme().tokens.popover)
-                .text_color(cx.theme().popover_foreground)
-                .bg(cx.theme().tokens.popover)
-                .border_1()
-                .border_color(cx.theme().border)
-                .shadow_md()
-                .rounded(cx.theme().radius)
                 .justify_between()
-                .py_1()
-                .px_2()
-                .text_sm()
-                .gap_2()
+                .map(|this| match cx.try_global::<TooltipLook>().copied() {
+                    Some(look) => this
+                        .h(look.height)
+                        .items_center()
+                        .bg(look.background)
+                        .text_color(look.foreground)
+                        .rounded(look.radius)
+                        .px(look.inset)
+                        .gap(look.gap)
+                        .text_size(look.text_size)
+                        .font_weight(look.font_weight)
+                        .whitespace_nowrap(),
+                    None => this
+                        .bg(cx.theme().tokens.popover)
+                        .text_color(cx.theme().popover_foreground)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .shadow_md()
+                        .rounded(cx.theme().radius)
+                        .py_1()
+                        .px_2()
+                        .text_sm()
+                        .gap_2(),
+                })
                 .refine_style(&self.style)
                 .map(|this| {
                     this.child(
@@ -148,7 +178,9 @@ impl Render for Tooltip {
                         div()
                             .text_xs()
                             .flex_shrink_0()
-                            .text_color(cx.theme().muted_foreground)
+                            .when(cx.try_global::<TooltipLook>().is_none(), |this| {
+                                this.text_color(cx.theme().muted_foreground)
+                            })
                             .child(kbd.appearance(false)),
                     )
                 }),

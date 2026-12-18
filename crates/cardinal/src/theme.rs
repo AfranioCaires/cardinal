@@ -647,6 +647,30 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         line_height: px(TextRole::Control.style().line_height),
         font_family: MONO_FONT,
     });
+    // The book's tooltip (`.tip`): the primary ink with the text drawn on it, as tall as a control.
+    cx.set_global(gpui_component::tooltip::TooltipLook {
+        background: chosen.text.into(),
+        foreground: chosen.on_primary.into(),
+        height: crate::ui::height(crate::ui::Control::Tooltip),
+        radius: px(Component::Tooltip.radius()),
+        inset: px(tokens::inset::CONTROL),
+        gap: px(tokens::space::RELATED),
+        text_size: px(tokens::TOOLTIP_TEXT),
+        font_weight: gpui::FontWeight::MEDIUM,
+    });
+    // The palette is a menu under a search field: the field's text sits on the rows' text edge (the list's inset
+    // plus a row's), as far from the field's top and bottom as from that edge.
+    cx.set_global(gpui_component::command::CommandLook {
+        field_height: px(TextRole::Body.style().line_height + 2.0 * tokens::inset::PANEL),
+        field_inset: px(tokens::inset::PANEL),
+        field_text_size: px(TextRole::Body.style().size),
+        field_icon_size: px(tokens::Region::Field.icon().px()),
+        list_inset: px(tokens::inset::POPOVER),
+        row_height: crate::ui::height(crate::ui::Control::MenuItem),
+        row_inset: px(tokens::inset::CONTROL),
+        row_text_size: px(TextRole::Control.style().size),
+        row_weight: gpui::FontWeight::NORMAL,
+    });
     cx.set_global(gpui_component::menu::MenuItemHeight(crate::ui::height(
         crate::ui::Control::MenuItem,
     )));
