@@ -408,6 +408,9 @@ pub mod optical {
     pub const RING_GAP: f32 = 2.0;
     /// The drop that centres a 16 px icon on the 20 px first line of the text beside it.
     pub const ICON_ON_LINE: f32 = 2.0;
+    /// The gap between the keys of a shortcut chip ("Ctrl K"). A space in the mono face is about 7 px and reads as
+    /// two chips' worth of air.
+    pub const KEY_GAP: f32 = 3.0;
 }
 
 /// Width of hairlines and control borders.

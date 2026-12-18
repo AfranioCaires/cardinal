@@ -22,7 +22,7 @@ use gpui_component::IndexPath;
 use gpui_component::{Disableable, FocusableExt as _, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
-use crate::theme::tokens::{inset, space, BORDER, FOCUS_RING};
+use crate::theme::tokens::{inset, optical, space, BORDER, FOCUS_RING};
 pub use crate::theme::tokens::{Component, Control, Elevation, Region, TextRole};
 use crate::theme::{Tokens, MONO_FONT};
 
@@ -249,7 +249,11 @@ pub fn kbd_in(fill: Rgba, edge: Rgba, text: Rgba, keys: &str) -> Div {
         .text_role(TextRole::Chip)
         .text_color(text)
         .whitespace_nowrap()
-        .child(SharedString::from(keys.to_string()))
+        .gap(px(optical::KEY_GAP))
+        .children(
+            keys.split_whitespace()
+                .map(|key| SharedString::from(key.to_string())),
+        )
 }
 
 fn transparent() -> Rgba {
