@@ -5,7 +5,7 @@
 //! It only reads state and dispatches to the actions in [`super::actions`].
 
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::Icon;
@@ -54,7 +54,7 @@ impl Workspace {
         let actions = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .child(
                 ui::icon_button(tokens, "sql-copy", gpui_kit_assets::IconName::Copy, false)
                     .tooltip(tr!("sql_panel.copy_script"))
@@ -161,7 +161,7 @@ impl Workspace {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_6))
+                .gap(px(space::RELATED))
                 .child(versions)
                 .child(providers)
         });
@@ -171,16 +171,16 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
-            .px(px(SPACE_10))
-            .py(px(SPACE_8))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .py(px(inset::CONTROL))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .child(picker)
                     .child(div().flex_1())
                     .child(actions),

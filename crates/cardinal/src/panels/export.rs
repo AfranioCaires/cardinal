@@ -9,7 +9,7 @@ use gpui::{
 use crate::io;
 use crate::render::export::{self, ImageOptions};
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::ui::{self, dialog, Component, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::{Tone, Workspace};
@@ -51,7 +51,7 @@ pub struct ExportDialog {
 
 /// Paints `bounds` with the light gray checkerboard that stands for transparency.
 fn checkers(bounds: Bounds<Pixels>, color: gpui::Rgba, window: &mut Window) {
-    const CELL: f32 = SPACE_8;
+    const CELL: f32 = 8.0;
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (cols, rows) = ((w / CELL).ceil() as usize, (h / CELL).ceil() as usize);
     for (row, column) in (0..rows).flat_map(|r| (0..cols).map(move |c| (r, c))) {
@@ -269,8 +269,8 @@ impl Workspace {
             .overflow_hidden()
             .children(dlg.and_then(|d| d.preview.clone()).map(|image| {
                 img(image)
-                    .max_w(px(PREVIEW.0 - SPACE_16))
-                    .max_h(px(PREVIEW.1 - SPACE_16))
+                    .max_w(px(PREVIEW.0 - 2.0 * inset::CONTROL))
+                    .max_h(px(PREVIEW.1 - 2.0 * inset::CONTROL))
                     .object_fit(ObjectFit::Contain)
             }));
         let caption = if prefs.png {
@@ -290,14 +290,14 @@ impl Workspace {
             div()
                 .flex()
                 .items_center()
-                .gap(px(SPACE_12))
+                .gap(px(space::ROWS))
                 .child(label(name))
                 .child(div().flex_1().child(control))
         };
         let choices = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(row(
                 tr!("canvas.export_format"),
                 ui::segmented(
@@ -360,7 +360,7 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::LABEL))
                     .child(preview)
                     .child(
                         div()

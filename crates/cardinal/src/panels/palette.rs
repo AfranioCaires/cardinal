@@ -7,7 +7,7 @@
 use crate::commands::Cmd;
 use crate::panels::side::Side;
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::tools::Tool;
 use crate::ui::{self, Component, TextRole, TextRoleExt as _};
@@ -76,7 +76,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(SPACE_12))
+                    .gap(px(space::ROWS))
                     .text_role(TextRole::Control)
                     .child(div().min_w_0().truncate().child(label.clone()))
                     .child(ui::kbd(&tokens, &hint))
@@ -93,8 +93,8 @@ impl Workspace {
             .placeholder(tr!("palette.placeholder"))
             .empty(move |_, _, _| {
                 div()
-                    .px(px(SPACE_10))
-                    .py(px(SPACE_8))
+                    .px(px(inset::PANEL))
+                    .py(px(inset::CONTROL))
                     .text_role(TextRole::Control)
                     .child(tr!("palette.no_match"))
             })

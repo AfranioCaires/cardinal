@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::{Diagram, LayerId};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
@@ -110,7 +110,7 @@ impl ListDelegate for LayersDelegate {
         Some(
             ListItem::new(SharedString::from(format!("layer-{}", id.0)))
                 .h(ui::height(ui::Control::ListRow))
-                .px(px(SPACE_4))
+                .px(px(inset::ICON))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .accessibility_label(SharedString::from(row.name.clone()))
@@ -128,7 +128,7 @@ impl ListDelegate for LayersDelegate {
                         .h_full()
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_2))
+                        .gap(px(space::TIGHT))
                         .child(
                             ui::icon_button(
                                 &tokens,
@@ -161,7 +161,7 @@ impl ListDelegate for LayersDelegate {
                         .child(name)
                         .child(
                             div()
-                                .pl(px(SPACE_6))
+                                .pl(px(space::RELATED))
                                 .text_size(ui::text_size(ui::TextRole::Label))
                                 .text_color(tokens.text_faint)
                                 .child(SharedString::from(row.count.to_string())),
@@ -378,9 +378,9 @@ impl Workspace {
         let mut col = div()
             .flex()
             .flex_col()
-            .px(px(SPACE_10))
-            .pt(px(SPACE_10))
-            .pb(px(SPACE_16));
+            .px(px(inset::PANEL))
+            .pt(px(inset::PANEL))
+            .pb(px(space::GROUPS));
         let counts = counts(diagram);
         let rows: Vec<LayerRow> = diagram
             .layers
@@ -417,10 +417,10 @@ impl Workspace {
         }
         let listed = !diagram.layers.is_empty();
         let mut actions = div()
-            .when(listed, |d| d.pt(px(SPACE_12)))
+            .when(listed, |d| d.pt(px(space::ROWS)))
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(
                 ui::button(tokens, "layer-add", tr!("side.add_layer"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| this.add_layer(cx))),
@@ -458,7 +458,7 @@ impl Workspace {
         col = col.child(actions);
         if let Some(id) = on.filter(|_| picked > 0) {
             col = col.child(
-                div().pt(px(SPACE_8)).child(
+                div().pt(px(space::RELATED)).child(
                     ui::button(
                         tokens,
                         "layer-move-sel",

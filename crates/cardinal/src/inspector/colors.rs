@@ -1,4 +1,4 @@
-use crate::theme::tokens::SPACE_2;
+use crate::theme::tokens::optical;
 use crate::ui;
 use cardinal_core::{Color, Style};
 use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Styled};
@@ -163,8 +163,8 @@ pub(crate) fn swatch(
     ui::plain_button(id)
         .accessibility_label(name.clone())
         .tooltip(name)
-        .p(px(SPACE_2))
-        .rounded(px(radius + 2.0))
+        .p(px(optical::SWATCH_RING))
+        .rounded(px(radius + optical::SWATCH_RING))
         .border_1()
         .border_color(if on {
             accent

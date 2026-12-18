@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::tokens::SPACE_4;
+use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 
 use cardinal_core::{layout, Element};
@@ -30,7 +30,7 @@ impl Workspace {
         let controls = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_4))
+            .gap(px(space::TIGHT))
             .child(
                 div().w(px(96.0)).child(
                     ui::number_input(&self.inspector.rotation)

@@ -5,7 +5,7 @@
 //! element and, when `fixable`, offers the one-click fixes from [`super::actions`].
 
 use super::*;
-use crate::theme::tokens::{SPACE_12, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use gpui::{list, AnyElement};
 use gpui_component::scroll::{ScrollableElement as _, Scrollbar};
@@ -52,10 +52,10 @@ impl Workspace {
             ui::plain_button("sql-problems-toggle")
                 .flex_none()
                 .h(ui::height(ui::Control::Button))
-                .px(px(SPACE_12))
+                .px(px(inset::BUTTON))
                 .flex()
                 .items_center()
-                .gap(px(SPACE_8))
+                .gap(px(space::RELATED))
                 .border_b_1()
                 .border_color(tokens.hairline)
                 .child(div().size(px(7.0)).rounded_full().bg(col))
@@ -88,7 +88,7 @@ impl Workspace {
                 .border_b_1()
                 .border_color(tokens.hairline);
             if rows <= FEW_ROWS {
-                let mut all = div().flex().flex_col().py(px(SPACE_4));
+                let mut all = div().flex().flex_col().py(px(inset::POPOVER));
                 for ix in 0..rows {
                     all = all.child(Self::problem_row(tokens, ddl, ix, fixable, cx));
                 }
@@ -118,7 +118,7 @@ impl Workspace {
                         }))
                     })
                     .size_full()
-                    .py(px(SPACE_4)),
+                    .py(px(inset::POPOVER)),
                 )
                 .child(Scrollbar::new(&state))
                 .into_any_element()
@@ -140,8 +140,8 @@ impl Workspace {
     ) -> AnyElement {
         let Some(problem) = ddl.problems.get(ix) else {
             return div()
-                .px(px(SPACE_12))
-                .py(px(SPACE_6))
+                .px(px(inset::PANEL))
+                .py(px(inset::CONTROL))
                 .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(tr!("sql_panel.logical_only_hint"))
@@ -154,11 +154,15 @@ impl Workspace {
             cardinal_sql::Severity::Warning => tokens.warning,
             cardinal_sql::Severity::Info => tokens.text_faint,
         };
-        let mut fixes = div().flex().flex_wrap().gap(px(SPACE_4)).pt(px(SPACE_4));
+        let mut fixes = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(space::TIGHT))
+            .pt(px(space::LABEL));
         let small = |label: &'static str, key: String| {
             ui::button(tokens, SharedString::from(key), label, Kind::Quiet)
                 .h(ui::height(ui::Control::Chip))
-                .px(px(SPACE_6))
+                .px(px(inset::CONTROL))
                 .text_size(ui::text_size(ui::TextRole::Label))
         };
         fixes = fixes.child(
@@ -212,13 +216,13 @@ impl Workspace {
             None => {}
         }
         div()
-            .px(px(SPACE_12))
-            .py(px(SPACE_4))
+            .px(px(inset::PANEL))
+            .py(px(inset::POPOVER))
             .flex()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(
                 div()
-                    .pt(px(SPACE_4))
+                    .pt(px(space::LABEL))
                     .child(div().size(px(6.0)).rounded_full().bg(col)),
             )
             .child(

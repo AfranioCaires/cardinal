@@ -1,6 +1,6 @@
 //! One comment thread card: the root comment, its replies and the reply, resolve and delete buttons.
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_16, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 
 impl Workspace {
@@ -20,11 +20,11 @@ impl Workspace {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_2))
+                .gap(px(space::TIGHT))
                 .child(
                     div()
                         .flex()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::RELATED))
                         .text_size(ui::text_size(ui::TextRole::Label))
                         .child(
                             div()
@@ -56,8 +56,8 @@ impl Workspace {
         let mut card = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
-            .p(px(SPACE_10))
+            .gap(px(space::RELATED))
+            .p(px(inset::PANEL))
             .rounded(ui::radius(ui::Component::ListRow))
             .border_1()
             .border_color(tokens.hairline)
@@ -78,12 +78,12 @@ impl Workspace {
             })
             .child(entry(comment));
         for reply in replies {
-            card = card.child(div().pl(px(SPACE_16)).child(entry(reply)));
+            card = card.child(div().pl(px(inset::CARD)).child(entry(reply)));
         }
         card.child(
             div()
                 .flex()
-                .gap(px(SPACE_4))
+                .gap(px(space::TIGHT))
                 .child(
                     ui::button(
                         tokens,

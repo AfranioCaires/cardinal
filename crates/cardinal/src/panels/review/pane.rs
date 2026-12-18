@@ -1,6 +1,6 @@
 //! One read-only canvas of the review, painted from precomputed primitives and fitted to its bounds on first layout.
 use super::*;
-use crate::theme::tokens::SPACE_12;
+use crate::theme::tokens::inset;
 use crate::ui;
 
 impl Workspace {
@@ -27,7 +27,7 @@ impl Workspace {
                 div()
                     .h(px(30.0))
                     .flex_none()
-                    .px(px(SPACE_12))
+                    .px(px(inset::PANEL))
                     .flex()
                     .items_center()
                     .bg(tokens.panel)

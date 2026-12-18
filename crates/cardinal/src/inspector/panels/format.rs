@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::space;
 use crate::ui;
 use cardinal_i18n::tr;
 
@@ -20,8 +20,8 @@ fn line(
     div()
         .flex()
         .items_center()
-        .gap(px(SPACE_2))
-        .pb(px(SPACE_8))
+        .gap(px(space::TIGHT))
+        .pb(px(space::RELATED))
         .child(
             div()
                 .w(px(62.0))
@@ -58,7 +58,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .pt(px(SPACE_6))
+                    .pt(px(space::LABEL))
                     .text_size(ui::text_size(ui::TextRole::Chip))
                     .text_color([tokens.text_faint, tokens.accent_text][look.stretch as usize])
                     .child(scope),

@@ -1,4 +1,4 @@
-use crate::theme::tokens::SPACE_2;
+use crate::theme::tokens::space;
 use cardinal_core::{extra, Element};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
@@ -23,7 +23,7 @@ impl Workspace {
         let colors = std::iter::once(None).chain(STROKES.iter().copied().map(Some));
         let swatches = div()
             .flex()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .children(colors.enumerate().map(|(i, c)| {
                 swatch(
                     tokens,

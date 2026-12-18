@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_12, SPACE_4};
+use crate::theme::tokens::{inset, optical};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, Styled};
@@ -79,8 +79,8 @@ impl Workspace {
         let head = div()
             .h(px(36.0))
             .flex_none()
-            .pl(px(SPACE_12))
-            .pr(px(SPACE_4))
+            .pl(px(inset::PANEL))
+            .pr(px(inset::PANEL - optical::GLYPH_INSET))
             .flex()
             .items_center()
             .border_b_1()

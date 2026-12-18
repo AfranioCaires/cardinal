@@ -2,7 +2,7 @@
 //!
 //! [`Side`] names the panels. [`Workspace::shown_side`] downgrades the requested one to the inspector when it does not apply to the active diagram kind, so a stale choice never shows an empty panel.
 //! The width is stored in the user settings under `side_panel`. A wide window resizes the area with the kit's panel group; a narrow one floats it over the canvas with a standalone kit resize handle.
-use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_4};
+use crate::theme::tokens::{inset, optical, space};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
@@ -234,8 +234,8 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_between()
-            .pl(px(SPACE_12))
-            .pr(px(SPACE_4))
+            .pl(px(inset::PANEL))
+            .pr(px(inset::PANEL - optical::GLYPH_INSET))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
@@ -274,8 +274,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(SPACE_2))
-            .py(px(SPACE_4))
+            .gap(px(space::TIGHT))
+            .py(px(inset::POPOVER))
             .border_l_1()
             .border_color(tokens.hairline)
             .children(panels.into_iter().map(|side| {

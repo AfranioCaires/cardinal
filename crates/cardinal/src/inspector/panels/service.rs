@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::tokens::SPACE_6;
+use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 
 use cardinal_core::{DiagramKind, Element};
@@ -36,8 +36,8 @@ impl Workspace {
         let buttons = div()
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_6))
-            .pb(px(SPACE_6))
+            .gap(px(space::RELATED))
+            .pb(px(space::RELATED))
             .child(
                 ui::button(
                     tokens,

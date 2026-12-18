@@ -1,4 +1,4 @@
-use crate::theme::tokens::SPACE_4;
+use crate::theme::tokens::space;
 use cardinal_core::Style;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
@@ -47,7 +47,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_4))
+                    .gap(px(space::TIGHT))
                     .child(div().flex_1().min_w(px(0.0)).child(picker))
                     .children(clear),
             ));

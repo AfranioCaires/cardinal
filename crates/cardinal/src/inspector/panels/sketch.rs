@@ -1,4 +1,4 @@
-use crate::theme::tokens::SPACE_2;
+use crate::theme::tokens::space;
 use cardinal_core::extra::{FillStyle, StrokeStyle};
 use cardinal_core::{extra, Bends, Color, Element, ElementKind, Font, LinePath};
 use cardinal_i18n::tr;
@@ -287,7 +287,7 @@ impl Workspace {
         };
         div()
             .flex()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .children(colors.iter().copied().enumerate().map(|(i, color)| {
                 let shown = Some(color).filter(|c| c.3 > 0);
                 let stored = (!(stroke && i == 0)).then_some(color);

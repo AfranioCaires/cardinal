@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::Diagram;
 use cardinal_i18n::tr;
 use cardinal_sql::{Ddl, Dialect, Severity};
@@ -58,8 +58,8 @@ impl Workspace {
         let dialects = Dialect::ALL.into_iter().map(|d| {
             let on = d == compare.dialect;
             ui::plain_button(SharedString::from(format!("cmp-dialect-{}", d.name())))
-                .px(px(SPACE_8))
-                .py(px(SPACE_2))
+                .px(px(inset::CONTROL))
+                .py(px(inset::ICON))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .border_1()
                 .border_color(if on {
@@ -89,7 +89,7 @@ impl Workspace {
             };
             div()
                 .flex()
-                .gap(px(SPACE_6))
+                .gap(px(space::RELATED))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .child(div().flex_none().text_color(color).child("●"))
                 .child(SharedString::from(p.message.clone()))
@@ -103,7 +103,7 @@ impl Workspace {
         let text = ddl.text.clone();
         let actions = div()
             .flex()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(
                 ui::button(
                     tokens,
@@ -134,8 +134,8 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_10))
-            .p(px(SPACE_12))
+            .gap(px(space::ROWS))
+            .p(px(inset::PANEL))
             .child(
                 div()
                     .text_size(ui::text_size(ui::TextRole::Body))
@@ -148,14 +148,20 @@ impl Workspace {
                     .text_color(tokens.text_muted)
                     .child(tr!("compare.migration_hint")),
             )
-            .child(div().flex().flex_wrap().gap(px(SPACE_4)).children(dialects))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(space::LABEL))
+                    .children(dialects),
+            )
             .when(!ddl.problems.is_empty(), |d| {
                 d.child(
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(SPACE_4))
-                        .p(px(SPACE_8))
+                        .gap(px(space::TIGHT))
+                        .p(px(inset::CONTROL))
                         .rounded(ui::radius(ui::Component::ListRow))
                         .bg(tokens.raised)
                         .border_1()
@@ -165,7 +171,7 @@ impl Workspace {
             })
             .child(
                 div()
-                    .p(px(SPACE_10))
+                    .p(px(inset::PANEL))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .bg(tokens.sheet)
                     .border_1()

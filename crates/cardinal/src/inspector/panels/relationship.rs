@@ -2,7 +2,7 @@
 //! unions, lines and the list of what an element is linked to.
 
 use super::*;
-use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 
 use cardinal_core::uml::Relation;
@@ -160,7 +160,7 @@ impl Workspace {
                     None => tr!("inspector.link_generic").to_string(),
                 },
             )
-            .pt(px(SPACE_2))
+            .pt(px(space::LABEL))
             .into_any_element(),
         );
         out
@@ -254,7 +254,7 @@ impl Workspace {
         ]);
         out.extend(connector);
         out.extend([div()
-            .pt(px(SPACE_6))
+            .pt(px(space::RELATED))
             .child(
                 ui::button(
                     tokens,
@@ -268,7 +268,7 @@ impl Workspace {
         if line.points.len() > 2 {
             out.push(
                 div()
-                    .pt(px(SPACE_6))
+                    .pt(px(space::RELATED))
                     .child(
                         ui::button(
                             tokens,
@@ -303,7 +303,7 @@ impl Workspace {
                     tokens,
                     format!("{} → {}", name(Some(tid)), name(constraint.references)),
                 )
-                .pb(px(SPACE_8))
+                .pb(px(space::RELATED))
                 .into_any_element(),
             );
             out.push(row(
@@ -343,8 +343,8 @@ impl Workspace {
                 out.push(
                     ui::plain_button(SharedString::from(format!("rel-{i}")))
                         .h(ui::height(ui::Control::Button))
-                        .px(px(SPACE_6))
-                        .mx(px(-6.0))
+                        .px(px(inset::CONTROL))
+                        .mx(px(-inset::CONTROL))
                         .rounded(ui::radius(ui::Component::Chip))
                         .flex()
                         .items_center()
@@ -382,7 +382,7 @@ impl Workspace {
                 self.mono_input(Key::EndB, tr!("inspector.end_b")),
             ));
         }
-        out.push(div().pt(px(SPACE_8)).into_any_element());
+        out.push(div().pt(px(space::RELATED)).into_any_element());
         out
     }
 
@@ -416,8 +416,8 @@ impl Workspace {
             out.push(
                 ui::plain_button(SharedString::from(format!("link-{i}")))
                     .h(ui::height(ui::Control::Button))
-                    .px(px(SPACE_6))
-                    .mx(px(-6.0))
+                    .px(px(inset::CONTROL))
+                    .mx(px(-inset::CONTROL))
                     .rounded(ui::radius(ui::Component::Chip))
                     .flex()
                     .items_center()

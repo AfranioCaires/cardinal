@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use std::sync::Arc;
 
 use cardinal_core::{edit, extra, shapes, IconQuery, Point};
@@ -151,7 +151,7 @@ impl ListDelegate for IconsDelegate {
                 .child(
                     div()
                         .flex()
-                        .gap(px(SPACE_2))
+                        .gap(px(space::TIGHT))
                         .children(row.iter().map(|icon| cell(icon, "icon", &self.workspace))),
                 ),
         )
@@ -258,9 +258,9 @@ impl Workspace {
             div()
                 .flex()
                 .items_center()
-                .gap(px(SPACE_6))
-                .px(px(SPACE_8))
-                .py(px(SPACE_6))
+                .gap(px(space::INSIDE))
+                .px(px(inset::CONTROL))
+                .py(px(inset::CONTROL))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .bg(tokens.accent_wash)
                 .text_size(ui::text_size(ui::TextRole::Control))
@@ -307,7 +307,7 @@ impl Workspace {
                 let on = self.panes.icon_set == i;
                 ui::plain_button(SharedString::from(format!("icon-set-{i}")))
                     .h(ui::height(ui::Control::Chip))
-                    .px(px(SPACE_6))
+                    .px(px(inset::CONTROL))
                     .rounded(ui::radius(ui::Component::Chip))
                     .bg(if on {
                         tokens.accent_wash
@@ -327,7 +327,11 @@ impl Workspace {
                         cx.notify();
                     }))
             });
-        div().flex().flex_wrap().gap(px(SPACE_4)).children(chips)
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(space::TIGHT))
+            .children(chips)
     }
 
     /// The icons placed last, as a row of cells.
@@ -348,7 +352,7 @@ impl Workspace {
                 .flex_col()
                 .child(ui::section_label(tokens, tr!("side.icons_recent")))
                 .child(
-                    div().flex().flex_wrap().gap(px(SPACE_2)).children(
+                    div().flex().flex_wrap().gap(px(space::TIGHT)).children(
                         icons
                             .into_iter()
                             .map(|icon| cell(icon, "recent", &workspace)),
@@ -378,10 +382,10 @@ impl Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
-            .px(px(SPACE_10))
-            .pt(px(SPACE_10))
-            .pb(px(SPACE_10))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .pt(px(inset::PANEL))
+            .pb(px(inset::PANEL))
             .child(ui::input(&self.panes.icon_search).prefix(ui::icon_sized(
                 IconName::Search,
                 tokens.text_muted,

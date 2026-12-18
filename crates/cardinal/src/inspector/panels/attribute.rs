@@ -1,7 +1,7 @@
 //! Inspector sections for conceptual attributes and for the attribute list of their owner.
 
 use super::*;
-use crate::theme::tokens::{SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 
 use cardinal_core::{Diagram, Element, ElementId, ElementKind};
@@ -69,8 +69,8 @@ impl Workspace {
             out.push(
                 div()
                     .flex()
-                    .gap(px(SPACE_8))
-                    .pt(px(SPACE_6))
+                    .gap(px(space::RELATED))
+                    .pt(px(space::RELATED))
                     .child(div().flex_1().child(row(
                         tokens,
                         tr!("inspector.minimum"),
@@ -86,7 +86,7 @@ impl Workspace {
         }
         out.push(
             div()
-                .pt(px(SPACE_6))
+                .pt(px(space::LABEL))
                 .child(row(
                     tokens,
                     tr!("inspector.domain_type"),
@@ -162,7 +162,7 @@ impl Workspace {
                 }),
             ),
             div()
-                .pt(px(SPACE_6))
+                .pt(px(space::RELATED))
                 .child(row(
                     tokens,
                     tr!("inspector.default_value"),
@@ -253,12 +253,12 @@ impl Workspace {
                 div()
                     .id(SharedString::from(format!("attr-row-{i}")))
                     .h(px(24.0))
-                    .px(px(SPACE_4))
-                    .mx(px(-4.0))
+                    .px(px(inset::ICON))
+                    .mx(px(-inset::ICON))
                     .rounded(ui::radius(ui::Component::Chip))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::INSIDE))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .hover(move |s| s.bg(hov))
                     .child(dot)
@@ -269,7 +269,7 @@ impl Workspace {
         }
         out.push(
             div()
-                .pt(px(SPACE_6))
+                .pt(px(space::RELATED))
                 .child(self.input(Key::NewAttr, tr!("inspector.ph.new_attr")))
                 .into_any_element(),
         );

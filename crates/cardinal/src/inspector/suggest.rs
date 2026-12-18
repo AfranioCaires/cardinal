@@ -3,7 +3,7 @@
 //! The box keeps accepting any text, as the kit's `Input::list` is an HTML `<input list>`: the list narrows to the
 //! options that contain what is typed, Down and Enter pick one, and Escape closes it.
 
-use crate::theme::tokens::SPACE_8;
+use crate::theme::tokens::inset;
 use crate::ui;
 use gpui::{div, prelude::*, px, App, Context, Entity, SharedString, Styled, Task, Window};
 use gpui_component::input::InputState;
@@ -110,7 +110,7 @@ impl ListDelegate for SuggestDelegate {
         Some(
             ListItem::new(SharedString::from(format!("suggest-{}", ix.row)))
                 .h(px(26.0))
-                .px(px(SPACE_8))
+                .px(px(inset::CONTROL))
                 .child(
                     div()
                         .font_family(MONO_FONT)

@@ -2,7 +2,7 @@
 //!
 //! The editor is regenerated from the diagram when the document changes (`sync_dsl`) and written back with Apply, which parses the text against the current diagram so unmentioned layout and properties survive.
 //! A failed parse leaves the diagram untouched and lists the errors.
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, Context, Focusable as _, IntoElement, SharedString, Styled, Window,
@@ -115,7 +115,7 @@ impl Workspace {
             .is_some_and(|(d, (_, rev))| d.rev != rev);
         let errors = self.panes.dsl_errors.iter().map(|e| {
             div()
-                .py(px(SPACE_2))
+                .pt(px(space::TIGHT))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.danger)
                 .child(SharedString::from(e.clone()))
@@ -157,9 +157,9 @@ impl Workspace {
             .min_h(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
-            .px(px(SPACE_12))
-            .py(px(SPACE_10))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .py(px(inset::PANEL))
             .when(offered.len() > 1, |d| d.child(picker))
             .when(read_only, |d| {
                 d.child(
@@ -176,7 +176,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .when(!read_only, |d| {
                         d.child(
                             ui::button(tokens, "dsl-apply", tr!("text_panel.apply"), Kind::Primary)

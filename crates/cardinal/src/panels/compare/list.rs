@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_12, SPACE_4, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_core::diff::{Aspect, Change};
 use cardinal_core::{Diagram, Element, ElementKind};
@@ -105,9 +105,9 @@ impl Workspace {
                 tr!("compare.changes_heading", count = compare.changes.len())
             };
             return div()
-                .px(px(SPACE_12))
-                .pt(px(SPACE_12))
-                .pb(px(SPACE_8))
+                .px(px(inset::PANEL))
+                .pt(px(space::ROWS))
+                .pb(px(space::RELATED))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(heading))
@@ -137,11 +137,11 @@ impl Workspace {
                     .child("✓")
             });
         ui::plain_button(SharedString::from(format!("cmp-{i}")))
-            .px(px(SPACE_12))
-            .py(px(SPACE_4))
+            .px(px(inset::BUTTON))
+            .py(px(inset::ICON))
             .flex()
             .items_center()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .text_size(ui::text_size(ui::TextRole::Control))
             .when(hovered, |d| d.bg(tokens.hover))
             .on_hover(cx.listener(move |this, on: &bool, _, cx| {

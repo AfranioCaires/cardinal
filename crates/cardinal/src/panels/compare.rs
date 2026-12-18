@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_12, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -204,7 +204,7 @@ impl Workspace {
         div()
             .h(px(44.0))
             .flex_none()
-            .px(px(SPACE_12))
+            .px(px(inset::PANEL))
             .flex()
             .items_center()
             .justify_between()
@@ -215,7 +215,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_12))
+                    .gap(px(space::ROWS))
                     .child(
                         div()
                             .text_size(ui::text_size(ui::TextRole::Title))
@@ -233,7 +233,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .when(migratable, |d| {
                         d.child(
                             ui::button(tokens, "cmp-migration", script_label, Kind::Quiet)
@@ -290,7 +290,7 @@ impl Workspace {
                 div()
                     .h(px(30.0))
                     .flex_none()
-                    .px(px(SPACE_12))
+                    .px(px(inset::PANEL))
                     .flex()
                     .items_center()
                     .bg(tokens.panel)

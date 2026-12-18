@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::tokens::{SPACE_4, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_i18n::tr;
 
@@ -180,7 +180,7 @@ impl Workspace {
         let chips = TaskType::ALL.into_iter().map(|k| {
             let on = k == current;
             ui::plain_button(SharedString::from(format!("bpmn-task-{}", k.name())))
-                .px(px(SPACE_6))
+                .px(px(inset::CONTROL))
                 .h(ui::height(ui::Control::Chip))
                 .flex()
                 .items_center()
@@ -203,8 +203,8 @@ impl Workspace {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(SPACE_4))
-                .pb(px(SPACE_6))
+                .gap(px(space::TIGHT))
+                .pb(px(space::RELATED))
                 .children(chips)
                 .into_any_element(),
         ]

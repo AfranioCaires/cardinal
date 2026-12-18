@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_4, SPACE_6};
+use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 
 use cardinal_core::shapes::Sticky;
@@ -58,8 +58,8 @@ impl Workspace {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(SPACE_4))
-                .pb(px(SPACE_6))
+                .gap(px(space::TIGHT))
+                .pb(px(space::RELATED))
                 .children(chips)
                 .into_any_element(),
         ]

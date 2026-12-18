@@ -1,8 +1,6 @@
 //! Middle column of the review: decisions the user can change and the conversion steps that explain the result.
 use super::*;
-use crate::theme::tokens::{
-    SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_24, SPACE_4, SPACE_6, SPACE_8,
-};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use gpui::{list, AnyElement};
 use gpui_component::scroll::Scrollbar;
@@ -84,8 +82,8 @@ impl Workspace {
                 let mut errors = div()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_4))
-                    .p(px(SPACE_12))
+                    .gap(px(space::LABEL))
+                    .p(px(inset::PANEL))
                     .bg(tokens.danger_wash)
                     .border_b_1()
                     .border_color(tokens.hairline);
@@ -105,9 +103,9 @@ impl Workspace {
                     .as_ref()
                     .map_or(0, |sync| sync.plan.changes.len());
                 div()
-                    .px(px(SPACE_12))
-                    .pt(px(SPACE_12))
-                    .pb(px(SPACE_4))
+                    .px(px(inset::PANEL))
+                    .pt(px(space::ROWS))
+                    .pb(px(space::LABEL))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(if count == 0 {
@@ -118,8 +116,8 @@ impl Workspace {
                     .into_any_element()
             }
             ReviewRow::SyncNote => div()
-                .px(px(SPACE_12))
-                .pb(px(SPACE_8))
+                .px(px(inset::PANEL))
+                .pb(px(space::RELATED))
                 .text_size(ui::text_size(ui::TextRole::Label))
                 .text_color(tokens.text_muted)
                 .child(tr!("review.keep_edits"))
@@ -140,10 +138,10 @@ impl Workspace {
                 };
                 div()
                     .id(SharedString::from(format!("chg-{ci}")))
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_4))
+                    .px(px(inset::PANEL))
+                    .py(px(inset::POPOVER))
                     .flex()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .when(sync_change.kind == ChangeKind::Conflict, |d| {
                         d.bg(tokens.hover)
@@ -167,9 +165,9 @@ impl Workspace {
             ReviewRow::DecisionsHeading => {
                 let ndec = review.conv.decisions.len();
                 div()
-                    .px(px(SPACE_12))
-                    .pt(px(SPACE_12))
-                    .pb(px(SPACE_4))
+                    .px(px(inset::PANEL))
+                    .pt(px(space::ROWS))
+                    .pb(px(space::LABEL))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(if ndec == 0 {
@@ -180,8 +178,8 @@ impl Workspace {
                     .into_any_element()
             }
             ReviewRow::SingleTranslation => div()
-                .px(px(SPACE_12))
-                .pb(px(SPACE_10))
+                .px(px(inset::PANEL))
+                .pb(px(space::ROWS))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text_muted)
                 .child(tr!("review.single_translation"))
@@ -193,11 +191,11 @@ impl Workspace {
                 let focused = review.focus == Some(Focus::Decision(i));
                 let mut item = div()
                     .id(SharedString::from(format!("dec-{i}")))
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_10))
+                    .px(px(inset::PANEL))
+                    .py(px(inset::PANEL))
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .border_t_1()
                     .border_color(tokens.hairline)
                     .when(focused, |d| d.bg(tokens.accent_wash))
@@ -207,7 +205,7 @@ impl Workspace {
                     .child(
                         div()
                             .flex()
-                            .gap(px(SPACE_8))
+                            .gap(px(space::RELATED))
                             .child(
                                 div()
                                     .w(px(16.0))
@@ -221,7 +219,7 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .gap(px(SPACE_2))
+                                    .gap(px(space::TIGHT))
                                     .min_w(px(0.0))
                                     .child(
                                         div()
@@ -245,14 +243,14 @@ impl Workspace {
                     item = item.child(
                         ui::plain_button(SharedString::from(format!("dec-{i}-{oi}")))
                             .disabled(!opt.enabled)
-                            .ml(px(SPACE_24))
+                            .ml(px(space::SECTIONS))
                             .min_h(ui::height(ui::Control::Button))
-                            .px(px(SPACE_6))
-                            .py(px(SPACE_6))
+                            .px(px(inset::CONTROL))
+                            .py(px(inset::CONTROL))
                             .rounded(ui::radius(ui::Component::Chip))
                             .flex()
                             .items_start()
-                            .gap(px(SPACE_8))
+                            .gap(px(space::RELATED))
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -270,7 +268,7 @@ impl Workspace {
                                     .flex()
                                     .flex_wrap()
                                     .items_center()
-                                    .gap_x(px(SPACE_6))
+                                    .gap_x(px(space::LABEL))
                                     .whitespace_normal()
                                     .text_left()
                                     .child(
@@ -293,9 +291,9 @@ impl Workspace {
                 item.into_any_element()
             }
             ReviewRow::StepsHeading => div()
-                .px(px(SPACE_12))
-                .pt(px(SPACE_16))
-                .pb(px(SPACE_6))
+                .px(px(inset::PANEL))
+                .pt(px(space::GROUPS))
+                .pb(px(space::RELATED))
                 .border_t_1()
                 .border_color(tokens.hairline)
                 .text_size(ui::text_size(ui::TextRole::Control))
@@ -317,10 +315,10 @@ impl Workspace {
                 };
                 div()
                     .id(SharedString::from(format!("step-{i}")))
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_4))
+                    .px(px(inset::PANEL))
+                    .py(px(inset::POPOVER))
                     .flex()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .when(focused || linked, |d| d.bg(tokens.accent_wash))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {

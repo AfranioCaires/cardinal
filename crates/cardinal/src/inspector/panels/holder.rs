@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_12};
+use crate::theme::tokens::space;
 use cardinal_i18n::{tr, tr_n};
 
 use cardinal_core::{Diagram, Element};
@@ -26,7 +26,7 @@ impl Workspace {
         vec![
             muted(tokens, tr_n!("inspector.group_members_n", members)).into_any_element(),
             div()
-                .pt(px(SPACE_12))
+                .pt(px(space::ROWS))
                 .child(
                     ui::button(
                         tokens,
@@ -52,7 +52,7 @@ impl Workspace {
         }
         let on = element.container;
         vec![
-            div().pt(px(SPACE_10)).into_any_element(),
+            div().pt(px(space::ROWS)).into_any_element(),
             ui::toggle(
                 tokens,
                 "shape-container",

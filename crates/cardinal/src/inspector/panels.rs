@@ -7,7 +7,7 @@
 
 use super::apply::*;
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
@@ -88,7 +88,7 @@ pub(crate) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElem
     let caption = SharedString::from(label.to_string());
     let color = tokens.text_muted;
     field()
-        .pb(px(SPACE_10))
+        .pb(px(space::ROWS))
         .label_fn(move |_, _| {
             div()
                 .text_size(ui::text_size(ui::TextRole::Label))
@@ -186,7 +186,7 @@ impl Workspace {
                 ui::ButtonVariant::Ghost,
                 ui::ButtonSize::Default,
             )
-            .ml(px(-6.0))
+            .ml(px(-inset::BUTTON))
             .text_color(tokens.text_muted)
             .icon_caption(
                 gpui_kit_assets::IconName::ArrowLeft,
@@ -208,14 +208,14 @@ impl Workspace {
         let body = div()
             .flex()
             .flex_col()
-            .px(px(SPACE_12))
-            .pb(px(SPACE_16))
-            .pt(px(SPACE_10))
+            .px(px(inset::PANEL))
+            .pb(px(space::GROUPS))
+            .pt(px(inset::PANEL))
             .children(crumb)
             .child(
                 div()
-                    .pt(px(SPACE_2))
-                    .pb(px(SPACE_10))
+                    .pt(px(space::LABEL))
+                    .pb(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(title)),
@@ -234,10 +234,10 @@ impl Workspace {
                 .child(self.arrange_buttons(tokens, sel.len(), cx))
                 .child(
                     div()
-                        .pt(px(SPACE_12))
+                        .pt(px(space::ROWS))
                         .flex()
                         .flex_wrap()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::RELATED))
                         .child(
                             ui::button(tokens, "sel-group", tr!("inspector.group"), Kind::Quiet)
                                 .on_click(cx.listener(|this, _, _, cx| this.group_selection(cx))),

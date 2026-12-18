@@ -1,7 +1,7 @@
 //! Inspector content when nothing is selected, and the alignment tools shown for a multi-selection.
 
 use super::*;
-use crate::theme::tokens::{SPACE_12, SPACE_6, SPACE_8};
+use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 
 use cardinal_core::DiagramKind;
@@ -51,12 +51,16 @@ impl Workspace {
             .when(picked < a.needs(), |b| b.opacity(0.45))
             .on_click(cx.listener(move |this, _, _, cx| this.arrange(a, cx)))
         };
-        let mut col = div().flex().flex_col().gap(px(SPACE_6)).pt(px(SPACE_12));
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .gap(px(space::RELATED))
+            .pt(px(space::ROWS));
         for (title, items) in groups {
             if !title.is_empty() {
                 col = col.child(muted(tokens, title));
             }
-            let mut row = div().flex().gap(px(SPACE_6));
+            let mut row = div().flex().gap(px(space::RELATED));
             for (arrange, label) in items {
                 row = row.child(btn(arrange, label, cx));
             }
@@ -64,13 +68,13 @@ impl Workspace {
         }
         col.child(
             div()
-                .pt(px(SPACE_8))
+                .pt(px(space::RELATED))
                 .child(muted(tokens, tr!("inspector.distribute"))),
         )
         .child(
             div()
                 .flex()
-                .gap(px(SPACE_6))
+                .gap(px(space::RELATED))
                 .child(btn(Arrange::SpreadX, tr!("inspector.horizontal"), cx))
                 .child(btn(Arrange::SpreadY, tr!("inspector.vertical"), cx)),
         )
@@ -168,7 +172,7 @@ impl Workspace {
             for w in import_origin.warnings.iter().take(8) {
                 out.push(
                     div()
-                        .pt(px(SPACE_6))
+                        .pt(px(space::LABEL))
                         .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.warning)
                         .child(SharedString::from(w.clone()))

@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_i18n::tr;
 
@@ -28,8 +28,8 @@ impl Render for EntryDrag {
     fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
         let tokens = self.tokens;
         div()
-            .px(px(SPACE_8))
-            .py(px(SPACE_4))
+            .px(px(inset::CONTROL))
+            .py(px(inset::ICON))
             .rounded(ui::radius(ui::Component::Chip))
             .bg(tokens.raised)
             .border_1()
@@ -160,12 +160,20 @@ impl Workspace {
             )
         });
         let mut out = vec![
-            div().pb(px(SPACE_8)).child(refresh).into_any_element(),
+            div()
+                .pb(px(space::RELATED))
+                .child(refresh)
+                .into_any_element(),
             self.legend_entries(tokens, element, cx),
             row(tokens, tr!("inspector.legend_layout"), layout),
             anchor,
         ];
-        out.extend(corners.map(|corners| div().pb(px(SPACE_8)).child(corners).into_any_element()));
+        out.extend(corners.map(|corners| {
+            div()
+                .pb(px(space::RELATED))
+                .child(corners)
+                .into_any_element()
+        }));
         out
     }
 
@@ -229,9 +237,9 @@ impl Workspace {
                     .id(("legend-entry", i))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::INSIDE))
                     .h(ui::height(ui::Control::Button))
-                    .px(px(SPACE_6))
+                    .px(px(inset::CONTROL))
                     .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
                     .when(on, |d| d.bg(tokens.accent_wash))
                     .drag_over::<EntryDrag>(move |style, _, _, _| style.bg(hover))
@@ -298,7 +306,11 @@ impl Workspace {
                 LegendSwatch::Color,
             ),
         ];
-        let mut add_row = div().flex().flex_wrap().gap(px(SPACE_4)).py(px(SPACE_8));
+        let mut add_row = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(space::TIGHT))
+            .py(px(inset::CONTROL));
         for (button, label, swatch) in adds {
             let button = ui::button(tokens, button, label, ui::Kind::Quiet);
             add_row = add_row.child(button.on_click(cx.listener(move |this, _, window, cx| {
@@ -308,7 +320,7 @@ impl Workspace {
         let mut column = div()
             .flex()
             .flex_col()
-            .pb(px(SPACE_8))
+            .pb(px(space::RELATED))
             .child(ui::section_label(
                 tokens,
                 &tr!("inspector.legend_entries", n = items.len()),
@@ -338,7 +350,7 @@ impl Workspace {
         let mut editor = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(self.input(Key::FieldName, tr!("inspector.name")));
         if let Some(sample) = item.sample {
             let toggles = [
@@ -414,7 +426,7 @@ impl Workspace {
             ));
         }
         if item.sample.is_none() {
-            let mut palette = div().flex().flex_wrap().gap(px(SPACE_2));
+            let mut palette = div().flex().flex_wrap().gap(px(space::TIGHT));
             let none: Option<Color> = None;
             for (n, choice) in std::iter::once(none)
                 .chain(Slot::Fill.palette().iter().copied().map(Some))
@@ -445,8 +457,8 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(SPACE_6))
-                    .pt(px(SPACE_4))
+                    .gap(px(space::RELATED))
+                    .pt(px(space::LABEL))
                     .child(
                         ui::button_if(
                             tokens,

@@ -1,6 +1,6 @@
 //! Top bar of the review: title, conversion options and the apply and cancel buttons.
 use super::*;
-use crate::theme::tokens::{SPACE_12, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 
 impl Workspace {
@@ -21,7 +21,7 @@ impl Workspace {
         div()
             .h(px(44.0))
             .flex_none()
-            .px(px(SPACE_12))
+            .px(px(inset::PANEL))
             .flex()
             .items_center()
             .justify_between()
@@ -32,7 +32,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_baseline()
-                    .gap(px(SPACE_12))
+                    .gap(px(space::ROWS))
                     .child(
                         div()
                             .text_size(ui::text_size(ui::TextRole::Title))
@@ -62,7 +62,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(
                         ui::button(tokens, "rv-cancel", tr!("review.cancel"), Kind::Quiet)
                             .child(ui::kbd(tokens, "Esc"))

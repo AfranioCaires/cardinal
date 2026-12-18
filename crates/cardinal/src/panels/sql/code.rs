@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::panels::syntax::{highlights, Lang, Palette};
-use crate::theme::tokens::{SPACE_10, SPACE_12};
+use crate::theme::tokens::inset;
 use crate::ui;
 use gpui::{uniform_list, AnyElement, HighlightStyle, UniformListScrollHandle};
 use std::ops::Range;
@@ -112,8 +112,8 @@ pub(super) fn code_view(
     .with_width_from_item(Some(longest))
     .track_scroll(scroll)
     .size_full()
-    .px(px(SPACE_12))
-    .py(px(SPACE_10))
+    .px(px(inset::PANEL))
+    .py(px(inset::PANEL))
     .font_family(MONO_FONT)
     .text_size(ui::text_size(ui::TextRole::Control))
     .into_any_element()

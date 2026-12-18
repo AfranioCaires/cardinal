@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_16, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use std::rc::Rc;
 
 use cardinal_core::{layout, Diagram, ElementKind};
@@ -310,7 +310,8 @@ impl Workspace {
         let state = self.panes.library_list.clone();
         let old = state.item_count();
         if old == 0 {
-            state.reset_with_uniform_height(rows, px(THUMB.1 + 2.0 * SPACE_4 + SPACE_2));
+            state
+                .reset_with_uniform_height(rows, px(THUMB.1 + 2.0 * inset::CONTROL + space::TIGHT));
         } else if old != rows {
             state.splice(0..old, rows);
         }
@@ -340,13 +341,13 @@ impl Workspace {
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let body = div().px(px(SPACE_10));
+        let body = div().px(px(inset::PANEL));
         let Some(item) = ix.checked_sub(1) else {
             let picked = self.doc().is_some_and(|d| !d.selection.is_empty());
             let actions = div()
                 .flex()
                 .flex_wrap()
-                .gap(px(SPACE_6))
+                .gap(px(space::RELATED))
                 .child(
                     ui::button(tokens, "lib-save", tr!("side.library_save"), Kind::Quiet)
                         .when(!picked, |b| b.opacity(0.5))
@@ -354,13 +355,17 @@ impl Workspace {
                 )
                 .children(self.library_file_actions(tokens, cx));
             return body
-                .pt(px(SPACE_10))
-                .pb(px(SPACE_10 + [SPACE_2, SPACE_16][(rows == 1) as usize]))
+                .pt(px(inset::PANEL))
+                .pb(px(if rows == 1 {
+                    space::SECTIONS
+                } else {
+                    space::ROWS
+                }))
                 .child(actions)
                 .into_any_element();
         };
-        body.when(ix + 1 < rows, |d| d.pb(px(SPACE_2)))
-            .when(ix + 1 == rows, |d| d.pb(px(SPACE_16)))
+        body.when(ix + 1 < rows, |d| d.pb(px(space::TIGHT)))
+            .when(ix + 1 == rows, |d| d.pb(px(space::GROUPS)))
             .child(self.library_row(tokens, item, cx))
             .into_any_element()
     }
@@ -388,10 +393,10 @@ impl Workspace {
             .disabled(renaming)
             .flex_1()
             .min_w(px(0.0))
-            .p(px(SPACE_4))
+            .p(px(inset::CONTROL))
             .flex()
             .items_center()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .rounded(ui::radius(ui::Component::ListRow))
             .on_click(cx.listener(move |this, _, _, cx| this.insert_from_library(i, cx)))
             .child(
@@ -422,7 +427,7 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .text_size(ui::text_size(ui::TextRole::Control))
             .child(pick)
             .child(
