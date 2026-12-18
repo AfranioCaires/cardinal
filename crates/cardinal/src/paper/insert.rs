@@ -50,13 +50,12 @@ pub(crate) fn menu_row(
     trailing: Option<AnyElement>,
 ) -> Button {
     let label: SharedString = label.into();
-    ui::plain_button(id)
+    ui::picked(ui::plain_button(id), tokens, on)
         .w_full()
         .h(ui::height(ui::Control::Button))
         .px(px(inset::CONTROL))
         .rounded(ui::radius(ui::Component::MenuItem))
         .accessibility_label(label.clone())
-        .when(on, |row| row.bg(tokens.selected))
         .child(
             div()
                 .w_full()
@@ -412,13 +411,12 @@ impl Workspace {
             let on = shown.as_ref() == Some(id);
             let (hover_id, pick_id) = (id.clone(), id.clone());
             panel = panel.child(
-                ui::plain_button(("paper-picker-row", index))
+                ui::picked(ui::plain_button(("paper-picker-row", index)), tokens, on)
                     .w_full()
                     .h(ui::height(ui::Control::Button))
                     .px(px(inset::CONTROL))
                     .rounded(ui::radius(ui::Component::MenuItem))
                     .accessibility_label(SharedString::from(name.clone()))
-                    .when(on, |row| row.bg(tokens.selected))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                         this.hover_picker_diagram(&hover_id, *hovered, cx);
                     }))

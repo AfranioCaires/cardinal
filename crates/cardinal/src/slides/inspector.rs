@@ -433,57 +433,60 @@ impl Workspace {
         let steps = slide.steps.iter().enumerate().map(|(i, step)| {
             let on = previewed == Some(i);
             let later = previewed.is_some_and(|p| i > p);
-            ui::plain_button(SharedString::from(format!("slides-step-{i}")))
-                .w_full()
-                .h(ui::height(ui::Control::Button))
-                .px(px(inset::CONTROL))
-                .rounded(ui::radius(ui::Component::ListRow))
-                .when(on, |row| row.bg(tokens.selected))
-                .accessibility_label(SharedString::from(step.name.clone()))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.slides.step = if this.slides.step == Some(i) {
-                        None
+            ui::picked(
+                ui::plain_button(SharedString::from(format!("slides-step-{i}"))),
+                tokens,
+                on,
+            )
+            .w_full()
+            .h(ui::height(ui::Control::Button))
+            .px(px(inset::CONTROL))
+            .rounded(ui::radius(ui::Component::ListRow))
+            .accessibility_label(SharedString::from(step.name.clone()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.slides.step = if this.slides.step == Some(i) {
+                    None
+                } else {
+                    Some(i)
+                };
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::RELATED))
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .text_color(if later {
+                        tokens.text_faint
                     } else {
-                        Some(i)
-                    };
-                    cx.notify();
-                }))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::RELATED))
-                        .text_size(ui::text_size(ui::TextRole::Control))
-                        .text_color(if later {
-                            tokens.text_faint
+                        tokens.text
+                    })
+                    .child(ui::icon_sized(
+                        if later {
+                            IconName::EyeOff
                         } else {
-                            tokens.text
-                        })
-                        .child(ui::icon_sized(
-                            if later {
-                                IconName::EyeOff
-                            } else {
-                                IconName::Eye
-                            },
-                            tokens.text_muted,
-                            ui::Region::ListRow,
-                        ))
-                        .child(
-                            div()
-                                .flex_1()
-                                .truncate()
-                                .text_left()
-                                .child(SharedString::from(step.name.clone())),
-                        )
-                        .child(
-                            div()
-                                .font_family(MONO_FONT)
-                                .text_size(ui::text_size(ui::TextRole::Chip))
-                                .text_color(tokens.text_muted)
-                                .child(SharedString::from((i + 1).to_string())),
-                        ),
-                )
+                            IconName::Eye
+                        },
+                        tokens.text_muted,
+                        ui::Region::ListRow,
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_left()
+                            .child(SharedString::from(step.name.clone())),
+                    )
+                    .child(
+                        div()
+                            .font_family(MONO_FONT)
+                            .text_size(ui::text_size(ui::TextRole::Chip))
+                            .text_color(tokens.text_muted)
+                            .child(SharedString::from((i + 1).to_string())),
+                    ),
+            )
         });
         column.children(steps).into_any_element()
     }

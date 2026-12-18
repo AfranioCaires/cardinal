@@ -124,9 +124,8 @@ pub(crate) fn tool(
     icon: IconName,
     on: bool,
 ) -> Button {
-    ui::icon_button(tokens, id, icon, false)
+    ui::picked(ui::icon_button(tokens, id, icon, false), tokens, on)
         .text_color(if on { tokens.text } else { tokens.text_muted })
-        .when(on, |button| button.bg(tokens.selected))
         .toggled(on)
 }
 
@@ -517,14 +516,17 @@ impl Workspace {
             .relative()
             .flex_none()
             .child(
-                ui::control(
-                    "paper-insert",
-                    ui::ButtonVariant::Ghost,
-                    ui::ButtonSize::Default,
+                ui::picked(
+                    ui::control(
+                        "paper-insert",
+                        ui::ButtonVariant::Ghost,
+                        ui::ButtonSize::Default,
+                    ),
+                    tokens,
+                    open,
                 )
                 .pl(px(inset::CONTROL))
                 .pr(px(inset::ICON))
-                .when(open, |button| button.bg(tokens.selected))
                 .child(
                     div()
                         .flex()

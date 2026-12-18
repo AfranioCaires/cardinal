@@ -523,6 +523,47 @@ pub fn face_button(
         .tooltip(name)
 }
 
+/// The one look of a borderless item the pointer can pick (a row, a tile, an option): the hover fill under the
+/// pointer and the selected fill when `on`. Both show at once; nothing moves or fades.
+pub fn pick_fill<E: gpui::InteractiveElement + Styled>(element: E, tokens: &Tokens, on: bool) -> E {
+    let hover = tokens.hover;
+    if on {
+        element.bg(tokens.selected)
+    } else {
+        element.hover(move |style| style.bg(hover))
+    }
+}
+
+/// `button` as a pickable item: marked selected when `on`, which keeps its selected fill under the pointer instead
+/// of the hover fill, and filled with the selected tint.
+pub fn picked(button: Button, tokens: &Tokens, on: bool) -> Button {
+    let button = button.selected(on);
+    if on {
+        button.bg(tokens.selected)
+    } else {
+        button
+    }
+}
+
+/// The one look of a bordered item the pointer can pick (a picture choice, a card): its edge darkens under the
+/// pointer and turns ink when `on`, never the accent. `group` names the element that takes the pointer when the
+/// edge is drawn by a child of it.
+pub fn pick_edge<E: gpui::InteractiveElement + Styled>(
+    element: E,
+    tokens: &Tokens,
+    group: &'static str,
+    on: bool,
+) -> E {
+    let hover = tokens.border_hover;
+    if on {
+        element.border_color(tokens.text)
+    } else {
+        element
+            .border_color(tokens.hairline_strong)
+            .group_hover(group, move |style| style.border_color(hover))
+    }
+}
+
 /// A borderless ghost button whose content the caller adds as children and whose look the caller refines with
 /// styles; for rows, chips and cells that must be reached with Tab and pressed with Enter or Space. Without a label
 /// or `accessibility_label`, a screen reader reads its text content.
@@ -947,6 +988,19 @@ mod tests {
             }
         }
         assert_eq!(found, Vec::<String>::new());
+    }
+
+    #[test]
+    fn hover_and_selection_come_from_the_pick_rule() {
+        // A selected fill set by hand loses to the hover fill under the pointer, and a gliding or lifting hover is
+        // not the app's: every pickable item goes through `picked`, `pick_fill` or `pick_edge`.
+        let me = "ui.rs";
+        assert_eq!(
+            offenders("bg(tokens.selected)", &[me, "shell/titlebar.rs"]),
+            Vec::<String>::new()
+        );
+        assert_eq!(offenders("ui::track", &[me]), Vec::<String>::new());
+        assert_eq!(offenders("RowGlide", &[me]), Vec::<String>::new());
     }
 
     use std::{cell::Cell, rc::Rc};

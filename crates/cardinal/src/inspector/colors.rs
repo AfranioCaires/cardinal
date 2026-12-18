@@ -136,7 +136,7 @@ pub(crate) fn swatch(
     size: f32,
     round: bool,
 ) -> Button {
-    let accent = tokens.accent;
+    let chosen = tokens.text;
     let radius = if round { size / 2.0 } else { 5.0 };
     let face = div()
         .size(px(size))
@@ -167,7 +167,7 @@ pub(crate) fn swatch(
         .rounded(px(radius + optical::RING_GAP))
         .border_1()
         .border_color(if on {
-            accent
+            chosen
         } else {
             gpui::transparent_black().into()
         })

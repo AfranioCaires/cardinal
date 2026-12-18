@@ -876,19 +876,13 @@ impl Workspace {
                     tab: StartTab| {
             let on = current == tab;
             let tint = if on { tokens.text } else { tokens.text_muted };
-            ui::plain_button(id)
+            ui::picked(ui::plain_button(id), tokens, on)
                 .h(ui::height(ui::Control::ListRow))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .flex()
                 .items_center()
                 .text_size(ui::text_size(ui::TextRole::Body))
-                .font_weight(if on {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::NORMAL
-                })
                 .text_color(tint)
-                .when(on, |d| d.bg(tokens.selected))
                 .when(narrow, |d| d.w(px(36.0)).tooltip(label))
                 .when(!narrow, |d| d.w_full().px(px(inset::CONTROL)))
                 .on_click(

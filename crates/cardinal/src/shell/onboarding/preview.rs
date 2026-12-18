@@ -1,8 +1,8 @@
-use crate::theme::tokens::{optical, space};
+use crate::theme::tokens::space;
 use crate::ui;
 use gpui::{
-    canvas, div, point, prelude::*, px, AnyElement, Bounds, Context, Div, FontWeight, IntoElement,
-    Pixels, Rgba, SharedString, Stateful, Styled, Window,
+    canvas, div, point, prelude::*, px, AnyElement, Bounds, Context, Div, IntoElement, Pixels,
+    Rgba, SharedString, Stateful, Styled, Window,
 };
 
 use crate::commands::Cmd;
@@ -14,7 +14,7 @@ use crate::workspace::Workspace;
 const W: f32 = 168.0;
 const H: f32 = 104.0;
 
-/// A selectable card: a preview with a caption, outlined in the accent when chosen.
+/// A selectable card: a preview with a caption, its frame following the shared pick rule.
 fn card(
     tokens: &Tokens,
     id: SharedString,
@@ -22,45 +22,28 @@ fn card(
     preview: Div,
     label: &'static str,
 ) -> Stateful<Div> {
-    let ring = if on {
-        tokens.accent
-    } else {
-        tokens.hairline_strong
-    };
     div()
         .id(id)
+        .group("pick-card")
         .flex()
         .flex_col()
         .items_center()
         .gap(px(space::RELATED))
         .cursor_pointer()
-        .child(
+        .child(ui::pick_edge(
             div()
-                .rounded(ui::radius(ui::Component::Control))
-                .p(px(optical::RING_GAP))
-                .border_2()
-                .border_color(if on {
-                    tokens.accent
-                } else {
-                    gpui::transparent_black().into()
-                })
-                .child(
-                    div()
-                        .rounded(ui::radius(ui::Component::ListRow))
-                        .border_1()
-                        .border_color(ring)
-                        .overflow_hidden()
-                        .child(preview),
-                ),
-        )
+                .rounded(ui::radius(ui::Component::ListRow))
+                .border_1()
+                .overflow_hidden()
+                .child(preview),
+            tokens,
+            "pick-card",
+            on,
+        ))
         .child(
             div()
                 .text_size(ui::text_size(ui::TextRole::Control))
-                .when(on, |d| {
-                    d.text_color(tokens.accent_text)
-                        .font_weight(FontWeight::SEMIBOLD)
-                })
-                .when(!on, |d| d.text_color(tokens.text_muted))
+                .text_color(if on { tokens.text } else { tokens.text_muted })
                 .child(label),
         )
 }

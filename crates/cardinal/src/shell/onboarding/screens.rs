@@ -222,23 +222,27 @@ impl Workspace {
         let look = self.theme.appearance.clone();
         let reopened = self.onboarding_setup.reopened;
         let modes = if wide {
-            let rows = Mode::ALL.iter().enumerate().map(|(i, m)| {
-                let mode = *m;
-                let on = mode == look.mode;
-                let icon = [IconName::Sun, IconName::Moon, IconName::AppWindow][i.min(2)];
-                let hint = (mode == Mode::System).then(|| {
-                    let now = if tokens.dark { Mode::Dark } else { Mode::Light };
-                    SharedString::from(tr!(
-                        "onboarding.look.system_now",
-                        mode = now.name().to_lowercase()
-                    ))
-                });
-                ui::plain_button(SharedString::from(format!("onboarding-mode-{mode:?}")))
+            let rows =
+                Mode::ALL.iter().enumerate().map(|(i, m)| {
+                    let mode = *m;
+                    let on = mode == look.mode;
+                    let icon = [IconName::Sun, IconName::Moon, IconName::AppWindow][i.min(2)];
+                    let hint = (mode == Mode::System).then(|| {
+                        let now = if tokens.dark { Mode::Dark } else { Mode::Light };
+                        SharedString::from(tr!(
+                            "onboarding.look.system_now",
+                            mode = now.name().to_lowercase()
+                        ))
+                    });
+                    ui::picked(
+                        ui::plain_button(SharedString::from(format!("onboarding-mode-{mode:?}"))),
+                        tokens,
+                        on,
+                    )
                     .w_full()
                     .h(px(44.0))
                     .px(px(inset::BUTTON))
                     .rounded(ui::radius(ui::Component::ListRow))
-                    .when(on, |d| d.bg(tokens.selected))
                     .accessibility_label(mode.name())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.run_cmd(Cmd::Mode(mode), window, cx)
@@ -264,7 +268,7 @@ impl Workspace {
                         cap(tokens, (i + 1).to_string()),
                     ))
                     .into_any_element()
-            });
+                });
             div()
                 .flex()
                 .flex_col()
@@ -478,51 +482,54 @@ impl Workspace {
             .enumerate()
             .map(|(i, (path, name, detail, art))| {
                 let on = setup.path == path;
-                ui::plain_button(SharedString::from(format!("onboarding-path-{i}")))
-                    .w_full()
-                    .px(px(inset::BUTTON))
-                    .py(px(inset::PANEL))
-                    .rounded(ui::radius(ui::Component::Control))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(space::GROUPS))
-                    .when(on, |d| d.bg(tokens.selected))
-                    .accessibility_label(name)
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.choose_path(path, window, cx)),
-                    )
-                    .child(spread(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::ROWS))
-                            .child(cap(tokens, (i + 1).to_string()))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(space::TIGHT))
-                                    .max_w(px(300.0))
-                                    .child(
-                                        div()
-                                            .text_size(ui::text_size(ui::TextRole::Title))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(name),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(ui::text_size(ui::TextRole::Body))
-                                            .line_height(ui::line_height(ui::TextRole::Body))
-                                            .text_color(tokens.text_muted)
-                                            .whitespace_normal()
-                                            .text_left()
-                                            .child(SharedString::from(detail)),
-                                    ),
-                            ),
-                        div().children(picture(art, tokens, false, 96.0, 72.0)),
-                    ))
-                    .into_any_element()
+                ui::picked(
+                    ui::plain_button(SharedString::from(format!("onboarding-path-{i}"))),
+                    tokens,
+                    on,
+                )
+                .w_full()
+                .px(px(inset::BUTTON))
+                .py(px(inset::PANEL))
+                .rounded(ui::radius(ui::Component::Control))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(space::GROUPS))
+                .accessibility_label(name)
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.choose_path(path, window, cx)),
+                )
+                .child(spread(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::ROWS))
+                        .child(cap(tokens, (i + 1).to_string()))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(space::TIGHT))
+                                .max_w(px(300.0))
+                                .child(
+                                    div()
+                                        .text_size(ui::text_size(ui::TextRole::Title))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(name),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(ui::text_size(ui::TextRole::Body))
+                                        .line_height(ui::line_height(ui::TextRole::Body))
+                                        .text_color(tokens.text_muted)
+                                        .whitespace_normal()
+                                        .text_left()
+                                        .child(SharedString::from(detail)),
+                                ),
+                        ),
+                    div().children(picture(art, tokens, false, 96.0, 72.0)),
+                ))
+                .into_any_element()
             });
         let choices = div()
             .flex()

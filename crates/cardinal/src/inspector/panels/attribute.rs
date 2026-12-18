@@ -203,7 +203,7 @@ impl Workspace {
                 ui::section_label(tokens, &tr!("inspector.attributes_n", n = attrs.len()))
                     .into_any_element(),
             ];
-        let (hov, accent, muted_c) = (tokens.hover, tokens.accent, tokens.text_muted);
+        let (accent, muted_c) = (tokens.accent, tokens.text_muted);
         for (i, (aid, name, ident)) in attrs.into_iter().enumerate() {
             let dot = ui::plain_button(SharedString::from(format!("attr-dot-{i}")))
                 .size(ui::height(ui::Control::Target))
@@ -250,21 +250,23 @@ impl Workspace {
                     })
                 }));
             out.push(
-                div()
-                    .id(SharedString::from(format!("attr-row-{i}")))
-                    .h(px(24.0))
-                    .px(px(inset::ICON))
-                    .mx(px(-inset::ICON))
-                    .rounded(ui::radius(ui::Component::Chip))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::INSIDE))
-                    .text_size(ui::text_size(ui::TextRole::Control))
-                    .hover(move |s| s.bg(hov))
-                    .child(dot)
-                    .child(label)
-                    .child(remove)
-                    .into_any_element(),
+                ui::pick_fill(
+                    div().id(SharedString::from(format!("attr-row-{i}"))),
+                    tokens,
+                    false,
+                )
+                .h(px(24.0))
+                .px(px(inset::ICON))
+                .mx(px(-inset::ICON))
+                .rounded(ui::radius(ui::Component::Chip))
+                .flex()
+                .items_center()
+                .gap(px(space::INSIDE))
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .child(dot)
+                .child(label)
+                .child(remove)
+                .into_any_element(),
             );
         }
         out.push(

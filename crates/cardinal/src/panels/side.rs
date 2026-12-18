@@ -279,16 +279,18 @@ impl Workspace {
             .border_l_1()
             .border_color(tokens.hairline)
             .children(panels.into_iter().map(|side| {
-                ui::region_icon_button(
+                ui::picked(
+                    ui::region_icon_button(
+                        tokens,
+                        ui::Region::PanelHeader,
+                        SharedString::from(format!("side-{side:?}")),
+                        icon(side),
+                        side == shown,
+                    ),
                     tokens,
-                    ui::Region::PanelHeader,
-                    SharedString::from(format!("side-{side:?}")),
-                    icon(side),
                     side == shown,
                 )
-                .when(side == shown, |button| {
-                    button.bg(tokens.selected).text_color(tokens.text)
-                })
+                .when(side == shown, |button| button.text_color(tokens.text))
                 .toggled(side == shown)
                 .tooltip(label(side))
                 .accessibility_label(label(side))

@@ -224,12 +224,11 @@ impl Workspace {
             "" => entry.label().to_string(),
             key => format!("{}  {key}", entry.label()),
         };
-        let base = ui::plain_button(entry.id(i))
+        let base = ui::picked(ui::plain_button(entry.id(i)), tokens, active)
             .flex()
             .flex_none()
             .items_center()
             .rounded(ui::radius(ui::Component::Control))
-            .when(active, |d| d.bg(tokens.selected))
             .on_click(cx.listener(move |this, _, window, cx| {
                 match entry {
                     Entry::Tool(tool) => this.set_tool(tool, cx),
@@ -374,7 +373,7 @@ impl Workspace {
             }
             Look::Row => {
                 let color = if open { tokens.text } else { tokens.text_muted };
-                ui::plain_button("rail-project")
+                ui::picked(ui::plain_button("rail-project"), tokens, open)
                     .w_full()
                     .h(ui::height(ui::Control::ListRow))
                     .px(px(inset::CONTROL))
@@ -383,7 +382,6 @@ impl Workspace {
                     .flex_none()
                     .items_center()
                     .rounded(ui::radius(ui::Component::Control))
-                    .when(open, |d| d.bg(tokens.selected))
                     .child(ui::icon_sized(icon, color, look.region()))
                     .child(
                         div()

@@ -316,13 +316,18 @@ impl Workspace {
                 .render_slide_view(view, scale, Mode::Thumbnail, tokens, cx)
                 .rounded(ui::radius(ui::Component::Chip))
                 .shadow(vec![if on {
-                    ring(tokens.accent, 2.0)
+                    ring(tokens.text, 2.0)
                 } else {
                     ring(tokens.hairline, 1.0)
                 }]);
+            let hover_ring = ring(tokens.border_hover, 1.0);
+            let thumbnail = thumbnail.when(!on, move |thumbnail| {
+                thumbnail.group_hover("slide-thumb", move |style| style.shadow(vec![hover_ring]))
+            });
             let number = index + 1;
             let row = div()
                 .id(("slide-thumb", index))
+                .group("slide-thumb")
                 .debug_selector(move || format!("slide-thumb-{index}"))
                 .relative()
                 .flex()

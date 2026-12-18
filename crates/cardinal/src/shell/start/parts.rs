@@ -255,7 +255,7 @@ pub(super) fn chip(
     count: usize,
     on: bool,
 ) -> gpui_component::button::Button {
-    ui::plain_button(id)
+    gpui_component::Selectable::selected(ui::plain_button(id), on)
         .h(ui::height(ui::Control::Button))
         .px(px(inset::BUTTON))
         .rounded(ui::radius(ui::Component::Control))
