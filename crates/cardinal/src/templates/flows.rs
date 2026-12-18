@@ -124,7 +124,6 @@ pub fn ticket() -> Diagram {
     ])
 }
 
-/// A work breakdown of `root` into four deliverables of two work packages each.
 /// Makes `line` from `parent` to `child` leave the bottom of `parent` and meet the top of `child` through a bus halfway
 /// between them, so every child of `parent` hangs from the same rail.
 fn bus(diagram: &mut Diagram, line: ElementId, parent: ElementId, child: ElementId) {
@@ -138,13 +137,16 @@ fn bus(diagram: &mut Diagram, line: ElementId, parent: ElementId, child: Element
     if let Some(line) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
         line.path = LinePath::Orthogonal;
         line.points = vec![
+            from.center(),
             Point::new(from.center().x, rail),
             Point::new(to.center().x, rail),
+            to.center(),
         ];
         line.smart = false;
     }
 }
 
+/// A work breakdown of `root` into four deliverables of two work packages each.
 fn breakdown(root: &str, branches: [(&str, [&str; 2]); 4]) -> Diagram {
     let mut diagram = Diagram::new(DiagramKind::Wbs, "");
     let root = shape(&mut diagram, "wbs_package", 450.0, 40.0, root);

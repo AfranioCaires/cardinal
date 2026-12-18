@@ -407,6 +407,33 @@ mod tests {
     use crate::theme::Tokens;
 
     #[test]
+    fn a_breakdown_hangs_every_deliverable_from_one_bus_under_the_root() {
+        for make in [flows::wbs, flows::office_move] {
+            let diagram = make();
+            let root = diagram.elements[0].id;
+            let rails: Vec<f32> = diagram
+                .elements
+                .iter()
+                .filter(|e| e.line().is_some_and(|line| line.a.element == Some(root)))
+                .map(|e| {
+                    let points = cardinal_core::layout::route(&diagram, e);
+                    assert!(points.len() >= 3, "{points:?}");
+                    assert!(
+                        points[1].y > points[0].y,
+                        "leaves the root downwards: {points:?}"
+                    );
+                    points[1].y
+                })
+                .collect();
+            assert_eq!(rails.len(), 4);
+            assert!(
+                rails.iter().all(|y| (y - rails[0]).abs() < 0.5),
+                "{rails:?}"
+            );
+        }
+    }
+
+    #[test]
     fn templates_come_organized_so_organizing_moves_nothing() {
         for template in Template::ALL {
             let before = template.build();
