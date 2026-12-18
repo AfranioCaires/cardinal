@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
@@ -134,7 +134,7 @@ impl Workspace {
                     .h(px(38.0))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(
                         ui::plain_button(SharedString::from(format!("credit-{}", credit.name)))
                             .h(ui::height(ui::Control::ListRow))
@@ -143,7 +143,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .justify_start()
-                            .gap(px(SPACE_8))
+                            .gap(px(space::INSIDE))
                             .accessibility_label(SharedString::from(credit.name))
                             .toggled(open)
                             .when(credit.text.is_some(), |b| {
@@ -156,7 +156,7 @@ impl Workspace {
                                     .w_full()
                                     .flex()
                                     .items_center()
-                                    .gap(px(SPACE_8))
+                                    .gap(px(space::INSIDE))
                                     .child(div().w(px(14.0)).flex_none().when(
                                         credit.text.is_some(),
                                         |d| {
@@ -184,7 +184,7 @@ impl Workspace {
                     .child(
                         div()
                             .h(ui::height(ui::Control::Chip))
-                            .px(px(SPACE_6))
+                            .px(px(inset::CONTROL))
                             .flex()
                             .items_center()
                             .rounded(ui::radius(ui::Component::Chip))
@@ -200,10 +200,10 @@ impl Workspace {
                             credit.name
                         )))
                         .h(ui::height(ui::Control::Button))
-                        .px(px(SPACE_6))
+                        .px(px(inset::CONTROL))
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_4))
+                        .gap(px(space::TIGHT))
                         .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .accessibility_label(SharedString::from(format!(
@@ -222,8 +222,8 @@ impl Workspace {
             .when_some(credit.text.filter(|_| open), |d, text| {
                 d.child(
                     div()
-                        .mb(px(SPACE_10))
-                        .p(px(SPACE_12))
+                        .mb(px(space::ROWS))
+                        .p(px(inset::PANEL))
                         .rounded(ui::radius(ui::Component::Control))
                         .bg(tokens.panel)
                         .font_family(MONO_FONT)
@@ -247,8 +247,7 @@ impl Workspace {
             .flex_col()
             .child(
                 div()
-                    .pt(px(SPACE_20))
-                    .pb(px(SPACE_4))
+                    .pb(px(space::LABEL))
                     .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(heading),
@@ -270,8 +269,11 @@ impl Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scrollbar()
-                    .px(px(SPACE_24))
-                    .pb(px(SPACE_12))
+                    .px(px(inset::DIALOG))
+                    .pb(px(space::ROWS))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::SECTIONS))
                     .child(self.credit_group(tokens, tr!("settings.credits.fonts"), &FONTS, cx))
                     .child(self.credit_group(tokens, tr!("settings.credits.icons"), &ICONS, cx))
                     .child(self.credit_group(
@@ -282,7 +284,6 @@ impl Workspace {
                     ))
                     .child(
                         div()
-                            .pt(px(SPACE_12))
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .line_height(ui::line_height(ui::TextRole::Control))
                             .text_color(tokens.text_muted)

@@ -3,7 +3,7 @@
 //! Findings come from the validation cached per revision, shared with the corner badge.
 //! Toggling a rule is stored through `Document::edit_project`, so it is undoable and saved with the project.
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_analysis::Finding;
 
@@ -35,8 +35,8 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_between()
-            .pt(px(SPACE_8))
-            .pb(px(SPACE_4))
+            .pt(px(space::RELATED))
+            .pb(px(space::LABEL))
             .child(
                 div()
                     .text_size(ui::text_size(ui::TextRole::Label))
@@ -49,7 +49,7 @@ impl Workspace {
         if findings.is_empty() {
             out.push(
                 div()
-                    .pb(px(SPACE_6))
+                    .pb(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .child(tr!("check.no_findings"))
                     .into_any_element(),
@@ -59,7 +59,7 @@ impl Workspace {
         let count = |wanted: Severity| findings.iter().filter(|f| f.severity == wanted).count();
         out.push(
             div()
-                .pb(px(SPACE_4))
+                .pb(px(space::LABEL))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .child(SharedString::from(tr!(
                     "check.summary",
@@ -82,9 +82,9 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
-            .pt(px(SPACE_10))
-            .pb(px(SPACE_4))
+            .gap(px(space::RELATED))
+            .pt(px(space::ROWS))
+            .pb(px(space::LABEL))
             .text_size(ui::text_size(ui::TextRole::Control))
             .font_weight(FontWeight::SEMIBOLD)
             .child(
@@ -114,16 +114,15 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_4))
-            .mb(px(SPACE_6))
-            .mx(px(-6.0))
+            .gap(px(space::TIGHT))
+            .mb(px(space::RELATED))
+            .mx(px(-inset::CONTROL))
             .child(
                 ui::plain_button(SharedString::from(format!("finding-{index}")))
                     .w_full()
                     .justify_start()
-                    .py(px(SPACE_6))
-                    .pl(px(SPACE_4))
-                    .pr(px(SPACE_6))
+                    .py(px(inset::CONTROL))
+                    .px(px(inset::CONTROL))
                     .rounded(ui::radius(ui::Component::Chip))
                     .on_click(cx.listener(move |this, _, _, cx| this.select_many(ids.clone(), cx)))
                     .child(
@@ -132,7 +131,7 @@ impl Workspace {
                             .flex_col()
                             .flex_1()
                             .min_w(px(0.0))
-                            .gap(px(SPACE_4))
+                            .gap(px(space::LABEL))
                             .text_left()
                             .child(
                                 div()
@@ -152,7 +151,7 @@ impl Workspace {
             .when_some(repair, |d, (fix, target)| {
                 d.child(
                     div()
-                        .px(px(SPACE_6))
+                        .px(px(inset::CONTROL))
                         .child(Self::fix_buttons(tokens, index, target, fix, cx)),
                 )
             })

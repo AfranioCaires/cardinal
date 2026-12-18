@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::text::fold;
 use cardinal_i18n::{language, language_label, language_name, tr};
 use gpui::{
@@ -45,9 +45,9 @@ fn group(tokens: &Tokens, text: &'static str, count: Option<usize>) -> Div {
         .flex_none()
         .flex()
         .justify_between()
-        .px(px(SPACE_10))
-        .pt(px(SPACE_10))
-        .pb(px(SPACE_4))
+        .px(px(inset::CONTROL))
+        .pt(px(inset::PANEL))
+        .pb(px(space::LABEL))
         .text_size(ui::text_size(ui::TextRole::Chip))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text_faint)
@@ -74,10 +74,10 @@ impl Workspace {
         ui::plain_button(SharedString::from(format!("lang-{code}")))
             .h(px(44.0))
             .flex_none()
-            .px(px(SPACE_10))
+            .px(px(inset::CONTROL))
             .flex()
             .items_center()
-            .gap(px(SPACE_10))
+            .gap(px(space::INSIDE))
             .rounded(ui::radius(ui::Component::ListRow))
             .when(on, |d| d.bg(tokens.accent_wash))
             .on_click(
@@ -150,7 +150,7 @@ impl Workspace {
             .w(px(width))
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(
                 ui::input(&self.panes.lang_search)
                     .prefix(ui::icon_sized(
@@ -183,7 +183,7 @@ impl Workspace {
                             .overflow_y_scroll()
                             .flex()
                             .flex_col()
-                            .p(px(SPACE_4))
+                            .p(px(inset::POPOVER))
                             .children(rows)
                             .when(empty, |d| {
                                 d.items_center().justify_center().child(

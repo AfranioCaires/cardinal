@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use std::rc::Rc;
 
@@ -56,13 +56,13 @@ impl Workspace {
         };
         let badge = ui::plain_button("lint-badge")
             .absolute()
-            .left(px(12.0))
-            .bottom(px(12.0))
+            .left(px(inset::OVERLAY))
+            .bottom(px(inset::OVERLAY))
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
-            .px(px(SPACE_10))
-            .py(px(SPACE_4))
+            .gap(px(space::INSIDE))
+            .px(px(inset::BUTTON))
+            .py(px(inset::ICON))
             .rounded(ui::radius(ui::Component::ListRow))
             .bg(tokens.panel)
             .border_1()

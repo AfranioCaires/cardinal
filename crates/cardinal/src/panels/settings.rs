@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_24, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, App, Context, FontWeight, IntoElement, KeyDownEvent, Role, SharedString,
@@ -153,13 +153,13 @@ impl Workspace {
                 ui::plain_button(SharedString::from(format!("settings-page-{p:?}")))
                     .h(ui::height(ui::Control::ListRow))
                     .w_full()
-                    .pl(px(SPACE_8))
-                    .pr(px(SPACE_10))
+                    .pl(px(inset::CONTROL))
+                    .pr(px(inset::CONTROL))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .flex()
                     .items_center()
                     .justify_start()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::INSIDE))
                     .text_size(ui::text_size(ui::TextRole::Body))
                     .font_weight(FontWeight::MEDIUM)
                     .role(Role::Tab)
@@ -176,7 +176,7 @@ impl Workspace {
                             .w_full()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_6))
+                            .gap(px(space::INSIDE))
                             .child(ui::icon_sized(
                                 p.icon(),
                                 if on { tokens.text } else { tokens.text_muted },
@@ -212,15 +212,15 @@ impl Workspace {
                     .tab_stop(true)
                     .w(px(208.0))
                     .flex_none()
-                    .px(px(SPACE_8))
-                    .py(px(SPACE_16))
+                    .px(px(inset::CONTROL))
+                    .py(px(inset::CARD))
                     .bg(tokens.panel)
                     .rounded_l(cx.theme().radius_lg)
                     .border_r_1()
                     .border_color(tokens.hairline)
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_2))
+                    .gap(px(space::TIGHT))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         let delta = match event.keystroke.key.as_str() {
                             "down" => 1,
@@ -235,8 +235,8 @@ impl Workspace {
                     }))
                     .child(
                         div()
-                            .px(px(SPACE_10))
-                            .pb(px(SPACE_12))
+                            .px(px(inset::CONTROL))
+                            .pb(px(space::ROWS))
                             .text_size(ui::text_size(ui::TextRole::Body))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr!("settings.title")),
@@ -253,7 +253,7 @@ impl Workspace {
                         div()
                             .h(px(60.0))
                             .flex_none()
-                            .px(px(SPACE_24))
+                            .px(px(inset::DIALOG))
                             .flex()
                             .items_center()
                             .justify_between()
@@ -267,7 +267,7 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(SPACE_8))
+                                    .gap(px(space::RELATED))
                                     .child(ui::keycap(tokens, tr!("settings.close_key")))
                                     .child(
                                         ui::icon_button(
@@ -300,8 +300,8 @@ impl Workspace {
                             .flex_1()
                             .min_h(px(0.0))
                             .overflow_y_scrollbar()
-                            .px(px(SPACE_24))
-                            .pb(px(SPACE_16))
+                            .px(px(inset::DIALOG))
+                            .pb(px(space::GROUPS))
                             .child(body)
                             .into_any_element()
                     }),

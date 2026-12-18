@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_4, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use cardinal_core::palette::ColorVision;
 use cardinal_i18n::{tr, tr_n};
@@ -58,10 +58,10 @@ fn detailed_row(
 ) -> AnyElement {
     div()
         .min_h(px(48.0))
-        .py(px(SPACE_8))
+        .py(px(inset::CONTROL))
         .flex()
         .items_center()
-        .gap(px(SPACE_20))
+        .gap(px(space::GROUPS))
         .border_t_1()
         .border_color(tokens.hairline)
         .child(
@@ -95,11 +95,11 @@ fn stacked(
     control: AnyElement,
 ) -> AnyElement {
     div()
-        .pt(px(SPACE_12))
-        .pb(px(SPACE_12))
+        .pt(px(space::ROWS))
+        .pb(px(space::ROWS))
         .flex()
         .flex_col()
-        .gap(px(SPACE_10))
+        .gap(px(space::LABEL))
         .border_t_1()
         .border_color(tokens.hairline)
         .child(
@@ -121,15 +121,14 @@ fn stacked(
         .into_any_element()
 }
 
-/// A heading with the rows of one group under it. The first group of a page cancels the top margin.
+/// A heading with the rows of one group under it.
 fn group(_: &Tokens, heading: &'static str, rows: Vec<AnyElement>) -> AnyElement {
     div()
         .flex()
         .flex_col()
         .child(
             div()
-                .pt(px(SPACE_20))
-                .pb(px(SPACE_4))
+                .pb(px(space::LABEL))
                 .text_size(ui::text_size(ui::TextRole::Body))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(heading),
@@ -138,12 +137,12 @@ fn group(_: &Tokens, heading: &'static str, rows: Vec<AnyElement>) -> AnyElement
         .into_any_element()
 }
 
-/// The groups of a page, which start 18 pixels higher than their own top margin.
+/// The groups of a page, a section apart.
 fn page(groups: Vec<AnyElement>) -> AnyElement {
     div()
-        .mt(px(-18.0))
         .flex()
         .flex_col()
+        .gap(px(space::SECTIONS))
         .children(groups)
         .into_any_element()
 }
@@ -210,6 +209,9 @@ fn choice(
         .into_any_element()
 }
 
+/// How far a theme sheet's accent bar sits above the sheet's bottom edge.
+const SHEET_BAR_LIFT: f32 = 2.0;
+
 /// A little sheet in the colors of a theme, for the theme list.
 fn swatch(family: &Family, dark: bool) -> Div {
     let neutrals = family.neutrals(dark);
@@ -226,7 +228,7 @@ fn swatch(family: &Family, dark: bool) -> Div {
         .flex()
         .items_end()
         .justify_center()
-        .pb(px(SPACE_2))
+        .pb(px(SHEET_BAR_LIFT))
         .child(div().w(px(8.0)).h(px(2.0)).rounded_full().bg(accent))
 }
 
@@ -329,14 +331,14 @@ impl Workspace {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_10))
-                .child(div().flex().gap(px(SPACE_8)).children(accents))
+                .gap(px(space::ROWS))
+                .child(div().flex().gap(px(space::RELATED)).children(accents))
                 .when(warns, |d| {
                     d.child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_4))
+                            .gap(px(space::TIGHT))
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .child(ui::icon_sized(
@@ -406,7 +408,7 @@ impl Workspace {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(SPACE_8))
+                                .gap(px(space::RELATED))
                                 .child(swatch(family, entry_dark))
                                 .child(SharedString::from(family.theme_name(entry_dark)))
                         })
@@ -432,7 +434,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .items_end()
-                .gap(px(SPACE_4))
+                .gap(px(space::TIGHT))
                 .child(button)
                 .into_any_element(),
         )
@@ -724,15 +726,15 @@ impl Workspace {
         if web {
             groups.push(
                 div()
-                    .mb(px(SPACE_4))
-                    .mt(px(SPACE_16))
+                    .mb(px(space::LABEL))
+                    .mt(px(space::GROUPS))
                     .h(px(36.0))
-                    .px(px(SPACE_12))
+                    .px(px(inset::PANEL))
                     .rounded(ui::radius(ui::Component::Control))
                     .bg(tokens.panel)
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(ui::icon_sized(
@@ -936,7 +938,7 @@ impl Workspace {
             tokens,
             tr!("settings.language"),
             vec![div()
-                .pt(px(SPACE_4))
+                .pt(px(space::LABEL))
                 .child(self.language_picker(tokens, 616.0, 400.0, cx))
                 .into_any_element()],
         )])
@@ -947,12 +949,9 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_12))
+            .gap(px(space::ROWS))
             .child(self.about_header(tokens))
-            .children(
-                self.about_updates(tokens, cx)
-                    .map(|u| div().mx(px(-28.0)).child(u)),
-            )
+            .children(self.about_updates(tokens, cx))
             .child(self.about_details(tokens))
             .child(self.about_links(tokens, cx))
             .into_any_element()

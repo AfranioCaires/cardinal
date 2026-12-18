@@ -2,7 +2,7 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, SharedString, Styled};
 use gpui_kit_assets::IconName;
 
-use crate::theme::tokens::{SPACE_10, SPACE_12};
+use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::ui::{self, Component, Control, Kind, Region, TextRole, TextRoleExt as _};
 use crate::update::State;
@@ -81,7 +81,7 @@ impl Workspace {
                     Kind::Quiet,
                 )
                 .h(ui::height(Control::Button))
-                .px(px(SPACE_12))
+                .px(px(inset::BUTTON))
                 .on_click(cx.listener(|this, _, _, cx| this.check_updates(true, cx)))
                 .into_any_element(),
             ),
@@ -93,7 +93,7 @@ impl Workspace {
                     Kind::Primary,
                 )
                 .h(ui::height(Control::Button))
-                .px(px(SPACE_12))
+                .px(px(inset::BUTTON))
                 .on_click(cx.listener(|this, _, _, cx| this.download_update(cx)))
                 .into_any_element(),
             ),
@@ -105,7 +105,7 @@ impl Workspace {
                     Kind::Primary,
                 )
                 .h(ui::height(Control::Button))
-                .px(px(SPACE_12))
+                .px(px(inset::BUTTON))
                 .on_click(cx.listener(|this, _, window, cx| this.install_update(window, cx)))
                 .into_any_element(),
             ),
@@ -118,19 +118,19 @@ impl Workspace {
             _ => None,
         };
         div()
-            .p(px(SPACE_12))
+            .p(px(inset::PANEL))
             .rounded(ui::radius(Component::Control))
             .bg(tokens.panel)
             .border_1()
             .border_color(tokens.hairline)
             .flex()
             .flex_col()
-            .gap(px(SPACE_10))
+            .gap(px(space::ROWS))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_10))
+                    .gap(px(space::RELATED))
                     .child(ui::icon_sized(icon, color, Region::Dialog))
                     .child(
                         div()

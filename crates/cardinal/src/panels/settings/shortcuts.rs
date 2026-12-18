@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_12, SPACE_20, SPACE_24, SPACE_4, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::text::fold;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, Styled};
@@ -89,8 +89,7 @@ impl Workspace {
                             .flex_col()
                             .child(
                                 div()
-                                    .pt(px(SPACE_20))
-                                    .pb(px(SPACE_4))
+                                    .pb(px(space::LABEL))
                                     .text_size(ui::text_size(ui::TextRole::Body))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(area),
@@ -105,7 +104,7 @@ impl Workspace {
                                     .border_color(tokens.hairline)
                                     .text_size(ui::text_size(ui::TextRole::Body))
                                     .child(label)
-                                    .child(div().flex().gap(px(SPACE_4)).children(
+                                    .child(div().flex().gap(px(space::TIGHT)).children(
                                         keys.split(' ').map(|key| ui::keycap(tokens, key)),
                                     ))
                             }))
@@ -119,7 +118,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(
-                div().px(px(SPACE_24)).pb(px(SPACE_4)).child(
+                div().px(px(inset::DIALOG)).pb(px(space::ROWS)).child(
                     ui::input(&self.panes.shortcut_search)
                         .prefix(ui::icon_sized(
                             IconName::Search,
@@ -135,18 +134,21 @@ impl Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scrollbar()
-                    .px(px(SPACE_24))
-                    .pb(px(SPACE_12))
+                    .px(px(inset::DIALOG))
+                    .pb(px(space::ROWS))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::SECTIONS))
                     .children(rows),
             )
             .child(
                 div()
                     .h(px(56.0))
                     .flex_none()
-                    .px(px(SPACE_24))
+                    .px(px(inset::DIALOG))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .border_t_1()
                     .border_color(tokens.hairline)
                     .text_size(ui::text_size(ui::TextRole::Control))

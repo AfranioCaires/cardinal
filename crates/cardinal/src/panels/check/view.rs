@@ -1,6 +1,6 @@
 //! Drawing helpers for the Check panel: severity colors, section headings and the [`FdReport`] view.
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 
 pub(super) fn severity_color(tokens: &Tokens, severity: Severity) -> gpui::Rgba {
@@ -29,8 +29,8 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     };
     let sub_heading = |text: &'static str| {
         div()
-            .pt(px(SPACE_12))
-            .pb(px(SPACE_4))
+            .pt(px(space::ROWS))
+            .pb(px(space::LABEL))
             .text_size(ui::text_size(ui::TextRole::Chip))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tokens.text_muted)
@@ -45,14 +45,14 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
         .join(tr!("check.or_sep"));
     out.push(
         div()
-            .pt(px(SPACE_10))
+            .pt(px(space::ROWS))
             .flex()
             .items_center()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(
                 div()
-                    .px(px(SPACE_6))
-                    .py(px(SPACE_2))
+                    .px(px(inset::CONTROL))
+                    .py(px(inset::ICON))
                     .rounded(ui::radius(ui::Component::Chip))
                     .bg(tokens.recessed)
                     .text_color(tokens.text_muted)
@@ -66,7 +66,7 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     if fd_report.problems.is_empty() {
         out.push(
             small(tr!("check.no_violations").into(), tokens.success)
-                .pt(px(SPACE_8))
+                .pt(px(space::RELATED))
                 .into_any_element(),
         );
         return out;
@@ -75,8 +75,8 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     for problem in &fd_report.problems {
         out.push(
             div()
-                .mb(px(SPACE_8))
-                .p(px(SPACE_8))
+                .mb(px(space::RELATED))
+                .p(px(inset::CONTROL))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .border_1()
                 .border_color(tokens.hairline)
@@ -126,7 +126,7 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
     }
     out.push(
         small(tr!("check.underlined_key").into(), tokens.text_faint)
-            .pt(px(SPACE_2))
+            .pt(px(space::LABEL))
             .into_any_element(),
     );
     out

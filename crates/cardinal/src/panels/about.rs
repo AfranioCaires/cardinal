@@ -5,7 +5,7 @@ use gpui::{
 use gpui_kit_assets::IconName;
 
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::ui::{self, Component, Control, Kind, Region, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
@@ -66,7 +66,7 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .child(
                 div()
                     .size(px(MARK_BOX))
@@ -86,19 +86,19 @@ impl Workspace {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_4))
+                    .gap(px(space::TIGHT))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_8))
+                            .gap(px(space::RELATED))
                             .child(div().text_role(TextRole::Heading).child(NAME))
                             .child(
                                 div()
                                     .h(ui::height(Control::Chip))
                                     .flex()
                                     .items_center()
-                                    .px(px(SPACE_6))
+                                    .px(px(inset::CONTROL))
                                     .rounded(ui::radius(Component::Chip))
                                     .bg(tokens.recessed)
                                     .text_color(tokens.text_muted)
@@ -119,9 +119,9 @@ impl Workspace {
     pub(crate) fn about_details(&self, tokens: &Tokens) -> gpui::Div {
         let row = |label: &'static str, value: String| {
             div()
-                .py(px(SPACE_8))
+                .py(px(inset::CONTROL))
                 .flex()
-                .gap(px(SPACE_12))
+                .gap(px(space::ROWS))
                 .text_role(TextRole::Body)
                 .border_t_1()
                 .border_color(tokens.hairline)
@@ -167,7 +167,7 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(
                 ui::dialog::action(tokens, "about-copy", tr!("about.copy_version"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| {

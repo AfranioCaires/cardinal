@@ -1,6 +1,6 @@
 //! The normalization section of the Check panel and the actions behind its buttons.
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_6, SPACE_8};
+use crate::theme::tokens::space;
 use crate::ui;
 
 impl Workspace {
@@ -15,10 +15,14 @@ impl Workspace {
             .first()
             .filter(|_| doc.selection.len() == 1)
             .and_then(|id| fds_of_table(&doc.diagram, *id));
-        let mut buttons = div().pt(px(SPACE_6)).flex().gap(px(SPACE_6)).child(
-            ui::button(tokens, "fd-run", tr!("check.analyze"), Kind::Primary)
-                .on_click(cx.listener(|this, _, _, cx| this.run_fds(cx))),
-        );
+        let mut buttons = div()
+            .pt(px(space::LABEL))
+            .flex()
+            .gap(px(space::RELATED))
+            .child(
+                ui::button(tokens, "fd-run", tr!("check.analyze"), Kind::Primary)
+                    .on_click(cx.listener(|this, _, _, cx| this.run_fds(cx))),
+            );
         if table.is_some() {
             buttons = buttons.child(
                 ui::button(tokens, "fd-fill", tr!("check.use_selected"), Kind::Quiet)
@@ -39,7 +43,7 @@ impl Workspace {
             Some(Err(error)) => {
                 out.push(
                     div()
-                        .pt(px(SPACE_8))
+                        .pt(px(space::RELATED))
                         .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.danger)
                         .child(SharedString::from(error.clone()))
@@ -58,7 +62,7 @@ impl Workspace {
             let label = tr!("check.apply_to", name = element.text, count = rels.len());
             out.push(
                 div()
-                    .pt(px(SPACE_10))
+                    .pt(px(space::ROWS))
                     .child(
                         ui::button(tokens, "fd-apply", SharedString::from(label), Kind::Primary)
                             .on_click(cx.listener(|this, _, _, cx| this.apply_fds(cx))),
