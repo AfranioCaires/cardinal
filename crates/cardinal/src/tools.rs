@@ -223,37 +223,6 @@ impl Tool {
         }
     }
 
-    /// Localized one-line instruction shown in the status bar while the tool is active.
-    pub fn hint(self) -> &'static str {
-        match self {
-            Tool::Select => tr!("tools.hint.select"),
-            Tool::Hand => tr!("tools.hint.hand"),
-            Tool::Entity => tr!("tools.hint.entity"),
-            Tool::Relationship => tr!("tools.hint.relationship"),
-            Tool::Attribute | Tool::Identifier => {
-                tr!("tools.hint.attribute")
-            }
-            Tool::Associative => tr!("tools.hint.associative"),
-            Tool::Specialization => tr!("tools.hint.specialization"),
-            Tool::Union => tr!("tools.hint.union"),
-            Tool::Link => {
-                tr!("tools.hint.link")
-            }
-            Tool::Text => tr!("tools.hint.text"),
-            Tool::FreeText => tr!("tools.hint.free_text"),
-            Tool::Table => tr!("tools.hint.table"),
-            Tool::Collection => tr!("tools.hint.collection"),
-            Tool::Field | Tool::KeyField => tr!("tools.hint.field"),
-            Tool::Shape(_) => tr!("tools.hint.shape"),
-            Tool::Comment => tr!("tools.hint.comment"),
-            Tool::Pen => tr!("tools.hint.pen"),
-            Tool::Eraser => tr!("tools.hint.eraser"),
-            Tool::Lasso => tr!("tools.hint.lasso"),
-            Tool::Arrow => tr!("tools.hint.arrow"),
-            Tool::Line => tr!("tools.hint.line"),
-        }
-    }
-
     /// Finds the tool of diagram kind `kind` whose shortcut is `key`, ignoring case. Returns `None` if no tool matches.
     pub fn from_key(kind: DiagramKind, key: &str) -> Option<Tool> {
         Self::for_kind(kind)

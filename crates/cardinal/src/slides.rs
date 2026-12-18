@@ -222,7 +222,7 @@ impl Workspace {
         edit::add_slide(&mut presentation, 0, SlideLayout::Title);
         doc.add_presentation(presentation);
         self.slides_reset();
-        self.say(tr!("slides.added"), Tone::Info);
+        self.say(crate::workspace::said!(tr!("slides.added")), Tone::Info);
         self.after_switch(cx);
     }
 
@@ -243,7 +243,7 @@ impl Workspace {
         };
         let project = doc.project_ref();
         if project.models.len() + project.papers.len() + project.presentations.len() < 2 {
-            self.say(tr!("paper.last"), Tone::Info);
+            self.say(crate::workspace::said!(tr!("paper.last")), Tone::Info);
             cx.notify();
             return;
         }
@@ -265,7 +265,10 @@ impl Workspace {
                     doc.remove_presentation(&id);
                 }
                 this.slides_reset();
-                this.say(tr!("shell.model_removed", name = name), Tone::Ok);
+                this.say(
+                    crate::workspace::said!(tr!("shell.model_removed", name = name)),
+                    Tone::Ok,
+                );
                 this.after_switch(cx);
             },
         );

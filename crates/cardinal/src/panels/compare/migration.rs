@@ -114,7 +114,10 @@ impl Workspace {
                 .when(empty, |b| b.opacity(0.45))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                    this.say(tr!("compare.migration_copied"), Tone::Ok);
+                    this.say(
+                        crate::workspace::said!(tr!("compare.migration_copied")),
+                        Tone::Ok,
+                    );
                     cx.notify();
                 })),
             )
@@ -193,10 +196,14 @@ impl Workspace {
             cx,
             move |this, path, cx| {
                 match crate::io::write_file(&path, text.as_bytes()) {
-                    Ok(()) => this.say(tr!("sql_panel.saved_to", path = path.display()), Tone::Ok),
-                    Err(error) => {
-                        this.say(tr!("sql_panel.save_failed", error = error), Tone::Error)
-                    }
+                    Ok(()) => this.say(
+                        crate::workspace::said!(tr!("sql_panel.saved_to", path = path.display())),
+                        Tone::Ok,
+                    ),
+                    Err(error) => this.say(
+                        crate::workspace::said!(tr!("sql_panel.save_failed", error = error)),
+                        Tone::Error,
+                    ),
                 }
                 cx.notify();
             },

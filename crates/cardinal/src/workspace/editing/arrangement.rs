@@ -24,7 +24,10 @@ impl Workspace {
                 organize_part(diagram, &sel)
             });
             self.inspector.invalidate();
-            self.say(tr!("workspace.arranged_selection"), Tone::Ok);
+            self.say(
+                crate::workspace::said!(tr!("workspace.arranged_selection")),
+                Tone::Ok,
+            );
             cx.notify();
             return;
         }
@@ -35,7 +38,7 @@ impl Workspace {
             cardinal_layout::arrange(diagram, &opts)
         });
         self.inspector.invalidate();
-        self.say(tr!("workspace.arranged"), Tone::Ok);
+        self.say(crate::workspace::said!(tr!("workspace.arranged")), Tone::Ok);
         self.zoom_fit(cx);
     }
 
@@ -52,7 +55,10 @@ impl Workspace {
             .collect();
         if shapes.len() < how.needs() {
             let needed = how.needs();
-            self.say(tr!("workspace.select_n_shapes", n = needed), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("workspace.select_n_shapes", n = needed)),
+                Tone::Info,
+            );
             cx.notify();
             return;
         }

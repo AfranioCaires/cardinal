@@ -52,7 +52,10 @@ impl Workspace {
             }
         }
         if let Some(name) = deleted.into_iter().next() {
-            self.say(tr!("workspace.file_deleted", name = name), Tone::Error);
+            self.say(
+                crate::workspace::said!(tr!("workspace.file_deleted", name = name)),
+                Tone::Error,
+            );
             cx.notify();
         }
         if settled.iter().any(|id| Some(*id) == active_id) {
@@ -154,7 +157,10 @@ impl Workspace {
                 }
                 if changed {
                     self.inspector.invalidate();
-                    self.say(tr!("workspace.reloaded", name = name), Tone::Info);
+                    self.say(
+                        crate::workspace::said!(tr!("workspace.reloaded", name = name)),
+                        Tone::Info,
+                    );
                 }
             }
             Err(error) => {
@@ -194,12 +200,15 @@ impl Workspace {
                     }
                 }
                 if let Some(error) = failure {
-                    self.say(tr!("workspace.merge_failed", error = error), Tone::Error);
+                    self.say(
+                        crate::workspace::said!(tr!("workspace.merge_failed", error = error)),
+                        Tone::Error,
+                    );
                 }
                 if let Some(count) = outcome {
                     self.inspector.invalidate();
                     if count == 0 {
-                        self.say(tr!("workspace.merged"), Tone::Info);
+                        self.say(crate::workspace::said!(tr!("workspace.merged")), Tone::Info);
                     }
                 }
             }
@@ -221,7 +230,10 @@ impl Workspace {
             .doc_mut()
             .and_then(|doc| doc.take_disk_side(tr!("workspace.use_disk_step")).err());
         if let Some(error) = failure {
-            self.say(tr!("workspace.merge_failed", error = error), Tone::Error);
+            self.say(
+                crate::workspace::said!(tr!("workspace.merge_failed", error = error)),
+                Tone::Error,
+            );
         }
         self.inspector.invalidate();
         cx.notify();

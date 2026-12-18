@@ -241,7 +241,10 @@ impl Workspace {
             if let Some(kind) = kind {
                 self.settings.push_recent(&path, false, kind);
             }
-            self.say(tr!("workspace.saved_to", path = path.display()), Tone::Ok);
+            self.say(
+                crate::workspace::said!(tr!("workspace.saved_to", path = path.display())),
+                Tone::Ok,
+            );
         }
         for after in after_ready {
             after(self, cx);

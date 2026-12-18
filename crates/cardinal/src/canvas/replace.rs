@@ -121,8 +121,14 @@ impl Workspace {
         }
         self.inspector.invalidate();
         match total {
-            0 => self.say(tr!("canvas.replace_none"), Tone::Info),
-            n => self.say(tr_n!("canvas.replaced_n", n), Tone::Ok),
+            0 => self.say(
+                crate::workspace::said!(tr!("canvas.replace_none")),
+                Tone::Info,
+            ),
+            n => self.say(
+                crate::workspace::said!(tr_n!("canvas.replaced_n", n)),
+                Tone::Ok,
+            ),
         }
         self.after_replace(cx);
     }

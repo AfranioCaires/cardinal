@@ -72,7 +72,7 @@ impl Workspace {
                 self.panes.dsl_errors.clear();
                 self.inspector.invalidate();
                 self.sync_dsl(true, window, cx);
-                self.say(tr!("text_panel.applied"), Tone::Ok);
+                self.say(crate::workspace::said!(tr!("text_panel.applied")), Tone::Ok);
             }
             Err(errors) => {
                 self.panes.dsl_errors = errors.iter().map(ToString::to_string).collect();

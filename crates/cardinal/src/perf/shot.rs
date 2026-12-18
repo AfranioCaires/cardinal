@@ -234,6 +234,7 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
     workspace.settings.project_panel = crate::io::ProjectPanel::Closed;
     workspace.onboarding = None;
     workspace.close_peek(cx);
+    workspace.status = None;
     cx.notify();
 }
 
@@ -800,7 +801,7 @@ fn shots(name: &str) -> Vec<Shot> {
         "unsupported" => vec![shot("unsupported", |ws, _, cx| {
             ws.report_unsupported(
                 crate::panels::unsupported::Unsupported {
-                    kind: "Mermaid diagram: gantt".into(),
+                    kind: cardinal_i18n::tr!("workspace.unsupported_mermaid", name = "gantt"),
                     name: "plan".into(),
                     text: "gantt".into(),
                 },
@@ -1139,6 +1140,25 @@ fn shots(name: &str) -> Vec<Shot> {
             }),
             shot("dialog-compare", |ws, _, cx| {
                 open(ws, "Delivery", cx);
+                // A template has no file, autosave or version to compare with, so mark one and change a name after it.
+                if let Some(doc) = ws.doc_mut() {
+                    let (diagram, model) = (doc.diagram.clone(), doc.active_model.clone());
+                    doc.edit_project(|project| {
+                        let id = project.next_snapshot_id();
+                        project.snapshots.push(cardinal_core::project::Snapshot {
+                            id,
+                            model,
+                            label: format!("v{id}"),
+                            created: String::new(),
+                            diagram,
+                        });
+                    });
+                    doc.edit("rename", |diagram| {
+                        if let Some(element) = diagram.elements.first_mut() {
+                            element.text.push_str(" 2");
+                        }
+                    });
+                }
                 ws.open_compare(cx);
             }),
             shot("dialog-review", |ws, _, cx| {
@@ -1156,11 +1176,17 @@ fn shots(name: &str) -> Vec<Shot> {
         "status" => vec![
             shot("status-error", |ws, _, cx| {
                 open(ws, "Delivery", cx);
-                ws.say(cardinal_i18n::tr!("review.no_entities"), Tone::Error);
+                ws.say(
+                    crate::workspace::said!(cardinal_i18n::tr!("review.no_entities")),
+                    Tone::Error,
+                );
             }),
             shot("status-ok", |ws, _, cx| {
                 open(ws, "Delivery", cx);
-                ws.say(cardinal_i18n::tr!("review.no_entities"), Tone::Ok);
+                ws.say(
+                    crate::workspace::said!(cardinal_i18n::tr!("review.no_entities")),
+                    Tone::Ok,
+                );
             }),
         ],
         "wide-names" => vec![shot("wide-names", |ws, _, cx| {
@@ -1229,6 +1255,12 @@ pub fn start_shots(
     let hwnd = window_hwnd(window);
     let workspace = workspace.downgrade();
     let hover_at = point_from_env("CARDINAL_SHOT_HOVER");
+    // Every shot starts from the same window size and language, so one that resizes or switches language does not
+    // leak into the shots after it. CARDINAL_SHOT_SIZE ("1024,720") picks that size.
+    let base = point_from_env("CARDINAL_SHOT_SIZE")
+        .map(|at| gpui::size(at.x, at.y))
+        .unwrap_or(window.viewport_size());
+    let language = cardinal_i18n::language();
     let tabs = std::env::var("CARDINAL_SHOT_TABS")
         .ok()
         .and_then(|text| text.trim().parse::<usize>().ok())
@@ -1241,6 +1273,8 @@ pub fn start_shots(
                     let Some(workspace) = workspace.upgrade() else {
                         return false;
                     };
+                    window.resize(base);
+                    crate::ui::set_language(language);
                     workspace.update(cx, |workspace, cx| {
                         reset(workspace, window, cx);
                         set_dark(workspace, dark, window, cx);

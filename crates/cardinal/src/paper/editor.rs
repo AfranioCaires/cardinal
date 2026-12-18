@@ -383,7 +383,7 @@ impl Workspace {
                     .or_else(|| cardinal_core::model::picture::mime_of_path(&name));
                 let Some(mime) = mime else {
                     this.say(
-                        tr!("workspace.picture_unreadable"),
+                        crate::workspace::said!(tr!("workspace.picture_unreadable")),
                         crate::workspace::Tone::Error,
                     );
                     cx.notify();

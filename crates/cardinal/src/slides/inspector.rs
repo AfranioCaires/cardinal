@@ -144,7 +144,10 @@ impl Workspace {
             Field::Duration => {
                 let text = self.slides.duration_input.read(cx).value().to_string();
                 let Some(seconds) = parse_clock(&text) else {
-                    self.say(tr!("slides.bad_duration"), Tone::Error);
+                    self.say(
+                        crate::workspace::said!(tr!("slides.bad_duration")),
+                        Tone::Error,
+                    );
                     self.slides.synced = None;
                     cx.notify();
                     return;
@@ -213,7 +216,7 @@ impl Workspace {
             Vec::new()
         };
         if by_layer && steps.is_empty() {
-            self.say(tr!("slides.no_layers"), Tone::Info);
+            self.say(crate::workspace::said!(tr!("slides.no_layers")), Tone::Info);
             cx.notify();
             return;
         }

@@ -91,7 +91,10 @@ impl Workspace {
         if let Some(page) = linked_page(&link) {
             match model_for(doc, page) {
                 Some(model) => self.switch_model(&model, cx),
-                None => self.say(tr!("canvas.link_missing_diagram"), Tone::Error),
+                None => self.say(
+                    crate::workspace::said!(tr!("canvas.link_missing_diagram")),
+                    Tone::Error,
+                ),
             }
             return;
         }

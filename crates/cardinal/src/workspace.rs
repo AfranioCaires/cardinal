@@ -57,12 +57,66 @@ use crate::tools::Tool;
 use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-/// Severity of a status-bar message; errors stay visible until replaced.
+/// Severity of a status-bar message.
 pub enum Tone {
     Info,
     Ok,
     Error,
 }
+
+/// How long a status message stays: errors a while longer, so one that came while the user looked away is still read.
+pub const STATUS_TTL: std::time::Duration = std::time::Duration::from_secs(8);
+pub const STATUS_ERROR_TTL: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// A status-bar message. One made with [`said!`] is translated again each time it is shown, so it follows a change
+/// of language; plain text, such as an error from another crate, is shown only in the language it was set in.
+#[derive(Clone)]
+pub enum Said {
+    Live(std::rc::Rc<dyn Fn() -> String>),
+    Text {
+        text: String,
+        language: &'static str,
+    },
+}
+
+impl Said {
+    pub fn live(text: impl Fn() -> String + 'static) -> Said {
+        Said::Live(std::rc::Rc::new(text))
+    }
+
+    /// The message in the current language, or `None` for plain text set in another one.
+    pub fn text(&self) -> Option<String> {
+        match self {
+            Said::Live(text) => Some(text()),
+            Said::Text { text, language } => {
+                (*language == cardinal_i18n::language()).then(|| text.clone())
+            }
+        }
+    }
+}
+
+impl From<String> for Said {
+    fn from(text: String) -> Said {
+        Said::Text {
+            text,
+            language: cardinal_i18n::language(),
+        }
+    }
+}
+
+impl From<&str> for Said {
+    fn from(text: &str) -> Said {
+        Said::from(text.to_string())
+    }
+}
+
+/// A [`Said`] that runs its `tr!` again each time it is shown: `said!(tr!("key", name = value))`.
+macro_rules! said {
+    ($text:expr) => {
+        $crate::workspace::Said::live(move || ::std::string::String::from($text))
+    };
+}
+pub(crate) use said;
 
 #[derive(Clone, Debug)]
 /// The mouse gesture in progress on the canvas.
@@ -226,7 +280,7 @@ pub struct Workspace {
     /// The last validation behind the canvas's model-check badge.
     pub(crate) lint_cache: std::cell::RefCell<crate::panels::check::LintCache>,
     /// Message in the status bar, its tone and when it was set.
-    pub status: Option<(String, Tone, Instant)>,
+    pub status: Option<(Said, Tone, Instant)>,
     pub settings: Settings,
     pub inspector: Inspector,
     pub palette: Option<PaletteState>,
@@ -265,6 +319,8 @@ pub struct Workspace {
     pub item_menu_target: Option<cardinal_core::project::ModelId>,
     /// Whether the window was narrower than [`NARROW_W`] at the last render; read by handlers that have no window.
     pub narrow: std::cell::Cell<bool>,
+    /// The window width at the last render, for layouts computed by handlers that have no window.
+    pub viewport_w: std::cell::Cell<f32>,
     /// Whether the side area was already folded away for this session because the window is narrow.
     pub narrow_folded: bool,
     /// True while a window being moved would drop its tabs into this one; the tab strip shows it.
@@ -372,8 +428,10 @@ impl Render for Workspace {
             self.cancel_drag(window, cx);
         }
         let tokens = self.tokens();
-        let narrow = f32::from(window.viewport_size().width) < NARROW_W;
+        let viewport_w = f32::from(window.viewport_size().width);
+        let narrow = viewport_w < NARROW_W;
         self.narrow.set(narrow);
+        self.viewport_w.set(viewport_w);
         if narrow && !self.narrow_folded {
             self.narrow_folded = true;
             self.settings.side_hidden = true;
@@ -628,6 +686,7 @@ impl Workspace {
             tab_scroll: (gpui::ScrollHandle::new(), None),
             item_menu_target: None,
             narrow: std::cell::Cell::new(false),
+            viewport_w: std::cell::Cell::new(0.0),
             narrow_folded: false,
             pins: Default::default(),
             sprout_menu: None,
@@ -783,8 +842,22 @@ impl Workspace {
     }
 
     /// Shows `msg` in the status bar.
-    pub fn say(&mut self, msg: impl Into<String>, tone: Tone) {
+    pub fn say(&mut self, msg: impl Into<Said>, tone: Tone) {
         self.status = Some((msg.into(), tone, Instant::now()));
+    }
+
+    /// The status message to show now: none once it has expired, or when it is plain text in another language.
+    pub fn status_shown(&self) -> Option<(String, Tone)> {
+        let (said, tone, at) = self.status.as_ref()?;
+        let ttl = if *tone == Tone::Error {
+            STATUS_ERROR_TTL
+        } else {
+            STATUS_TTL
+        };
+        if at.elapsed() >= ttl {
+            return None;
+        }
+        Some((said.text()?, *tone))
     }
 }
 
@@ -1065,5 +1138,49 @@ mod tests {
                 && !this.minimap_drag
                 && this.tab_drag.is_none())
         );
+    }
+
+    #[test]
+    fn a_said_message_is_drawn_afresh_and_plain_text_only_in_its_language() {
+        let shown = std::rc::Rc::new(std::cell::Cell::new(0));
+        let live = {
+            let shown = shown.clone();
+            Said::live(move || {
+                shown.set(shown.get() + 1);
+                format!("drawn {}", shown.get())
+            })
+        };
+        assert_eq!(live.text().as_deref(), Some("drawn 1"));
+        assert_eq!(live.text().as_deref(), Some("drawn 2"));
+        let here = Said::from("saved");
+        assert_eq!(here.text().as_deref(), Some("saved"));
+        let elsewhere = Said::Text {
+            text: "salvo".into(),
+            language: "xx",
+        };
+        assert_eq!(elsewhere.text(), None);
+    }
+
+    #[gpui::test]
+    fn status_messages_expire_and_errors_stay_a_while_longer(cx: &mut gpui::TestAppContext) {
+        use crate::shell::modal::tests::window;
+        let (cx, workspace) = window(cx);
+        let ago = |seconds| Instant::now() - std::time::Duration::from_secs(seconds);
+        workspace.update(cx, |this, _| {
+            this.status = Some((Said::from("done"), Tone::Ok, ago(2)));
+            assert_eq!(
+                this.status_shown().map(|(text, _)| text).as_deref(),
+                Some("done")
+            );
+            this.status = Some((Said::from("done"), Tone::Ok, ago(9)));
+            assert!(this.status_shown().is_none());
+            this.status = Some((Said::from("failed"), Tone::Error, ago(9)));
+            assert_eq!(
+                this.status_shown().map(|(text, _)| text).as_deref(),
+                Some("failed")
+            );
+            this.status = Some((Said::from("failed"), Tone::Error, ago(21)));
+            assert!(this.status_shown().is_none());
+        });
     }
 }

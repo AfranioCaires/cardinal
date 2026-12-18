@@ -326,7 +326,10 @@ impl Workspace {
             Cmd::RevealFile(path) => crate::io::reveal(&path),
             Cmd::CopyPath(path) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.display().to_string()));
-                self.say(tr!("workspace.path_copied"), crate::workspace::Tone::Ok);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.path_copied")),
+                    crate::workspace::Tone::Ok,
+                );
                 cx.notify();
             }
             Cmd::ForgetRecent(path) => {

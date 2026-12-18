@@ -32,9 +32,15 @@ impl Workspace {
                 doc.field = None;
             }
             self.delete_selection(cx);
-            self.say(tr_n!("workspace.cut_n", count), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr_n!("workspace.cut_n", count)),
+                Tone::Info,
+            );
         } else {
-            self.say(tr_n!("workspace.copied_n", count), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr_n!("workspace.copied_n", count)),
+                Tone::Info,
+            );
         }
         cx.notify();
     }
@@ -66,7 +72,10 @@ impl Workspace {
                         return;
                     }
                     let Some(text) = text.or_else(|| this.clipboard_cache.clone()) else {
-                        this.say(tr!("workspace.clipboard_empty"), Tone::Info);
+                        this.say(
+                            crate::workspace::said!(tr!("workspace.clipboard_empty")),
+                            Tone::Info,
+                        );
                         cx.notify();
                         return;
                     };
@@ -102,13 +111,16 @@ impl Workspace {
                     cardinal_layout::keep_arranged(diagram);
                 });
                 self.say(
-                    tr!("workspace.pasted_people", count = people.len()),
+                    crate::workspace::said!(tr!("workspace.pasted_people", count = people.len())),
                     Tone::Ok,
                 );
                 return;
             }
             let Some(kind) = super::imports::sniff_schema(&text) else {
-                self.say(tr!("workspace.clipboard_nothing"), Tone::Info);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.clipboard_nothing")),
+                    Tone::Info,
+                );
                 cx.notify();
                 return;
             };
@@ -136,7 +148,10 @@ impl Workspace {
                     .map(ToString::to_string)
                     .collect::<Vec<_>>();
                 self.say(
-                    tr!("workspace.import_failed", error = error.join("; ")),
+                    crate::workspace::said!(tr!(
+                        "workspace.import_failed",
+                        error = error.join("; ")
+                    )),
                     Tone::Error,
                 );
                 cx.notify();
@@ -157,7 +172,10 @@ impl Workspace {
         let pages = match cardinal_drawio::read(text) {
             Ok(pages) => pages,
             Err(error) => {
-                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                );
                 cx.notify();
                 return;
             }
@@ -171,7 +189,10 @@ impl Workspace {
                     doc.dirty = true;
                     self.add_doc(doc, cx);
                 }
-                Err(error) => self.say(tr!("workspace.import_failed", error = error), Tone::Error),
+                Err(error) => self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                ),
             }
             cx.notify();
             return;
@@ -190,7 +211,10 @@ impl Workspace {
                     doc.dirty = true;
                     self.add_doc(doc, cx);
                 }
-                Err(error) => self.say(tr!("workspace.import_failed", error = error), Tone::Error),
+                Err(error) => self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                ),
             }
             cx.notify();
             return;
@@ -198,7 +222,10 @@ impl Workspace {
         match cardinal_excalidraw::read(text) {
             Ok(scene) => self.paste_elements(scene.diagram.elements, offset, cx),
             Err(error) => {
-                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                );
                 cx.notify();
             }
         }
@@ -219,7 +246,10 @@ impl Workspace {
             1,
         );
         cx.write_to_clipboard(ClipboardItem::new_string(scene));
-        self.say(tr_n!("workspace.copied_excalidraw_n", count), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr_n!("workspace.copied_excalidraw_n", count)),
+            Tone::Info,
+        );
         cx.notify();
     }
 
@@ -235,7 +265,10 @@ impl Workspace {
         let part = crate::render::services::drawio_ready(&part);
         let xml = cardinal_drawio::write(&[(part.name.as_str(), &part)]);
         cx.write_to_clipboard(ClipboardItem::new_string(xml));
-        self.say(tr_n!("workspace.copied_drawio_n", count), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr_n!("workspace.copied_drawio_n", count)),
+            Tone::Info,
+        );
         cx.notify();
     }
 

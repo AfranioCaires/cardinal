@@ -46,7 +46,7 @@ impl Workspace {
         let number = doc.models().iter().filter(|m| m.1 == kind).count() + 1;
         doc.add_model(Diagram::new(kind, format!("{}_{number}", kind.label())));
         self.say(
-            tr!("shell.model_added", kind = kind.label().to_lowercase()),
+            crate::workspace::said!(tr!("shell.model_added", kind = kind.label().to_lowercase())),
             Tone::Info,
         );
         self.after_switch(cx);
@@ -65,7 +65,7 @@ impl Workspace {
         }
         let Some(doc) = self.doc() else { return };
         if doc.models().len() < 2 {
-            self.say(tr!("shell.model_last"), Tone::Info);
+            self.say(crate::workspace::said!(tr!("shell.model_last")), Tone::Info);
             cx.notify();
             return;
         }
@@ -92,7 +92,10 @@ impl Workspace {
                 if let Some(doc) = this.doc_mut() {
                     doc.remove_model(&id);
                 }
-                this.say(tr!("shell.model_removed", name = name), Tone::Ok);
+                this.say(
+                    crate::workspace::said!(tr!("shell.model_removed", name = name)),
+                    Tone::Ok,
+                );
                 this.after_switch(cx);
             },
         );

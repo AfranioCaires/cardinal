@@ -40,7 +40,7 @@ impl Workspace {
         }
         doc.select(vec![id]);
         self.cropping = Some(id);
-        self.say(tr!("canvas.crop_hint"), Tone::Info);
+        self.say(crate::workspace::said!(tr!("canvas.crop_hint")), Tone::Info);
         self.inspector.invalidate();
         cx.notify();
         true

@@ -14,7 +14,10 @@ impl Workspace {
         }
         doc.edit(tr!("workspace.edit.lock"), |d| set_locked(d, &ids, true));
         doc.select(Vec::new());
-        self.say(tr_n!("workspace.locked_n", ids.len()), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr_n!("workspace.locked_n", ids.len())),
+            Tone::Info,
+        );
         self.inspector.invalidate();
         cx.notify();
     }
@@ -37,7 +40,10 @@ impl Workspace {
         }
         doc.edit(tr!("workspace.edit.unlock"), |d| set_locked(d, &ids, false));
         doc.select(ids.clone());
-        self.say(tr_n!("workspace.unlocked_n", ids.len()), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr_n!("workspace.unlocked_n", ids.len())),
+            Tone::Info,
+        );
         self.inspector.invalidate();
         cx.notify();
     }

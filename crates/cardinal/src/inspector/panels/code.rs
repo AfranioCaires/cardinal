@@ -51,7 +51,10 @@ impl Workspace {
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
-            this.say(tr!("inspector.code_copied"), Tone::Ok);
+            this.say(
+                crate::workspace::said!(tr!("inspector.code_copied")),
+                Tone::Ok,
+            );
             cx.notify();
         }))
         .into_any_element();

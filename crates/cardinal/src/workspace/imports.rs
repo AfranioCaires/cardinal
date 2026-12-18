@@ -304,7 +304,11 @@ impl Workspace {
                 Ok(text) => texts.push((name, text)),
                 Err(error) => {
                     self.say(
-                        tr!("workspace.read_failed", name = name, error = error),
+                        crate::workspace::said!(tr!(
+                            "workspace.read_failed",
+                            name = name,
+                            error = error
+                        )),
                         Tone::Error,
                     );
                     cx.notify();
@@ -353,7 +357,10 @@ impl Workspace {
         match result.map(arranged) {
             Ok(imp) => self.open_imported(imp, name, cx),
             Err(error) => {
-                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                );
                 cx.notify();
             }
         }
@@ -371,8 +378,13 @@ impl Workspace {
         let mut text = match String::from_utf8(bytes) {
             Ok(text) => text,
             Err(error) => {
+                let name = name.to_string();
                 self.say(
-                    tr!("workspace.read_failed", name = name, error = error),
+                    crate::workspace::said!(tr!(
+                        "workspace.read_failed",
+                        name = name,
+                        error = error
+                    )),
                     Tone::Error,
                 );
                 cx.notify();
@@ -446,7 +458,10 @@ impl Workspace {
                 }
             }
             Err(error) => {
-                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                );
                 cx.notify();
             }
         }
@@ -488,7 +503,10 @@ impl Workspace {
             let imp = match mermaid_import(block) {
                 Ok(imp) => imp,
                 Err(error) => {
-                    self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                    self.say(
+                        crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                        Tone::Error,
+                    );
                     continue;
                 }
             };
@@ -567,7 +585,10 @@ impl Workspace {
         self.finish_recorded_move();
         let Some(doc) = self.doc_mut() else { return };
         if doc.diagram.kind != DiagramKind::Logical {
-            self.say(tr!("workspace.suggest_needs_logical"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("workspace.suggest_needs_logical")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         }
@@ -582,7 +603,10 @@ impl Workspace {
         }
         doc.add_model(diagram);
         doc.needs_fit = true;
-        self.say(tr!("workspace.suggested"), Tone::Ok);
+        self.say(
+            crate::workspace::said!(tr!("workspace.suggested")),
+            Tone::Ok,
+        );
         self.after_switch(cx);
     }
 }

@@ -211,7 +211,10 @@ impl Workspace {
         let project = doc.project();
         let (doc_id, paper_id) = (doc.id, paper.id.clone());
         let Some(markup) = self.pdf_markup(paper, &project) else {
-            self.say(tr!("paper.no_aesthetic"), Tone::Error);
+            self.say(
+                crate::workspace::said!(tr!("paper.no_aesthetic")),
+                Tone::Error,
+            );
             cx.notify();
             return;
         };
@@ -269,12 +272,21 @@ impl Workspace {
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.paper() else { return };
         let Some(bytes) = paper_bytes(&doc.project(), paper, format) else {
-            self.say(tr!("paper.no_aesthetic"), Tone::Error);
+            self.say(
+                crate::workspace::said!(tr!("paper.no_aesthetic")),
+                Tone::Error,
+            );
             cx.notify();
             return;
         };
         match crate::io::write_file(path, &bytes) {
-            Ok(()) => self.say(tr!("paper.export.done", path = path.display()), Tone::Ok),
+            Ok(()) => {
+                let path = path.display().to_string();
+                self.say(
+                    crate::workspace::said!(tr!("paper.export.done", path = path)),
+                    Tone::Ok,
+                )
+            }
             Err(error) => self.say(format!("{error:#}"), Tone::Error),
         }
         cx.notify();

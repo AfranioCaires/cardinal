@@ -302,7 +302,10 @@ impl Workspace {
             })
             .unwrap_or_default();
         if made.is_empty() {
-            self.say(tr!("inspector.attr_needs_owner"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("inspector.attr_needs_owner")),
+                Tone::Info,
+            );
         }
         st.update(cx, |s, cx| s.set_value("", window, cx));
         self.inspector.invalidate();

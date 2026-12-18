@@ -50,7 +50,10 @@ impl Workspace {
             })
             .collect();
         if ids.is_empty() {
-            self.say(tr!("workspace.rotate_none"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("workspace.rotate_none")),
+                Tone::Info,
+            );
             return;
         }
         doc.edit(tr!("canvas.edit.rotate"), |diagram| {

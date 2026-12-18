@@ -44,7 +44,10 @@ impl Workspace {
             .filter_map(|(name, bytes)| read_picture(bytes, name))
             .collect();
         if read.len() < files.len() {
-            self.say(tr!("workspace.picture_unreadable"), Tone::Error);
+            self.say(
+                crate::workspace::said!(tr!("workspace.picture_unreadable")),
+                Tone::Error,
+            );
         }
         if read.is_empty() {
             cx.notify();
@@ -110,7 +113,10 @@ impl Workspace {
             if let Some(this) = this.upgrade() {
                 this.update(cx, |this, cx| {
                     let Some((pic, size)) = read_picture(&bytes, &name) else {
-                        this.say(tr!("workspace.picture_unreadable"), Tone::Error);
+                        this.say(
+                            crate::workspace::said!(tr!("workspace.picture_unreadable")),
+                            Tone::Error,
+                        );
                         cx.notify();
                         return;
                     };

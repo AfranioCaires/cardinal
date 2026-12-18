@@ -22,7 +22,10 @@ impl Workspace {
             .iter()
             .filter(|e| e.owner == Some(element_id))
             .count();
-        self.say(tr_n!("workspace.grouped_n", members), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr_n!("workspace.grouped_n", members)),
+            Tone::Info,
+        );
         self.inspector.invalidate();
         cx.notify();
     }

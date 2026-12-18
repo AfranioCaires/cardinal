@@ -4,18 +4,18 @@ use crate::ui;
 use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
-use std::time::Duration;
 
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 use gpui_component::live_region::LiveRegion;
 use gpui_component::menu::DropdownMenu as _;
 use gpui_component::status_bar::StatusBar;
 use gpui_component::Sizable;
+use gpui_kit_assets::IconName;
 
 use crate::theme::{self, Tokens, STATUS_H};
 
 impl Workspace {
-    /// Renders the bar. A status message disappears after 8 seconds, except errors, which stay until replaced.
+    /// Renders the bar. A status message disappears after [`STATUS_TTL`], an error after [`STATUS_ERROR_TTL`].
     pub(crate) fn render_status(
         &mut self,
         tokens: &Tokens,
@@ -69,16 +69,11 @@ impl Workspace {
                         .and_then(|o| doc.diagram.get(o))
                         .map(|o| tr!("shell.owner_suffix", name = o.text.trim()))
                         .unwrap_or_default();
-                    let edit = if self.settings.side_hidden {
-                        tr!("shell.enter_edits")
-                    } else {
-                        ""
-                    };
                     let what = element.kind.label();
                     if name.is_empty() || name.eq_ignore_ascii_case(what) {
-                        Some(format!("{what}{owner}{edit}"))
+                        Some(format!("{what}{owner}"))
                     } else {
-                        Some(format!("{what} {name}{owner}{edit}"))
+                        Some(format!("{what} {name}{owner}"))
                     }
                 }
                 None if count > 1 => Some(tr!("shell.selected_n", n = count)),
@@ -101,28 +96,39 @@ impl Workspace {
                 );
             }
         }
-        let shown = self
-            .status
-            .as_ref()
-            .filter(|(_, tone, at)| at.elapsed() < Duration::from_secs(8) || *tone == Tone::Error);
-        let (message, tone) = shown.map_or((String::new(), Tone::Info), |(msg, tone, _)| {
-            (msg.clone(), *tone)
-        });
+        let (message, tone) = self.status_shown().unwrap_or((String::new(), Tone::Info));
         let tone_color = match tone {
             Tone::Error => tokens.danger,
             Tone::Ok => tokens.success,
             Tone::Info => tokens.text,
+        };
+        let mark = match tone {
+            Tone::Ok => Some(IconName::Check),
+            Tone::Error => Some(IconName::TriangleAlert),
+            Tone::Info => None,
         };
         let announcement = LiveRegion::new("status-message", message.clone())
             .min_w(px(0.0))
             .text_color(tone_color)
             .truncate()
             .when(message.is_empty(), |region| region.absolute());
-        left = left.child(if tone == Tone::Error {
+        let announcement = if tone == Tone::Error {
             announcement.assertive()
         } else {
             announcement
-        });
+        };
+        left = left.child(
+            div()
+                .min_w(px(0.0))
+                .flex()
+                .items_center()
+                .gap(px(SPACE_6))
+                .children(
+                    mark.filter(|_| !message.is_empty())
+                        .map(|mark| ui::icon_sized(mark, tone_color, ui::Region::StatusBar)),
+                )
+                .child(announcement),
+        );
         #[cfg(not(target_family = "wasm"))]
         if let Some(count) = doc.and_then(|d| d.conflicts.as_ref()).map(|c| c.count) {
             let action = |id: &'static str, label: String| {

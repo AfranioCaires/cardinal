@@ -59,7 +59,10 @@ impl Workspace {
         let name = library::suggest_name(diagram, &doc.selection)
             .unwrap_or_else(|| tr!("side.library_item_n", n = number));
         let Some(item) = Item::from_selection(diagram, &doc.selection, name) else {
-            self.say(tr!("side.library_pick_first"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("side.library_pick_first")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         };
@@ -132,7 +135,10 @@ impl Workspace {
     /// Writes the library to disk, telling the user when that fails.
     fn persist_library(&mut self) {
         if let Err(error) = library::save(self.settings.space_dir(), &self.library) {
-            self.say(tr!("side.library_save_failed", error = error), Tone::Error);
+            self.say(
+                crate::workspace::said!(tr!("side.library_save_failed", error = error)),
+                Tone::Error,
+            );
         }
     }
 
@@ -201,7 +207,10 @@ impl Workspace {
         let entries = match cardinal_drawio::read_library(text) {
             Ok(read) => read,
             Err(error) => {
-                self.say(tr!("workspace.import_failed", error = error), Tone::Error);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    Tone::Error,
+                );
                 cx.notify();
                 return;
             }
@@ -222,7 +231,7 @@ impl Workspace {
         }
         self.persist_library();
         self.say(
-            cardinal_i18n::tr_n!("side.library_imported_n", added),
+            crate::workspace::said!(cardinal_i18n::tr_n!("side.library_imported_n", added)),
             Tone::Info,
         );
         cx.notify();
@@ -248,10 +257,14 @@ impl Workspace {
                     .collect();
                 let pairs: Vec<_> = ds.iter().map(|(n, d)| (*n, d)).collect();
                 match std::fs::write(&path, cardinal_drawio::write_library(&pairs)) {
-                    Ok(()) => this.say(tr!("side.library_exported"), Tone::Info),
-                    Err(error) => {
-                        this.say(tr!("workspace.export_failed", error = error), Tone::Error)
-                    }
+                    Ok(()) => this.say(
+                        crate::workspace::said!(tr!("side.library_exported")),
+                        Tone::Info,
+                    ),
+                    Err(error) => this.say(
+                        crate::workspace::said!(tr!("workspace.export_failed", error = error)),
+                        Tone::Error,
+                    ),
                 }
                 cx.notify();
             },

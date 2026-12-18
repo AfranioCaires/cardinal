@@ -205,7 +205,10 @@ impl Workspace {
             .filter(|_| doc.selection.len() == 1)
             .and_then(|id| fds_of_table(&doc.diagram, *id).map(|t| (*id, t)))
         else {
-            self.say(tr!("check.select_table"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("check.select_table")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         };

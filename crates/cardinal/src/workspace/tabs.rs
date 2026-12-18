@@ -272,7 +272,10 @@ impl Workspace {
         }
         if self.docs.len() < 2 {
             if !inside {
-                self.say(tr!("workspace.only_tab"), Tone::Info);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.only_tab")),
+                    Tone::Info,
+                );
             }
             return;
         }
@@ -323,7 +326,10 @@ impl Workspace {
         doc.autosaved_rev = 0;
         let title = doc.title();
         self.add_doc(doc, cx);
-        self.say(tr!("workspace.tab_moved", title = title), Tone::Ok);
+        self.say(
+            crate::workspace::said!(tr!("workspace.tab_moved", title = title)),
+            Tone::Ok,
+        );
     }
 
     /// Opens each dropped file, except images that hold no diagram, which are placed around `at` or the middle of

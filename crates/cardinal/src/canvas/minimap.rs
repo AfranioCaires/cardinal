@@ -166,7 +166,10 @@ impl Workspace {
         self.settings.hide_minimap = !self.settings.hide_minimap;
         self.settings.save();
         if self.settings.hide_minimap {
-            self.say(tr!("canvas.minimap_hidden"), crate::workspace::Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("canvas.minimap_hidden")),
+                crate::workspace::Tone::Info,
+            );
         }
         cx.notify();
     }

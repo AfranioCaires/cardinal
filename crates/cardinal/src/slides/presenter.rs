@@ -225,7 +225,10 @@ impl Workspace {
                             .update(cx, |_, window, _| window.remove_window())
                             .ok();
                     }),
-                    (Err(_), _) => this.say(tr!("slides.presenter.no_audience"), Tone::Error),
+                    (Err(_), _) => this.say(
+                        crate::workspace::said!(tr!("slides.presenter.no_audience")),
+                        Tone::Error,
+                    ),
                 }
                 cx.notify();
             });

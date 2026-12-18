@@ -169,7 +169,10 @@ impl Workspace {
             entity.update(cx, |this, cx| {
                 this.slides.export = None;
                 match result {
-                    Ok(()) => this.say(tr!("slides.export.done", path = path.display()), Tone::Ok),
+                    Ok(()) => this.say(
+                        crate::workspace::said!(tr!("slides.export.done", path = path.display())),
+                        Tone::Ok,
+                    ),
                     Err(error) => this.say(format!("{error:#}"), Tone::Error),
                 }
                 cx.notify();

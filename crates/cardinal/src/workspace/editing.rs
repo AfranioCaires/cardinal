@@ -59,14 +59,11 @@ pub fn fit_rect(doc: &mut Document, ext: Option<cardinal_core::Rect>, w: f32, h:
 }
 
 impl Workspace {
-    /// Selects `tool`, cancels any gesture and shows its hint.
+    /// Selects `tool` and cancels any gesture.
     pub fn set_tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
         self.tool = tool;
         self.sticky_tool = false;
         self.drag = Drag::None;
-        if tool != Tool::Select {
-            self.say(tool.hint(), Tone::Info);
-        }
         cx.notify();
     }
 
@@ -82,7 +79,10 @@ impl Workspace {
             left: false,
             armed: true,
         };
-        self.say(tr!("canvas.link_pick_target"), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr!("canvas.link_pick_target")),
+            Tone::Info,
+        );
         cx.notify();
     }
 

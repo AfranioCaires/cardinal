@@ -110,7 +110,10 @@ impl Workspace {
                 sel.extend(new.iter().copied());
                 doc.select(sel);
                 self.panes.fd_report = None;
-                self.say(tr!("check.decomposed", count = new.len() + 1), Tone::Ok);
+                self.say(
+                    crate::workspace::said!(tr!("check.decomposed", count = new.len() + 1)),
+                    Tone::Ok,
+                );
                 self.inspector.invalidate();
             }
             Err(error) => self.say(error, Tone::Error),

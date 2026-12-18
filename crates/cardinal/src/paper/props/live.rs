@@ -291,7 +291,10 @@ impl Workspace {
             .unwrap_or(Dialect::PostgreSql);
         let script = cardinal_sql::generate(&found.diagram, dialect, &Default::default());
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(script.text));
-        self.say(tr!("paper.block.ddl_copied"), Tone::Ok);
+        self.say(
+            crate::workspace::said!(tr!("paper.block.ddl_copied")),
+            Tone::Ok,
+        );
         cx.notify();
     }
 

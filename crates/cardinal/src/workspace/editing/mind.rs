@@ -116,7 +116,7 @@ impl Workspace {
             cardinal_layout::keep_arranged(diagram);
         });
         self.say(
-            tr!("workspace.pasted_topics", count = topics.len()),
+            crate::workspace::said!(tr!("workspace.pasted_topics", count = topics.len())),
             Tone::Ok,
         );
         true

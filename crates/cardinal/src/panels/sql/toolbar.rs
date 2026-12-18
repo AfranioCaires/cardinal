@@ -60,7 +60,10 @@ impl Workspace {
                     .tooltip(tr!("sql_panel.copy_script"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
-                        this.say(tr!("sql_panel.script_copied"), Tone::Ok);
+                        this.say(
+                            crate::workspace::said!(tr!("sql_panel.script_copied")),
+                            Tone::Ok,
+                        );
                         cx.notify();
                     })),
             )

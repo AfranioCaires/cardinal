@@ -92,7 +92,10 @@ impl Workspace {
             });
         });
         self.sql_migration = true;
-        self.say(tr!("sql_panel.version_marked", label = label), Tone::Ok);
+        self.say(
+            crate::workspace::said!(tr!("sql_panel.version_marked", label = label)),
+            Tone::Ok,
+        );
         cx.notify();
     }
 
@@ -109,10 +112,14 @@ impl Workspace {
             cx,
             move |this, path, cx| {
                 match crate::io::write_file(&path, text.as_bytes()) {
-                    Ok(()) => this.say(tr!("sql_panel.saved_to", path = path.display()), Tone::Ok),
-                    Err(error) => {
-                        this.say(tr!("sql_panel.save_failed", error = error), Tone::Error)
-                    }
+                    Ok(()) => this.say(
+                        crate::workspace::said!(tr!("sql_panel.saved_to", path = path.display())),
+                        Tone::Ok,
+                    ),
+                    Err(error) => this.say(
+                        crate::workspace::said!(tr!("sql_panel.save_failed", error = error)),
+                        Tone::Error,
+                    ),
                 }
                 cx.notify();
             },

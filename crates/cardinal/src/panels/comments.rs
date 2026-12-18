@@ -145,7 +145,7 @@ impl Workspace {
                             .retain(|c| c.id != id && c.reply_to != Some(id))
                     });
                 }
-                this.say(tr!("comments.deleted"), Tone::Info);
+                this.say(crate::workspace::said!(tr!("comments.deleted")), Tone::Info);
                 cx.notify();
             },
         );

@@ -210,7 +210,10 @@ impl Workspace {
         )
         .map(|h| h.id());
         let Some(to) = target else {
-            self.say(tr!("canvas.link_drop_on_shape"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("canvas.link_drop_on_shape")),
+                Tone::Info,
+            );
             return;
         };
         if to == from && !deliberate {
@@ -221,7 +224,10 @@ impl Workspace {
             .and_then(|d| d.diagram.get(to))
             .is_some_and(|e| e.kind.is_connector());
         if line_like {
-            self.say(tr!("canvas.links_between_shapes"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("canvas.links_between_shapes")),
+                Tone::Info,
+            );
             return;
         }
         let Some(doc) = self.doc_mut() else {
@@ -257,7 +263,10 @@ impl Workspace {
                 }
                 self.clear_hint();
                 if to == from {
-                    self.say(tr!("canvas.self_relationship"), Tone::Ok);
+                    self.say(
+                        crate::workspace::said!(tr!("canvas.self_relationship")),
+                        Tone::Ok,
+                    );
                 }
             }
             Err(msg) => self.say(msg, Tone::Error),

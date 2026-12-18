@@ -172,7 +172,10 @@ impl Workspace {
                 ui::dialog::action(tokens, "about-copy", tr!("about.copy_version"), Kind::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(version_line()));
-                        this.say(tr!("about.version_copied"), crate::workspace::Tone::Ok);
+                        this.say(
+                            crate::workspace::said!(tr!("about.version_copied")),
+                            crate::workspace::Tone::Ok,
+                        );
                         cx.notify();
                     })),
             )

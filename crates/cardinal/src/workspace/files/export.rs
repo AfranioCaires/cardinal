@@ -25,11 +25,17 @@ impl Workspace {
                 let text = io::drawio_text(&doc.project());
                 match io::write_file(&path, text.as_bytes()) {
                     Ok(()) => this.say(
-                        tr!("workspace.drawio_exported", path = path.display()),
+                        crate::workspace::said!(tr!(
+                            "workspace.drawio_exported",
+                            path = path.display()
+                        )),
                         Tone::Ok,
                     ),
                     Err(error) => this.say(
-                        tr!("workspace.export_failed", error = format!("{error:#}")),
+                        crate::workspace::said!(tr!(
+                            "workspace.export_failed",
+                            error = format!("{error:#}")
+                        )),
                         Tone::Error,
                     ),
                 }
@@ -83,11 +89,17 @@ impl Workspace {
                 };
                 match io::write_file(&path, &write(&doc.diagram)) {
                     Ok(()) => this.say(
-                        tr!("workspace.drawio_exported", path = path.display()),
+                        crate::workspace::said!(tr!(
+                            "workspace.drawio_exported",
+                            path = path.display()
+                        )),
                         Tone::Ok,
                     ),
                     Err(error) => this.say(
-                        tr!("workspace.export_failed", error = format!("{error:#}")),
+                        crate::workspace::said!(tr!(
+                            "workspace.export_failed",
+                            error = format!("{error:#}")
+                        )),
                         Tone::Error,
                     ),
                 }
@@ -114,11 +126,17 @@ impl Workspace {
                 let text = cardinal_excalidraw::write(&doc.diagram);
                 match io::write_file(&path, text.as_bytes()) {
                     Ok(()) => this.say(
-                        tr!("workspace.drawio_exported", path = path.display()),
+                        crate::workspace::said!(tr!(
+                            "workspace.drawio_exported",
+                            path = path.display()
+                        )),
                         Tone::Ok,
                     ),
                     Err(error) => this.say(
-                        tr!("workspace.export_failed", error = format!("{error:#}")),
+                        crate::workspace::said!(tr!(
+                            "workspace.export_failed",
+                            error = format!("{error:#}")
+                        )),
                         Tone::Error,
                     ),
                 }
@@ -143,11 +161,17 @@ impl Workspace {
                 };
                 match io::write_file(&path, &crate::render::pdf::pdf(&doc.diagram)) {
                     Ok(()) => this.say(
-                        tr!("workspace.pdf_exported", path = path.display()),
+                        crate::workspace::said!(tr!(
+                            "workspace.pdf_exported",
+                            path = path.display()
+                        )),
                         Tone::Ok,
                     ),
                     Err(error) => this.say(
-                        tr!("workspace.export_failed", error = format!("{error:#}")),
+                        crate::workspace::said!(tr!(
+                            "workspace.export_failed",
+                            error = format!("{error:#}")
+                        )),
                         Tone::Error,
                     ),
                 }
@@ -161,8 +185,14 @@ impl Workspace {
     pub fn print(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         match crate::web::open_pdf(&crate::render::pdf::pdf(&doc.diagram)) {
-            Ok(()) => self.say(tr!("workspace.pdf_opened_tab"), Tone::Info),
-            Err(error) => self.say(tr!("workspace.pdf_open_failed", error = error), Tone::Error),
+            Ok(()) => self.say(
+                crate::workspace::said!(tr!("workspace.pdf_opened_tab")),
+                Tone::Info,
+            ),
+            Err(error) => self.say(
+                crate::workspace::said!(tr!("workspace.pdf_open_failed", error = error)),
+                Tone::Error,
+            ),
         }
         cx.notify();
     }
@@ -178,9 +208,15 @@ impl Workspace {
         match std::fs::write(&path, crate::render::pdf::pdf(&doc.diagram)) {
             Ok(()) => {
                 cx.open_with_system(&path);
-                self.say(tr!("workspace.pdf_opened_viewer"), Tone::Info);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.pdf_opened_viewer")),
+                    Tone::Info,
+                );
             }
-            Err(error) => self.say(tr!("workspace.print_failed", error = error), Tone::Error),
+            Err(error) => self.say(
+                crate::workspace::said!(tr!("workspace.print_failed", error = error)),
+                Tone::Error,
+            ),
         }
         cx.notify();
     }

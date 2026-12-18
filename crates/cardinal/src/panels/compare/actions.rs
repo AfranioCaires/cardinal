@@ -66,7 +66,10 @@ impl Workspace {
         let before = match before {
             Ok(diagram) => diagram,
             Err(error) => {
-                self.say(tr!("compare.load_failed", error = error), Tone::Error);
+                self.say(
+                    crate::workspace::said!(tr!("compare.load_failed", error = error)),
+                    Tone::Error,
+                );
                 cx.notify();
                 return;
             }
@@ -92,7 +95,10 @@ impl Workspace {
         };
         compare.refresh(&doc.diagram, doc.rev);
         if compare.changes.is_empty() {
-            self.say(tr!("compare.identical"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("compare.identical")),
+                Tone::Info,
+            );
         }
         self.compare = Some(compare);
         cx.notify();
@@ -196,7 +202,10 @@ impl Workspace {
             compare.refresh(&now, rev);
         }
         self.inspector.invalidate();
-        self.say(tr_n!("compare.reverted_n", count), Tone::Ok);
+        self.say(
+            crate::workspace::said!(tr_n!("compare.reverted_n", count)),
+            Tone::Ok,
+        );
         cx.notify();
     }
 }

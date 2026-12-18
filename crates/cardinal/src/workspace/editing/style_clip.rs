@@ -22,21 +22,30 @@ impl Workspace {
             })
         });
         let Some(style) = style else {
-            self.say(tr!("workspace.style_nothing"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("workspace.style_nothing")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         };
         if let Ok(mut clip) = STYLE_CLIP.lock() {
             *clip = Some(style);
         }
-        self.say(tr!("workspace.style_copied"), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr!("workspace.style_copied")),
+            Tone::Info,
+        );
         cx.notify();
     }
 
     /// Gives every selected element the copied style, each keeping its own partial borders, as one undo step.
     pub fn paste_style(&mut self, cx: &mut Context<Self>) {
         let Some(style) = copied_style() else {
-            self.say(tr!("workspace.style_empty"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("workspace.style_empty")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         };
@@ -55,7 +64,10 @@ impl Workspace {
                 }
             }
         });
-        self.say(tr_n!("workspace.style_pasted_n", ids.len()), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr_n!("workspace.style_pasted_n", ids.len())),
+            Tone::Info,
+        );
         self.inspector.invalidate();
         cx.notify();
     }

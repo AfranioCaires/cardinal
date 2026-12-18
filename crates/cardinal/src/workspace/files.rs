@@ -40,6 +40,9 @@ impl Workspace {
     /// Makes document `i` the active one, or none, and resets the per-document UI state.
     pub fn activate(&mut self, i: Option<usize>, cx: &mut Context<Self>) {
         self.finish_recorded_move();
+        if self.active != i {
+            self.status = None;
+        }
         self.active = i;
         self.after_switch(cx);
     }
@@ -75,7 +78,10 @@ impl Workspace {
     pub fn new_doc(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
         self.open_blank(kind, cx);
         self.say(
-            tr!("workspace.new_diagram", kind = kind.label().to_lowercase()),
+            crate::workspace::said!(tr!(
+                "workspace.new_diagram",
+                kind = kind.label().to_lowercase()
+            )),
             Tone::Info,
         );
     }
@@ -96,7 +102,7 @@ impl Workspace {
     ) {
         self.open_template(template, cx);
         self.say(
-            tr!("workspace.new_from_template", name = template.label()),
+            crate::workspace::said!(tr!("workspace.new_from_template", name = template.label())),
             Tone::Info,
         );
     }
@@ -133,7 +139,11 @@ impl Workspace {
                 Ok(bytes) => self.import_bytes(kind, &file, bytes, cx),
                 Err(error) => {
                     self.say(
-                        tr!("workspace.read_failed", name = file, error = error),
+                        crate::workspace::said!(tr!(
+                            "workspace.read_failed",
+                            name = file,
+                            error = error
+                        )),
                         Tone::Error,
                     );
                     cx.notify();
@@ -165,7 +175,7 @@ impl Workspace {
     #[cfg(target_family = "wasm")]
     pub fn open_path(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
         self.say(
-            tr!("workspace.open_via_button", path = path.display()),
+            crate::workspace::said!(tr!("workspace.open_via_button", path = path.display())),
             Tone::Info,
         );
         cx.notify();
@@ -205,15 +215,27 @@ impl Workspace {
                         self.settings.push_recent(path, imported.is_some(), kind);
                     }
                     match imported {
-                        Some(imported) if !imported.warnings.is_empty() => self.say(
-                            tr_n!("workspace.imported_with_warnings", imported.warnings.len())
-                                .replace("{label}", &imported.label),
-                            Tone::Info,
-                        ),
-                        Some(imported) => {
-                            self.say(tr!("workspace.imported", label = imported.label), Tone::Ok)
+                        Some(imported) if !imported.warnings.is_empty() => {
+                            let (label, count) = (imported.label, imported.warnings.len());
+                            self.say(
+                                crate::workspace::said!(tr_n!(
+                                    "workspace.imported_with_warnings",
+                                    count
+                                )
+                                .replace("{label}", &label)),
+                                Tone::Info,
+                            )
                         }
-                        None => self.say(tr!("workspace.opened"), Tone::Ok),
+                        Some(imported) => self.say(
+                            crate::workspace::said!(tr!(
+                                "workspace.imported",
+                                label = imported.label
+                            )),
+                            Tone::Ok,
+                        ),
+                        None => {
+                            self.say(crate::workspace::said!(tr!("workspace.opened")), Tone::Ok)
+                        }
                     }
                 }
             }
@@ -222,12 +244,13 @@ impl Workspace {
                     self.settings.recent.retain(|r| r.path != path);
                     self.settings.save();
                 }
+                let (file, error) = (file.to_string(), format!("{error:#}"));
                 self.say(
-                    tr!(
+                    crate::workspace::said!(tr!(
                         "workspace.open_failed",
                         file = file,
-                        error = format!("{error:#}")
-                    ),
+                        error = error
+                    )),
                     Tone::Error,
                 );
                 cx.notify();
@@ -301,7 +324,10 @@ impl Workspace {
         match io::save(doc, &path) {
             Ok(()) => {
                 self.settings.push_recent(&path, false, kind);
-                self.say(tr!("workspace.downloaded", path = path.display()), Tone::Ok);
+                self.say(
+                    crate::workspace::said!(tr!("workspace.downloaded", path = path.display())),
+                    Tone::Ok,
+                );
                 after(self, cx);
             }
             Err(error) => self.say(format!("{error:#}"), Tone::Error),
@@ -457,7 +483,10 @@ impl Workspace {
         self.recovered = 0;
         if count > 0 {
             self.active = Some(self.docs.len() - count);
-            self.say(tr_n!("workspace.recovered", count), Tone::Ok);
+            self.say(
+                crate::workspace::said!(tr_n!("workspace.recovered", count)),
+                Tone::Ok,
+            );
         }
         self.after_switch(cx);
     }

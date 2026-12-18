@@ -275,7 +275,10 @@ impl Workspace {
                     let id = target.id();
                     let id = match self.doc().and_then(|d| d.diagram.get(id)).map(|e| &e.kind) {
                         Some(k) if k.is_connector() => {
-                            self.say(tr!("canvas.links_between_shapes"), Tone::Info);
+                            self.say(
+                                crate::workspace::said!(tr!("canvas.links_between_shapes")),
+                                Tone::Info,
+                            );
                             cx.notify();
                             return;
                         }

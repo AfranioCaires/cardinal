@@ -45,7 +45,10 @@ impl Workspace {
             return;
         };
         if self.settings.spaces.len() < 2 {
-            self.say(tr!("workspace.space_last"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("workspace.space_last")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         }
@@ -66,7 +69,10 @@ impl Workspace {
                 match this.settings.remove_space(&root, first) {
                     Ok(true) => {
                         this.space_changed(window, cx);
-                        this.say(tr!("workspace.space_removed", name = name), Tone::Ok);
+                        this.say(
+                            crate::workspace::said!(tr!("workspace.space_removed", name = name)),
+                            Tone::Ok,
+                        );
                     }
                     Ok(false) => {}
                     Err(error) => this.say(error.to_string(), Tone::Error),

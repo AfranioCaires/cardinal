@@ -442,7 +442,10 @@ impl Workspace {
                         left: false,
                         armed: true,
                     };
-                    self.say(tr!("canvas.link_pick_target"), Tone::Info);
+                    self.say(
+                        crate::workspace::said!(tr!("canvas.link_pick_target")),
+                        Tone::Info,
+                    );
                     cx.notify();
                     return;
                 }

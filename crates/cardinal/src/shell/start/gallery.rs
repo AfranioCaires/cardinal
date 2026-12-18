@@ -33,7 +33,10 @@ impl Workspace {
             diagram,
         });
         self.persist_templates();
-        self.say(tr!("start.template_saved", name = name), Tone::Info);
+        self.say(
+            crate::workspace::said!(tr!("start.template_saved", name = name)),
+            Tone::Info,
+        );
         cx.notify();
     }
 
@@ -48,7 +51,7 @@ impl Workspace {
         self.seed_defaults(&mut doc);
         self.add_doc(doc, cx);
         self.say(
-            tr!("workspace.new_from_template", name = mine.name),
+            crate::workspace::said!(tr!("workspace.new_from_template", name = mine.name)),
             Tone::Info,
         );
     }
@@ -57,7 +60,7 @@ impl Workspace {
     fn persist_templates(&mut self) {
         if let Err(error) = mine::save(self.settings.space_dir(), &self.my_templates) {
             self.say(
-                tr!("start.template_save_failed", error = error),
+                crate::workspace::said!(tr!("start.template_save_failed", error = error)),
                 Tone::Error,
             );
         }

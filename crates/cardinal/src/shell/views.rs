@@ -96,7 +96,10 @@ impl Workspace {
             .filter(|id| doc.diagram.get(*id).is_some_and(|e| !e.kind.is_line()))
             .collect();
         if members.is_empty() {
-            self.say(tr!("shell.view_select_first"), Tone::Info);
+            self.say(
+                crate::workspace::said!(tr!("shell.view_select_first")),
+                Tone::Info,
+            );
             cx.notify();
             return;
         }
@@ -133,7 +136,10 @@ impl Workspace {
         });
         doc.view = Some(new_id);
         self.zoom_fit(cx);
-        self.say(tr!("shell.view_created", name = name), Tone::Ok);
+        self.say(
+            crate::workspace::said!(tr!("shell.view_created", name = name)),
+            Tone::Ok,
+        );
         cx.notify();
     }
 
@@ -168,7 +174,10 @@ impl Workspace {
                         target.views.retain(|v| v.id != id);
                     }
                 });
-                this.say(tr!("shell.view_removed"), Tone::Info);
+                this.say(
+                    crate::workspace::said!(tr!("shell.view_removed")),
+                    Tone::Info,
+                );
                 cx.notify();
             },
         );
