@@ -643,6 +643,7 @@ mod tests {
     fn the_workspace_menu_has_the_rows_of_the_editor_board(cx: &mut TestAppContext) {
         let (cx, workspace) = window(cx);
         let base = std::env::temp_dir().join(format!("cardinal-menu-rows-{}", std::process::id()));
+        std::fs::remove_dir_all(&base).ok();
         workspace.update(cx, |this, _| {
             this.settings.spaces.clear();
             assert!(this.settings.enter_space(&base.join("a"), "Alfa").is_ok());

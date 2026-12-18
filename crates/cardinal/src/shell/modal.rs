@@ -374,9 +374,13 @@ pub(crate) mod tests {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         HELD.with(|held| *held.borrow_mut() = Some(guard));
         if !crate::store::in_test_dir() {
-            crate::store::use_test_dir(
-                std::env::temp_dir().join(format!("cardinal-ui-test-{}", std::process::id())),
-            );
+            static FRESH: std::sync::Once = std::sync::Once::new();
+            let dir = std::env::temp_dir().join(format!("cardinal-ui-test-{}", std::process::id()));
+            // Process ids are reused: settings an earlier run left here would name workspaces that no longer exist.
+            FRESH.call_once(|| {
+                std::fs::remove_dir_all(&dir).ok();
+            });
+            crate::store::use_test_dir(dir);
         }
         cx.update(|cx| {
             gpui_component::init(cx);
