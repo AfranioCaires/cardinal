@@ -869,13 +869,6 @@ impl Workspace {
                 })
                 .text_color(tint)
                 .when(on, |d| d.bg(tokens.selected))
-                .when(!on, |d| {
-                    let half = gpui::Rgba {
-                        a: tokens.selected.a * 0.5,
-                        ..tokens.selected
-                    };
-                    d.hover(move |style| style.bg(half))
-                })
                 .when(narrow, |d| d.w(px(36.0)).tooltip(label))
                 .when(!narrow, |d| d.w_full().px(px(SPACE_10)))
                 .on_click(
