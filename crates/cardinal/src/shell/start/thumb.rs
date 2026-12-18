@@ -338,6 +338,9 @@ pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement 
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
+            if !window.content_mask().bounds.intersects(&bounds) {
+                return;
+            }
             let marks = sketch(kind);
             let fit = Fit::new(bounds, &marks);
             for mark in marks {

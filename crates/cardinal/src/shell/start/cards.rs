@@ -169,7 +169,12 @@ impl Workspace {
     ) -> AnyElement {
         let id = format!("template-{template:?}");
         let body = parts::stack(space::RELATED)
-            .child(thumb(tokens, 1.6, inset::CARD, cover(template, tokens)))
+            .child(thumb(
+                tokens,
+                1.6,
+                inset::CARD,
+                cover(template, tokens, false),
+            ))
             .child(
                 div()
                     .w_full()

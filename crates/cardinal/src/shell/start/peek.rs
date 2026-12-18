@@ -243,7 +243,7 @@ impl Workspace {
                     .border_1()
                     .border_color(tokens.hairline)
                     .overflow_hidden()
-                    .child(cover(template, tokens))
+                    .child(cover(template, tokens, true))
                     .child(self.peek_key_cap(tokens))
                     .child(self.peek_close(tokens, cx)),
             )
