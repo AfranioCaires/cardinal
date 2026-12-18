@@ -19,6 +19,9 @@ pub(crate) struct MenuItemElement {
     disabled: bool,
     danger: bool,
     selected: bool,
+    /// Whether the menu draws the highlight itself, gliding from row to row,
+    /// so the row paints no fill of its own.
+    glides: bool,
     checked: Option<bool>,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
     on_hover: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
@@ -38,6 +41,7 @@ impl MenuItemElement {
             disabled: false,
             danger: false,
             selected: false,
+            glides: false,
             checked: None,
             on_click: None,
             on_hover: None,
@@ -48,6 +52,12 @@ impl MenuItemElement {
     /// Set ListItem as the selected item style.
     pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Leave the highlight's fill to the menu, which glides it between rows.
+    pub(crate) fn glides(mut self, glides: bool) -> Self {
+        self.glides = glides;
         self
     }
 
@@ -170,10 +180,14 @@ impl RenderOnce for MenuItemElement {
                 // Not `group_hover` on the item's own group: GPUI styles an
                 // element before registering its group, and that fallback keeps
                 // the pointer's item lit after a key moves the highlight away.
+                let glides = self.glides;
                 this.when(self.danger, |this| this.text_color(cx.theme().danger))
-                    .hover(|this| this.bg(highlight_bg).text_color(highlight_fg))
+                    .when(!glides, |this| {
+                        this.hover(|this| this.bg(highlight_bg).text_color(highlight_fg))
+                    })
                     .when(self.selected, |this| {
-                        this.bg(highlight_bg).text_color(highlight_fg)
+                        this.when(!glides, |this| this.bg(highlight_bg))
+                            .text_color(highlight_fg)
                     })
                     .when_some(self.on_click, |this, on_click| {
                         this.on_mouse_down(MouseButton::Left, move |_, _, cx| {

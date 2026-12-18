@@ -392,6 +392,49 @@ pub struct PopupMenu {
     _subscriptions: Vec<Subscription>,
     /// Whether the menu fades in. A menu the keyboard opened shows at once.
     fade_in: bool,
+    /// Each item's bounds in the window, from the last layout, by item index.
+    row_bounds: Vec<Bounds<Pixels>>,
+    /// The highlight gliding to the selected row.
+    highlight: crate::glide::RowGlide,
+    /// While the pointer heads from an open submenu's row toward the submenu,
+    /// the area it may cross without the submenu closing.
+    grace: Option<Grace>,
+    /// A row the pointer crossed inside the grace area, selected once the
+    /// pointer leaves the area or rests.
+    pending_hover: Option<usize>,
+    /// The pointer's last two positions over the menu, older first.
+    pointer: [Option<Point<Pixels>>; 2],
+}
+
+/// The pointer's grace area on its way to an open submenu: the triangle from
+/// where it left the submenu's row to the submenu's near edge, for a short
+/// while.
+#[derive(Clone, Copy, Debug)]
+struct Grace {
+    apex: Point<Pixels>,
+    edge: [Point<Pixels>; 2],
+    until: instant::Instant,
+}
+
+/// How long the pointer may take crossing other rows toward a submenu before
+/// the row it rests on takes over.
+const GRACE: std::time::Duration = std::time::Duration::from_millis(300);
+
+impl Grace {
+    fn contains(&self, at: Point<Pixels>, now: instant::Instant) -> bool {
+        now < self.until && in_triangle(at, self.apex, self.edge[0], self.edge[1])
+    }
+}
+
+/// Whether `at` lies inside the triangle `a`, `b`, `c`, edges included.
+fn in_triangle(at: Point<Pixels>, a: Point<Pixels>, b: Point<Pixels>, c: Point<Pixels>) -> bool {
+    let side = |p: Point<Pixels>, q: Point<Pixels>, r: Point<Pixels>| {
+        f32::from(q.x - p.x) * f32::from(r.y - p.y) - f32::from(q.y - p.y) * f32::from(r.x - p.x)
+    };
+    let (d1, d2, d3) = (side(a, b, at), side(b, c, at), side(c, a, at));
+    let negative = d1 < 0. || d2 < 0. || d3 < 0.;
+    let positive = d1 > 0. || d2 > 0. || d3 > 0.;
+    !(negative && positive)
 }
 
 impl PopupMenu {
@@ -420,6 +463,11 @@ impl PopupMenu {
             priority: gpui_base::POPUP_PRIORITY,
             _subscriptions: vec![],
             fade_in: false,
+            row_bounds: Vec::new(),
+            highlight: Default::default(),
+            grace: None,
+            pending_hover: None,
+            pointer: [None, None],
         }
     }
 
@@ -1384,6 +1432,133 @@ impl PopupMenu {
         };
     }
 
+    /// The highlight's fill under item `ix`, or `None` for an item that shows
+    /// none.
+    fn highlight_fill(&self, ix: usize, cx: &App) -> Option<gpui::Hsla> {
+        let (disabled, danger) = match self.menu_items.get(ix)? {
+            PopupMenuItem::Item {
+                disabled, danger, ..
+            } => (*disabled, *danger),
+            PopupMenuItem::ElementItem { disabled, .. }
+            | PopupMenuItem::Submenu { disabled, .. } => (*disabled, false),
+            PopupMenuItem::Separator | PopupMenuItem::Label(_) => return None,
+        };
+        if disabled {
+            return None;
+        }
+        Some(if danger {
+            cx.theme().danger.opacity(0.12)
+        } else {
+            *cx.theme().tokens.accent
+        })
+    }
+
+    /// Item `ix`'s bounds in the window as last laid out. A scrolling menu's
+    /// items are measured by its scroll handle, which leaves the scroll out.
+    fn row_bounds(&self, ix: usize) -> Option<Bounds<Pixels>> {
+        if !self.scrollable {
+            return self.row_bounds.get(ix).copied();
+        }
+        let bounds = self.scroll_handle.bounds_for_item(ix)?;
+        Some(Bounds {
+            origin: bounds.origin + self.scroll_handle.offset(),
+            ..bounds
+        })
+    }
+
+    /// Opens the grace area, when a submenu is open and none is, from where
+    /// the pointer was before this move to the submenu's near edge.
+    fn open_grace(&mut self, window: &Window, cx: &App) {
+        if self.grace.is_some() {
+            return;
+        }
+        let Some(submenu) = self.active_submenu() else {
+            return;
+        };
+        let target = submenu.read(cx).bounds;
+        if target.size.width <= Pixels::ZERO {
+            return;
+        }
+        let now = window.mouse_position();
+        let at = match self.pointer {
+            [older, Some(newer)] if newer == now => older,
+            [_, newer] => newer,
+        };
+        let Some(at) = at else {
+            return;
+        };
+        let toward_right = target.center().x > at.x;
+        let x = if toward_right {
+            target.left()
+        } else {
+            target.right()
+        };
+        // Pull the apex back a little so a pointer moving straight sideways
+        // stays inside the triangle.
+        let back = if toward_right { px(-4.) } else { px(4.) };
+        self.grace = Some(Grace {
+            apex: gpui::point(at.x + back, at.y),
+            edge: [
+                gpui::point(x, target.top()),
+                gpui::point(x, target.bottom()),
+            ],
+            until: instant::Instant::now() + GRACE,
+        });
+    }
+
+    fn in_grace(&self, window: &Window) -> bool {
+        self.grace
+            .is_some_and(|grace| grace.contains(window.mouse_position(), instant::Instant::now()))
+    }
+
+    /// Gives the pending row the highlight once the grace area no longer
+    /// holds the pointer.
+    fn settle_pending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.pending_hover else {
+            return;
+        };
+        if self.in_grace(window) {
+            return;
+        }
+        self.pending_hover = None;
+        self.grace = None;
+        if self.selected_index != Some(ix) {
+            if self
+                .active_submenu()
+                .is_some_and(|submenu| submenu.focus_handle(cx).contains_focused(window, cx))
+            {
+                self.focus_handle.focus(window, cx);
+            }
+            self.selected_index = Some(ix);
+            cx.notify();
+        }
+    }
+
+    fn recheck_after_grace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(grace) = self.grace else {
+            return;
+        };
+        let now = instant::Instant::now();
+        let left = if grace.until > now {
+            grace.until - now
+        } else {
+            std::time::Duration::ZERO
+        };
+        let wait = left + std::time::Duration::from_millis(10);
+        let handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            // A window closed meanwhile has no menu left to settle.
+            cx.update_window(handle, |_, window, cx| {
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| this.settle_pending(window, cx));
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn render_item(
         &self,
         ix: usize,
@@ -1423,8 +1598,25 @@ impl PopupMenu {
             .rounded(radius)
             .items_center()
             .selected(selected)
+            .glides(true)
             .on_hover(cx.listener(move |this, hovered, window, cx| {
+                if *hovered && this.selected_index != Some(ix) {
+                    this.open_grace(window, cx);
+                }
+                if *hovered && this.selected_index != Some(ix) && this.in_grace(window) {
+                    // On its way to the open submenu, the pointer crosses
+                    // this row without taking the highlight from the
+                    // submenu's.
+                    this.pending_hover = Some(ix);
+                    this.recheck_after_grace(window, cx);
+                    return;
+                }
+                if !*hovered && this.pending_hover == Some(ix) {
+                    this.pending_hover = None;
+                }
                 if *hovered {
+                    this.grace = None;
+                    this.pending_hover = None;
                     // Pointing elsewhere closes the open submenu; take back
                     // the focus the keyboard may have moved into it.
                     if this.selected_index != Some(ix)
@@ -1735,11 +1927,57 @@ impl Render for PopupMenu {
             radius: cx.theme().radius.min(px(8.)),
         };
 
-        let motion = cx.theme().motion_tokens();
+        let motion = cx.theme().motion_tokens().clone();
         let fade =
             Some(motion.duration_menu).filter(|duration| self.fade_in && !duration.is_zero());
         let easing = motion.easing_enter.clone();
         let ring = crate::styled::popover_ring(cx);
+
+        // The highlight glides to the row the pointer moved to; the arrow keys
+        // move it at once.
+        let glide = if window.last_input_was_keyboard() {
+            std::time::Duration::ZERO
+        } else {
+            motion.duration_hover
+        };
+        let target = self.selected_index.and_then(|ix| {
+            self.highlight_fill(ix, cx)?;
+            Some((ix, self.row_bounds(ix)?))
+        });
+        let (highlight, gliding) =
+            self.highlight
+                .head(target, instant::Instant::now(), glide, &motion.easing_move);
+        if gliding {
+            window.request_animation_frame();
+        }
+        let fill = self
+            .selected_index
+            .and_then(|ix| self.highlight_fill(ix, cx));
+        // Clipped to the items' padding so a row scrolled half out of a long
+        // menu does not drag its highlight over the menu's edge.
+        let inner = Bounds {
+            origin: self.bounds.origin + gpui::point(px(4.), px(4.)),
+            size: gpui::size(
+                (self.bounds.size.width - px(8.)).max(px(0.)),
+                (self.bounds.size.height - px(8.)).max(px(0.)),
+            ),
+        };
+        let highlight = highlight
+            .zip(fill)
+            .map(|(rect, fill)| (rect.intersect(&inner), fill))
+            .filter(|(rect, _)| rect.size.width > px(0.) && rect.size.height > px(0.))
+            .map(|(rect, fill)| {
+                div()
+                    .absolute()
+                    .left(rect.origin.x - self.bounds.origin.x)
+                    .top(rect.origin.y - self.bounds.origin.y)
+                    .w(rect.size.width)
+                    .h(rect.size.height)
+                    .rounded(options.radius)
+                    .bg(fill)
+            });
+        let rows_view = cx.entity();
+        let pointer_view = cx.entity();
 
         let menu = v_flex()
             .id("popup-menu")
@@ -1761,8 +1999,23 @@ impl Render for PopupMenu {
             .text_color(cx.theme().popover_foreground)
             .relative()
             .occlude()
+            .on_mouse_move(move |event, window, cx| {
+                pointer_view.update(cx, |menu, cx| {
+                    menu.pointer = [menu.pointer[1], Some(event.position)];
+                    menu.settle_pending(window, cx);
+                })
+            })
+            .children(highlight)
             .child(
                 v_flex()
+                    .on_children_prepainted(move |bounds, _, cx| {
+                        rows_view.update(cx, |menu, cx| {
+                            if menu.row_bounds != bounds {
+                                menu.row_bounds = bounds;
+                                cx.notify();
+                            }
+                        })
+                    })
                     .id("items")
                     .p_1()
                     .gap_y_0()
@@ -1818,19 +2071,29 @@ impl Render for PopupMenu {
                 this.vertical_scrollbar(&self.scroll_handle)
             });
 
-        // Only the opening fades; a closing menu goes in one frame, and its rows'
-        // hover highlight never eases.
+        // Only the opening moves: the menu settles a few pixels from the side
+        // it opens from (down from its trigger, out from its parent menu) as
+        // it fades in. A closing menu goes in one frame.
+        let travel = motion.distance_short.to_pixels(window.rem_size());
+        let from_side = self.parent_menu.as_ref().map(|_| self.parent_side(cx));
         match fade {
             Some(duration) => menu
                 .with_animation(
                     "popup-menu-fade",
                     Animation::new(duration).with_easing(move |t| easing.sample(t)),
                     move |menu, delta| {
+                        let offset = travel * (1. - delta);
                         // GPUI paints the shadow under the menu without group
                         // compositing; ramping its ink by the cube keeps it from
                         // showing through the translucent menu.
-                        menu.opacity(delta)
-                            .shadow(crate::styled::popover_shadow(ring, delta * delta * delta))
+                        let menu = menu
+                            .opacity(delta)
+                            .shadow(crate::styled::popover_shadow(ring, delta * delta * delta));
+                        match from_side {
+                            None => menu.top(-offset),
+                            Some(Side::Left) => menu.left(-offset),
+                            Some(Side::Right) => menu.left(offset),
+                        }
                     },
                 )
                 .into_any_element(),

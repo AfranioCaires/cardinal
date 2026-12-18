@@ -497,7 +497,7 @@ pub struct Motion {
     pub normal: Duration,
     /// Dialogs, large moves and a first-run drawing arriving.
     pub slow: Duration,
-    /// A menu fading in when the pointer opens it.
+    /// A menu settling into place from its anchor's side as it fades in, when the pointer opens it.
     pub menu: Duration,
     /// An indicator or a reordered row sliding to its new place.
     pub slide: Duration,
@@ -522,7 +522,7 @@ impl Motion {
             fast: ms(120),
             normal: ms(180),
             slow: ms(280),
-            menu: ms(70),
+            menu: ms(150),
             slide: ms(250),
             glide: ms(150),
             travel: 8.0,
@@ -737,7 +737,7 @@ mod tests {
         assert!(Duration::ZERO < full.fast && full.fast < full.normal && full.normal < full.slow);
         assert_eq!(
             [full.menu, full.glide, full.slide],
-            [70, 150, 250].map(Duration::from_millis)
+            [150, 150, 250].map(Duration::from_millis)
         );
         assert_eq!(full.travel, 8.0);
         assert_eq!(reduced.easing_enter, full.easing_enter);

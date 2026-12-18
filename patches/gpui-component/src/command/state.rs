@@ -143,6 +143,15 @@ pub struct CommandState {
     applied_query: SharedString,
     pub(crate) options: CommandOptions,
     _subscriptions: Vec<Subscription>,
+    /// Bounds of the item rows the last frame laid out, by matched index, in
+    /// the window: the rows the highlight can glide to.
+    laid_rows: std::collections::HashMap<usize, gpui::Bounds<Pixels>>,
+    /// The rows the frame being laid out has placed so far.
+    laying_rows: std::collections::HashMap<usize, gpui::Bounds<Pixels>>,
+    /// Where the list's container starts in the window.
+    list_origin: gpui::Point<Pixels>,
+    /// The highlight gliding to the selected row.
+    highlight: crate::glide::RowGlide,
 }
 
 impl CommandState {
@@ -172,6 +181,10 @@ impl CommandState {
             applied_query: SharedString::default(),
             options: CommandOptions::default(),
             _subscriptions,
+            laid_rows: Default::default(),
+            laying_rows: Default::default(),
+            list_origin: Default::default(),
+            highlight: Default::default(),
         }
     }
 
@@ -746,9 +759,9 @@ impl CommandState {
             .py_1p5()
             .text_sm()
             .rounded(self.item_radius(window, cx))
+            // The fill under the selected row is the list's gliding highlight.
             .when(selected, |this| {
-                this.bg(cx.theme().accent)
-                    .text_color(cx.theme().accent_foreground)
+                this.text_color(cx.theme().accent_foreground)
             })
     }
 
@@ -897,6 +910,17 @@ impl CommandState {
                     ))
                 }),
             })
+            .on_prepaint({
+                let state = cx.entity();
+                move |bounds, _, cx| {
+                    state.update(cx, |state, cx| {
+                        state.laying_rows.insert(matched_ix, bounds);
+                        if state.laid_rows.get(&matched_ix) != Some(&bounds) {
+                            cx.notify();
+                        }
+                    })
+                }
+            })
             .a11y_disabled(disabled)
             .into_any_element()
     }
@@ -946,6 +970,38 @@ impl Render for CommandState {
         let rows_count = self.rows.len();
         let row_sizes = self.row_sizes.clone();
         let command_state = cx.entity();
+
+        // The highlight glides to the row the pointer moved to; the arrow keys
+        // and typing move it at once.
+        self.laid_rows = std::mem::take(&mut self.laying_rows);
+        let motion = cx.theme().motion_tokens();
+        let glide = if window.last_input_was_keyboard() {
+            std::time::Duration::ZERO
+        } else {
+            motion.duration_hover
+        };
+        let target = self
+            .selected_index
+            .filter(|ix| self.item_at(*ix).is_some_and(|item| !item.is_disabled()))
+            .and_then(|ix| Some((ix, *self.laid_rows.get(&ix)?)));
+        let (highlight, gliding) =
+            self.highlight
+                .head(target, instant::Instant::now(), glide, &motion.easing_move);
+        if gliding {
+            window.request_animation_frame();
+        }
+        let item_radius = self.item_radius(window, cx);
+        let origin = self.list_origin;
+        let highlight = highlight.map(|rect| {
+            div()
+                .absolute()
+                .left(rect.origin.x - origin.x)
+                .top(rect.origin.y - origin.y)
+                .w(rect.size.width)
+                .h(rect.size.height)
+                .rounded(item_radius)
+                .bg(cx.theme().accent)
+        });
 
         v_flex()
             .id("command")
@@ -1004,6 +1060,10 @@ impl Render for CommandState {
                         let measure_state = command_state.clone();
                         move |bounds, window, cx| {
                             measure_state.update(cx, |state, cx| {
+                                if state.list_origin != bounds.origin {
+                                    state.list_origin = bounds.origin;
+                                    cx.notify();
+                                }
                                 // The list's `p_1` is one quarter rem on each
                                 // side. Its rem-dependent padding and inherited
                                 // layout-relevant text style participate in
@@ -1041,6 +1101,7 @@ impl Render for CommandState {
                     .when(rows_count == 0 && !self.loading, |this| {
                         this.child(self.render_empty(window, cx))
                     })
+                    .when(rows_count > 0, |this| this.children(highlight))
                     .when(rows_count > 0, |this| {
                         this.child(
                             v_virtual_list(
