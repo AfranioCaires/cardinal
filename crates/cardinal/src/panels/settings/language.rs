@@ -88,7 +88,7 @@ impl Workspace {
             .child(div().w(px(14.0)).flex_none().when(on, |d| {
                 d.child(ui::icon_sized(
                     IconName::Check,
-                    tokens.accent_text,
+                    tokens.text,
                     ui::Region::ListRow,
                 ))
             }))

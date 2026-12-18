@@ -285,7 +285,7 @@ impl Workspace {
                 .child(
                     ui::control("snap", ui::ButtonVariant::Ghost, ui::ButtonSize::Small)
                         .text_color(if snap_on {
-                            tokens.accent_text
+                            tokens.text
                         } else {
                             tokens.text_muted
                         })

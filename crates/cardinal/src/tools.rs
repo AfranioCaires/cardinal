@@ -246,8 +246,6 @@ pub enum Paint {
     Stroke,
     /// Filled with the glyph's color.
     Fill,
-    /// Filled with a color of its own, such as a sticky note's paper.
-    Paper(Rgba),
 }
 
 /// One line or area of a tool's glyph, on its 18x18 design grid.
@@ -458,22 +456,9 @@ pub fn glyph_marks(tool: Tool) -> Vec<Mark> {
             let Some(shape) = tool.shape() else {
                 return Vec::new();
             };
-            let paper = match shape.glyph {
-                cardinal_core::shapes::Glyph::Sticky(sticky) => Some(
-                    crate::inspector::colors::rgba(cardinal_core::storm::color(sticky)),
-                ),
-                _ => None,
-            };
             let rect = crate::render::glyphs::icon_rect(shape.glyph);
             for part in crate::render::glyphs::parts(shape.glyph, rect) {
                 let pts: Vec<(f32, f32)> = part.pts.iter().map(|q| (q.x, q.y)).collect();
-                if let Some(paper) = paper.filter(|_| part.closed) {
-                    marks.0.push(Mark {
-                        pts: pts.clone(),
-                        closed: true,
-                        paint: Paint::Paper(paper),
-                    });
-                }
                 if part.solid {
                     marks.fill(&pts);
                 }
@@ -503,10 +488,9 @@ pub fn paint_glyph(
         let Some((first, rest)) = mark.pts.split_first() else {
             continue;
         };
-        let (mut pb, tint) = match mark.paint {
-            Paint::Stroke => (PathBuilder::stroke(px(1.5)), color),
-            Paint::Fill => (PathBuilder::fill(), color),
-            Paint::Paper(paper) => (PathBuilder::fill(), paper),
+        let mut pb = match mark.paint {
+            Paint::Stroke => PathBuilder::stroke(px(1.5)),
+            Paint::Fill => PathBuilder::fill(),
         };
         pb.move_to(at(first));
         for corner in rest {
@@ -516,7 +500,7 @@ pub fn paint_glyph(
             pb.close();
         }
         if let Ok(path) = pb.build() {
-            window.paint_path(path, tint);
+            window.paint_path(path, color);
         }
     }
 }

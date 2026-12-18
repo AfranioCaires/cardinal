@@ -7,9 +7,8 @@ use cardinal_i18n::tr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui::{
-    div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, EntityId, ExternalPaths,
-    FontWeight, Global, IntoElement, MouseUpEvent, Pixels, Point, SharedString, Styled, WeakEntity,
-    Window,
+    div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, EntityId, ExternalPaths, Global,
+    IntoElement, MouseUpEvent, Pixels, Point, SharedString, Styled, WeakEntity, Window,
 };
 
 use super::{Tone, Workspace};
@@ -67,24 +66,19 @@ impl Render for TabGhost {
         let tokens = &self.tokens;
         div()
             .h(ui::height(ui::Control::Tab))
-            .px(px(inset::CONTROL))
+            .pl(px(inset::CONTROL))
+            .pr(px(inset::BUTTON))
             .flex()
             .items_center()
             .gap(px(space::INSIDE))
             .rounded(ui::radius(ui::Component::ListRow))
-            .bg(tokens.panel)
+            .bg(tokens.raised)
             .border_1()
-            .border_color(tokens.accent)
+            .border_color(tokens.hairline)
             .shadow(ui::shadow(tokens, ui::Elevation::Floating))
             .text_color(tokens.text)
             .font_family(crate::theme::UI_FONT)
-            .child(
-                div()
-                    .text_size(ui::text_size(ui::TextRole::Chip))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(tokens.accent_text)
-                    .child(self.tag),
-            )
+            .child(ui::chip(tokens, self.tag, false))
             .child(
                 div()
                     .text_size(ui::text_size(ui::TextRole::Control))

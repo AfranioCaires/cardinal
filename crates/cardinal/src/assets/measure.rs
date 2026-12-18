@@ -202,8 +202,6 @@ fn paint_glyph(
     paint.set_color_rgba8(0, 0, 0, 255);
     paint.anti_alias = true;
     // A sticky note's paper is a pale fill behind its outline: faint enough here not to count as ink.
-    let mut paper = paint.clone();
-    paper.set_color_rgba8(0, 0, 0, INK / 2);
     let stroke = tiny_skia::Stroke {
         width: stroke,
         ..tiny_skia::Stroke::default()
@@ -235,13 +233,6 @@ fn paint_glyph(
             Paint::Fill => pixmap.fill_path(
                 &path,
                 &paint,
-                tiny_skia::FillRule::Winding,
-                tiny_skia::Transform::identity(),
-                None,
-            ),
-            Paint::Paper(_) => pixmap.fill_path(
-                &path,
-                &paper,
                 tiny_skia::FillRule::Winding,
                 tiny_skia::Transform::identity(),
                 None,
