@@ -426,15 +426,24 @@ impl Elevation {
 pub type Bezier = [f32; 4];
 
 /// Durations and easings of interface motion. The design system sets only the rule (motion only where it explains a
-/// change, none under reduced motion), so every value is the Kit's `MotionTokens` default.
+/// change, gentler under reduced motion), so the full-motion durations and easings are the Kit's `MotionTokens`
+/// defaults.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
-    /// Micro-feedback: switches, checks, hover fades.
+    /// Micro-feedback and things leaving: switches, checks, a toast going away.
     pub fast: Duration,
-    /// Overlays, panels and screen changes.
+    /// Overlays, panels, toasts and screen changes.
     pub normal: Duration,
-    /// Dialogs and large moves.
+    /// Dialogs, large moves and a first-run drawing arriving.
     pub slow: Duration,
+    /// A menu fading in when the pointer opens it.
+    pub menu: Duration,
+    /// An indicator or a reordered row sliding to its new place.
+    pub slide: Duration,
+    /// A drop line gliding into the gap it marks.
+    pub glide: Duration,
+    /// How far, in pixels, a surface rises into place as it arrives and sinks as it leaves.
+    pub travel: f32,
     /// Something arriving.
     pub easing_enter: Bezier,
     /// Something leaving.
@@ -444,22 +453,33 @@ pub struct Motion {
 }
 
 impl Motion {
-    /// The motion tokens, with every duration zero when `reduced`.
+    /// The motion tokens. When `reduced`, arrivals and departures become a plain crossfade of 120 to 150 ms that
+    /// travels nowhere, and menus, indicators, reordered rows and drop lines jump to their place.
     pub fn new(reduced: bool) -> Self {
-        let duration = |ms: u64| {
-            if reduced {
-                Duration::ZERO
-            } else {
-                Duration::from_millis(ms)
-            }
-        };
-        Self {
-            fast: duration(120),
-            normal: duration(180),
-            slow: duration(280),
+        let ms = Duration::from_millis;
+        let full = Self {
+            fast: ms(120),
+            normal: ms(180),
+            slow: ms(280),
+            menu: ms(70),
+            slide: ms(250),
+            glide: ms(150),
+            travel: 8.0,
             easing_enter: [0.16, 1.0, 0.3, 1.0],
             easing_exit: [0.4, 0.0, 1.0, 1.0],
             easing_move: [0.2, 0.0, 0.0, 1.0],
+        };
+        if !reduced {
+            return full;
+        }
+        Self {
+            normal: ms(150),
+            slow: ms(150),
+            menu: Duration::ZERO,
+            slide: Duration::ZERO,
+            glide: Duration::ZERO,
+            travel: 0.0,
+            ..full
         }
     }
 }
@@ -597,14 +617,24 @@ mod tests {
     }
 
     #[test]
-    fn reduced_motion_zeroes_every_duration() {
+    fn reduced_motion_turns_arrivals_into_a_short_crossfade_and_slides_into_jumps() {
         let reduced = Motion::new(true);
+        let crossfade = Duration::from_millis(120)..=Duration::from_millis(150);
+        for duration in [reduced.fast, reduced.normal, reduced.slow] {
+            assert!(crossfade.contains(&duration), "{duration:?}");
+        }
+        assert_eq!(reduced.travel, 0.0);
         assert_eq!(
-            [reduced.fast, reduced.normal, reduced.slow],
+            [reduced.menu, reduced.slide, reduced.glide],
             [Duration::ZERO; 3]
         );
         let full = Motion::new(false);
         assert!(Duration::ZERO < full.fast && full.fast < full.normal && full.normal < full.slow);
+        assert_eq!(
+            [full.menu, full.glide, full.slide],
+            [70, 150, 250].map(Duration::from_millis)
+        );
+        assert_eq!(full.travel, 8.0);
         assert_eq!(reduced.easing_enter, full.easing_enter);
     }
 

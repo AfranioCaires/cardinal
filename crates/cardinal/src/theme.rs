@@ -542,13 +542,23 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     config
 }
 
-/// The kit's motion policy from [`Motion`], with every duration zero when `reduced`.
+/// The kit's motion policy from [`Motion`], with every duration zero when `reduced`: the kit's own motion slides and
+/// scales, so under reduced motion it shows its end state at once.
 pub fn kit_motion(reduced: bool) -> MotionTokens {
-    let motion = Motion::new(reduced);
+    let motion = Motion::new(false);
     let mut kit = MotionTokens::default();
-    kit.duration_fast = motion.fast;
-    kit.duration_normal = motion.normal;
-    kit.duration_slow = motion.slow;
+    let duration = |full: std::time::Duration| {
+        if reduced {
+            std::time::Duration::ZERO
+        } else {
+            full
+        }
+    };
+    kit.duration_fast = duration(motion.fast);
+    kit.duration_normal = duration(motion.normal);
+    kit.duration_slow = duration(motion.slow);
+    kit.duration_menu = duration(motion.menu);
+    kit.duration_indicator = duration(motion.slide);
     let easing = |[x1, y1, x2, y2]: tokens::Bezier, fallback: &Easing| {
         Easing::cubic_bezier(x1, y1, x2, y2).unwrap_or_else(|_| fallback.clone())
     };
@@ -822,12 +832,17 @@ mod tests {
             [
                 reduced.duration_fast,
                 reduced.duration_normal,
-                reduced.duration_slow
+                reduced.duration_slow,
+                reduced.duration_menu,
+                reduced.duration_indicator
             ],
-            [std::time::Duration::ZERO; 3]
+            [std::time::Duration::ZERO; 5]
         );
         let full = kit_motion(false);
-        assert_eq!(full.duration_normal, Motion::new(false).normal);
+        let motion = Motion::new(false);
+        assert_eq!(full.duration_normal, motion.normal);
+        assert_eq!(full.duration_menu, motion.menu);
+        assert_eq!(full.duration_indicator, motion.slide);
     }
 
     #[gpui::test]

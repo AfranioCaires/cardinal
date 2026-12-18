@@ -11,6 +11,11 @@ pub struct MotionTokens {
     pub duration_fast: Duration,
     pub duration_normal: Duration,
     pub duration_slow: Duration,
+    /// A menu's fade in when the pointer opens it; a menu opened from the
+    /// keyboard shows at once.
+    pub duration_menu: Duration,
+    /// A tab indicator sliding to the selected tab.
+    pub duration_indicator: Duration,
     pub easing_enter: Easing,
     pub easing_exit: Easing,
     pub easing_move: Easing,
@@ -27,6 +32,8 @@ impl Default for MotionTokens {
             duration_fast: Duration::from_millis(120),
             duration_normal: Duration::from_millis(180),
             duration_slow: Duration::from_millis(280),
+            duration_menu: Duration::from_millis(70),
+            duration_indicator: Duration::from_millis(250),
             easing_enter: Easing::cubic_bezier(0.16, 1.0, 0.3, 1.0)
                 .expect("static enter curve is valid"),
             easing_exit: Easing::cubic_bezier(0.4, 0.0, 1.0, 1.0)
