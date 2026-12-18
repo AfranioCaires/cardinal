@@ -14,9 +14,9 @@ use scheduler::Instant;
 use smallvec::SmallVec;
 
 use crate::{
-    Axis, GestureEvent, InputEvent, IsZero, Modifiers, MouseButton, MouseDownEvent, MouseEvent,
-    MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, TouchEvent,
-    TouchId, TouchPhase, point, px, seal::Sealed,
+    App, Axis, GestureEvent, InputEvent, IsZero, Modifiers, MouseButton, MouseDownEvent,
+    MouseEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource,
+    TouchEvent, TouchId, TouchPhase, point, px, seal::Sealed,
 };
 
 const SCROLL_EVENT_SEPARATION: Duration = Duration::from_millis(28);
@@ -45,6 +45,85 @@ fn movements_oppose(left: Point<Pixels>, right: Point<Pixels>) -> bool {
 pub struct OngoingScroll {
     last_event: Option<Instant>,
     axis: Option<Axis>,
+    /// The wheel notches the container is still gliding through.
+    pub(crate) glide: WheelGlide,
+    /// How far the container scrolled at most when it was last laid out.
+    pub(crate) max: Point<Pixels>,
+}
+
+/// What is left of the mouse wheel notches a scroll container glides through.
+///
+/// A notch arrives as whole lines and would move the content by all of them at once; spread over a few frames with an
+/// exponential ease it reads as one motion, as browsers' smooth scrolling does. A touchpad's fractions of a line and
+/// pixel deltas already follow the fingers, and are applied as they arrive.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WheelGlide {
+    left: Point<Pixels>,
+    since: Option<Instant>,
+}
+
+impl WheelGlide {
+    /// The time constant of the ease, in seconds: a notch is 95% done after three of these, about 90 ms.
+    pub const SETTLE: f32 = 0.03;
+
+    /// Whether `delta` glides: a wheel notch ([`WheelGlide::is_notch`]), unless the app asks for less motion.
+    pub fn glides(delta: &ScrollDelta, cx: &App) -> bool {
+        !cx.reduce_motion() && Self::is_notch(delta)
+    }
+
+    /// Whether `delta` is a notched wheel's: whole lines, where a touchpad sends fractions of one or pixels.
+    pub fn is_notch(delta: &ScrollDelta) -> bool {
+        let ScrollDelta::Lines(lines) = delta else {
+            return false;
+        };
+        (lines.x != 0. || lines.y != 0.) && lines.x.fract() == 0. && lines.y.fract() == 0.
+    }
+
+    /// Adds `delta` to the distance left, starting the glide if it was at rest.
+    pub fn push(&mut self, delta: Point<Pixels>) {
+        self.left = point(self.left.x + delta.x, self.left.y + delta.y);
+        if self.since.is_none() {
+            self.since = Some(Instant::now());
+        }
+    }
+
+    /// Whether there is distance left, so the next frame is wanted.
+    pub fn is_gliding(&self) -> bool {
+        self.since.is_some()
+    }
+
+    /// The distance left.
+    pub fn left(&self) -> Point<Pixels> {
+        self.left
+    }
+
+    /// Drops the distance left, as when the content reached its end or was moved some other way.
+    pub fn stop(&mut self) {
+        *self = WheelGlide::default();
+    }
+
+    /// Takes the part of the distance left that the time since the last step covers.
+    pub fn step(&mut self) -> Point<Pixels> {
+        self.step_at(Instant::now())
+    }
+
+    fn step_at(&mut self, now: Instant) -> Point<Pixels> {
+        let Some(since) = self.since else {
+            return Point::default();
+        };
+        let elapsed = now.saturating_duration_since(since).as_secs_f32();
+        let share = 1. - (-elapsed / Self::SETTLE).exp();
+        let step = point(self.left.x * share, self.left.y * share);
+        let rest = point(self.left.x - step.x, self.left.y - step.y);
+        if rest.x.abs() < px(0.5) && rest.y.abs() < px(0.5) {
+            let all = self.left;
+            self.stop();
+            return all;
+        }
+        self.left = rest;
+        self.since = Some(now);
+        step
+    }
 }
 
 impl OngoingScroll {

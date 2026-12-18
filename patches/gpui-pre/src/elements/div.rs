@@ -24,7 +24,7 @@ use crate::{
     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
     Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
-    TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+    TooltipId, TouchPhase, Visibility, WheelGlide, Window, WindowControlArea, point, px, size,
 };
 use collections::HashMap;
 use gpui_util::ResultExt;
@@ -2580,6 +2580,34 @@ impl Interactivity {
             // were removed or the bounds became larger).
             let mut scroll_offset = scroll_offset.borrow_mut();
 
+            let mut ongoing_scroll = self.ongoing_scroll.as_ref().map(|o| o.borrow_mut());
+            if let Some(ongoing_scroll) = ongoing_scroll.as_mut() {
+                ongoing_scroll.max = scroll_max;
+            }
+            let glide = ongoing_scroll.as_mut().map(|o| &mut o.glide);
+            let gliding = if let Some(glide) = glide
+                && glide.is_gliding()
+            {
+                let step = glide.step();
+                scroll_offset.x += step.x;
+                scroll_offset.y += step.y;
+                let unclamped = *scroll_offset;
+                if unclamped.x < -scroll_max.x
+                    || unclamped.x > px(0.)
+                    || unclamped.y < -scroll_max.y
+                    || unclamped.y > px(0.)
+                {
+                    glide.stop();
+                }
+                glide.is_gliding()
+            } else {
+                false
+            };
+            drop(ongoing_scroll);
+            if gliding {
+                window.request_animation_frame();
+            }
+
             scroll_offset.x = scroll_offset.x.clamp(-scroll_max.x, px(0.));
             if scroll_to_bottom {
                 scroll_offset.y = -scroll_max.y;
@@ -3485,11 +3513,41 @@ impl Interactivity {
                             delta_x = Pixels::ZERO;
                         }
                     }
-                    scroll_offset.y += delta_y;
-                    scroll_offset.x += delta_x;
-                    if *scroll_offset != old_scroll_offset {
-                        cx.notify(current_view);
+                    let Some(ongoing_scroll) = &ongoing_scroll else {
+                        scroll_offset.y += delta_y;
+                        scroll_offset.x += delta_x;
+                        if *scroll_offset != old_scroll_offset {
+                            cx.notify(current_view);
+                        }
+                        return;
+                    };
+                    let mut ongoing_scroll = ongoing_scroll.borrow_mut();
+                    // Like a browser, the innermost area that can still move
+                    // that way takes the event, and one at its end passes it
+                    // on to the area around it.
+                    let max = ongoing_scroll.max;
+                    let pending = ongoing_scroll.glide.left();
+                    let from = point(
+                        old_scroll_offset.x + pending.x,
+                        old_scroll_offset.y + pending.y,
+                    );
+                    let to = point(
+                        (from.x + delta_x).clamp(-max.x, px(0.)),
+                        (from.y + delta_y).clamp(-max.y, px(0.)),
+                    );
+                    if to == from {
+                        return;
                     }
+                    if WheelGlide::glides(&event.delta, cx) {
+                        ongoing_scroll
+                            .glide
+                            .push(point(to.x - from.x, to.y - from.y));
+                    } else {
+                        ongoing_scroll.glide.stop();
+                        *scroll_offset = to;
+                    }
+                    cx.stop_propagation();
+                    cx.notify(current_view);
                 }
             });
         }
@@ -4498,6 +4556,7 @@ impl ScrollHandle {
     pub fn set_offset(&self, position: Point<Pixels>) {
         let state = self.0.borrow();
         *state.offset.borrow_mut() = position;
+        state.ongoing_scroll.borrow_mut().glide.stop();
     }
 
     /// Get the logical scroll top, based on a child index and a pixel offset.

@@ -143,6 +143,7 @@ impl RenderOnce for Tree {
                     .size_full()
                     .map(|tree| {
                         gpui_base::ScrollBounce::new("tree-scroll-bounce", &scroll_handle, tree)
+                            .scroll_wheel(false)
                             .when_some(self.scroll_bounce, |bounce, on| bounce.enabled(on))
                     }),
             )

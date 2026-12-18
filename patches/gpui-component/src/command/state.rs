@@ -1127,6 +1127,7 @@ impl Render for CommandState {
                                     &self.scroll_handle,
                                     list,
                                 )
+                                .scroll_wheel(false)
                                 .when_some(self.options.scroll_bounce, |bounce, on| {
                                     bounce.enabled(on)
                                 })

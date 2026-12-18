@@ -10,8 +10,8 @@
 use crate::{
     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
-    Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement, Styled,
-    Window, point, px, size,
+    IsZero, Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement,
+    Styled, WheelGlide, Window, point, px, size,
 };
 use collections::VecDeque;
 use refineable::Refineable as _;
@@ -72,6 +72,8 @@ struct StateInner {
     measuring_behavior: ListMeasuringBehavior,
     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
     follow_state: FollowState,
+    /// The wheel notches the list is still gliding through.
+    glide: WheelGlide,
 }
 
 #[derive(Clone, Copy)]
@@ -324,6 +326,7 @@ impl ListState {
             measuring_behavior: ListMeasuringBehavior::default(),
             item_measurement_ready: None,
             follow_state: FollowState::default(),
+            glide: WheelGlide::default(),
         })));
         state.splice(0..0, item_count);
         state
@@ -1627,9 +1630,32 @@ impl Element for List {
         let height = bounds.size.height;
         let scroll_top = prepaint.layout.scroll_top;
         let hitbox_id = prepaint.hitbox.id;
+        let (step, gliding) = {
+            let mut state = list_state.0.borrow_mut();
+            (state.glide.step(), state.glide.is_gliding())
+        };
+        if !step.y.is_zero() {
+            list_state
+                .0
+                .borrow_mut()
+                .scroll(&scroll_top, height, step, current_view, window, cx);
+        }
+        if gliding {
+            window.request_animation_frame();
+        }
         let mut accumulated_scroll_delta = ScrollDelta::default();
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
+                if WheelGlide::glides(&event.delta, cx) {
+                    list_state
+                        .0
+                        .borrow_mut()
+                        .glide
+                        .push(event.delta.pixel_delta(px(20.)));
+                    cx.notify(current_view);
+                    return;
+                }
+                list_state.0.borrow_mut().glide.stop();
                 accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
                 let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
                 list_state.0.borrow_mut().scroll(

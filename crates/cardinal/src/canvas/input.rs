@@ -87,8 +87,7 @@ impl Workspace {
         } else {
             (dx, dy)
         };
-        let notched = matches!(ev.delta, gpui::ScrollDelta::Lines(_));
-        if notched && !self.settings.accessibility.reduces_motion() {
+        if gpui::WheelGlide::is_notch(&ev.delta) && !self.settings.accessibility.reduces_motion() {
             self.glide.0 += dx;
             self.glide.1 += dy;
             self.glide.2.get_or_insert_with(Instant::now);
@@ -118,10 +117,8 @@ impl Workspace {
 
     /// Moves the canvas through the part of the wheel glide that `elapsed` covers; returns whether there is more to go.
     pub(crate) fn glide_by(&mut self, elapsed: std::time::Duration) -> bool {
-        /// The glide's time constant: a notch is 95% done after three of these, close to browsers' smooth scrolling.
-        const SETTLE: f32 = 0.03;
         let (left_x, left_y, _) = self.glide;
-        let share = 1.0 - (-elapsed.as_secs_f32() / SETTLE).exp();
+        let share = 1.0 - (-elapsed.as_secs_f32() / gpui::WheelGlide::SETTLE).exp();
         let (step_x, step_y) = (left_x * share, left_y * share);
         let (rest_x, rest_y) = (left_x - step_x, left_y - step_y);
         let done = rest_x.abs() < 0.5 && rest_y.abs() < 0.5;
@@ -363,5 +360,33 @@ mod tests {
         );
         assert!(!glide(cx, 200), "a notch settles within 200 ms");
         assert!((before - oy(cx) - 60.0).abs() < 0.01);
+    }
+
+    #[gpui::test]
+    fn a_touchpad_fraction_of_a_line_pans_at_once(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.settings.accessibility.motion = MotionPreference::Full;
+                this.run_cmd(Cmd::New(DiagramKind::Flowchart), window, cx);
+            })
+        });
+        settle(cx);
+        let oy = |cx: &mut gpui::VisualTestContext| {
+            workspace.read_with(cx, |this, _| this.doc().map_or(0.0, |doc| doc.oy))
+        };
+        let before = oy(cx);
+        let swipe = ScrollEvent {
+            position: point(px(400.0), px(300.0)),
+            delta: ScrollDelta::Lines(point(0.0, -0.25)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        };
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.scroll(&swipe, window, cx)));
+        assert!(
+            (before - oy(cx) - 5.0).abs() < 0.01,
+            "a touchpad follows the fingers instead of gliding behind them"
+        );
     }
 }

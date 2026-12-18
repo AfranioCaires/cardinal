@@ -211,6 +211,10 @@ where
                     &scroll_handle,
                     scroll_area,
                 )
+                // The area scrolls itself, so a wheel notch glides there as in
+                // every other scroll container instead of jumping its lines at
+                // once; the bounce keeps the edge stretch of unused deltas.
+                .scroll_wheel(false)
                 .when_some(self.scroll_bounce, |bounce, on| bounce.enabled(on)),
             )
             // A plain mouse wheel has only a vertical axis, which the locked

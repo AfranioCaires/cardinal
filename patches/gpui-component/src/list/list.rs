@@ -707,6 +707,7 @@ where
                         .track_scroll(&scroll_handle)
                         .map(|list| {
                             gpui_base::ScrollBounce::new("list-scroll-bounce", &scroll_handle, list)
+                                .scroll_wheel(false)
                                 .when_some(self.options.scroll_bounce, |bounce, on| {
                                     bounce.enabled(on)
                                 })

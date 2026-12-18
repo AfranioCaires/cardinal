@@ -81,11 +81,17 @@ opt-level = 2
 # to row over the hover duration of the motion tokens (src/glide.rs, src/menu/popup_menu.rs, src/command/state.rs), a
 # menu settles a few pixels from the side it opens from as it fades in, and the pointer may cross other rows on its way
 # to an open submenu without closing it (the grace triangle in src/menu/popup_menu.rs).
+# Its scroll areas, lists, command list and tree scroll themselves instead of
+# letting gpui-base's ScrollBounce take the wheel (`scroll_wheel(false)`), so a wheel notch glides there as everywhere.
 #
 # gpui-pre 0.3.15 with one addition: a binned path can be painted again moved and scaled, so a moving selection,
 # a pan or a zoom does not bin its paths on every frame. PaintedPath gets a uniform scale and an offset that
 # append_to applies to its tiles and curves (patches/gpui-pre/src/scene.rs), and Window gets prepare_path and
 # paint_prepared_path (patches/gpui-pre/src/window.rs). Only src, resources, build.rs, the readme and the manifest are vendored.
+# A mouse wheel notch glides over about 90 ms in every scroll container instead of jumping its lines at once (WheelGlide
+# in src/gestures.rs, used by src/elements/div.rs and src/elements/list.rs), unless the app asks for less motion; a
+# touchpad still moves the content as the fingers move. And, as in a browser, the innermost area that can still move
+# takes a scroll event and stops it, where every hovered area scrolled.
 # Drop this once upstream can paint a cached path or scene at an offset.
 [patch.crates-io]
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }
