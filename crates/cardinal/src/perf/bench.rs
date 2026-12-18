@@ -22,6 +22,8 @@ pub enum Scenario {
     PanZoom,
     /// [`Scenario::PanZoom`] over a whiteboard of pictures and freehand strokes.
     PanZoomBoard,
+    /// [`Scenario::PanZoom`] with every element of the diagram selected.
+    PanZoomSelected,
     DragMany,
     Hover,
     Type,
@@ -59,10 +61,11 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 19] = [
+    pub const NAMES: [(&'static str, Scenario); 20] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("pan-zoom-board", Scenario::PanZoomBoard),
+        ("pan-zoom-selected", Scenario::PanZoomSelected),
         ("drag-many", Scenario::DragMany),
         ("hover", Scenario::Hover),
         ("type", Scenario::Type),
@@ -118,6 +121,7 @@ impl Scenario {
     fn wants(self) -> &'static [DiagramKind] {
         match self {
             Scenario::PanZoom
+            | Scenario::PanZoomSelected
             | Scenario::DragMany
             | Scenario::Hover
             | Scenario::Type
@@ -308,7 +312,9 @@ pub fn step(
     let Some(phase) = phase else { return };
     let local = elapsed - run.phase_began;
     match phase {
-        Scenario::PanZoom | Scenario::PanZoomBoard => pan_zoom(run, local, workspace, window, cx),
+        Scenario::PanZoom | Scenario::PanZoomBoard | Scenario::PanZoomSelected => {
+            pan_zoom(run, local, workspace, window, cx)
+        }
         Scenario::PanWhileSaving => {
             pan_zoom(run, local, workspace, window, cx);
             force_saves(run, workspace, cx);
@@ -376,6 +382,10 @@ fn enter(
             }
         }
         Scenario::PaperType => open_bench_paper(workspace, cx),
+        Scenario::PanZoomSelected => {
+            workspace.zoom_fit(cx);
+            workspace.run_cmd(Cmd::SelectAll, window, cx);
+        }
         Scenario::DocumentScroll => {
             if let Some(id) = workspace
                 .doc()
