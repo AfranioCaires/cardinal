@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_2, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::layout::drawn_bounds;
 use cardinal_core::{Color, Flag, TextAlign};
 use cardinal_i18n::tr;
@@ -51,14 +51,14 @@ pub(crate) enum ColorPop {
 
 const BAR_H: f32 = 34.0;
 /// Room left between the selection and the bar, enough to keep the link port above a shape clickable.
-const BAR_GAP: f32 = 30.0;
+const BAR_GAP: f32 = 32.0;
 
 /// A thin divider between groups of buttons.
 fn divider(tokens: &Tokens) -> AnyElement {
     div()
         .w(px(1.0))
         .h(px(18.0))
-        .mx(px(SPACE_2))
+        .mx(px(space::TIGHT))
         .bg(tokens.hairline)
         .into_any_element()
 }
@@ -155,7 +155,7 @@ pub(crate) fn swatches(
     });
     div()
         .flex()
-        .gap(px(SPACE_2))
+        .gap(px(space::TIGHT))
         .child(theme)
         .children(picks)
         .into_any_element()
@@ -364,10 +364,10 @@ impl Workspace {
             .id("format-bar")
             .top(px(y))
             .h(px(BAR_H))
-            .px(px(SPACE_2))
+            .px(px(inset::POPOVER))
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .children(row)
             .child(
                 gpui::canvas(
@@ -397,7 +397,7 @@ impl Workspace {
             out.push(
                 shell(div())
                     .top(px(y + BAR_H + 4.0))
-                    .p(px(SPACE_8))
+                    .p(px(inset::CONTROL))
                     .child(list)
                     .into_any_element(),
             );

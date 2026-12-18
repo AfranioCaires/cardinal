@@ -26,8 +26,7 @@ mod tests;
 pub(crate) mod text;
 pub(crate) mod toolbar;
 
-use crate::theme::tokens::FOCUS_RING;
-use crate::theme::tokens::{SPACE_24, SPACE_8};
+use crate::theme::tokens::{inset, space, FOCUS_RING};
 use crate::ui;
 use std::rc::Rc;
 
@@ -55,7 +54,7 @@ pub(crate) const BLANK_TEMPLATE: &str = "em-branco";
 /// Screen pixels per Typst point at 100%: a point is 1/72 inch and a pixel 1/96.
 const ZOOM: f32 = 96.0 / 72.0;
 /// Gap between pages, and around them.
-const PAGE_GAP: f32 = 20.0;
+const PAGE_GAP: f32 = space::SECTIONS;
 /// The zoom levels the status bar offers, as fractions of 100%.
 pub(crate) const ZOOM_LEVELS: [f32; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 /// Space kept above a block the view scrolls to.
@@ -773,7 +772,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(
                         div()
                             .relative()
@@ -926,9 +925,9 @@ impl Workspace {
                 .flex_wrap()
                 .justify_center()
                 .content_start()
-                .gap_x(px(SPACE_24))
-                .gap_y(px(40.0))
-                .p(px(SPACE_24))
+                .gap_x(px(space::SECTIONS))
+                .gap_y(px(space::REGION))
+                .p(px(inset::PAGE))
         } else {
             area.flex()
                 .flex_col()

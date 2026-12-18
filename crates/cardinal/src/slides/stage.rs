@@ -2,7 +2,7 @@
 //! drawn by the canvas renderer. The same drawing serves the thumbnails, the slide being edited and the slide shown
 //! in a presentation; only the editor's text and diagram take clicks.
 
-use crate::theme::tokens::{SPACE_10, SPACE_16, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -836,7 +836,7 @@ impl Workspace {
             .w(px(width))
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
@@ -846,7 +846,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .p(px(SPACE_10))
+                    .p(px(inset::PANEL))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .bg(tokens.panel)
                     .border_1()
@@ -864,7 +864,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(SPACE_16))
+                    .gap(px(space::GROUPS))
                     .p(px(STAGE_PAD))
                     .child(sheet)
                     .child(notes),

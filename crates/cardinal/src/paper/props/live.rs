@@ -1,7 +1,7 @@
 //! The properties of the selected live block, and what a diagram block adds: the part of the diagram it shows and
 //! the model it reads.
 
-use crate::theme::tokens::{SPACE_12, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::model::DiagramKind;
 use cardinal_core::paper::{edit, BlockId, BlockKind, Linked};
 use cardinal_core::presentation::DiagramCrop;
@@ -179,7 +179,7 @@ impl Workspace {
         let status = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::INSIDE))
             .text_size(ui::text_size(ui::TextRole::Control))
             .child(ui::icon_sized(
                 state.0,
@@ -190,9 +190,9 @@ impl Workspace {
         let buttons = div()
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_6))
-            .px(px(SPACE_12))
-            .py(px(SPACE_6))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .py(px(inset::CONTROL))
             .when(found, |buttons| {
                 buttons.child(
                     action(
@@ -339,7 +339,7 @@ impl Workspace {
                 tr!("paper.block.area"),
                 div()
                     .flex()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .child(mono(x, "X"))
                     .child(mono(y, "Y")),
             ))
@@ -348,12 +348,12 @@ impl Workspace {
                 "",
                 div()
                     .flex()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .child(mono(w, tr!("paper.block.width_short")))
                     .child(mono(h, tr!("paper.block.height_short"))),
             ))
             .child(
-                div().px(px(SPACE_12)).py(px(SPACE_6)).child(
+                div().px(px(inset::PANEL)).py(px(inset::CONTROL)).child(
                     action(
                         "paper-crop-reset",
                         IconName::RotateCcw,

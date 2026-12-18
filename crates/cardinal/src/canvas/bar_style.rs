@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::{Color, Style};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
@@ -41,7 +41,7 @@ fn act_button(
     act: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
 ) -> AnyElement {
     ui::face_button(tokens, id, tip, false)
-        .px(px(SPACE_6))
+        .px(px(inset::CONTROL))
         .on_click(cx.listener(move |this, _, _, cx| act(this, cx)))
         .child(face)
         .into_any_element()
@@ -72,8 +72,8 @@ pub(super) fn pop_button(
         tip,
         open == Some(which),
     )
-    .px(px(SPACE_4))
-    .gap(px(SPACE_2))
+    .px(px(inset::ICON))
+    .gap(px(space::TIGHT))
     .on_click(cx.listener(move |this, _, _, cx| {
         this.format_pop = (open != Some(which)).then_some(which);
         cx.notify();
@@ -107,13 +107,18 @@ fn ring(color: Rgba) -> AnyElement {
         .into_any_element()
 }
 
+/// The room between the strokes drawn on the line weight button.
+const WEIGHT_GAP: f32 = 2.0;
+/// The room between the dashes drawn on the solid and dashed line samples.
+const DASH_GAP: [f32; 2] = [0.0, 3.0];
+
 /// Three strokes of growing weight, the face of the line look button.
 fn weights(tokens: &Tokens) -> AnyElement {
     div()
         .w(px(16.0))
         .flex()
         .flex_col()
-        .gap(px(SPACE_2))
+        .gap(px(WEIGHT_GAP))
         .children([1.0, 2.0, 3.0].map(|h| div().h(px(h)).w_full().bg(tokens.text)))
         .into_any_element()
 }
@@ -136,7 +141,7 @@ fn options(
         )
         .h(ui::height(ui::Control::Button))
         .min_w(px(34.0))
-        .px(px(SPACE_6))
+        .px(px(inset::CONTROL))
         .border_1()
         .border_color([tokens.hairline_strong, tokens.accent][(on == Some(i)) as usize])
         .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
@@ -144,7 +149,7 @@ fn options(
     });
     div()
         .flex()
-        .gap(px(SPACE_4))
+        .gap(px(space::TIGHT))
         .children(cells)
         .into_any_element()
 }
@@ -274,7 +279,7 @@ impl Workspace {
                 });
             div()
                 .flex()
-                .gap(px(SPACE_2))
+                .gap(px(space::TIGHT))
                 .children(cells)
                 .into_any_element()
         };
@@ -307,7 +312,7 @@ impl Workspace {
                 Some(
                     div()
                         .flex()
-                        .gap(px(SPACE_2))
+                        .gap(px(space::TIGHT))
                         .children(cells)
                         .into_any_element(),
                 )
@@ -344,7 +349,7 @@ impl Workspace {
         let dash = |gap: bool| {
             div()
                 .flex()
-                .gap(px([0.0, 3.0][gap as usize]))
+                .gap(px(DASH_GAP[gap as usize]))
                 .children((0..[1, 3][gap as usize]).map(|_| {
                     div()
                         .w(px([20.0, 5.0][gap as usize]))
@@ -379,7 +384,7 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(
                 div()
                     .flex()

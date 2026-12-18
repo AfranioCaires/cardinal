@@ -1,7 +1,7 @@
 //! The fixed toolbar over the pages: the style of the block, bold, italic and underline, text colour and highlight,
 //! alignment, lists and the Insert menu. A narrow window folds the alignment into a menu.
 
-use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::model::{Flag, Mark, RichText};
 use cardinal_core::paper::{edit, Align, BlockKind};
 use cardinal_core::Color;
@@ -16,6 +16,9 @@ use super::editor::SlashItem;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
+
+/// The height of the document toolbar.
+pub(crate) const TOOLBAR_H: f32 = 40.0;
 
 /// Below this window width the four alignments fold into one menu.
 const NARROW_W: f32 = 1100.0;
@@ -135,8 +138,8 @@ pub(crate) fn dropdown(
     face: AnyElement,
 ) -> Button {
     ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
-        .pl(px(SPACE_6))
-        .pr(px(SPACE_4))
+        .pl(px(inset::CONTROL))
+        .pr(px(inset::ICON))
         .flex_none()
         .accessibility_label(name)
         .tooltip(name)
@@ -144,7 +147,7 @@ pub(crate) fn dropdown(
             div()
                 .flex()
                 .items_center()
-                .gap(px(SPACE_2))
+                .gap(px(space::INSIDE))
                 .child(face)
                 .child(ui::icon_sized(
                     IconName::ChevronDown,
@@ -178,7 +181,7 @@ pub(crate) fn divider(tokens: &Tokens) -> impl IntoElement {
     div()
         .w(px(1.0))
         .h(px(16.0))
-        .mx(px(SPACE_6))
+        .mx(px(space::RELATED))
         .flex_none()
         .bg(tokens.hairline)
 }
@@ -274,8 +277,8 @@ impl Workspace {
                 ui::ButtonVariant::Ghost,
                 ui::ButtonSize::Default,
             )
-            .pl(px(SPACE_8))
-            .pr(px(SPACE_6))
+            .pl(px(inset::CONTROL))
+            .pr(px(inset::ICON))
             .flex_none()
             .disabled(!writable)
             .accessibility_label(tr!("paper.style.label"))
@@ -311,7 +314,7 @@ impl Workspace {
                                     .child(SharedString::from(style_name)),
                             ),
                     )
-                    .gap(px(SPACE_8))
+                    .gap(px(space::INSIDE))
                     .child(ui::icon_sized(
                         IconName::ChevronDown,
                         tokens.text_muted,
@@ -376,7 +379,7 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(SPACE_8))
+                                    .gap(px(space::RELATED))
                                     .child(
                                         div()
                                             .size(px(14.0))
@@ -519,14 +522,14 @@ impl Workspace {
                     ui::ButtonVariant::Ghost,
                     ui::ButtonSize::Default,
                 )
-                .pl(px(SPACE_8))
-                .pr(px(SPACE_6))
+                .pl(px(inset::CONTROL))
+                .pr(px(inset::ICON))
                 .when(open, |button| button.bg(tokens.selected))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_4))
+                        .gap(px(space::TIGHT))
                         .text_color(tokens.text)
                         .child(tr!("paper.insert.label"))
                         .child(ui::icon_sized(
@@ -551,12 +554,12 @@ impl Workspace {
             );
         div()
             .id("paper-toolbar")
-            .h(px(40.0))
+            .h(px(TOOLBAR_H))
             .flex_none()
-            .px(px(SPACE_8))
+            .px(px(inset::CONTROL))
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)

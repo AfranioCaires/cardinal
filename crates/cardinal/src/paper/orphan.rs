@@ -1,6 +1,6 @@
 //! The card that stands in the editor for a diagram block whose diagram was removed from the project.
 
-use crate::theme::tokens::{SPACE_6, SPACE_8};
+use crate::theme::tokens::space;
 use crate::ui;
 use crate::ui::Face as _;
 use cardinal_core::paper::{linked, BlockId, BlockKind, Linked};
@@ -104,7 +104,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(Icon::new(IconName::Unlink).text_color(tokens.danger))
             .child(
@@ -122,9 +122,9 @@ impl Workspace {
             }))
             .child(
                 div()
-                    .mt(px(SPACE_6))
+                    .mt(px(space::RELATED))
                     .flex()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(choose)
                     .child(remove),
             )

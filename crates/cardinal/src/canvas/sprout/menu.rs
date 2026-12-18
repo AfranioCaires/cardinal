@@ -1,4 +1,4 @@
-use crate::theme::tokens::SPACE_4;
+use crate::theme::tokens::inset;
 use cardinal_core::layout::drawn_bounds;
 use cardinal_i18n::tr;
 use gpui::{canvas, div, prelude::*, px, AnyElement, Context, MouseButton, SharedString, Styled};
@@ -90,7 +90,7 @@ impl Workspace {
                 .left(px(x))
                 .top(px(y))
                 .w(px(w))
-                .p(px(SPACE_4))
+                .p(px(inset::ICON))
                 .flex()
                 .flex_wrap()
                 .rounded(ui::radius(ui::Component::Control))

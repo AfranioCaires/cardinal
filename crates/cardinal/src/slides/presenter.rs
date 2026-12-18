@@ -3,7 +3,7 @@
 //! slide alone. Both draw the one [`super::Show`] of the workspace, so a step taken in either moves both; B blanks
 //! the audience's screen and the laser draws a dot there where the pointer is over the presenter's slide.
 
-use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_20, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -25,6 +25,9 @@ use crate::io::PresenterScreen;
 use crate::theme::{DISPLAY_FONT, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
+
+/// The diameter of the laser pointer dot, centred on the pointer.
+const LASER: f32 = 16.0;
 
 /// Width of the presenter's right column, with the timer and the next slide.
 const SIDE_W: f32 = 280.0;
@@ -321,9 +324,9 @@ impl Workspace {
                 .absolute()
                 .left(relative(x))
                 .top(relative(y))
-                .ml(px(-8.0))
-                .mt(px(-8.0))
-                .size(px(16.0))
+                .ml(px(-LASER / 2.0))
+                .mt(px(-LASER / 2.0))
+                .size(px(LASER))
                 .rounded_full()
                 .bg(tokens.accent)
                 .shadow(vec![crate::paper::ring(tokens.accent_wash, 6.0)])
@@ -402,7 +405,7 @@ impl Workspace {
         };
         let chip = |text: String| {
             div()
-                .px(px(SPACE_6))
+                .px(px(inset::CONTROL))
                 .rounded(ui::radius(ui::Component::Chip))
                 .bg(tokens.raised)
                 .font_family(MONO_FONT)
@@ -414,10 +417,10 @@ impl Workspace {
         let header = div()
             .h(px(48.0))
             .flex_none()
-            .px(px(SPACE_16))
+            .px(px(inset::CARD))
             .flex()
             .items_center()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(label(tr!("slides.presenter.title").into()))
@@ -443,7 +446,7 @@ impl Workspace {
             .min_w(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(
                 div()
                     .flex()
@@ -467,7 +470,7 @@ impl Workspace {
                     .debug_selector(|| "presenter-steps".into())
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_12))
+                    .gap(px(space::ROWS))
                     .child(label(tr!("slides.presenter.steps").into()))
                     .child(div().flex_1().child(ui::segmented(
                         &tokens,
@@ -483,20 +486,24 @@ impl Workspace {
                     .child(chip(format!("{} / {count}", cue.step + 1))),
             );
         }
-        now_column = now_column.child(div().flex().gap(px(SPACE_4)).pt(px(SPACE_4)).children(
-            (0..total).map(|i| {
-                let color = match i.cmp(&cue.slide) {
-                    std::cmp::Ordering::Less => tokens.text,
-                    std::cmp::Ordering::Equal => tokens.accent,
-                    std::cmp::Ordering::Greater => tokens.hairline,
-                };
-                div()
-                    .flex_1()
-                    .h(px(3.0))
-                    .rounded(ui::radius(ui::Component::Chip))
-                    .bg(color)
-            }),
-        ));
+        now_column = now_column.child(
+            div()
+                .flex()
+                .gap(px(space::TIGHT))
+                .pt(px(space::LABEL))
+                .children((0..total).map(|i| {
+                    let color = match i.cmp(&cue.slide) {
+                        std::cmp::Ordering::Less => tokens.text,
+                        std::cmp::Ordering::Equal => tokens.accent,
+                        std::cmp::Ordering::Greater => tokens.hairline,
+                    };
+                    div()
+                        .flex_1()
+                        .h(px(3.0))
+                        .rounded(ui::radius(ui::Component::Chip))
+                        .bg(color)
+                })),
+        );
 
         let left = planned.saturating_sub(elapsed);
         let behind = planned > 0 && left < planned_left;
@@ -505,7 +512,7 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(label(tr!("slides.presenter.elapsed").into()))
             .child(
                 div()
@@ -547,7 +554,7 @@ impl Workspace {
             .children(next.zip(next_title).map(|(next, title)| {
                 div()
                     .flex()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .child(
                         div()
@@ -571,7 +578,7 @@ impl Workspace {
             .min_h(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(
                 div()
                     .flex()
@@ -611,10 +618,10 @@ impl Workspace {
         let footer = div()
             .h(px(56.0))
             .flex_none()
-            .px(px(SPACE_16))
+            .px(px(inset::CARD))
             .flex()
             .items_center()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .border_t_1()
             .border_color(tokens.hairline)
             .child(
@@ -676,11 +683,17 @@ impl Workspace {
                     div()
                         .flex_1()
                         .min_h(px(0.0))
-                        .p(px(SPACE_24))
+                        .p(px(inset::PAGE))
                         .flex()
                         .flex_col()
-                        .gap(px(SPACE_20))
-                        .child(div().flex().gap(px(SPACE_24)).child(now_column).child(side))
+                        .gap(px(space::SECTIONS))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(space::SECTIONS))
+                                .child(now_column)
+                                .child(side),
+                        )
                         .child(notes_box),
                 )
                 .child(footer)

@@ -1,6 +1,6 @@
 //! Placing the caret in a block, one-step changes of the paper, and the "/" menu and the Insert menu's items.
 
-use crate::theme::tokens::{SPACE_2, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_core::model::{DiagramKind, RichText};
 use cardinal_core::paper::selection::{Position, Selection, Target};
@@ -447,9 +447,9 @@ impl Workspace {
                 previous = Some(group);
                 rows.push(
                     div()
-                        .px(px(SPACE_8))
-                        .pt(px(SPACE_6))
-                        .pb(px(SPACE_2))
+                        .px(px(inset::CONTROL))
+                        .pt(px(space::RELATED))
+                        .pb(px(space::LABEL))
                         .text_size(ui::text_size(ui::TextRole::Chip))
                         .text_color(tokens.text_muted)
                         .child(titles.get(group).copied().unwrap_or_default())

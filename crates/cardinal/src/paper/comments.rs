@@ -1,7 +1,7 @@
 //! The Comments panel of a paper: its threads, each named after the block it is pinned to, and the box that answers
 //! the selected block's thread or starts one on it.
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, optical, space};
 use crate::ui::Face as _;
 use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::project::{Comment, Project};
@@ -141,7 +141,7 @@ impl Workspace {
                         div()
                             .flex()
                             .items_baseline()
-                            .gap(px(SPACE_6))
+                            .gap(px(space::RELATED))
                             .min_w(px(0.0))
                             .text_size(ui::text_size(ui::TextRole::Label))
                             .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(
@@ -160,7 +160,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .mt(px(SPACE_2))
+                            .mt(px(space::LABEL))
                             .line_height(ui::line_height(ui::TextRole::Code))
                             .when(comment.resolved, |d| d.text_color(tokens.text_muted))
                             .child(SharedString::from(comment.text.clone())),
@@ -169,15 +169,15 @@ impl Workspace {
             let id = thread.id;
             let block = thread.block;
             let mut card = div()
-                .p(px(SPACE_12))
+                .p(px(inset::PANEL))
                 .when(index > 0, |d| d.border_t_1().border_color(tokens.hairline))
                 .when(active, |d| d.bg(tokens.chrome))
                 .when_some(anchor, |d, (icon, name)| {
                     d.child(
                         ui::plain_button(("paper-thread", id as usize))
-                            .mb(px(SPACE_6))
-                            .ml(px(-4.0))
-                            .px(px(SPACE_4))
+                            .mb(px(space::RELATED))
+                            .ml(px(-inset::ICON))
+                            .px(px(inset::ICON))
                             .h(ui::height(ui::Control::Chip))
                             .accessibility_label(SharedString::from(name.clone()))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -191,7 +191,7 @@ impl Workspace {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(SPACE_6))
+                                    .gap(px(space::INSIDE))
                                     .min_w(px(0.0))
                                     .font_weight(FontWeight::NORMAL)
                                     .child(ui::icon_sized(
@@ -212,15 +212,20 @@ impl Workspace {
                 })
                 .child(entry(thread));
             for reply in replies {
-                card = card.child(div().mt(px(SPACE_10)).ml(px(SPACE_12)).child(entry(reply)));
+                card = card.child(
+                    div()
+                        .mt(px(space::ROWS))
+                        .ml(px(space::ROWS))
+                        .child(entry(reply)),
+                );
             }
             if active {
                 card = card.child(
                     div()
                         .flex()
-                        .gap(px(SPACE_4))
-                        .mt(px(SPACE_8))
-                        .ml(px(-8.0))
+                        .gap(px(space::TIGHT))
+                        .mt(px(space::RELATED))
+                        .ml(px(-inset::CONTROL))
                         .child(
                             small_ghost(
                                 SharedString::from(format!("paper-reply-{id}")),
@@ -269,9 +274,9 @@ impl Workspace {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
-            .px(px(SPACE_12))
-            .py(px(SPACE_10))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .py(px(inset::PANEL))
             .border_t_1()
             .border_color(tokens.hairline)
             .child(
@@ -296,7 +301,7 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::RELATED))
                     .child(
                         div().flex_1().child(
                             ui::input(&self.panes.author_input)
@@ -326,11 +331,11 @@ impl Workspace {
                 div()
                     .h(px(40.0))
                     .flex_none()
-                    .pl(px(SPACE_12))
-                    .pr(px(SPACE_6))
+                    .pl(px(inset::PANEL))
+                    .pr(px(inset::PANEL - optical::GLYPH_INSET))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Label))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tokens.text_muted)
@@ -368,6 +373,6 @@ impl Workspace {
 /// A small ghost button of the panel.
 fn small_ghost(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Button {
     ui::control(id, ui::ButtonVariant::Ghost, ui::ButtonSize::Default)
-        .px(px(SPACE_8))
+        .px(px(inset::CONTROL))
         .caption(label)
 }

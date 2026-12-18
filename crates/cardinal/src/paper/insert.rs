@@ -1,6 +1,6 @@
 //! The Insert menu of the toolbar and the list of the project's diagrams it opens, drawn over the pages.
 
-use crate::theme::tokens::{SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use std::time::Instant;
 
 use cardinal_core::paper::{edit, BlockId, BlockKind};
@@ -53,9 +53,8 @@ pub(crate) fn menu_row(
     ui::plain_button(id)
         .w_full()
         .h(ui::height(ui::Control::Button))
-        .pl(px(SPACE_6))
-        .pr(px(SPACE_8))
-        .rounded(ui::radius(ui::Component::ListRow))
+        .px(px(inset::CONTROL))
+        .rounded(ui::radius(ui::Component::MenuItem))
         .accessibility_label(label.clone())
         .when(on, |row| row.bg(tokens.selected))
         .child(
@@ -63,7 +62,7 @@ pub(crate) fn menu_row(
                 .w_full()
                 .flex()
                 .items_center()
-                .gap(px(SPACE_8))
+                .gap(px(space::INSIDE))
                 .whitespace_nowrap()
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::NORMAL)
@@ -79,7 +78,7 @@ pub(crate) fn menu_panel(tokens: &Tokens, id: &'static str, width: f32) -> State
     div()
         .id(id)
         .w(px(width))
-        .p(px(SPACE_6))
+        .p(px(inset::POPOVER))
         .rounded(ui::radius(ui::Component::Menu))
         .bg(tokens.raised)
         .border_1()
@@ -89,14 +88,13 @@ pub(crate) fn menu_panel(tokens: &Tokens, id: &'static str, width: f32) -> State
         .occlude()
         .flex()
         .flex_col()
-        .gap(px(SPACE_2))
 }
 
 /// A short tag in mono type, such as a diagram kind's "C4".
 pub(crate) fn chip(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
         .h(px(18.0))
-        .px(px(SPACE_4))
+        .px(px(inset::ICON))
         .flex()
         .flex_none()
         .items_center()
@@ -259,7 +257,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let menu = self.paper.insert.as_ref()?;
-        let mut row = div().flex().items_start().gap(px(SPACE_4));
+        let mut row = div().flex().items_start().gap(px(space::TIGHT));
         if menu.items {
             row = row.child(self.render_insert_items(tokens, menu.picker, cx));
         }
@@ -316,16 +314,16 @@ impl Workspace {
                 panel = panel.child(
                     div()
                         .h(px(1.0))
-                        .mx(px(SPACE_2))
-                        .my(px(SPACE_2))
+                        .mx(px(-inset::POPOVER))
+                        .my(px(space::TIGHT))
                         .bg(tokens.hairline),
                 );
             }
             panel = panel.child(
                 div()
-                    .px(px(SPACE_8))
-                    .pt(px(SPACE_6))
-                    .pb(px(SPACE_2))
+                    .px(px(inset::CONTROL))
+                    .pt(px(space::RELATED))
+                    .pb(px(space::LABEL))
                     .text_size(ui::text_size(ui::TextRole::Chip))
                     .text_color(tokens.text_muted)
                     .child(title),
@@ -399,7 +397,7 @@ impl Workspace {
             .cloned()
             .or_else(|| models.first().map(|(id, _, _)| id.clone()));
         let mut panel = menu_panel(tokens, "paper-diagram-picker", 340.0).child(
-            div().m(px(SPACE_2)).mb(px(SPACE_4)).child(
+            div().mb(px(space::TIGHT)).child(
                 ui::input(&self.paper.picker_search)
                     .prefix(crate::ui::icon_sized(
                         IconName::Search,
@@ -417,8 +415,8 @@ impl Workspace {
                 ui::plain_button(("paper-picker-row", index))
                     .w_full()
                     .h(ui::height(ui::Control::Button))
-                    .px(px(SPACE_6))
-                    .rounded(ui::radius(ui::Component::ListRow))
+                    .px(px(inset::CONTROL))
+                    .rounded(ui::radius(ui::Component::MenuItem))
                     .accessibility_label(SharedString::from(name.clone()))
                     .when(on, |row| row.bg(tokens.selected))
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
@@ -432,7 +430,7 @@ impl Workspace {
                             .w_full()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_8))
+                            .gap(px(space::RELATED))
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .font_weight(FontWeight::NORMAL)
                             .child(
@@ -465,19 +463,19 @@ impl Workspace {
                 .child(
                     div()
                         .h(px(1.0))
-                        .mx(px(SPACE_2))
-                        .my(px(SPACE_2))
+                        .mx(px(-inset::POPOVER))
+                        .my(px(space::TIGHT))
                         .bg(tokens.hairline),
                 )
                 .child(
                     div()
-                        .px(px(SPACE_6))
-                        .pt(px(SPACE_6))
-                        .pb(px(SPACE_2))
+                        .px(px(inset::CONTROL))
+                        .pt(px(space::RELATED))
+                        .pb(px(space::LABEL))
                         .child(
                             div()
                                 .h(px(96.0))
-                                .p(px(SPACE_8))
+                                .p(px(inset::CONTROL))
                                 .rounded(ui::radius(ui::Component::ListRow))
                                 .bg(tokens.sheet)
                                 .border_1()
@@ -487,7 +485,7 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .mt(px(SPACE_6))
+                                .mt(px(space::LABEL))
                                 .text_size(ui::text_size(ui::TextRole::Control))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(tr!(

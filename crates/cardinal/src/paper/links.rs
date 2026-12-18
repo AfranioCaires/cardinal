@@ -2,7 +2,7 @@
 //! follows a link, scrolling to its target and offering the way back, and a link to nothing offers a new target or to
 //! be removed.
 
-use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use std::ops::Range;
 use std::time::{Duration, Instant};
@@ -347,8 +347,8 @@ impl Workspace {
             layers.push(
                 div()
                     .absolute()
-                    .top(px(52.0))
-                    .left(px(12.0))
+                    .top(px(super::toolbar::TOOLBAR_H + inset::OVERLAY))
+                    .left(px(inset::OVERLAY))
                     .child(
                         ui::button_with(tokens, "paper-link-back", Kind::Quiet, |button| {
                             button.icon_caption(IconName::ArrowLeft, tr!("paper.link.back"))
@@ -393,9 +393,9 @@ impl Workspace {
             },
         );
         let mut panel = menu_panel(tokens, "paper-link-picker", 420.0)
-            .child(div().m(px(SPACE_2)).child(tabs))
+            .child(div().mb(px(space::TIGHT)).child(tabs))
             .child(
-                div().m(px(SPACE_2)).mb(px(SPACE_4)).child(
+                div().mb(px(space::TIGHT)).child(
                     ui::input(&self.paper.link_search)
                         .prefix(ui::icon_sized(
                             IconName::Search,
@@ -408,8 +408,8 @@ impl Workspace {
         if options.is_empty() {
             panel = panel.child(
                 div()
-                    .px(px(SPACE_8))
-                    .py(px(SPACE_6))
+                    .px(px(inset::CONTROL))
+                    .py(px(inset::CONTROL))
                     .text_color(tokens.text_muted)
                     .child(tr!("paper.link.none")),
             );
@@ -456,13 +456,13 @@ impl Workspace {
         };
         let panel =
             menu_panel(tokens, "paper-link-broken", 300.0)
-                .p(px(SPACE_12))
-                .gap(px(SPACE_4))
+                .p(px(inset::PANEL))
+                .gap(px(space::TIGHT))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::INSIDE))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(ui::icon_sized(
                             IconName::TriangleAlert,
@@ -478,9 +478,9 @@ impl Workspace {
                 )
                 .child(
                     div()
-                        .mt(px(SPACE_6))
+                        .mt(px(space::RELATED))
                         .flex()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::RELATED))
                         .child(
                             button(
                                 "paper-link-retarget",

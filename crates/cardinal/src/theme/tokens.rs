@@ -406,6 +406,8 @@ pub mod optical {
     pub const GLYPH_INSET: f32 = 6.0;
     /// The gap between a colour swatch and the ring that marks it chosen.
     pub const SWATCH_RING: f32 = 2.0;
+    /// The drop that centres a 16 px icon on the 20 px first line of the text beside it.
+    pub const ICON_ON_LINE: f32 = 2.0;
 }
 
 pub const SPACE_2: f32 = 2.0;

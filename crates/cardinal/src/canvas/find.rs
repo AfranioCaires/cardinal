@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_4};
+use crate::theme::tokens::{inset, optical, space};
 use std::collections::HashSet;
 
 use cardinal_core::layout::element_rect;
@@ -259,11 +259,11 @@ impl Workspace {
         let replace_row = self.render_replace_row(tokens, cx);
         let row = div()
             .h(px(40.0))
-            .pl(px(SPACE_10))
-            .pr(px(SPACE_4))
+            .pl(px(inset::PANEL))
+            .pr(px(inset::PANEL - optical::GLYPH_INSET))
             .flex()
             .items_center()
-            .gap(px(SPACE_4));
+            .gap(px(space::TIGHT));
         let bar = div()
             .id("find-bar")
             .occlude()
@@ -296,7 +296,7 @@ impl Workspace {
             .when(typed, |d| {
                 d.child(
                     LiveRegion::new("find-count", count)
-                        .px(px(SPACE_4))
+                        .px(px(inset::POPOVER))
                         .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .whitespace_nowrap(),
@@ -343,7 +343,7 @@ impl Workspace {
         Some(
             div()
                 .absolute()
-                .top(px(12.0))
+                .top(px(inset::OVERLAY))
                 .left_0()
                 .right_0()
                 .flex()

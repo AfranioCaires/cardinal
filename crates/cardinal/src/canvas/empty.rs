@@ -1,5 +1,5 @@
 //! The empty state of a blank diagram: its title and the shortcuts that get a person started.
-use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled, Window,
@@ -41,7 +41,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(SPACE_12))
+            .gap(px(space::ROWS))
             .children(
                 arrival
                     .then(|| {
@@ -73,7 +73,7 @@ impl Workspace {
                     .child(title),
             )
             .child(
-                div().flex().gap(px(SPACE_20)).children(
+                div().flex().gap(px(space::GROUPS)).children(
                     shortcuts
                         .into_iter()
                         .map(|(cmd, label)| shortcut(tokens, &actions::hint(&cmd), label)),
@@ -83,8 +83,8 @@ impl Workspace {
                 d.child(
                     ui::plain_button("arrival-back")
                         .h(ui::height(ui::Control::Button))
-                        .px(px(SPACE_8))
-                        .gap(px(SPACE_6))
+                        .px(px(inset::CONTROL))
+                        .gap(px(space::INSIDE))
                         .accessibility_label(tr!("canvas.empty_back"))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.open_onboarding(window, cx)),
@@ -110,14 +110,14 @@ fn shortcut(tokens: &Tokens, keys: &str, label: &'static str) -> impl IntoElemen
     div()
         .flex()
         .items_center()
-        .gap(px(SPACE_6))
+        .gap(px(space::INSIDE))
         .child(
             div()
                 .flex()
-                .gap(px(SPACE_2))
+                .gap(px(space::TIGHT))
                 .children(keys.split(' ').map(|key| {
                     div()
-                        .px(px(SPACE_6))
+                        .px(px(inset::ICON))
                         .min_w(px(20.0))
                         .h(ui::height(ui::Control::Chip))
                         .flex()

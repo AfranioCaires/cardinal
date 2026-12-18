@@ -2,7 +2,7 @@
 //! one, whole or a chosen area) and reveal; Notes the speaker notes and the planned time; Transition how the
 //! presenter moves into it.
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::presentation::edit;
 use cardinal_core::presentation::navigate::{clock, parse_clock};
 use cardinal_core::presentation::{DiagramCrop, Slide, SlideDiagram, SlideLayout, Transition};
@@ -53,7 +53,7 @@ fn field_row(tokens: &Tokens, label: &'static str, control: impl IntoElement) ->
         .min_h(px(32.0))
         .flex()
         .items_center()
-        .gap(px(SPACE_8))
+        .gap(px(space::RELATED))
         .child(
             div()
                 .w(px(72.0))
@@ -255,7 +255,7 @@ impl Workspace {
         let header = div()
             .h(px(40.0))
             .flex_none()
-            .px(px(SPACE_12))
+            .px(px(inset::PANEL))
             .flex()
             .items_center()
             .border_b_1()
@@ -296,11 +296,11 @@ impl Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scrollbar()
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_10))
+                    .px(px(inset::PANEL))
+                    .py(px(inset::PANEL))
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_4))
+                    .gap(px(space::TIGHT))
                     .child(tab_bar)
                     .child(body),
             )
@@ -334,7 +334,7 @@ impl Workspace {
         );
         let title = ui::input(&self.slides.side_title_input).aria_label(tr!("slides.title"));
         let mut column = div()
-            .pt(px(SPACE_8))
+            .pt(px(space::RELATED))
             .flex()
             .flex_col()
             .child(field_row(tokens, tr!("slides.layout.label"), layout))
@@ -402,7 +402,7 @@ impl Workspace {
         let link = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::INSIDE))
             .text_size(ui::text_size(ui::TextRole::Control))
             .child(ui::icon_sized(
                 IconName::Link,
@@ -436,7 +436,7 @@ impl Workspace {
             ui::plain_button(SharedString::from(format!("slides-step-{i}")))
                 .w_full()
                 .h(ui::height(ui::Control::Button))
-                .px(px(SPACE_6))
+                .px(px(inset::CONTROL))
                 .rounded(ui::radius(ui::Component::ListRow))
                 .when(on, |row| row.bg(tokens.selected))
                 .accessibility_label(SharedString::from(step.name.clone()))
@@ -453,7 +453,7 @@ impl Workspace {
                         .w_full()
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_8))
+                        .gap(px(space::RELATED))
                         .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(if later {
                             tokens.text_faint
@@ -490,10 +490,10 @@ impl Workspace {
 
     fn render_notes_tab(&self, tokens: &Tokens) -> AnyElement {
         div()
-            .pt(px(SPACE_8))
+            .pt(px(space::RELATED))
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(
                 div()
                     .text_size(ui::text_size(ui::TextRole::Control))
@@ -502,7 +502,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .p(px(SPACE_8))
+                    .p(px(inset::CONTROL))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .border_1()
                     .border_color(tokens.hairline)
@@ -553,7 +553,7 @@ impl Workspace {
             }),
         );
         div()
-            .pt(px(SPACE_8))
+            .pt(px(space::RELATED))
             .child(field_row(tokens, tr!("slides.transition.label"), choice))
             .into_any_element()
     }

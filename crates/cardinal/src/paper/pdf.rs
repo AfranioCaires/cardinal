@@ -1,7 +1,7 @@
 //! Exporting the open paper: the PDF dialog and the PDF written off the main thread, with a notice over the pages
 //! while it runs, when it fails and when it is ready; and the Word, HTML and Markdown files.
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, optical, space};
 use crate::ui::Face as _;
 use std::path::{Path, PathBuf};
 
@@ -491,7 +491,7 @@ impl Workspace {
         let includes = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(check(
                 "paper-pdf-cover",
                 tr!("paper.pdf.cover"),
@@ -513,10 +513,10 @@ impl Workspace {
         let folder = ui::icon_sized(IconName::Folder, tokens.text_muted, ui::Region::Field);
         let folder_field = div()
             .h(ui::height(ui::Control::Button))
-            .px(px(SPACE_8))
+            .px(px(inset::CONTROL))
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::INSIDE))
             .rounded(ui::radius(ui::Component::Control))
             .bg(tokens.chrome)
             .border_1()
@@ -535,7 +535,7 @@ impl Workspace {
         #[cfg(not(target_family = "wasm"))]
         let folder_field = div()
             .flex()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .child(div().flex_1().min_w(px(0.0)).child(folder_field))
             .child(
                 ui::button(
@@ -545,14 +545,17 @@ impl Workspace {
                     Kind::Quiet,
                 )
                 .h(ui::height(ui::Control::Button))
-                .px(px(SPACE_10))
+                .px(px(inset::BUTTON))
                 .on_click(cx.listener(|this, _, _, cx| this.pick_pdf_folder(cx))),
             );
+        // Drops a label beside a control so their first lines share a baseline.
+        let label_drop =
+            (ui::Control::Button.height() - ui::TextRole::Control.style().line_height) / 2.0;
         let label = |text: &'static str| {
             div()
                 .w(px(72.0))
                 .flex_none()
-                .pt(px(SPACE_6))
+                .pt(px(label_drop))
                 .text_color(tokens.text_muted)
                 .child(text)
         };
@@ -560,7 +563,7 @@ impl Workspace {
             div()
                 .flex()
                 .items_start()
-                .gap(px(SPACE_12))
+                .gap(px(space::ROWS))
                 .child(label(name))
                 .child(div().flex_1().min_w(px(0.0)).child(control))
         };
@@ -583,7 +586,7 @@ impl Workspace {
             .min_w(px(0.0))
             .flex()
             .flex_col()
-            .gap(px(SPACE_10))
+            .gap(px(space::ROWS))
             .child(row(tr!("paper.pdf.page"), page))
             .child(row(tr!("paper.props.aesthetic"), aesthetics))
             .child(row(tr!("paper.pdf.include"), includes.into_any_element()))
@@ -599,7 +602,13 @@ impl Workspace {
                 folder_field.into_any_element(),
             ));
         ui::dialog::body()
-            .child(div().flex().gap(px(SPACE_20)).child(preview).child(choices))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(space::GROUPS))
+                    .child(preview)
+                    .child(choices),
+            )
             .into_any_element()
     }
 
@@ -695,8 +704,8 @@ impl Workspace {
                     Some(
                         div()
                             .flex()
-                            .gap(px(SPACE_6))
-                            .mt(px(SPACE_10))
+                            .gap(px(space::RELATED))
+                            .mt(px(space::ROWS))
                             .child(
                                 ui::control(
                                     "paper-pdf-retry",
@@ -728,8 +737,8 @@ impl Workspace {
                         Some(
                             div()
                                 .flex()
-                                .gap(px(SPACE_6))
-                                .mt(px(SPACE_10))
+                                .gap(px(space::RELATED))
+                                .mt(px(space::ROWS))
                                 .child(
                                     outline(
                                         "paper-pdf-folder-open",
@@ -766,11 +775,11 @@ impl Workspace {
             div()
                 .id("paper-pdf-toast")
                 .absolute()
-                .top(px(56.0 - frame.offset))
+                .top(px(super::toolbar::TOOLBAR_H + inset::OVERLAY - frame.offset))
                 .opacity(frame.shown)
-                .right(px(8.0))
+                .right(px(inset::OVERLAY))
                 .w(px(320.0))
-                .p(px(SPACE_12))
+                .p(px(inset::PANEL))
                 .rounded(ui::radius(ui::Component::Menu))
                 .bg(tokens.raised)
                 .border_1()
@@ -782,8 +791,8 @@ impl Workspace {
                 .occlude()
                 .flex()
                 .items_start()
-                .gap(px(SPACE_10))
-                .child(div().mt(px(SPACE_2)).flex_none().child(icon))
+                .gap(px(space::RELATED))
+                .child(div().mt(px(optical::ICON_ON_LINE)).flex_none().child(icon))
                 .child(
                     div()
                         .flex_1()
@@ -797,13 +806,19 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .mt(px(SPACE_2))
+                                .mt(px(space::LABEL))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(detail)),
                         )
                         .children(actions),
                 )
-                .child(div().flex_none().mt(px(-2.0)).mr(px(-4.0)).child(end))
+                .child(
+                    div()
+                        .flex_none()
+                        .mt(px(-optical::ICON_ON_LINE))
+                        .mr(px(-inset::ICON))
+                        .child(end),
+                )
                 .into_any_element(),
         )
     }

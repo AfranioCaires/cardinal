@@ -4,7 +4,7 @@
 //! neighboring pin. A card is anchored next to its pin and kept inside the canvas by `card_origin`.
 
 use super::*;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_32, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, optical, space};
 use cardinal_core::project::Comment;
 use cardinal_core::Point;
 use cardinal_i18n::tr;
@@ -184,11 +184,11 @@ impl Workspace {
         let header = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
-            .pl(px(SPACE_12))
-            .pr(px(SPACE_6))
-            .pt(px(SPACE_6))
-            .pb(px(SPACE_4))
+            .gap(px(space::TIGHT))
+            .pl(px(inset::PANEL))
+            .pr(px(inset::PANEL - optical::GLYPH_INSET))
+            .pt(px(inset::PANEL - optical::GLYPH_INSET))
+            .pb(px(space::LABEL))
             .child(
                 div()
                     .flex_1()
@@ -237,11 +237,11 @@ impl Workspace {
             .id(SharedString::from(format!("pin-list-{id}")))
             .max_h(px(260.0))
             .overflow_y_scrollbar()
-            .px(px(SPACE_12))
-            .pb(px(SPACE_10))
+            .px(px(inset::PANEL))
+            .pb(px(inset::PANEL))
             .flex()
             .flex_col()
-            .gap(px(SPACE_12))
+            .gap(px(space::ROWS))
             .child(entry(tokens, comment))
             .children(replies.iter().map(|r| entry(tokens, r)));
         card_frame(tokens, left, top, cx)
@@ -271,8 +271,8 @@ impl Workspace {
         card_frame(tokens, left, top, cx)
             .child(
                 div()
-                    .px(px(SPACE_12))
-                    .pt(px(SPACE_10))
+                    .px(px(inset::PANEL))
+                    .pt(px(inset::PANEL))
                     .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.text_muted)
                     .truncate()
@@ -298,8 +298,8 @@ impl Workspace {
         crate::workspace::actions::shield_canvas_keys(div())
             .flex()
             .flex_col()
-            .gap(px(SPACE_6))
-            .p(px(SPACE_10))
+            .gap(px(space::RELATED))
+            .p(px(inset::PANEL))
             .border_t_1()
             .border_color(tokens.hairline)
             .when(ask_name, |d| {
@@ -313,7 +313,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(
                         div()
                             .flex_1()
@@ -401,7 +401,7 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
     let name = author_name(comment);
     div()
         .flex()
-        .gap(px(SPACE_8))
+        .gap(px(space::RELATED))
         .child(avatar(tokens, &comment.author, 22.0))
         .child(
             div()
@@ -409,11 +409,11 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
                 .min_w(px(0.0))
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_2))
+                .gap(px(space::TIGHT))
                 .child(
                     div()
                         .flex()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::RELATED))
                         .text_size(ui::text_size(ui::TextRole::Label))
                         .child(
                             div()
@@ -449,10 +449,10 @@ fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyEle
         .w(px(CARD_W - 40.0))
         .max_h(px(PREVIEW_H))
         .overflow_hidden()
-        .p(px(SPACE_10))
+        .p(px(inset::CONTROL))
         .flex()
         .flex_col()
-        .gap(px(SPACE_6))
+        .gap(px(space::LABEL))
         .rounded(ui::radius(ui::Component::Control))
         .bg(tokens.raised)
         .border_1()
@@ -462,7 +462,7 @@ fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyEle
         .when(!more.is_empty(), |d| {
             d.child(
                 div()
-                    .pl(px(SPACE_32))
+                    .pl(px(inset::PAGE))
                     .text_size(ui::text_size(ui::TextRole::Label))
                     .text_color(tokens.accent_text)
                     .child(SharedString::from(more)),

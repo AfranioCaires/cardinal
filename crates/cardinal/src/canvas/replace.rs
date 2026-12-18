@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_6};
+use crate::theme::tokens::{inset, optical, space};
 use cardinal_core::project::ModelId;
 use cardinal_core::text::replace_folded;
 use cardinal_core::{Diagram, Element, ElementKind};
@@ -150,11 +150,11 @@ impl Workspace {
         Some(
             div()
                 .h(px(40.0))
-                .pl(px(SPACE_10))
-                .pr(px(SPACE_6))
+                .pl(px(inset::PANEL))
+                .pr(px(inset::PANEL - optical::GLYPH_INSET))
                 .flex()
                 .items_center()
-                .gap(px(SPACE_6))
+                .gap(px(space::RELATED))
                 .border_t_1()
                 .border_color(tokens.hairline)
                 .child(ui::icon_sized(

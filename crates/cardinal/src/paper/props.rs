@@ -1,6 +1,6 @@
 //! The side panel of a paper: its properties (or those of the selected diagram block), its comments and its text.
 
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use cardinal_core::paper::{edit, Align, BlockId, BlockKind, Cover, Linked, Paper, Status};
 use cardinal_core::presentation::DiagramCrop;
@@ -40,9 +40,9 @@ const WIDTHS: [f32; 3] = [0.5, 0.75, 1.0];
 /// The heading of the panel's first group.
 fn title(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
-        .pt(px(SPACE_10))
-        .pb(px(SPACE_6))
-        .px(px(SPACE_12))
+        .pt(px(inset::PANEL))
+        .pb(px(space::LABEL))
+        .px(px(inset::PANEL))
         .text_size(ui::text_size(ui::TextRole::Control))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text)
@@ -53,8 +53,8 @@ fn title(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
 fn section(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
         .h(ui::height(ui::Control::ListRow))
-        .mt(px(SPACE_8))
-        .px(px(SPACE_12))
+        .mt(px(space::RELATED))
+        .px(px(inset::PANEL))
         .flex()
         .items_center()
         .border_t_1()
@@ -69,10 +69,10 @@ fn section(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
 fn row(tokens: &Tokens, label: &str, value: impl IntoElement) -> Div {
     div()
         .min_h(px(32.0))
-        .px(px(SPACE_12))
+        .px(px(inset::PANEL))
         .flex()
         .items_center()
-        .gap(px(SPACE_8))
+        .gap(px(space::RELATED))
         .child(
             div()
                 .w(px(104.0))
@@ -89,7 +89,7 @@ fn row(tokens: &Tokens, label: &str, value: impl IntoElement) -> Div {
 fn count(tokens: &Tokens, label: &str, value: usize) -> Div {
     div()
         .h(px(24.0))
-        .px(px(SPACE_12))
+        .px(px(inset::PANEL))
         .flex()
         .items_center()
         .justify_between()
@@ -108,10 +108,10 @@ fn count(tokens: &Tokens, label: &str, value: usize) -> Div {
 fn field(tokens: &Tokens) -> Div {
     div()
         .h(ui::height(ui::Control::Button))
-        .px(px(SPACE_8))
+        .px(px(inset::CONTROL))
         .flex()
         .items_center()
-        .gap(px(SPACE_6))
+        .gap(px(space::INSIDE))
         .rounded(ui::radius(ui::Component::Control))
         .bg(tokens.chrome)
         .border_1()
@@ -129,15 +129,15 @@ pub(super) fn select(
 ) -> AnyElement {
     ui::control(id, ui::ButtonVariant::Secondary, ui::ButtonSize::Default)
         .w_full()
-        .pl(px(SPACE_8))
-        .pr(px(SPACE_6))
+        .pl(px(inset::CONTROL))
+        .pr(px(inset::ICON))
         .child(
             div()
                 .flex_1()
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(SPACE_6))
+                .gap(px(space::INSIDE))
                 .min_w(px(0.0))
                 .font_weight(FontWeight::NORMAL)
                 .child(div().truncate().child(label.into()))
@@ -333,7 +333,7 @@ impl Workspace {
             .id("paper-props")
             .size_full()
             .overflow_y_scrollbar()
-            .child(div().pb(px(SPACE_12)).flex().flex_col().child(body))
+            .child(div().pb(px(space::ROWS)).flex().flex_col().child(body))
             .into_any_element()
     }
 
@@ -396,7 +396,7 @@ impl Workspace {
                     .filter(|n| !n.is_empty())
                     .unwrap_or_else(|| tr!("paper.props.logo").to_string());
                 field(tokens)
-                    .pr(px(SPACE_2))
+                    .pr(px(inset::ICON))
                     .child(ui::icon_sized(
                         IconName::Image,
                         tokens.text_muted,
@@ -540,7 +540,7 @@ impl Workspace {
         let link = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::INSIDE))
             .text_size(ui::text_size(ui::TextRole::Control))
             .child(ui::icon_sized(
                 if found {
@@ -560,9 +560,9 @@ impl Workspace {
         let buttons = div()
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_6))
-            .px(px(SPACE_12))
-            .py(px(SPACE_6))
+            .gap(px(space::RELATED))
+            .px(px(inset::PANEL))
+            .py(px(inset::CONTROL))
             .when(found, |row| {
                 row.child(
                     action(
@@ -671,9 +671,9 @@ impl Workspace {
             .child(section(tokens, tr!("paper.props.caption")))
             .child(
                 div()
-                    .px(px(SPACE_12))
-                    .pt(px(SPACE_2))
-                    .pb(px(SPACE_8))
+                    .px(px(inset::PANEL))
+                    .pt(px(space::LABEL))
+                    .pb(px(space::RELATED))
                     .child(
                         field(tokens)
                             .bg(tokens.recessed)
@@ -728,11 +728,11 @@ impl Workspace {
             .unwrap_or(super::DEFAULT_AESTHETIC)
             .to_string();
         let mut grid = div()
-            .px(px(SPACE_12))
-            .pb(px(SPACE_4))
+            .px(px(inset::BUTTON))
+            .pb(px(space::LABEL))
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_8));
+            .gap(px(space::RELATED));
         for slug in Aesthetic::builtin_slugs() {
             let Some(aesthetic) = Aesthetic::builtin(slug).and_then(Result::ok) else {
                 continue;
@@ -763,7 +763,7 @@ impl Workspace {
             let label = div()
                 .flex()
                 .items_center()
-                .gap(px(SPACE_4))
+                .gap(px(space::TIGHT))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .child(SharedString::from(aesthetic.name))
                 .when(chosen, |label| {
@@ -778,7 +778,7 @@ impl Workspace {
                     .w(px(112.0))
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_4))
+                    .gap(px(space::TIGHT))
                     .child(card)
                     .child(label),
             );
