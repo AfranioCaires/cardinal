@@ -4,6 +4,7 @@
 //! - [`FdReport`] (`report.rs`) is the analysis result for the text typed into the dependency box; `view.rs` only draws it.
 //! - Rule switches live in the project settings under `disabled_rules`, and a table's dependency text under the element's `functional_dependencies` extra, so both travel with the saved file.
 use crate::doc::Document;
+use crate::theme::tokens::inset;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
@@ -176,7 +177,7 @@ impl Workspace {
             return div().into_any_element();
         };
         let findings = self.panes.check_rows.findings.clone();
-        let body = div().flex().flex_col().px(px(14.0));
+        let body = div().flex().flex_col().px(px(inset::PANEL));
         match row {
             CheckRow::Findings => body.children(self.findings_header(tokens, &findings, cx)),
             CheckRow::Group(severity, count) => {
@@ -188,7 +189,7 @@ impl Workspace {
             },
             CheckRow::Normalize => body.children(self.normalize_section(tokens, doc, cx)),
             CheckRow::Rules => body
-                .pb(px(16.0))
+                .pb(px(inset::PANEL))
                 .children(self.rules_section(tokens, doc, cx)),
         }
         .into_any_element()

@@ -929,7 +929,7 @@ mod tests {
                 continue;
             }
             let code = text
-                .split("#[cfg(test)]\nmod tests")
+                .split("#[cfg(test)]\nmod tests {")
                 .next()
                 .unwrap_or_default();
             for (at, _) in code.match_indices('.') {
