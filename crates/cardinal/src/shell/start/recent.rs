@@ -359,7 +359,7 @@ impl Workspace {
                             .child(SharedString::from(row.modified.clone())),
                     ),
             );
-        let card = ui::plain_button(SharedString::from(id.clone()))
+        let card = ui::card_button(SharedString::from(id.clone()), tokens, cx)
             .group(parts::CARD)
             .w_full()
             .p_0()
@@ -451,12 +451,16 @@ impl Workspace {
                         )),
                     ),
             );
-        ui::plain_button(SharedString::from(format!("recent-missing-{index}")))
-            .group(parts::CARD)
-            .w_full()
-            .p_0()
-            .child(body)
-            .into_any_element()
+        ui::card_button(
+            SharedString::from(format!("recent-missing-{index}")),
+            tokens,
+            cx,
+        )
+        .group(parts::CARD)
+        .w_full()
+        .p_0()
+        .child(body)
+        .into_any_element()
     }
 
     /// The recent files in the kit's list, one row each.

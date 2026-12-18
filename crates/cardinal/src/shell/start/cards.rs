@@ -134,7 +134,7 @@ impl Workspace {
         kind: DiagramKind,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        ui::plain_button(SharedString::from(format!("used-{kind:?}")))
+        ui::card_button(SharedString::from(format!("used-{kind:?}")), tokens, cx)
             .group(parts::CARD)
             .w_full()
             .max_w(px(USED_TILE_MAX_W))
@@ -200,7 +200,7 @@ impl Workspace {
                             .child(crate::kinds::ui(template.kind).category.label()),
                     ),
             );
-        let card = ui::plain_button(SharedString::from(id.clone()))
+        let card = ui::card_button(SharedString::from(id.clone()), tokens, cx)
             .group(parts::CARD)
             .w_full()
             .p_0()
@@ -295,7 +295,7 @@ impl Workspace {
                     );
                 let id = format!("paper-template-{slug}");
                 let hover_slug = slug.clone();
-                let card = ui::plain_button(SharedString::from(id.clone()))
+                let card = ui::card_button(SharedString::from(id.clone()), tokens, cx)
                     .group(parts::CARD)
                     .w(px(PAPER_W))
                     .p_0()
@@ -323,7 +323,7 @@ impl Workspace {
             .enumerate()
             .filter(|(_, m)| super::catalog::matches(query, &[&m.name, m.diagram.kind.label()]))
             .map(|(i, m)| {
-                ui::plain_button(SharedString::from(format!("mine-{i}")))
+                ui::card_button(SharedString::from(format!("mine-{i}")), tokens, cx)
                     .group(parts::CARD)
                     .w_full()
                     .p_0()

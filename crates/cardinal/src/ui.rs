@@ -577,6 +577,13 @@ pub fn plain_button(id: impl Into<ElementId>) -> Button {
     control(id, ButtonVariant::Surface, ButtonSize::Default)
 }
 
+/// A [`plain_button`] for a card whose picture answers the pointer through [`pick_edge`]: it paints no fill of its
+/// own under the pointer, so the card is not outlined twice.
+pub fn card_button(id: impl Into<ElementId>, tokens: &Tokens, cx: &App) -> Button {
+    use gpui_component::button::ButtonCustomVariant;
+    plain_button(id).custom(ButtonCustomVariant::new(cx).foreground(tokens.text.into()))
+}
+
 /// Wraps a row of a lazily built list so it takes the width the list gives it, and its content wraps inside that width
 /// instead of stretching the row.
 pub fn list_row(row: AnyElement) -> AnyElement {
