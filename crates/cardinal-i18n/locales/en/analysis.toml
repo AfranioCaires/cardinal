@@ -3,7 +3,7 @@ unnamed = "(unnamed)"
 
 [decompose]
 missing_table = "Table not found."
-select_table = "Select a table from the logical model."
+select_table = "No table selected."
 already_3nf = "The table is already in 3NF: there is nothing to decompose."
 unknown_column = "The column \"{column}\" does not exist in the table {table}. Use the column names."
 
