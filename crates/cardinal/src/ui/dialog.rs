@@ -9,7 +9,7 @@ use gpui::{
     Window,
 };
 use gpui_component::button::Button;
-use gpui_component::dialog::Dialog;
+use gpui_component::dialog::{Dialog, DialogEntrance};
 use gpui_kit_assets::IconName;
 
 use super::{Component, Control, Kind, Region, TextRole, TextRoleExt as _};
@@ -63,7 +63,10 @@ pub fn frame(
     footer: Option<AnyElement>,
     close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Dialog {
+    // The kit's default entrance drops the dialog from the window's top edge; it settles a few pixels into place
+    // as it fades instead, the way every other surface arrives.
     let dialog = dialog
+        .entrance(DialogEntrance::FadeSlide)
         .w(px(spec.width.px()))
         .rounded(super::radius(Component::Dialog))
         .overflow_hidden()

@@ -31,7 +31,7 @@ pub struct SpaceSearch {
 impl Workspace {
     /// Opens the workspace search, or closes it when it is already open. The projects are read in the background.
     pub(crate) fn open_space_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.space_search.is_some() {
+        if self.modal_shown(Modal::SpaceSearch) {
             self.dismiss_modal(Modal::SpaceSearch, window, cx);
             return;
         }

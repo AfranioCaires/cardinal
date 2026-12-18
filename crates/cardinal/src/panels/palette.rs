@@ -33,7 +33,7 @@ pub struct PaletteState {
 impl Workspace {
     /// Opens the command palette, or closes it when it is already open.
     pub fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette.is_some() {
+        if self.modal_shown(Modal::Palette) {
             self.dismiss_modal(Modal::Palette, window, cx);
             return;
         }

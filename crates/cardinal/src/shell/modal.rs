@@ -94,6 +94,11 @@ impl Workspace {
         }
     }
 
+    /// Whether the dialog of `modal` is up and not on its way out.
+    pub(crate) fn modal_shown(&self, modal: Modal) -> bool {
+        self.modals.iter().any(|(open, _)| *open == modal)
+    }
+
     /// Whether any modal is open.
     pub(crate) fn any_modal_open(&self) -> bool {
         [
@@ -290,11 +295,41 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if modal == Modal::Confirm {
+            self.answer(None, window, cx);
+            return;
+        }
+        self.shut(modal, window, cx);
+        // The dialog fades out over the motion's normal duration, still drawing its state, so the state goes only
+        // once the dialog is gone; unless the modal was opened again meanwhile.
+        let exit = if cx.reduce_motion() {
+            std::time::Duration::ZERO
+        } else {
+            crate::ui::motion::tokens(cx).normal
+        };
+        if exit.is_zero() {
+            self.forget_modal(modal);
+            cx.notify();
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(exit).await;
+            // A workspace released meanwhile has no state left to clear.
+            this.update(cx, |this, cx| {
+                if !this.modal_shown(modal) {
+                    this.forget_modal(modal);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Clears the state of `modal`, which says whether it is open.
+    fn forget_modal(&mut self, modal: Modal) {
         match modal {
-            Modal::Confirm => {
-                self.answer(None, window, cx);
-                return;
-            }
+            Modal::Confirm => self.confirm = None,
             Modal::About => self.about = false,
             Modal::Settings => self.settings_open = false,
             Modal::Export => self.export_dialog = None,
@@ -306,8 +341,6 @@ impl Workspace {
             Modal::PaperPdf => self.paper.pdf_dialog = None,
             Modal::Unsupported => self.unsupported = None,
         }
-        self.shut(modal, window, cx);
-        cx.notify();
     }
 }
 
