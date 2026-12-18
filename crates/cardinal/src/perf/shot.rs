@@ -38,6 +38,8 @@ struct Shot {
     after: Option<After>,
     /// Changes to the workspace made once the screen has painted, each at its step of [`AFTER_STEPS`].
     later: Vec<(usize, Setup)>,
+    /// How many steps the [`After`] and the later changes run over; [`AFTER_STEPS`] unless set.
+    steps: usize,
 }
 
 impl Shot {
@@ -54,6 +56,11 @@ impl Shot {
         self.later.push((step, Box::new(change)));
         self
     }
+
+    fn steps(mut self, steps: usize) -> Shot {
+        self.steps = steps;
+        self
+    }
 }
 
 fn shot(
@@ -65,6 +72,7 @@ fn shot(
         setup: Box::new(setup),
         after: None,
         later: Vec::new(),
+        steps: AFTER_STEPS,
     }
 }
 
@@ -145,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 62] = [
+pub const NAMES: [&str; 66] = [
     "start",
     "app-menu",
     "mine",
@@ -208,6 +216,10 @@ pub const NAMES: [&str; 62] = [
     "status",
     "wide-names",
     "languages",
+    "film-home",
+    "film-menu",
+    "film-palette",
+    "film-settings",
 ];
 
 /// The template with stable name `id`.
@@ -459,6 +471,21 @@ fn point_from_env(name: &str) -> Option<gpui::Point<gpui::Pixels>> {
         px(x.trim().parse().ok()?),
         px(y.trim().parse().ok()?),
     ))
+}
+
+/// Where the pointer is at `step` on a path through `points`, `per` steps from one point to the next, as a hand moves it:
+/// one move a frame. Before `from` and after the last point there is no move.
+fn along(
+    points: &[(f32, f32)],
+    per: usize,
+    from: usize,
+    step: usize,
+) -> Option<gpui::Point<gpui::Pixels>> {
+    let step = step.checked_sub(from)?;
+    let segment = step / per.max(1);
+    let (&(x1, y1), &(x2, y2)) = (points.get(segment)?, points.get(segment + 1)?);
+    let t = (step % per.max(1)) as f32 / per.max(1) as f32;
+    Some(point(px(x1 + (x2 - x1) * t), px(y1 + (y2 - y1) * t)))
 }
 
 /// Presses `key` as the platform delivers it to the focused view.
@@ -841,6 +868,90 @@ fn shots(name: &str) -> Vec<Shot> {
                 hover(window, cx, point(px(640.0), px(190.0)));
             }
         })],
+        "film-home" => vec![shot("film-home", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::Examples, ws, window, cx);
+        })
+        .steps(150)
+        .then(|step, window, cx| {
+            // The side bar's rows top to bottom and back, then out, then the filter chips left to right and back.
+            const SIDE: [(f32, f32); 6] = [
+                (700.0, 500.0),
+                (60.0, 57.0),
+                (60.0, 165.0),
+                (60.0, 93.0),
+                (60.0, 129.0),
+                (420.0, 420.0),
+            ];
+            const CHIPS: [(f32, f32); 4] = [
+                (420.0, 420.0),
+                (290.0, 170.0),
+                (1100.0, 170.0),
+                (290.0, 170.0),
+            ];
+            if let Some(at) = along(&SIDE, 10, 2, step).or_else(|| along(&CHIPS, 14, 52, step)) {
+                hover(window, cx, at);
+            }
+            if step == 100 || step == 125 {
+                let at = if step == 100 {
+                    point(px(60.0), px(129.0))
+                } else {
+                    point(px(60.0), px(93.0))
+                };
+                hover(window, cx, at);
+                press(window, cx, at);
+                release(window, cx, at);
+            }
+        })],
+        "film-menu" => vec![shot("film-menu", |_, _, _| {})
+            .steps(150)
+            .at(4, |ws, window, cx| ws.toggle_app_menu(window, cx))
+            .at(140, |ws, window, cx| ws.close_app_menu(window, cx))
+            .then(|step, window, cx| {
+                const ROWS: [(f32, f32); 4] =
+                    [(70.0, 60.0), (70.0, 340.0), (70.0, 60.0), (70.0, 200.0)];
+                if let Some(at) = along(&ROWS, 20, 20, step) {
+                    hover(window, cx, at);
+                }
+                let submenu = std::env::var("CARDINAL_FILM_SUBMENU")
+                    .ok()
+                    .and_then(|text| text.trim().parse::<f32>().ok());
+                if let Some(y) = submenu {
+                    // Rest on the submenu's row, then head diagonally down-right toward the submenu across the rows
+                    // below it.
+                    let path = [(70.0, y), (70.0, y), (330.0, y + 90.0)];
+                    if let Some(at) = along(&path, 16, 90, step) {
+                        hover(window, cx, at);
+                    }
+                }
+            })],
+        "film-palette" => vec![shot("film-palette", |ws, _, cx| open(ws, "Delivery", cx))
+            .steps(130)
+            .at(4, |ws, window, cx| ws.open_palette(window, cx))
+            .at(115, |ws, window, cx| {
+                ws.dismiss_modal(crate::shell::modal::Modal::Palette, window, cx)
+            })
+            .then(|step, window, cx| {
+                const ROWS: [(f32, f32); 3] = [(640.0, 150.0), (640.0, 420.0), (640.0, 200.0)];
+                if let Some(at) = along(&ROWS, 24, 30, step) {
+                    hover(window, cx, at);
+                }
+                if matches!(step, 84 | 92 | 100) {
+                    key(window, cx, "down");
+                }
+            })],
+        "film-settings" => vec![shot("film-settings", |_, _, _| {})
+            .steps(120)
+            .at(4, |ws, window, cx| ws.open_settings(window, cx))
+            .at(105, |ws, window, cx| {
+                ws.dismiss_modal(crate::shell::modal::Modal::Settings, window, cx)
+            })
+            .then(|step, window, cx| {
+                const ROWS: [(f32, f32); 3] = [(300.0, 150.0), (300.0, 400.0), (300.0, 150.0)];
+                if let Some(at) = along(&ROWS, 24, 30, step) {
+                    hover(window, cx, at);
+                }
+            })],
         "caption-maximize" | "caption-restore" => {
             vec![shot(name, |_, _, _| {}).then(caption_step)]
         }
@@ -1266,9 +1377,13 @@ pub fn start_shots(
         .ok()
         .and_then(|text| text.trim().parse::<usize>().ok())
         .unwrap_or(0);
+    // CARDINAL_SHOT_FILM records every step of a shot's script as a numbered frame, in the light theme only, so motion
+    // can be watched frame by frame.
+    let film = std::env::var_os("CARDINAL_SHOT_FILM").is_some();
+    let themes: &[bool] = if film { &[false] } else { &[false, true] };
     cx.spawn(async move |cx| {
         wait(cx, SETTLE).await;
-        for dark in [false, true] {
+        for &dark in themes {
             for shot in &shots {
                 let done = cx.update_window(handle, |_, window, cx| {
                     let Some(workspace) = workspace.upgrade() else {
@@ -1289,7 +1404,9 @@ pub fn start_shots(
                 }
                 wait(cx, SETTLE).await;
                 if shot.after.is_some() || !shot.later.is_empty() {
-                    for step in 0..AFTER_STEPS {
+                    let mut frames = Vec::new();
+                    let began = web_time::Instant::now();
+                    for step in 0..shot.steps {
                         let stepped = cx.update_window(handle, |_, window, cx| {
                             if let Some(after) = &shot.after {
                                 after(step, window, cx);
@@ -1306,7 +1423,17 @@ pub fn start_shots(
                         if stepped.is_err() {
                             break;
                         }
-                        wait(cx, Duration::from_millis(16)).await;
+                        if film {
+                            wait(cx, Duration::from_millis(8)).await;
+                            if let Some(capture) = hwnd.and_then(cardinal_perf::capture::window) {
+                                frames.push((began.elapsed(), capture));
+                            }
+                        } else {
+                            wait(cx, Duration::from_millis(16)).await;
+                        }
+                    }
+                    if film {
+                        save_film(&out.join(&shot.name), frames);
                     }
                     wait(cx, SETTLE).await;
                 }
@@ -1373,6 +1500,30 @@ fn window_hwnd(window: &Window) -> Option<isize> {
 #[cfg(not(windows))]
 fn window_hwnd(_: &Window) -> Option<isize> {
     None
+}
+
+/// Writes the frames of a filmed shot into `dir` as `000.png`, `001.png`…, with `times.txt` holding each frame's
+/// milliseconds since the script began.
+fn save_film(dir: &Path, frames: Vec<(Duration, cardinal_perf::capture::Capture)>) {
+    if let Err(error) = std::fs::create_dir_all(dir) {
+        eprintln!("shot: {}: {error}", dir.display());
+        return;
+    }
+    let mut times = String::new();
+    for (i, (at, capture)) in frames.into_iter().enumerate() {
+        times.push_str(&format!("{}\n", at.as_millis()));
+        let Some(image) = image::RgbaImage::from_raw(capture.width, capture.height, capture.rgba)
+        else {
+            continue;
+        };
+        if let Err(error) = image.save(dir.join(format!("{i:03}.png"))) {
+            eprintln!("shot: {}: {error}", dir.display());
+        }
+    }
+    if let Err(error) = std::fs::write(dir.join("times.txt"), times) {
+        eprintln!("shot: {}: {error}", dir.display());
+    }
+    eprintln!("shot: film {}", dir.display());
 }
 
 fn save(hwnd: Option<isize>, path: &Path) {
