@@ -633,7 +633,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         radius: px(Component::Control.radius()),
         item_radius: px(Component::SegmentedItem.radius()),
         item_height: px(crate::ui::Control::SegmentedItem.height()),
-        padding: px(tokens::SEGMENTED_PADDING),
+        padding: px(tokens::optical::SEGMENTED_INSET),
         item_padding: px(tokens::SPACE_8),
         text_size: px(tokens::SEGMENTED_TEXT),
         font_family: UI_FONT,

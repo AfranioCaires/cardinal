@@ -253,18 +253,13 @@ impl Control {
             | Control::MenuItem
             | Control::Tooltip => 28.0,
             Control::Bar => 24.0,
-            Control::SegmentedItem => 28.0 - 2.0 * SEGMENTED_PADDING,
+            Control::SegmentedItem => 28.0 - 2.0 * optical::SEGMENTED_INSET,
             Control::ListRow | Control::RailTool => 32.0,
             Control::Chip => 20.0,
             Control::Target => 24.0,
         }
     }
 }
-
-/// Inset between a menu's edge and its rows.
-pub const MENU_PADDING: f32 = 6.0;
-/// Inset between a segmented track's edge and its options.
-pub const SEGMENTED_PADDING: f32 = 2.0;
 
 /// The text size of a segmented option, which is the book's 12 px medium rather than the control type.
 pub const SEGMENTED_TEXT: f32 = 12.0;
@@ -306,8 +301,8 @@ impl Component {
         match self {
             Component::Chip => 4.0,
             Component::ListRow | Component::Tooltip => 7.0,
-            Component::MenuItem => inner_radius(Component::Menu, MENU_PADDING),
-            Component::SegmentedItem => inner_radius(Component::Control, SEGMENTED_PADDING),
+            Component::MenuItem => inner_radius(Component::Menu, inset::POPOVER),
+            Component::SegmentedItem => inner_radius(Component::Control, optical::SEGMENTED_INSET),
             Component::Control => 8.0,
             Component::Menu => 12.0,
             Component::Dialog => 14.0,
@@ -339,8 +334,75 @@ pub const fn inner_radius(container: Component, inset: f32) -> f32 {
     }
 }
 
-/// The spacing scale (DESIGN.md: Cardinal's 2–32), in pixels.
-pub const SPACING: [f32; 10] = [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 24.0, 32.0];
+/// The spacing scale, in pixels: every gap, padding and margin is one of these steps.
+pub const SPACING: [f32; 10] = [0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0, 32.0, 48.0, 64.0];
+
+/// The distance between sibling elements, named by how closely they belong together (Gestalt proximity). A step is
+/// always tighter than the one that holds it: a gap never matches or exceeds its parent's gap on the same axis.
+pub mod space {
+    /// Parts of one control: icon and label, label and chevron, value and unit.
+    pub const INSIDE: f32 = 4.0;
+    /// Items packed into one cluster that each draw their own background: menu and list rows, a bar's icon buttons.
+    pub const TIGHT: f32 = 4.0;
+    /// A label or heading and what it names: a stacked field, a section's content, a hint or error under a field.
+    pub const LABEL: f32 = 4.0;
+    /// Siblings of one group: a footer's buttons, chips, side-by-side fields, a label and its value in a row.
+    pub const RELATED: f32 = 8.0;
+    /// Rows of fields in one group, and the clusters of a bar.
+    pub const ROWS: f32 = 12.0;
+    /// Groups inside one container, such as a dialog's body or a card.
+    pub const GROUPS: f32 = 16.0;
+    /// Titled sections of a page.
+    pub const SECTIONS: f32 = 24.0;
+    /// Large regions or page blocks, and the room left at the end of a scrolling page.
+    pub const REGION: f32 = 48.0;
+    /// The open room of a cover screen.
+    pub const HERO: f32 = 64.0;
+}
+
+/// The distance from a container's edge to its content. A container's inset is at least the largest gap between its
+/// children on the same axis, so the children read as its own.
+pub mod inset {
+    /// A compact icon button, chip or key cap.
+    pub const ICON: f32 = 4.0;
+    /// A menu or popover of rows, from its edge to the rows.
+    pub const POPOVER: f32 = 4.0;
+    /// The sides of a field, list or menu row, tab, segmented option, tooltip or compact bar.
+    pub const CONTROL: f32 = 8.0;
+    /// The sides of a text button.
+    pub const BUTTON: f32 = 12.0;
+    /// A side panel, the inspector, a panel header, a bar (status, title, tools) or a toast.
+    pub const PANEL: f32 = 12.0;
+    /// A floating object to the edge of the region it floats over: the minimap, the find bar, badges.
+    pub const OVERLAY: f32 = 12.0;
+    /// A card, banner or content popover.
+    pub const CARD: f32 = 16.0;
+    pub const DIALOG: f32 = 20.0;
+    /// The side margin of a page: home, settings, onboarding.
+    pub const PAGE: f32 = 32.0;
+}
+
+// The parts of one control sit no farther apart than the rows of a cluster, which sit no farther apart than a label
+// from what it names; and a container is inset at least as far as its children are apart, so they read as its own.
+const _: () = {
+    assert!(space::INSIDE <= space::TIGHT && space::TIGHT <= space::LABEL);
+    assert!(inset::CONTROL >= space::INSIDE);
+    assert!(inset::BUTTON >= space::INSIDE);
+    assert!(inset::POPOVER >= space::TIGHT);
+    assert!(inset::PANEL >= space::ROWS);
+    assert!(inset::CARD >= space::GROUPS);
+    assert!(inset::DIALOG >= space::GROUPS);
+    assert!(inset::PAGE >= space::SECTIONS);
+};
+
+/// Optical adjustments, which sit off the spacing scale on purpose: each corrects how a shape reads, not how far
+/// apart two things are.
+pub mod optical {
+    /// Inset between a segmented track's edge and its options: the track's ring. At 4 an option would drop to 20 px
+    /// in a 28 px track.
+    pub const SEGMENTED_INSET: f32 = 2.0;
+}
+
 pub const SPACE_2: f32 = 2.0;
 pub const SPACE_4: f32 = 4.0;
 pub const SPACE_6: f32 = 6.0;
@@ -573,11 +635,11 @@ mod tests {
     fn a_highlight_inside_a_container_takes_the_containers_inner_radius() {
         assert_eq!(
             Component::MenuItem.radius(),
-            Component::Menu.radius() - MENU_PADDING
+            Component::Menu.radius() - inset::POPOVER
         );
         assert_eq!(
             Component::SegmentedItem.radius(),
-            Component::Control.radius() - SEGMENTED_PADDING
+            Component::Control.radius() - optical::SEGMENTED_INSET
         );
         assert_eq!(inner_radius(Component::Chip, 10.0), 0.0);
     }
@@ -609,11 +671,55 @@ mod tests {
     }
 
     #[test]
-    fn the_spacing_scale_climbs_in_even_steps_from_2_to_32() {
+    fn the_spacing_scale_climbs_in_multiples_of_4() {
         assert!(SPACING.windows(2).all(|pair| pair[0] < pair[1]));
-        assert_eq!(SPACING.first(), Some(&2.0));
-        assert_eq!(SPACING.last(), Some(&32.0));
-        assert!(SPACING.iter().all(|step| step % 2.0 == 0.0));
+        assert_eq!(SPACING.first(), Some(&0.0));
+        assert_eq!(SPACING.last(), Some(&64.0));
+        assert!(SPACING.iter().all(|step| step % 4.0 == 0.0));
+    }
+
+    #[test]
+    fn every_relation_sits_on_the_scale() {
+        let steps = [
+            space::INSIDE,
+            space::TIGHT,
+            space::LABEL,
+            space::RELATED,
+            space::ROWS,
+            space::GROUPS,
+            space::SECTIONS,
+            space::REGION,
+            space::HERO,
+            inset::ICON,
+            inset::POPOVER,
+            inset::CONTROL,
+            inset::BUTTON,
+            inset::PANEL,
+            inset::OVERLAY,
+            inset::CARD,
+            inset::DIALOG,
+            inset::PAGE,
+        ];
+        for step in steps {
+            assert!(SPACING.contains(&step), "{step} is off the scale");
+        }
+    }
+
+    #[test]
+    fn closer_relations_take_smaller_gaps() {
+        let ladder = [
+            space::LABEL,
+            space::RELATED,
+            space::ROWS,
+            space::GROUPS,
+            space::SECTIONS,
+            space::REGION,
+            space::HERO,
+        ];
+        assert!(
+            ladder.windows(2).all(|pair| pair[0] < pair[1]),
+            "{ladder:?}"
+        );
     }
 
     #[test]
