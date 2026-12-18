@@ -207,16 +207,27 @@ impl Workspace {
         };
         let view = self.find_set().or_else(|| self.view_set());
         let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
+        let prims = self.scene_prims(doc, tokens, view.as_ref(), key);
+        let selection_prims = self.selection_prims(doc, tokens, key);
+        let (ox, oy, zoom) = (doc.ox, doc.oy, doc.zoom);
+        let scene = std::rc::Rc::as_ptr(&prims).addr() as u64;
+        let shifting = self
+            .panning
+            .frame(scene, zoom, cardinal_core::Point::new(ox, oy));
+        let paths = layer::pan_paths(&mut self.pan_paths, &prims, zoom, shifting);
+        if shifting {
+            self.rest_after_pan(cx);
+        }
         let sheet = layer::Sheet {
-            prims: self.scene_prims(doc, tokens, view.as_ref(), key),
-            ox: doc.ox,
-            oy: doc.oy,
-            zoom: doc.zoom,
+            prims,
+            ox,
+            oy,
+            zoom,
             background,
-            paths: None,
+            paths,
         };
         let selection = layer::Sheet {
-            prims: self.selection_prims(doc, tokens, key),
+            prims: selection_prims,
             background: None,
             ox: sheet.ox,
             oy: sheet.oy,
@@ -228,6 +239,26 @@ impl Workspace {
         let selection_layer = layer::layer_for(self.selection_layer.as_ref(), selection, cx);
         self.selection_layer = Some(selection_layer.clone());
         vec![scene_layer, selection_layer]
+    }
+}
+
+/// How long the view stays still before a panned scene, painted with shifted paths, is painted afresh.
+const PAN_REST: std::time::Duration = std::time::Duration::from_millis(150);
+
+impl Workspace {
+    /// Paints the scene afresh once it has not been panned for [`PAN_REST`]. Shifted paths can differ from fresh
+    /// ones by a level of antialiasing at fractional offsets, so a view at rest is always painted the plain way.
+    fn rest_after_pan(&mut self, cx: &mut Context<Self>) {
+        self.pan_rest = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAN_REST).await;
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    if this.panning.rest() {
+                        cx.notify();
+                    }
+                });
+            }
+        }));
     }
 }
 

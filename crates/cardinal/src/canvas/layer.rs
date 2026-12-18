@@ -26,12 +26,40 @@ pub(crate) struct Sheet {
 }
 
 impl Sheet {
-    /// Whether `other` paints the same picture: the very same scene, at the same place, over the same background.
+    /// Whether `other` paints the same picture: the very same scene, at the same place, over the same background,
+    /// with the same paths.
     fn same(&self, other: &Sheet) -> bool {
         Rc::ptr_eq(&self.prims, &other.prims)
             && (self.ox, self.oy, self.zoom) == (other.ox, other.oy, other.zoom)
             && self.background == other.background
+            && self.paths.as_ref().map(Rc::as_ptr) == other.paths.as_ref().map(Rc::as_ptr)
     }
+}
+
+/// The paths of a scene binned while it was panned, with the scene they belong to.
+pub(crate) type PanPaths = (Rc<Vec<Prim>>, Rc<paint::PathCache>);
+
+/// The paths for a sheet of `prims` at `zoom` to shift instead of binning them again, when `shifting`
+/// ([`cardinal_core::lod::Panning`]). `kept` holds them from one pan to the next while the scene and zoom stay;
+/// holding the scene keeps the addresses the cache is keyed by from being reused.
+pub(crate) fn pan_paths(
+    kept: &mut Option<PanPaths>,
+    prims: &Rc<Vec<Prim>>,
+    zoom: f32,
+    shifting: bool,
+) -> Option<Rc<paint::PathCache>> {
+    if kept
+        .as_ref()
+        .is_some_and(|(scene, paths)| !Rc::ptr_eq(scene, prims) || paths.zoom() != zoom)
+    {
+        *kept = None;
+    }
+    if !shifting {
+        return None;
+    }
+    let (_, paths) =
+        kept.get_or_insert_with(|| (prims.clone(), Rc::new(paint::PathCache::new(zoom))));
+    Some(paths.clone())
 }
 
 /// The view that paints one [`Sheet`]. It never changes: a different sheet gets a new layer, whose fresh view id
@@ -134,5 +162,36 @@ mod tests {
             background: None,
             ..sheet(&prims)
         }));
+        assert!(!current.same(&Sheet {
+            paths: Some(Rc::new(paint::PathCache::new(1.0))),
+            ..sheet(&prims)
+        }));
+    }
+
+    #[test]
+    fn a_panned_scene_keeps_its_paths_until_the_scene_or_the_zoom_changes() {
+        let mut kept = None;
+        let scene = Rc::new(Vec::new());
+        assert!(pan_paths(&mut kept, &scene, 0.2, false).is_none());
+        let first = pan_paths(&mut kept, &scene, 0.2, true).unwrap();
+        let again = pan_paths(&mut kept, &scene, 0.2, true).unwrap();
+        assert!(Rc::ptr_eq(&first, &again));
+        assert!(
+            pan_paths(&mut kept, &scene, 0.2, false).is_none(),
+            "at rest"
+        );
+        let after_rest = pan_paths(&mut kept, &scene, 0.2, true).unwrap();
+        assert!(Rc::ptr_eq(&first, &after_rest));
+        let edited = Rc::new(Vec::new());
+        let fresh = pan_paths(&mut kept, &edited, 0.2, true).unwrap();
+        assert!(
+            !Rc::ptr_eq(&first, &fresh),
+            "an edit, theme or band builds a new scene"
+        );
+        let zoomed = pan_paths(&mut kept, &edited, 0.25, true).unwrap();
+        assert!(!Rc::ptr_eq(&fresh, &zoomed));
+        assert_eq!(zoomed.zoom(), 0.25);
+        pan_paths(&mut kept, &scene, 0.25, false);
+        assert!(kept.is_none(), "another scene drops the paths even at rest");
     }
 }

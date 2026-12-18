@@ -76,6 +76,11 @@ impl PathCache {
             paths: RefCell::default(),
         }
     }
+
+    /// The zoom its paths are painted at.
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
 }
 
 /// What paints the paths of one primitive: straight into the window, or through a [`PathCache`].

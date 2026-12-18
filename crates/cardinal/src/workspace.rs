@@ -210,6 +210,12 @@ pub struct Workspace {
     >,
     /// The cached view that paints the scene, replaced when the scene, the viewport or the background changes.
     pub(crate) scene_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
+    /// Whether the scene is being panned, so its paths are shifted rather than binned again.
+    pub(crate) panning: cardinal_core::lod::Panning,
+    /// The paths shifted while the scene is panned.
+    pub(crate) pan_paths: Option<crate::canvas::layer::PanPaths>,
+    /// Paints the scene afresh once panning stops.
+    pub(crate) pan_rest: Option<gpui::Task<()>>,
     /// The lock badges and selection outlines, and the key they were built for.
     pub(crate) selection_cache:
         std::cell::RefCell<Option<(u64, Rc<Vec<crate::render::scene::Prim>>)>>,
@@ -592,6 +598,9 @@ impl Workspace {
             lod_band: Default::default(),
             lod_cache: Default::default(),
             scene_layer: None,
+            panning: Default::default(),
+            pan_paths: None,
+            pan_rest: None,
             selection_cache: Default::default(),
             selection_layer: None,
             travel: None,
