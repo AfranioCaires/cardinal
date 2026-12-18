@@ -22,12 +22,16 @@ fn built() -> Rc<Vec<(Template, Diagram)>> {
         if let Some((_, all)) = ref_mut.as_ref().filter(|(l, _)| *l == lang) {
             return all.clone();
         }
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("starters_begin");
         let all = Rc::new(
             Template::ALL
                 .iter()
                 .map(|t| (*t, t.build()))
                 .collect::<Vec<_>>(),
         );
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("starters");
         *ref_mut = Some((lang, all.clone()));
         all
     })

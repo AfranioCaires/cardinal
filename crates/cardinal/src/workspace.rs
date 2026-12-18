@@ -419,6 +419,8 @@ pub const CLIP_MARK: &str = "cardinal-elements:";
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("render");
         let view = self.view_key();
         if self
             .last_view
@@ -606,11 +608,15 @@ impl Workspace {
     /// Builds the workspace for a new window.
     /// Loads settings and language, applies the theme, opens `files`, starts the autosave timer and registers the window for tab drops.
     pub fn new(window: &mut Window, cx: &mut Context<Self>, files: Vec<PathBuf>) -> Self {
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("window");
         let mut settings = Settings::load();
         settings.side_hidden = true;
         let library = crate::library::load(settings.space_dir());
         let my_templates = crate::templates::mine::load(settings.space_dir());
         let space_error = settings.open_space(cardinal_i18n::tr!("workspace.space_default_name"));
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("settings");
         let first_run =
             show_onboarding(&settings).then_some(crate::shell::onboarding::Step::Welcome);
         crate::ui::set_language(
@@ -623,10 +629,18 @@ impl Workspace {
         let tokens = appearance.resolve_with(os_dark(window), &settings.accessibility);
         theme::apply(&tokens, &settings.accessibility, cx);
         let theme = Theme { appearance, tokens };
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("theme");
         let inspector = Inspector::new(window, cx);
         let panes = crate::panels::side::Panes::new(window, cx);
         let paper = crate::paper::PaperState::new(window, cx);
         let slides = crate::slides::SlidesState::new(window, cx);
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("views");
+        let recovered = io::recoverable().len();
+        let start = crate::shell::start::StartState::new(window, cx);
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("home");
         let mut ws = Self {
             docs: Vec::new(),
             active: None,
@@ -723,8 +737,8 @@ impl Workspace {
             panes,
             paper,
             slides,
-            recovered: io::recoverable().len(),
-            start: crate::shell::start::StartState::new(window, cx),
+            recovered,
+            start,
             last_autosave: None,
             #[cfg(not(target_family = "wasm"))]
             saving: std::collections::HashMap::new(),
@@ -743,6 +757,8 @@ impl Workspace {
         for file in files {
             ws.open_path(&file, cx);
         }
+        #[cfg(feature = "perf")]
+        crate::perf::startup::mark("files");
         cx.spawn(async move |this, cx| {
             let mut last = Instant::now();
             loop {

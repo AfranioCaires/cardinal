@@ -84,6 +84,8 @@ use gpui_component::{Root, TitleBar};
 
 #[cfg(not(target_family = "wasm"))]
 fn main() {
+    #[cfg(feature = "perf")]
+    perf::startup::begin();
     let files: Vec<std::path::PathBuf> = std::env::args_os()
         .skip(1)
         .map(Into::into)
@@ -97,10 +99,14 @@ fn main() {
         std::process::exit(code);
     }
     update::clean_up();
+    #[cfg(feature = "perf")]
+    perf::startup::mark("cli");
 
     gpui_platform::application()
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
+            #[cfg(feature = "perf")]
+            perf::startup::mark("platform");
             let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
                 render::HAND_FONT_DATA.into(),
                 render::SANS_FONT_DATA.into(),
@@ -128,12 +134,20 @@ fn main() {
             if let Err(error) = cx.text_system().add_fonts(fonts) {
                 eprintln!("Cardinal: {error}");
             }
+            #[cfg(feature = "perf")]
+            perf::startup::mark("fonts");
             gpui_component::init(cx);
+            #[cfg(feature = "perf")]
+            perf::startup::mark("kit");
             workspace::actions::bind_keys(cx);
+            #[cfg(feature = "perf")]
+            perf::startup::mark("keys");
             if let Err(error) = open_main_window(cx, files, Vec::new(), None) {
                 eprintln!("Cardinal: {error}");
                 cx.quit();
             }
+            #[cfg(feature = "perf")]
+            perf::startup::mark("drawn");
         });
 }
 
@@ -218,6 +232,8 @@ fn open_main_window(
             ws.status = None;
             ws
         });
+        #[cfg(feature = "perf")]
+        perf::startup::mark("workspace");
         devmeter::attach(&ws, window, cx);
         #[cfg(feature = "perf")]
         perf::attach(&ws, window, cx, begun);

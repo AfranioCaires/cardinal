@@ -18,6 +18,10 @@
 //! - `CARDINAL_SHOT_TABS`: how many times Tab is pressed on every screen before it is captured.
 //! - `CARDINAL_DATA_DIR`: the folder of settings and autosaves, so a run never changes the user's own.
 //!
+//! Every run also notes how long the way to the window took, from the process's creation: `startup_<step>_ms` for the
+//! steps marked through [`startup::mark`], and the first two frames, `startup_first_paint_ms` and
+//! `startup_second_frame_ms`. A scenario that draws no frames still waits for those two.
+//!
 //! Frames are timed as the interval between the platform's frame callbacks. A frame whose drawing is slower than the
 //! display's refresh interval delivers its callback late, so spikes show up, but the time between two callbacks also
 //! includes the wait for vertical sync, so it does not say how much of a frame was spent drawing.
@@ -28,6 +32,7 @@ pub mod shot;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cardinal_perf::process::Sampler;
@@ -53,7 +58,10 @@ struct Session {
     started: Instant,
     seconds: Option<f64>,
     run: Option<Run>,
-    first_paint: bool,
+    /// Frames painted so far, counted up to the ones the startup notes need.
+    painted: u8,
+    /// Whether the scenario needs a frame loop, or only the first frames for the startup notes.
+    drawing: bool,
     last_report: Instant,
     done: bool,
 }
@@ -65,12 +73,25 @@ impl Global for Handle {}
 
 impl Session {
     fn record_frame(&mut self, at: Instant) {
-        if !self.first_paint {
-            self.first_paint = true;
+        if self.painted == 0 {
             let millis = at.saturating_duration_since(self.begun).as_secs_f64() * 1000.0;
             self.recorder.note("first_paint_ms", format!("{millis:.0}"));
+            for (name, millis) in startup::marks() {
+                self.recorder
+                    .note(format!("startup_{name}_ms"), format!("{millis:.0}"));
+            }
         }
-        self.recorder.frame(at);
+        if let Some(key) =
+            ["startup_first_paint_ms", "startup_second_frame_ms"].get(usize::from(self.painted))
+        {
+            if let Some(millis) = startup::since_start(at) {
+                self.recorder.note(*key, format!("{millis:.0}"));
+            }
+        }
+        self.painted = self.painted.saturating_add(1);
+        if self.drawing {
+            self.recorder.frame(at);
+        }
     }
 
     fn sample(&mut self, at: Instant) {
@@ -188,7 +209,8 @@ pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, 
         started: now,
         seconds,
         run: config.scenario.map(Run::new),
-        first_paint: false,
+        painted: 0,
+        drawing: config.scenario.is_none_or(Scenario::drives_frames),
         last_report: now,
         done: false,
     };
@@ -214,10 +236,8 @@ pub fn attach(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App, 
         }
     })
     .detach();
-    if drawing {
-        let weak = workspace.downgrade();
-        window.on_next_frame(move |window, cx| frame(handle, weak, window, cx));
-    }
+    let weak = workspace.downgrade();
+    window.on_next_frame(move |window, cx| frame(handle, weak, window, cx));
 }
 
 /// What the process and Cardinal's picture caches hold, in bytes, by name. The heap is read only while no frames are
@@ -297,6 +317,9 @@ fn frame(
             return;
         }
         session.record_frame(at);
+        if !session.drawing && session.painted >= 2 {
+            return;
+        }
         (session.run.take(), session.started)
     };
     if let Some(mut run) = run {
@@ -315,4 +338,71 @@ fn frame(
     }
     let weak = workspace.downgrade();
     window.on_next_frame(move |window, cx| frame(handle, weak, window, cx));
+}
+
+/// Timing of the way from the process's creation to the window: [`startup::begin`] at the top of `main`, then a
+/// [`startup::mark`] after each step, reported as `startup_<step>_ms` from the process's creation.
+pub mod startup {
+    use super::{Instant, Mutex};
+
+    struct Marks {
+        /// When the process was created, or when `main` began where that cannot be read.
+        origin: Instant,
+        marks: Vec<(&'static str, Instant)>,
+    }
+
+    static MARKS: Mutex<Option<Marks>> = Mutex::new(None);
+
+    pub fn begin() {
+        let now = Instant::now();
+        let origin = cardinal_perf::process::age()
+            .and_then(|age| now.checked_sub(age))
+            .unwrap_or(now);
+        if let Ok(mut marks) = MARKS.lock() {
+            *marks = Some(Marks {
+                origin,
+                marks: vec![("main", now)],
+            });
+        }
+    }
+
+    /// Notes that step `name` is done, unless it was noted already: a second window goes through the same steps.
+    pub fn mark(name: &'static str) {
+        let now = Instant::now();
+        if let Ok(mut marks) = MARKS.lock() {
+            if let Some(marks) = marks
+                .as_mut()
+                .filter(|marks| marks.marks.iter().all(|(set, _)| *set != name))
+            {
+                marks.marks.push((name, now));
+            }
+        }
+    }
+
+    /// Milliseconds from the process's creation to `at`; `None` before [`begin`].
+    pub fn since_start(at: Instant) -> Option<f64> {
+        let marks = MARKS.lock().ok()?;
+        let origin = marks.as_ref()?.origin;
+        Some(at.saturating_duration_since(origin).as_secs_f64() * 1000.0)
+    }
+
+    /// Every mark so far, in milliseconds from the process's creation.
+    pub(super) fn marks() -> Vec<(&'static str, f64)> {
+        let Ok(marks) = MARKS.lock() else {
+            return Vec::new();
+        };
+        let Some(marks) = marks.as_ref() else {
+            return Vec::new();
+        };
+        marks
+            .marks
+            .iter()
+            .map(|(name, at)| {
+                (
+                    *name,
+                    at.saturating_duration_since(marks.origin).as_secs_f64() * 1000.0,
+                )
+            })
+            .collect()
+    }
 }

@@ -91,6 +91,49 @@ fn read() -> Option<Reading> {
     })
 }
 
+/// How long ago the operating system created the process, which counts the loader's work before `main`. `None` on
+/// other platforms.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn age() -> Option<std::time::Duration> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+
+    // Seconds from 1601-01-01, where FILETIME counts from, to the Unix epoch.
+    const FILETIME_TO_UNIX_SECONDS: u64 = 11_644_473_600;
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: the pseudo handle from GetCurrentProcess is always valid and needs no closing, and every pointer is
+    // to a live local that the call fills in.
+    let ok = unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+    let created = std::time::Duration::from_nanos(ticks.checked_mul(100)?)
+        .checked_sub(std::time::Duration::from_secs(FILETIME_TO_UNIX_SECONDS))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    now.checked_sub(created)
+}
+
+#[cfg(not(windows))]
+pub fn age() -> Option<std::time::Duration> {
+    None
+}
+
 /// Bytes of memory committed to the process alone (private bytes): its heap, stacks and private mappings. Cheap to
 /// read, unlike [`heap_bytes`]. `None` on other platforms.
 #[cfg(windows)]
@@ -192,6 +235,13 @@ mod tests {
         let (rss, percent) = sampler.sample(Instant::now()).unwrap();
         assert!(rss > 1024 * 1024);
         assert_eq!(percent, 0.0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_running_test_process_was_created_before_now() {
+        let age = age().unwrap();
+        assert!(age < std::time::Duration::from_secs(24 * 3600));
     }
 
     #[cfg(windows)]
