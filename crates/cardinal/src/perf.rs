@@ -27,6 +27,7 @@
 //! includes the wait for vertical sync, so it does not say how much of a frame was spent drawing.
 
 pub mod bench;
+pub mod scroll;
 pub mod shot;
 
 use std::cell::RefCell;
@@ -295,6 +296,14 @@ fn tick(handle: &Handle, probes: &[(&'static str, u64)]) -> bool {
         .map(|run| run.hover.notes())
         .unwrap_or_default();
     for (name, value) in hovering {
+        session.recorder.note(name, value);
+    }
+    let added = session
+        .run
+        .as_ref()
+        .map(|run| run.notes.clone())
+        .unwrap_or_default();
+    for (name, value) in added {
         session.recorder.note(name, value);
     }
     session.write();

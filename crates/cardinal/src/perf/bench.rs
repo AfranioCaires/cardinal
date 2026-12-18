@@ -41,6 +41,12 @@ pub enum Scenario {
     ListsSql,
     ListsComments,
     BigLoad,
+    /// The mouse wheel over the examples of the start screen.
+    HomeWheel,
+    /// The mouse wheel over a document from a bundled template.
+    PaperWheel,
+    /// The mouse wheel over a large example, opened at the start.
+    ExampleWheel,
     Soak,
 }
 
@@ -61,7 +67,7 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 20] = [
+    pub const NAMES: [(&'static str, Scenario); 23] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("pan-zoom-board", Scenario::PanZoomBoard),
@@ -81,6 +87,9 @@ impl Scenario {
         ("lists-sql", Scenario::ListsSql),
         ("lists-comments", Scenario::ListsComments),
         ("big-load", Scenario::BigLoad),
+        ("home-wheel", Scenario::HomeWheel),
+        ("paper-wheel", Scenario::PaperWheel),
+        ("example-wheel", Scenario::ExampleWheel),
         ("soak", Scenario::Soak),
     ];
 
@@ -152,6 +161,10 @@ pub struct Run {
     pub paper: PaperTyping,
     /// What `hover` measures.
     pub hover: HoverTiming,
+    /// The frames the wheel scenarios keep with `CARDINAL_BENCH_FRAMES`.
+    recording: super::scroll::Recording,
+    /// Notes a scenario adds to the summary.
+    pub notes: Vec<(&'static str, String)>,
 }
 
 /// What `paper-type` measures: from each key to the first frame that shows it, and to the frame that shows Typst's
@@ -279,6 +292,8 @@ impl Run {
             scroll: 0.0,
             paper: PaperTyping::default(),
             hover: HoverTiming::default(),
+            recording: super::scroll::Recording::from_env(),
+            notes: Vec::new(),
         }
     }
 }
@@ -335,8 +350,22 @@ pub fn step(
         | Scenario::ListsCheck
         | Scenario::ListsSql
         | Scenario::ListsComments => scroll_side(run, local, window, cx),
+        Scenario::HomeWheel | Scenario::PaperWheel | Scenario::ExampleWheel => {
+            turn_wheel(run, window, cx)
+        }
         Scenario::Idle | Scenario::BigLoad | Scenario::Soak => {}
     }
+}
+
+/// Frames a wheel scenario waits for its screen to be laid out before the first notch.
+const WHEEL_WAIT: u64 = 60;
+
+fn turn_wheel(run: &mut Run, window: &mut Window, cx: &mut Context<Workspace>) {
+    use super::scroll;
+    if let Some(lines) = scroll::notch_at(run.frame, WHEEL_WAIT) {
+        scroll::send_notch(lines, scroll::wheel_point(window), window, cx);
+    }
+    run.recording.frame(run.frame, WHEEL_WAIT, window);
 }
 
 /// Stops what `finished` left running.
@@ -416,6 +445,12 @@ fn enter(
             workspace.settings.side_hidden = false;
             workspace.side = side;
             cx.notify();
+        }
+        Scenario::HomeWheel => super::scroll::enter_home(workspace, window, cx),
+        Scenario::PaperWheel => super::scroll::enter_paper(workspace, cx),
+        Scenario::ExampleWheel => {
+            let ms = super::scroll::enter_example(workspace, cx);
+            run.notes.push(("example_open_ms", format!("{ms:.1}")));
         }
         Scenario::IconsScroll => {
             if workspace.drawer != Some(Drawer::Icons) {
