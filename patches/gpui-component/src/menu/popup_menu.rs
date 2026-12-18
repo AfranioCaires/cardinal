@@ -1457,7 +1457,7 @@ impl PopupMenu {
                 .presentational()
                 .h_auto()
                 .p_0()
-                .my_0p5()
+                .my_1()
                 .mx_neg_1()
                 .border_b(px(2.))
                 .border_color(cx.theme().border)
@@ -1561,7 +1561,7 @@ impl PopupMenu {
                                     .flex_1()
                                     .min_w(px(0.))
                                     .justify_between()
-                                    .gap_1p5()
+                                    .gap_1()
                                     .child(
                                         div()
                                             .flex_1()

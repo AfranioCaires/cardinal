@@ -11,7 +11,7 @@ use gpui_component::input::InputState;
 
 use crate::io::SavedConnection;
 use crate::shell::modal::Modal;
-use crate::theme::tokens::SPACE_12;
+use crate::theme::tokens::space;
 use crate::theme::Tokens;
 use crate::ui::{self, dialog, Kind, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
@@ -211,11 +211,11 @@ impl Workspace {
                 }
             },
         );
-        let row = || div().flex().gap(px(SPACE_12));
+        let row = || div().flex().gap(px(space::ROWS));
         let fields = div()
             .flex()
             .flex_col()
-            .gap(px(dialog::ROW_GAP))
+            .gap(px(space::ROWS))
             .child(
                 row()
                     .child(
@@ -250,7 +250,7 @@ impl Workspace {
             }));
         dialog::body()
             .id("connect")
-            .child(div().pt(px(SPACE_12)).child(backend))
+            .child(div().pt(px(space::ROWS)).child(backend))
             .child(fields)
             .into_any_element()
     }

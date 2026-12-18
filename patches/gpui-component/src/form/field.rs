@@ -269,11 +269,7 @@ impl RenderOnce for Field {
             Size::XSmall | Size::Small => px(4.),
             _ => px(4.),
         };
-        let inner_gap = if layout.is_horizontal() {
-            gap
-        } else {
-            gap / 2.
-        };
+        let inner_gap = gap;
 
         v_flex()
             .flex_1()

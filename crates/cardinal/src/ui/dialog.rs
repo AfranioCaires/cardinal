@@ -12,8 +12,8 @@ use gpui_component::button::Button;
 use gpui_component::dialog::Dialog;
 use gpui_kit_assets::IconName;
 
-use super::{Component, Kind, Region, TextRole, TextRoleExt as _};
-use crate::theme::tokens::{SPACE_12, SPACE_16, SPACE_20, SPACE_6, SPACE_8};
+use super::{Component, Control, Kind, Region, TextRole, TextRoleExt as _};
+use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 
 /// The widths a dialog can have.
@@ -46,17 +46,6 @@ pub enum Layout {
     Bare,
 }
 
-/// Inset between the dialog's edge and its content (`.dlg`).
-pub const PADDING: f32 = SPACE_20;
-/// Gap between the groups of a body: a description, a set of fields, a preview.
-pub const SECTION_GAP: f32 = SPACE_16;
-/// Gap between the rows of fields inside a group.
-pub const ROW_GAP: f32 = SPACE_12;
-/// Gap between a field's label and the field.
-pub const LABEL_GAP: f32 = SPACE_6;
-/// Gap between the footer's buttons.
-pub const BUTTON_GAP: f32 = SPACE_8;
-
 /// What a dialog shows around its body.
 pub struct Spec {
     pub title: Option<SharedString>,
@@ -83,7 +72,7 @@ pub fn frame(
     if spec.layout == Layout::Bare {
         return dialog.p_0();
     }
-    let dialog = dialog.p(px(PADDING));
+    let dialog = dialog.p(px(inset::DIALOG));
     let dialog = dialog.title(title_row(tokens, spec.title.clone(), close));
     match footer {
         Some(footer) => dialog.footer(footer),
@@ -91,17 +80,20 @@ pub fn frame(
     }
 }
 
-/// The title in the title type, and the close button on the right. The button's 28 px square overhangs the 20 px
-/// line by 4 px above and below. A dialog without a title still has the close button.
+/// The title in the title type, and the close button on the right. The button's square overhangs the title's line
+/// evenly above and below, and its glyph lines up with the body's right edge. A dialog without a title still has the
+/// close button.
 fn title_row(
     tokens: &Tokens,
     title: Option<SharedString>,
     close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
+    let overhang = (Control::IconButton.height() - TextRole::Title.style().line_height) / 2.0;
+    let glyph_inset = (Control::IconButton.height() - Region::Dialog.icon().px()) / 2.0;
     div()
         .flex()
         .items_center()
-        .gap(px(SPACE_8))
+        .gap(px(space::RELATED))
         .child(
             div()
                 .flex_1()
@@ -112,8 +104,8 @@ fn title_row(
         )
         .child(
             super::region_icon_button(tokens, Region::Dialog, "dialog-close", IconName::X, false)
-                .my(px(-4.0))
-                .mr(px(-6.0))
+                .my(px(-overhang))
+                .mr(px(-glyph_inset))
                 .text_color(tokens.text_muted)
                 // Last in the tab order, as the kit orders its own close button: opening a dialog focuses the
                 // first control in that order, which must be the dialog's field or its first action.
@@ -123,9 +115,9 @@ fn title_row(
         )
 }
 
-/// The body's column: its groups `SECTION_GAP` apart.
+/// The body's column: its groups [`space::GROUPS`] apart.
 pub fn body() -> Div {
-    div().flex().flex_col().gap(px(SECTION_GAP))
+    div().flex().flex_col().gap(px(space::GROUPS))
 }
 
 /// A paragraph under the title that says what the dialog does.
@@ -141,7 +133,7 @@ pub fn field(tokens: &Tokens, label: impl Into<SharedString>, control: impl Into
     div()
         .flex()
         .flex_col()
-        .gap(px(LABEL_GAP))
+        .gap(px(space::LABEL))
         .min_w(px(0.0))
         .child(
             div()
@@ -201,7 +193,7 @@ impl IntoElement for Footer {
         div()
             .flex()
             .items_center()
-            .gap(px(BUTTON_GAP))
+            .gap(px(space::RELATED))
             .children(self.aside)
             .child(div().flex_1())
             .children(self.actions)

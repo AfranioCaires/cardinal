@@ -22,8 +22,8 @@ use gpui_component::IndexPath;
 use gpui_component::{Disableable, FocusableExt as _, Icon, Selectable, Sizable};
 use gpui_kit_assets::IconName;
 
+use crate::theme::tokens::{inset, space, BORDER, FOCUS_RING};
 pub use crate::theme::tokens::{Component, Control, Elevation, Region, TextRole};
-use crate::theme::tokens::{BORDER, FOCUS_RING, SPACE_10, SPACE_6, SPACE_8};
 use crate::theme::{Tokens, MONO_FONT};
 
 pub mod dialog;
@@ -266,7 +266,7 @@ pub fn keycap(tokens: &Tokens, keys: &str) -> Kbd {
     Kbd::label(SharedString::from(keys.to_string()))
         .h(height(Control::Chip))
         .min_w(px(20.0))
-        .px(px(SPACE_6))
+        .px(px(inset::ICON))
         .rounded(radius(Component::Chip))
         .bg(tokens.recessed)
         .border_1()
@@ -290,7 +290,7 @@ fn field_size() -> gpui_component::Size {
 pub fn input(state: &Entity<InputState>) -> Input {
     let input = Input::new(state).small();
     Styled::h(input, height(Control::Input))
-        .px(px(SPACE_8))
+        .px(px(inset::CONTROL))
         .text_size(text_size(TextRole::Control))
         .line_height(line_height(TextRole::Control))
 }
@@ -371,7 +371,7 @@ const ICON_BUTTON_SMALL: f32 = 24.0;
 ///
 /// Focus shows only when it came from the keyboard, as a 2 px ring in the focus color drawn on the button's own edge:
 /// outlined buttons widen their border, the others carry a clear 2 px border that only takes the color. Their padding
-/// makes up for it, so every text button keeps the book's 10 px inset.
+/// makes up for it, so every text button keeps the same [`inset::BUTTON`].
 pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSize) -> Button {
     let ring = crate::theme::live().ring;
     let button = Button::new(id).focus_ring(false);
@@ -391,7 +391,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             .border_color(gpui::transparent_black())
             .focus_visible(move |style| style.border_color(ring))
     };
-    let inset = px(SPACE_10 - if edge > 0.0 { edge } else { FOCUS_RING });
+    let side = px(inset::BUTTON - if edge > 0.0 { edge } else { FOCUS_RING });
     match (variant, size) {
         (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
         (ButtonVariant::Icon, ButtonSize::Default | ButtonSize::Bar) => button
@@ -409,7 +409,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             } else {
                 Control::Button
             }))
-            .px(inset)
+            .px(side)
             .text_size(text_size(TextRole::Control))
             .max_w_full(),
         (_, ButtonSize::Small) => button.xsmall().compact(),
@@ -614,8 +614,8 @@ const RADIO_DOT: f32 = RADIO_SIZE - 2.0 * 5.0;
 /// A small heading that separates groups of fields in a panel.
 pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
     div()
-        .pt(px(14.0))
-        .pb(px(6.0))
+        .pt(px(space::ROWS))
+        .pb(px(space::LABEL))
         .text_size(text_size(TextRole::Label))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tokens.text_muted)
@@ -656,7 +656,7 @@ pub fn toggle(
     let on_row = Rc::new(handler);
     control(id.clone(), ButtonVariant::Ghost, ButtonSize::Default)
         .w_full()
-        .px(px(0.0))
+        .px_0()
         .disabled(!enabled)
         .role(Role::Switch)
         .accessibility_label(label.clone())

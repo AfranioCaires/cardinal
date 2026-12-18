@@ -634,14 +634,14 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         item_radius: px(Component::SegmentedItem.radius()),
         item_height: px(crate::ui::Control::SegmentedItem.height()),
         padding: px(tokens::optical::SEGMENTED_INSET),
-        item_padding: px(tokens::SPACE_8),
+        item_padding: px(tokens::inset::CONTROL),
         text_size: px(tokens::SEGMENTED_TEXT),
         font_family: UI_FONT,
         font_weight: gpui::FontWeight::MEDIUM,
     });
     cx.set_global(gpui_component::color_picker::ColorPickerField {
         height: crate::ui::height(crate::ui::Control::Input),
-        padding: px(tokens::SPACE_8),
+        padding: px(tokens::inset::CONTROL),
         text_size: px(TextRole::Control.style().size),
         line_height: px(TextRole::Control.style().line_height),
         font_family: MONO_FONT,

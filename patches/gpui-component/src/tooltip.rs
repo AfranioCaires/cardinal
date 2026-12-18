@@ -125,10 +125,10 @@ impl Render for Tooltip {
                 .shadow_md()
                 .rounded(cx.theme().radius)
                 .justify_between()
-                .py_0p5()
+                .py_1()
                 .px_2()
                 .text_sm()
-                .gap_3()
+                .gap_2()
                 .refine_style(&self.style)
                 .map(|this| {
                     this.child(
