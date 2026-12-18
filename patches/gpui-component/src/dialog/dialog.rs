@@ -710,14 +710,15 @@ impl RenderOnce for Dialog {
         // so a small window shrinks the surface instead of letting it run off
         // the window. A dialog that fits keeps `margin_top` (a tenth of the
         // viewport by default); an overflowing one is snapped up to this edge
-        // margin so that the preferred offset does not waste usable height.
+        // margin under the title bar, so that the preferred offset does not
+        // waste usable height.
         let margin = cx.theme().spacing_tokens().lg;
         let layer_offset = px(self.stack_depth as f32 * 16.);
         let (anchor, y) = if self.props.centered {
             (Anchor::LeftCenter, view_size.height / 2.)
         } else {
             let y = self.props.margin_top.unwrap_or(view_size.height / 10.);
-            (Anchor::TopLeft, y)
+            (Anchor::TopLeft, y.max(TITLE_BAR_HEIGHT + margin))
         };
         let y = y + layer_offset;
         let entrance = self.props.entrance;
@@ -733,7 +734,9 @@ impl RenderOnce for Dialog {
             .width
             .min((view_size.width - margin * 2.).max(px(0.)));
         let x = (view_size.width - width) / 2.;
-        let max_height = (view_size.height - margin * 2. - layer_offset).max(px(0.));
+        // The title bar stays uncovered, so its window controls keep working above a tall dialog.
+        let max_height =
+            (view_size.height - TITLE_BAR_HEIGHT - margin * 2. - layer_offset).max(px(0.));
 
         let base_size = window.text_style().font_size;
         let rem_size = window.rem_size();
