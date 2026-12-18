@@ -70,7 +70,7 @@ impl Map {
 
 /// What the minimap knows about a diagram revision: its extent and the bounds of the shapes it draws.
 struct Outline {
-    key: (u64, u64, String, bool),
+    key: (u64, u64, String, bool, u64),
     extent: Option<Rect>,
     shapes: Rc<Vec<Rect>>,
 }
@@ -93,6 +93,7 @@ fn outline(
         doc.rev,
         doc.active_model.0.clone(),
         travel.is_some(),
+        cardinal_core::route::settled(),
     );
     OUTLINE.with(|o| {
         let mut ref_mut = o.borrow_mut();

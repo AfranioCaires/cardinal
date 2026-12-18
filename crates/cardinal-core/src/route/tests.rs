@@ -175,3 +175,101 @@ fn routes_pinned_by_with_routes_are_computed_once_a_line_asks() {
     });
     assert_eq!(held(), None);
 }
+
+/// Three tables in a row and a line from the first to the last, routed around the middle one.
+fn blocked() -> (Diagram, [ElementId; 3], ElementId) {
+    let mut diagram = Diagram::new(DiagramKind::Logical, "t");
+    let source = table(&mut diagram, 0.0, 0.0);
+    let middle = table(&mut diagram, 250.0, 0.0);
+    let target = table(&mut diagram, 500.0, 0.0);
+    let line = link(&mut diagram, source, target);
+    (diagram, [source, middle, target], line)
+}
+
+fn line_of(diagram: &Diagram, line: ElementId) -> Option<Vec<Point>> {
+    lookup(diagram, diagram.get(line).unwrap())
+}
+
+/// The routes of `diagram` computed on a thread of their own, with nothing remembered.
+fn routed_elsewhere(diagram: &Diagram, line: ElementId) -> Option<Vec<Point>> {
+    let diagram = diagram.clone();
+    std::thread::spawn(move || line_of(&diagram, line))
+        .join()
+        .unwrap()
+}
+
+#[test]
+fn deferred_routing_runs_on_another_thread_and_lands_identical() {
+    let (diagram, _, line) = blocked();
+    let asked = deferred(|| line_of(&diagram, line));
+    assert_eq!(
+        asked, None,
+        "nothing was known, so the line takes its plain route"
+    );
+    let job = next_job().expect("the routing was asked for");
+    assert!(next_job().is_none(), "one routing runs at a time");
+    let routed = std::thread::spawn(move || job.run()).join().unwrap();
+    assert!(settle(routed, Some(&diagram)));
+    assert_eq!(settled(), 1);
+    assert!(idle());
+    let landed = deferred(|| line_of(&diagram, line));
+    assert!(landed.as_ref().is_some_and(|pts| pts.len() > 2));
+    assert_eq!(landed, routed_elsewhere(&diagram, line));
+}
+
+#[test]
+fn routing_for_a_diagram_that_changed_since_is_discarded() {
+    let (mut diagram, [source, ..], line) = blocked();
+    deferred(|| line_of(&diagram, line));
+    let job = next_job().unwrap();
+    crate::layout::move_elements(&mut diagram, &[source], 0.0, 40.0);
+    assert!(!settle(job.run(), Some(&diagram)));
+    let (other, _, other_line) = blocked();
+    deferred(|| line_of(&other, other_line));
+    let gone = next_job().unwrap();
+    assert!(!settle(gone.run(), None), "the diagram it was for is gone");
+    assert_eq!(settled(), 0);
+    deferred(|| line_of(&diagram, line));
+    let again = next_job().expect("the changed diagram is asked for again");
+    assert!(settle(again.run(), Some(&diagram)));
+    assert_eq!(
+        deferred(|| line_of(&diagram, line)),
+        routed_elsewhere(&diagram, line)
+    );
+}
+
+#[test]
+fn while_routing_runs_only_the_latest_diagram_waits() {
+    let (mut diagram, [source, ..], line) = blocked();
+    deferred(|| line_of(&diagram, line));
+    let running = next_job().unwrap();
+    for _ in 0..3 {
+        crate::layout::move_elements(&mut diagram, &[source], 0.0, 10.0);
+        deferred(|| line_of(&diagram, line));
+    }
+    assert!(next_job().is_none());
+    assert!(!settle(running.run(), Some(&diagram)));
+    let latest = next_job().expect("the latest diagram waited");
+    assert!(next_job().is_none(), "the ones before it gave way");
+    assert!(settle(latest.run(), Some(&diagram)));
+    assert!(idle());
+}
+
+#[test]
+fn while_routing_runs_lines_keep_their_route_moved_with_both_ends() {
+    let (mut diagram, [source, middle, target], line) = blocked();
+    let before = line_of(&diagram, line).unwrap();
+    crate::layout::move_elements(&mut diagram, &[source, middle, target], 30.0, 20.0);
+    let moved: Vec<Point> = before.iter().map(|p| p.offset(30.0, 20.0)).collect();
+    let shown = deferred(|| line_of(&diagram, line)).unwrap();
+    for (shown, moved) in shown.iter().zip(&moved) {
+        assert!((shown.x - moved.x).abs() < 0.01 && (shown.y - moved.y).abs() < 0.01);
+    }
+    assert_eq!(shown.len(), moved.len());
+    crate::layout::move_elements(&mut diagram, &[source], 0.0, 15.0);
+    assert_eq!(
+        deferred(|| line_of(&diagram, line)),
+        None,
+        "one end moved alone, so the line takes its plain route"
+    );
+}

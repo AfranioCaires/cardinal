@@ -20,7 +20,14 @@ impl Workspace {
     /// link ports and resize handles before elements, extends the selection with Shift or Ctrl, and a double
     /// click opens the properties; Link starts a link from the element hit; the other tools create their element
     /// at the click and put the inspector's name field in focus. A second press while a link is armed completes it.
+    ///
+    /// It runs under [`crate::canvas::deferring`], so a diagram whose routing changed is routed off the UI thread.
     pub fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        crate::canvas::deferring(|| self.mouse_down_now(ev, window, cx));
+        self.route_in_background(cx);
+    }
+
+    fn mouse_down_now(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.settle_hover(cx);
         self.canvas_focus.focus(window, cx);
         self.minimap_drag = false;

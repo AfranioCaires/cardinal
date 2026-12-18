@@ -72,12 +72,24 @@ impl Workspace {
     /// split once and shifted instead (see [`moving`]).
     /// Mouse and scroll listeners are registered at paint time and ignore events outside the canvas,
     /// except moves and releases while a drag is active so a drag can leave the window.
+    /// Lines whose routing changed are drawn as they were until it arrives from another thread ([`deferring`]).
     pub fn render_canvas(
+        &mut self,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let element = deferring(|| self.render_canvas_now(tokens, window, cx));
+        self.route_in_background(cx);
+        element
+    }
+
+    fn render_canvas_now(
         &mut self,
         tokens: &Tokens,
         _window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         let entity = cx.entity();
         let bounds_cell = self.canvas_bounds.clone();
         let resized = entity.clone();
@@ -278,7 +290,48 @@ fn register_mouse_listeners(
     });
 }
 
-/// Hash that identifies a rendered scene: document, revision, active model, element count, theme and the highlighted view.
+/// Runs `run` with the routing the diagram needs computed off the UI thread, and the lines drawn as they were
+/// meanwhile ([`cardinal_core::route::deferred`]); [`Workspace::route_in_background`] starts it. The web build has no
+/// thread to give it to, so it routes on the spot.
+pub(crate) fn deferring<R>(run: impl FnOnce() -> R) -> R {
+    #[cfg(target_arch = "wasm32")]
+    return run();
+    #[cfg(not(target_arch = "wasm32"))]
+    cardinal_core::route::deferred(run)
+}
+
+impl Workspace {
+    /// Routes the diagram that [`deferring`] asked for on a background thread, and draws the canvas again with the
+    /// routes once they arrive, unless the diagram changed meanwhile. One routing runs at a time.
+    pub(crate) fn route_in_background(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = self.doc() else {
+            return;
+        };
+        let (id, model) = (doc.id, doc.active_model.clone());
+        let Some(job) = cardinal_core::route::next_job() else {
+            return;
+        };
+        let task = cx.background_spawn(async move { job.run() });
+        cx.spawn(async move |this, cx| {
+            let routed = task.await;
+            this.update(cx, |this, cx| {
+                let diagram = this
+                    .docs
+                    .iter()
+                    .find(|doc| doc.id == id && doc.active_model == model)
+                    .map(|doc| &doc.diagram);
+                if cardinal_core::route::settle(routed, diagram) {
+                    cx.notify();
+                }
+                this.route_in_background(cx);
+            })
+        })
+        .detach_and_log_err(cx);
+    }
+}
+
+/// Hash that identifies a rendered scene: document, revision, active model, element count, theme and the highlighted view,
+/// and the routings that arrived since.
 ///
 /// Two calls return the same key only when the cached primitives are still valid.
 fn scene_key(
@@ -293,6 +346,7 @@ fn scene_key(
     doc.rev.hash(&mut default_hasher);
     doc.active_model.hash(&mut default_hasher);
     doc.diagram.elements.len().hash(&mut default_hasher);
+    cardinal_core::route::settled().hash(&mut default_hasher);
     format!("{tokens:?}").hash(&mut default_hasher);
     (access.thick_lines, access.color_vision).hash(&mut default_hasher);
     let members = view.into_iter().flatten().fold(0u64, |acc, id| {

@@ -77,8 +77,9 @@ pub struct RemovedModel {
     pub at: String,
 }
 
-/// What a [`HitIndex`] was built from: the document, its revision, its active model and its element count.
-type HitKey = (u64, u64, ModelId, usize);
+/// What a [`HitIndex`] was built from: the document, its revision, its active model, its element count and the
+/// routings that had arrived.
+type HitKey = (u64, u64, ModelId, usize, u64);
 
 /// An open document. See the [module docs](self) for how the active model is held.
 pub struct Document {
@@ -921,13 +922,15 @@ impl Document {
         self.last_edit = Some((key.to_string(), Instant::now()));
     }
 
-    /// The hit index of the current diagram, rebuilt when the revision, the active model or the element count changed.
+    /// The hit index of the current diagram, rebuilt when the revision, the active model, the element count or the
+    /// routings that arrived ([`cardinal_core::route::settled`]) changed.
     pub fn hit_index(&self) -> std::sync::Arc<HitIndex> {
         let key = (
             self.id,
             self.rev,
             self.active_model.clone(),
             self.diagram.elements.len(),
+            cardinal_core::route::settled(),
         );
         let Ok(mut held) = self.hit_cache.lock() else {
             return std::sync::Arc::new(HitIndex::build(&self.diagram));

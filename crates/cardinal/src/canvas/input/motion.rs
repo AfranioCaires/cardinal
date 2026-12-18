@@ -77,7 +77,14 @@ impl Workspace {
     /// A move snaps the selection to other shapes and shows guides unless snapping is bypassed (Alt toggles the
     /// `snap_off` setting for the duration of the drag). A resize keeps shapes at least 14 units wide and high and rounds to whole units. A link drag records whether the pointer has left its source
     /// shape, which separates a drag from a click that arms the link.
+    ///
+    /// It runs under [`crate::canvas::deferring`], so a diagram whose routing changed is routed off the UI thread.
     pub fn mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        crate::canvas::deferring(|| self.mouse_move_now(ev, window, cx));
+        self.route_in_background(cx);
+    }
+
+    fn mouse_move_now(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.docs.is_empty() {
             return;
         }
@@ -338,7 +345,14 @@ impl Workspace {
     ///
     /// A rubber band selects what it covers (adding with Shift or Ctrl) unless it is smaller than 2 units, which counts as a plain click. A link released
     /// on its source shape without having left it becomes armed: the next click picks the target. Otherwise the link is finished on whatever is under the pointer.
+    ///
+    /// It runs under [`crate::canvas::deferring`], so a diagram whose routing changed is routed off the UI thread.
     pub fn mouse_up(&mut self, ev: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        crate::canvas::deferring(|| self.mouse_up_now(ev, window, cx));
+        self.route_in_background(cx);
+    }
+
+    fn mouse_up_now(&mut self, ev: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
         let drag = std::mem::replace(&mut self.drag, Drag::None);
         self.guides.clear();
         if matches!(drag, Drag::Pan { .. }) {
