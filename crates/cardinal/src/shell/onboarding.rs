@@ -2,9 +2,8 @@ use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_24, SPACE_4, SPACE_6, SPACE
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
-    div, ease_out_quint, prelude::*, px, Animation, AnimationExt as _, AnyElement, Context, Entity,
-    Focusable as _, FontWeight, IntoElement, KeyDownEvent, Keystroke, SharedString, Styled,
-    Subscription, Window,
+    div, prelude::*, px, AnyElement, Context, Entity, Focusable as _, FontWeight, IntoElement,
+    KeyDownEvent, Keystroke, SharedString, Styled, Subscription, Window,
 };
 use gpui_component::input::{Enter, Escape, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_component::scroll::ScrollableElement as _;
@@ -89,9 +88,6 @@ impl Default for Setup {
         }
     }
 }
-
-/// How long a screen takes to fade in.
-const ENTER: std::time::Duration = std::time::Duration::from_millis(240);
 
 /// Width from which the drawing sits beside the choices; narrower windows stack them.
 const WIDE_W: f32 = 1180.0;
@@ -253,6 +249,7 @@ impl Workspace {
                 Path::Blank => {
                     self.open_blank(kind, cx);
                     self.arrival = self.doc().map(|d| d.id);
+                    self.arrival_at.get_or_insert(crate::ui::motion::now(cx));
                 }
                 Path::Example => {
                     let example = catalog::examples(None)
@@ -261,6 +258,7 @@ impl Workspace {
                     if let Some(example) = example {
                         self.open_template(example, cx);
                         self.arrival = self.doc().map(|d| d.id);
+                        self.arrival_at.get_or_insert(crate::ui::motion::now(cx));
                     }
                 }
                 Path::Files => self.open_dialog(cx),
@@ -353,11 +351,18 @@ impl Workspace {
         &self,
         step: Step,
         tokens: &Tokens,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let wide = f32::from(window.viewport_size().width) >= WIDE_W;
-        let reduce_motion = self.settings.accessibility.reduces_motion();
+        let motion = ui::motion::tokens(cx);
+        let arrival = ui::motion::arrival(
+            SharedString::from(format!("onboarding-enter-{step:?}")),
+            motion.slow,
+            &motion,
+            window,
+            cx,
+        );
         let screen = match step {
             Step::Welcome => self.onboarding_welcome(tokens, wide, cx),
             Step::Look => self.onboarding_look(tokens, wide, cx),
@@ -404,14 +409,10 @@ impl Workspace {
                             .flex_1()
                             .flex()
                             .flex_col()
-                            .child(screen)
-                            .with_animation(
-                                SharedString::from(format!("onboarding-enter-{step:?}")),
-                                Animation::new(ENTER).with_easing(ease_out_quint()),
-                                move |d, progress| {
-                                    d.opacity(if reduce_motion { 1.0 } else { progress })
-                                },
-                            ),
+                            .relative()
+                            .top(px(arrival.offset))
+                            .opacity(arrival.shown)
+                            .child(screen),
                     ),
             )
             .child(self.onboarding_bar(step, tokens, cx))

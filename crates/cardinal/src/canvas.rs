@@ -87,7 +87,7 @@ impl Workspace {
     fn render_canvas_now(
         &mut self,
         tokens: &Tokens,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let entity = cx.entity();
@@ -183,7 +183,7 @@ impl Workspace {
                 )
                 .size_full(),
             )
-            .child(self.render_canvas_empty_state(tokens, cx))
+            .child(self.render_canvas_empty_state(tokens, window, cx))
             .child(self.render_minimap(tokens, cx))
             .children(self.render_lint_badge(tokens, cx))
             .children(self.render_pins(tokens, cx))

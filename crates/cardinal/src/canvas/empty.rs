@@ -2,22 +2,24 @@
 use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_20, SPACE_6, SPACE_8};
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
+    div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled, Window,
 };
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
 use crate::shell::onboarding::art::{picture, Art};
 use crate::theme::{Tokens, MONO_FONT};
-use crate::ui;
+use crate::ui::{self, motion::Presence};
 use crate::workspace::{actions, Workspace};
 
 impl Workspace {
     /// Centered title and shortcut row shown while the active diagram has no elements; nothing otherwise. The diagram
-    /// the first-run setup just opened also gets its drawing and the way back to the setup.
+    /// the first-run setup just opened also gets its drawing and the way back to the setup. The drawing rises into
+    /// place the first time it shows in a session; the title and the shortcuts stay still.
     pub(crate) fn render_canvas_empty_state(
         &self,
         tokens: &Tokens,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(doc) = self.doc().filter(|d| d.diagram.elements.is_empty()) else {
@@ -43,13 +45,23 @@ impl Workspace {
             .children(
                 arrival
                     .then(|| {
-                        picture(
+                        let art = picture(
                             Art::Arrival,
                             tokens,
                             !self.settings.accessibility.color_vision.is_standard(),
                             230.0,
                             170.0,
-                        )
+                        )?;
+                        let motion = ui::motion::tokens(cx);
+                        let frame = self.arrival_at.map(|at| {
+                            Presence::new(at).sample(ui::motion::now(cx), motion.slow, &motion)
+                        });
+                        let art = div().relative().child(art);
+                        let Some(frame) = frame else {
+                            return Some(art);
+                        };
+                        frame.request(window);
+                        Some(art.top(px(frame.offset)).opacity(frame.shown))
                     })
                     .flatten(),
             )
