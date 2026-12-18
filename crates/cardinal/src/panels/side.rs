@@ -178,7 +178,8 @@ impl Workspace {
                 .into_any_element();
             return vec![canvas, floating];
         }
-        let max = (viewport - CANVAS_MIN_W).max(MIN_W);
+        let max = docked_max(viewport, self.rail_width());
+        let width = width.min(max);
         let workspace = cx.entity().downgrade();
         let split: ResizablePanelGroup = h_resizable("side-split")
             .on_resize(move |state, _, cx| {
@@ -285,11 +286,8 @@ impl Workspace {
                     icon(side),
                     side == shown,
                 )
-                .when(side == shown && paper, |button| {
+                .when(side == shown, |button| {
                     button.bg(tokens.selected).text_color(tokens.text)
-                })
-                .when(side == shown && !paper, |button| {
-                    button.bg(tokens.accent_wash).text_color(tokens.accent_text)
                 })
                 .toggled(side == shown)
                 .tooltip(label(side))
@@ -590,6 +588,12 @@ impl Panes {
     }
 }
 
+/// The widest the docked side area can be in a window `viewport` wide beside a tool rail `rail` wide, so the canvas
+/// keeps its least width and nothing is pushed out of the window.
+fn docked_max(viewport: f32, rail: f32) -> f32 {
+    (viewport - rail - CANVAS_MIN_W).max(MIN_W)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -609,5 +613,12 @@ mod tests {
         workspace.update(cx, |this, cx| this.toggle_side(Side::Inspector, cx));
         settle(cx);
         assert!(hidden(cx));
+    }
+
+    #[test]
+    fn the_docked_side_area_leaves_room_for_the_tool_rail_and_the_canvas() {
+        let max = super::docked_max(1100.0, 180.0);
+        assert_eq!(max + 180.0 + super::CANVAS_MIN_W, 1100.0);
+        assert_eq!(super::docked_max(700.0, 180.0), super::MIN_W);
     }
 }
