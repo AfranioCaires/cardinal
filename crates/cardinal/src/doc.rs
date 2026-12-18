@@ -30,6 +30,7 @@ use cardinal_core::paper::Paper;
 use cardinal_core::presentation::Presentation;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{Diagram, DiagramKind, ElementId};
+use cardinal_i18n::tr;
 
 /// How many steps each model can undo.
 const UNDO_DEPTH: usize = 200;
@@ -397,6 +398,17 @@ impl Document {
             .as_ref()
             .or(self.active_presentation.as_ref())
             .unwrap_or(&self.active_model)
+    }
+
+    /// The short code of what the editor shows, for its tab: the paper or presentation code, else the model kind's.
+    pub fn open_chip(&self) -> &'static str {
+        if self.active_paper.is_some() {
+            return tr!("shell.chip.paper");
+        }
+        if self.active_presentation.is_some() {
+            return tr!("shell.chip.presentation");
+        }
+        (crate::kinds::ui(self.diagram.kind).chip)()
     }
 
     /// Opens paper `id` in the editor. Returns `false` when it is unknown or already open.

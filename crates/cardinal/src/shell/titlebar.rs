@@ -189,7 +189,10 @@ impl Workspace {
                         ui::Region::TitleBar,
                     ))
                     .child(tr!("shell.commands"))
-                    .child(ui::kbd(tokens, "Ctrl K")),
+                    .child(ui::kbd(
+                        tokens,
+                        &crate::workspace::actions::hint(&crate::commands::Cmd::Palette),
+                    )),
             )
             .when(self.docs.is_empty(), |d| {
                 d.child(
@@ -298,12 +301,9 @@ impl Workspace {
             .when_some(primary, |d, label| {
                 d.child(
                     ui::bar_button(tokens, "primary", label, Kind::Primary)
-                        .child(ui::kbd(
-                            &Tokens {
-                                text_muted: tokens.on_primary,
-                                ..*tokens
-                            },
-                            "Ctrl ↵",
+                        .child(ui::kbd_on_primary(
+                            tokens,
+                            &crate::workspace::actions::hint(&crate::commands::Cmd::Primary),
                         ))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.primary_action(window, cx)),
@@ -348,7 +348,7 @@ impl Workspace {
         for (i, document) in self.docs.iter().enumerate() {
             let active = self.active == Some(i) && !self.home_tab;
             let hov = tokens.hover;
-            let tag = (crate::kinds::ui(document.diagram.kind).chip)();
+            let tag = document.open_chip();
             let (ws, title, tokens, accent) =
                 (ws.clone(), document.title(), *tokens, tokens.accent);
             let x_cell = self.project_x.clone();
@@ -370,9 +370,7 @@ impl Workspace {
                     .overflow_hidden()
                     .cursor_pointer()
                     .occlude()
-                    .when(active, |s| {
-                        s.bg(tokens.panel).border_1().border_color(tokens.hairline)
-                    })
+                    .when(active, |s| s.bg(tokens.selected))
                     .when(!active, |s| s.hover(move |s| s.bg(hov)))
                     .tooltip({
                         let title = document.title();
@@ -427,18 +425,7 @@ impl Workspace {
                             .size_full(),
                         )
                     })
-                    .child(
-                        div()
-                            .text_size(ui::text_size(ui::TextRole::Chip))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if active {
-                                tokens.accent_text
-                            } else {
-                                tokens.text_muted
-                            })
-                            .flex_none()
-                            .child(tag),
-                    )
+                    .child(ui::chip(&tokens, tag, false))
                     .child(
                         div()
                             .text_size(ui::text_size(ui::TextRole::Control))

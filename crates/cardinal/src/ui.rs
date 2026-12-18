@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, px, svg, AnyElement, App, AppContext as _, BoxShadow, ElementId, Entity, FontWeight,
+    div, px, svg, AnyElement, App, AppContext as _, BoxShadow, Div, ElementId, Entity, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, Length, ParentElement, Pixels, RenderOnce,
     Rgba, Role, ScrollStrategy, SharedString, Styled, Subscription, Window,
 };
@@ -212,13 +212,53 @@ pub fn list_keys<D: ListDelegate>(
     }
 }
 
-/// A keyboard shortcut label such as `Ctrl+S`, in the monospace font and without a frame.
-pub fn kbd(tokens: &Tokens, keys: &str) -> impl IntoElement {
-    div()
+/// A keyboard shortcut such as `Ctrl S` in the book's key chip (`.kbd`), or nothing when `keys` is empty. Every
+/// shortcut shown next to a command comes from here, spelled by [`crate::workspace::actions::hint`].
+pub fn kbd(tokens: &Tokens, keys: &str) -> Div {
+    kbd_in(tokens.recessed, tokens.hairline, tokens.text_muted, keys)
+}
+
+/// The key chip on a primary button: no fill, a half-grey edge and the button's own text color.
+pub fn kbd_on_primary(tokens: &Tokens, keys: &str) -> Div {
+    let edge = Rgba {
+        r: 0.5,
+        g: 0.5,
+        b: 0.5,
+        a: 0.5,
+    };
+    kbd_in(transparent(), edge, tokens.on_primary, keys).opacity(0.8)
+}
+
+/// The key chip in the given colors, for places that read them from the kit's theme instead of the tokens.
+pub fn kbd_in(fill: Rgba, edge: Rgba, text: Rgba, keys: &str) -> Div {
+    let chip = div();
+    if keys.is_empty() {
+        return chip;
+    }
+    chip.h(height(Control::Chip))
+        .min_w(px(20.0))
+        .px(px(SPACE_6))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(radius(Component::Chip))
+        .bg(fill)
+        .border_1()
+        .border_color(edge)
         .text_role(TextRole::Chip)
-        .text_color(tokens.text_muted)
+        .text_color(text)
         .whitespace_nowrap()
         .child(SharedString::from(keys.to_string()))
+}
+
+fn transparent() -> Rgba {
+    Rgba {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 0.0,
+    }
 }
 
 /// A framed key cap such as "Enter", as tall as a chip.
@@ -303,7 +343,7 @@ pub enum ButtonVariant {
     Primary,
     /// Outlined, for secondary actions.
     Secondary,
-    /// Outlined in the danger color, for destructive actions.
+    /// Filled with the danger color, for destructive actions.
     Danger,
     /// No frame until hovered, for actions inside a bar or a panel.
     Ghost,
@@ -338,7 +378,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
     let (button, edge) = match variant {
         ButtonVariant::Primary => (button.primary(), 0.0),
         ButtonVariant::Secondary => (button.outline(), BORDER),
-        ButtonVariant::Danger => (button.danger().outline(), BORDER),
+        ButtonVariant::Danger => (button.danger(), 0.0),
         ButtonVariant::Ghost | ButtonVariant::Icon | ButtonVariant::Surface => {
             (button.ghost(), 0.0)
         }
@@ -521,6 +561,55 @@ pub fn list_row(row: AnyElement) -> AnyElement {
         .child(row)
         .into_any_element()
 }
+
+/// The book's chip (`.chp`): a short code or count in the chip type on the recessed fill, or on the accent wash when
+/// `on`.
+pub fn chip(tokens: &Tokens, text: impl Into<SharedString>, on: bool) -> Div {
+    div()
+        .h(height(Control::Chip))
+        .px(px(SPACE_6))
+        .flex()
+        .flex_none()
+        .items_center()
+        .rounded(radius(Component::Chip))
+        .bg(if on {
+            tokens.accent_wash
+        } else {
+            tokens.recessed
+        })
+        .text_color(if on {
+            tokens.accent_text
+        } else {
+            tokens.text_muted
+        })
+        .text_role(TextRole::Chip)
+        .whitespace_nowrap()
+        .child(text.into())
+}
+
+/// The book's radio mark (`.rd`): a 16 px ring on the surface, filled with the primary ink around a surface dot when
+/// `on`. The accent stays for selection and focus.
+pub fn radio_mark(tokens: &Tokens, on: bool) -> Div {
+    let mark = div()
+        .size(px(RADIO_SIZE))
+        .flex_none()
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center();
+    if on {
+        return mark
+            .bg(tokens.text)
+            .child(div().size(px(RADIO_DOT)).rounded_full().bg(tokens.panel));
+    }
+    mark.bg(tokens.panel)
+        .border_1()
+        .border_color(tokens.hairline_strong)
+}
+
+/// Side of the radio mark, and of the surface dot left inside its 5 px ring when it is on.
+const RADIO_SIZE: f32 = 16.0;
+const RADIO_DOT: f32 = RADIO_SIZE - 2.0 * 5.0;
 
 /// A small heading that separates groups of fields in a panel.
 pub fn section_label(tokens: &Tokens, text: &str) -> impl IntoElement {
