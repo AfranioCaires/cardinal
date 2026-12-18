@@ -75,8 +75,8 @@ const ALLOWED_SIZES: [(&str, &str, &str); 6] = [
     ),
     (
         "panels/settings/language.rs",
-        ".h(px(if label == own { 34.0 } else { 44.0 }))",
-        "a language row is one or two lines high, depending on whether its name differs from its native name",
+        ".h(px(44.0))",
+        "a language row is two lines high, even when its name and its native name are the same, so rows line up",
     ),
     (
         "paper/props.rs",

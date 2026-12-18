@@ -226,6 +226,7 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
         workspace.dismiss_modal(modal, window, cx);
     }
     workspace.drawer = None;
+    workspace.hover = None;
     workspace.settings.tool_rail = crate::io::RailMode::Compact;
     workspace.settings.side_hidden = true;
     workspace.side = Side::Inspector;

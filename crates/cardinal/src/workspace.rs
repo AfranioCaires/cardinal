@@ -110,7 +110,7 @@ impl From<&str> for Said {
     }
 }
 
-/// A [`Said`] that runs its `tr!` again each time it is shown: `said!(tr!("key", name = value))`.
+/// A [`Said`] that runs its `tr!` call again each time it is shown, wrapped around that call.
 macro_rules! said {
     ($text:expr) => {
         $crate::workspace::Said::live(move || ::std::string::String::from($text))
@@ -1142,14 +1142,11 @@ mod tests {
 
     #[test]
     fn a_said_message_is_drawn_afresh_and_plain_text_only_in_its_language() {
-        let shown = std::rc::Rc::new(std::cell::Cell::new(0));
-        let live = {
-            let shown = shown.clone();
-            Said::live(move || {
-                shown.set(shown.get() + 1);
-                format!("drawn {}", shown.get())
-            })
-        };
+        let shown = std::cell::Cell::new(0);
+        let live = Said::live(move || {
+            shown.set(shown.get() + 1);
+            format!("drawn {}", shown.get())
+        });
         assert_eq!(live.text().as_deref(), Some("drawn 1"));
         assert_eq!(live.text().as_deref(), Some("drawn 2"));
         let here = Said::from("saved");
