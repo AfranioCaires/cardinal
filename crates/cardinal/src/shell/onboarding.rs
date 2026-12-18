@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_24, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{
@@ -114,7 +114,7 @@ fn cap(tokens: &Tokens, key: impl Into<SharedString>) -> gpui::Div {
     div()
         .min_w(px(20.0))
         .h(ui::height(ui::Control::Chip))
-        .px(px(SPACE_4))
+        .px(px(inset::ICON))
         .flex()
         .items_center()
         .justify_center()
@@ -424,8 +424,8 @@ impl Workspace {
         let back = (step != Step::Welcome && !reopened).then(|| {
             ui::plain_button("onboarding-back")
                 .h(ui::height(ui::Control::ListRow))
-                .px(px(SPACE_12))
-                .gap(px(SPACE_6))
+                .px(px(inset::BUTTON))
+                .gap(px(space::INSIDE))
                 .accessibility_label(tr!("onboarding.back"))
                 .on_click(cx.listener(|this, _, window, cx| this.onboarding_back(window, cx)))
                 .child(ui::icon_sized(
@@ -444,7 +444,7 @@ impl Workspace {
             (!reopened).then(|| {
                 div()
                     .flex()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::TIGHT))
                     .children(Step::ALL.iter().map(|s| {
                         div().w(px(24.0)).h(px(2.0)).rounded_full().bg(
                             if s.index() <= step.index() {
@@ -462,8 +462,8 @@ impl Workspace {
         };
         let skip = ui::plain_button("onboarding-skip")
             .h(ui::height(ui::Control::ListRow))
-            .px(px(SPACE_10))
-            .gap(px(SPACE_8))
+            .px(px(inset::BUTTON))
+            .gap(px(space::INSIDE))
             .accessibility_label(skip_label)
             .on_click(cx.listener(|this, _, window, cx| this.finish_onboarding(false, window, cx)))
             .child(
@@ -511,7 +511,7 @@ impl Workspace {
         let next_label: SharedString = next_label.into();
         let next = (!next_label.is_empty()).then(|| {
             ui::button_with(tokens, "onboarding-next", Kind::Primary, |d| {
-                d.gap(px(SPACE_8)).child(next_label).child(
+                d.gap(px(space::RELATED)).child(next_label).child(
                     div()
                         .text_size(ui::text_size(ui::TextRole::Chip))
                         .opacity(0.7)
@@ -519,13 +519,13 @@ impl Workspace {
                 )
             })
             .h(ui::height(ui::Control::ListRow))
-            .px(px(SPACE_12))
+            .px(px(inset::BUTTON))
             .on_click(cx.listener(|this, _, window, cx| this.onboarding_next(window, cx)))
         });
         div()
             .flex_none()
             .h(px(56.0))
-            .px(px(SPACE_24))
+            .px(px(inset::PAGE))
             .flex()
             .items_center()
             .border_t_1()
@@ -538,7 +538,7 @@ impl Workspace {
                     .flex()
                     .justify_end()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(skip)
                     .children(next),
             )

@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, Styled};
 use gpui_kit_assets::IconName;
@@ -19,7 +19,7 @@ impl Workspace {
             .h(ui::height(ui::Control::ListRow))
             .rounded(ui::radius(ui::Component::ListRow))
             .when(narrow, |d| d.w(px(36.0)).tooltip(tr!("start.settings")))
-            .when(!narrow, |d| d.w_full().px(px(SPACE_10)))
+            .when(!narrow, |d| d.w_full().px(px(inset::CONTROL)))
             .text_size(ui::text_size(ui::TextRole::Body))
             .font_weight(gpui::FontWeight::MEDIUM)
             .text_color(tokens.text_muted)
@@ -29,7 +29,7 @@ impl Workspace {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::INSIDE))
                     .child(ui::icon_sized(
                         IconName::Settings,
                         tokens.text_muted,

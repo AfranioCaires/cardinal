@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_32, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -104,7 +104,7 @@ pub(crate) fn empty(
     title: impl Into<SharedString>,
     action: Option<AnyElement>,
 ) -> AnyElement {
-    empty_inset(tokens, illustration, title, action, 48.0)
+    empty_inset(tokens, illustration, title, action, space::REGION)
 }
 
 /// An [`empty`] state `inset` from the top and bottom of where it is placed: none inside a dialog, whose frame
@@ -122,7 +122,7 @@ pub(crate) fn empty_inset(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(SPACE_6))
+        .gap(px(space::RELATED))
         .children(drawing(illustration, tokens).map(|image| {
             img(ImageSource::Render(image))
                 .w(px(240.0))
@@ -137,7 +137,7 @@ pub(crate) fn empty_inset(
                 .text_center()
                 .child(title.into()),
         )
-        .children(action.map(|action| div().mt(px(SPACE_10)).child(action)))
+        .children(action.map(|action| div().mt(px(space::ROWS)).child(action)))
         .into_any_element()
 }
 
@@ -163,10 +163,10 @@ pub(super) fn heading(
     action: Option<AnyElement>,
 ) -> AnyElement {
     div()
-        .mb(px(SPACE_12))
+        .mb(px(space::ROWS))
         .flex()
         .items_center()
-        .gap(px(SPACE_12))
+        .gap(px(space::ROWS))
         .h(ui::height(ui::Control::Button))
         .child(
             div()
@@ -189,7 +189,7 @@ pub(super) fn heading(
 pub(super) fn section(heading: AnyElement, body: impl IntoElement) -> AnyElement {
     div()
         .w_full()
-        .mb(px(SPACE_32))
+        .mb(px(space::SECTIONS))
         .child(heading)
         .child(body)
         .into_any_element()
@@ -224,7 +224,7 @@ pub(super) fn link(
 ) -> gpui_component::button::Button {
     ui::plain_button(id)
         .h(ui::height(ui::Control::Button))
-        .px(px(SPACE_8))
+        .px(px(inset::CONTROL))
         .caption(label)
 }
 
@@ -257,11 +257,11 @@ pub(super) fn chip(
 ) -> gpui_component::button::Button {
     ui::plain_button(id)
         .h(ui::height(ui::Control::Button))
-        .px(px(SPACE_10))
+        .px(px(inset::BUTTON))
         .rounded(ui::radius(ui::Component::Control))
         .flex()
         .items_center()
-        .gap(px(SPACE_6))
+        .gap(px(space::INSIDE))
         .text_size(ui::text_size(ui::TextRole::Control))
         .font_weight(FontWeight::MEDIUM)
         .border_1()

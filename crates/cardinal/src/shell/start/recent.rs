@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -22,7 +22,7 @@ use crate::workspace::Workspace;
 /// Width of the tag column; longer kind names are cut with an ellipsis.
 const TAG_W: f32 = 132.0;
 /// Room left above a card's sketch for the format tag in its corner.
-const TAG_ROOM: f32 = 14.0;
+const TAG_ROOM: f32 = space::GROUPS;
 
 /// The tag shown before a recent file: its format when it is not a Cardinal file, its diagram kind otherwise.
 fn tag(recent: &Recent) -> String {
@@ -158,7 +158,7 @@ impl ListDelegate for RecentDelegate {
         Some(
             ListItem::new(SharedString::from(format!("recent-{}", ix.row)))
                 .h(px(34.0))
-                .px(px(SPACE_12))
+                .px(px(inset::PANEL))
                 .when(!last, |item| {
                     item.border_b_1().border_color(tokens.hairline)
                 })
@@ -176,7 +176,7 @@ impl ListDelegate for RecentDelegate {
                         .w_full()
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_10))
+                        .gap(px(space::ROWS))
                         .child(
                             div()
                                 .w(px(TAG_W))
@@ -188,7 +188,7 @@ impl ListDelegate for RecentDelegate {
                                         .max_w(px(TAG_W))
                                         .overflow_hidden()
                                         .text_ellipsis()
-                                        .px(px(SPACE_6))
+                                        .px(px(inset::CONTROL))
                                         .h(px(17.0))
                                         .flex()
                                         .items_center()
@@ -324,8 +324,13 @@ impl Workspace {
                     .left(px(-6.0))
                     .child(parts::tag(tokens, row.tag.clone())),
             );
-        let body = parts::stack(8.0)
-            .child(parts::thumb(tokens, 1.6, 14.0, art.into_any_element()))
+        let body = parts::stack(space::RELATED)
+            .child(parts::thumb(
+                tokens,
+                1.6,
+                inset::CARD,
+                art.into_any_element(),
+            ))
             .child(
                 div()
                     .w_full()
@@ -338,7 +343,7 @@ impl Workspace {
                 div()
                     .w_full()
                     .flex()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(
@@ -386,7 +391,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .text_size(ui::text_size(ui::TextRole::Control))
             .text_color(tokens.danger)
             .child(ui::icon_sized(
@@ -395,8 +400,8 @@ impl Workspace {
                 ui::Region::Placeholder,
             ))
             .child(tr!("start.missing"));
-        let body = parts::stack(8.0)
-            .child(parts::thumb(tokens, 1.6, 14.0, art.into_any_element()))
+        let body = parts::stack(space::RELATED)
+            .child(parts::thumb(tokens, 1.6, inset::CARD, art.into_any_element()))
             .child(
                 div()
                     .w_full()
@@ -409,8 +414,8 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(SPACE_4))
-                    .ml(px(-8.0))
+                    .gap(px(space::TIGHT))
+                    .ml(px(-inset::CONTROL))
                     .child(
                         ui::face_button(
                             tokens,
@@ -519,7 +524,7 @@ impl Workspace {
             },
         ));
         let toolbar = div()
-            .mb(px(SPACE_12))
+            .mb(px(space::ROWS))
             .flex()
             .items_center()
             .child(
@@ -539,7 +544,7 @@ impl Workspace {
                 .enumerate()
                 .map(|(i, row)| self.recent_card(tokens, row, i, cx))
                 .collect();
-            parts::grid(columns, 20.0, 22.0, cards).into_any_element()
+            parts::grid(columns, space::GROUPS, space::GROUPS, cards).into_any_element()
         };
         vec![toolbar.into_any_element(), body]
     }

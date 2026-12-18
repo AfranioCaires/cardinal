@@ -404,8 +404,8 @@ pub mod optical {
     /// The room between an icon button's edge and its glyph. A row's inset minus this lines a trailing icon button's
     /// glyph up with the row's text edge instead of the button's box.
     pub const GLYPH_INSET: f32 = 6.0;
-    /// The gap between a colour swatch and the ring that marks it chosen.
-    pub const SWATCH_RING: f32 = 2.0;
+    /// The gap between a chosen swatch or picture and the ring that marks it.
+    pub const RING_GAP: f32 = 2.0;
     /// The drop that centres a 16 px icon on the 20 px first line of the text beside it.
     pub const ICON_ON_LINE: f32 = 2.0;
 }

@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_10, SPACE_4, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -95,19 +95,19 @@ impl Workspace {
         ui::plain_button(SharedString::from(format!("blank-{kind:?}")))
             .w_full()
             .h(px(42.0))
-            .px(px(SPACE_8))
+            .px(px(inset::CONTROL))
             .rounded(ui::radius(ui::Component::ListRow))
             .flex()
             .items_center()
             .justify_start()
-            .gap(px(SPACE_10))
+            .gap(px(space::RELATED))
             .tooltip((crate::kinds::ui(kind).detail)())
             .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
             .child(
                 div()
                     .w(px(46.0))
                     .h(ui::height(ui::Control::ListRow))
-                    .p(px(SPACE_4))
+                    .p(px(inset::ICON))
                     .flex_none()
                     .rounded(ui::radius(ui::Component::ListRow))
                     .bg(tokens.panel)
@@ -141,11 +141,11 @@ impl Workspace {
             .tooltip((crate::kinds::ui(kind).detail)())
             .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
             .child(
-                parts::stack(7.0)
+                parts::stack(space::RELATED)
                     .child(thumb(
                         tokens,
                         1.75,
-                        10.0,
+                        inset::PANEL,
                         thumbnail(kind, tokens.text_muted, tokens.panel).into_any_element(),
                     ))
                     .child(
@@ -168,8 +168,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = format!("template-{template:?}");
-        let body = parts::stack(8.0)
-            .child(thumb(tokens, 1.6, 14.0, cover(template, tokens)))
+        let body = parts::stack(space::RELATED)
+            .child(thumb(tokens, 1.6, inset::CARD, cover(template, tokens)))
             .child(
                 div()
                     .w_full()
@@ -183,7 +183,7 @@ impl Workspace {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(parts::tag(tokens, (crate::kinds::ui(template.kind).chip)()))
                     .child(
                         div()
@@ -258,12 +258,12 @@ impl Workspace {
                         )
                         .into_any_element(),
                     });
-                let body = parts::stack(8.0)
+                let body = parts::stack(space::RELATED)
                     .child(page)
                     .child(
                         div()
                             .w_full()
-                            .mt(px(SPACE_4))
+                            .mt(px(space::LABEL))
                             .text_size(ui::text_size(ui::TextRole::Body))
                             .line_height(ui::line_height(ui::TextRole::Code))
                             .font_weight(FontWeight::MEDIUM)
@@ -318,8 +318,8 @@ impl Workspace {
                         cx.listener(move |this, _, window, cx| this.ask_remove_mine(i, window, cx)),
                     )
                     .child(
-                        parts::stack(8.0)
-                            .child(thumb(tokens, 1.6, 14.0, picture(&m.diagram, tokens)))
+                        parts::stack(space::RELATED)
+                            .child(thumb(tokens, 1.6, inset::CARD, picture(&m.diagram, tokens)))
                             .child(
                                 div()
                                     .w_full()

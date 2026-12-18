@@ -1,6 +1,4 @@
-use crate::theme::tokens::{
-    SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_24, SPACE_32, SPACE_4, SPACE_6, SPACE_8,
-};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::{tr, tr_n};
@@ -51,12 +49,12 @@ const SIDEBAR_NARROW_W: f32 = 56.0;
 
 /// Narrowest column of the "all kinds" grid that still shows the longest kind name whole, at 1360 px six fit.
 const KIND_ROW_MIN_W: f32 = 165.0;
-const KIND_GRID_GAP: f32 = 12.0;
+const KIND_GRID_GAP: f32 = space::ROWS;
 
 /// Narrowest the start search field gets before the title beside it gives way.
 const SEARCH_MIN_W: f32 = 200.0;
 /// How far the kinds grid reaches past the content edges on each side together, so its icons line up with the text.
-const KIND_GRID_BLEED: f32 = 16.0;
+const KIND_GRID_BLEED: f32 = 2.0 * inset::CONTROL;
 
 /// How many columns of at least `min_w` fit in `width` with `gap` between them, kept between `fewest` and `most`.
 fn fit_columns(width: f32, min_w: f32, gap: f32, fewest: u16, most: u16) -> u16 {
@@ -142,7 +140,7 @@ fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
         .top_0()
         .left_0()
         .size_full()
-        .p(px(SPACE_16))
+        .p(px(inset::CARD))
         .opacity(0.0)
         .group_drag_over::<ExternalPaths>(DROP_GROUP, |s| s.opacity(1.0))
         .child(
@@ -274,7 +272,7 @@ impl Workspace {
     }
 
     fn render_start_main(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let padding = if self.narrow.get() { 32.0 } else { 40.0 };
+        let padding = inset::PAGE;
         let content = self.render_start_tab(tokens, cx);
         div()
             .size_full()
@@ -290,7 +288,7 @@ impl Workspace {
             .child(self.render_start_header(tokens, padding, cx))
             .children(
                 self.render_recovery(tokens, cx)
-                    .map(|banner| div().px(px(padding)).pb(px(SPACE_12)).child(banner)),
+                    .map(|banner| div().px(px(padding)).pb(px(space::ROWS)).child(banner)),
             )
             .child(
                 div()
@@ -301,8 +299,8 @@ impl Workspace {
                     .child(
                         div()
                             .px(px(padding))
-                            .pt(px(SPACE_4))
-                            .pb(px(48.0))
+                            .pt(px(space::TIGHT))
+                            .pb(px(space::REGION))
                             .flex()
                             .flex_col()
                             .children(content),
@@ -394,11 +392,16 @@ impl Workspace {
         let mut out = vec![
             parts::section(
                 parts::heading(tokens, tr!("start.new_blank"), None, None),
-                div().mx(px(-8.0)).child(parts::grid(3, 12.0, 2.0, rows)),
+                div().mx(px(-inset::CONTROL)).child(parts::grid(
+                    3,
+                    space::ROWS,
+                    space::TIGHT,
+                    rows,
+                )),
             ),
             parts::section(
                 parts::heading(tokens, tr!("start.templates"), None, None),
-                parts::grid(4, 20.0, 22.0, items),
+                parts::grid(4, space::GROUPS, space::GROUPS, items),
             ),
             self.documents_section(tokens, "", None, cx),
         ];
@@ -406,7 +409,7 @@ impl Workspace {
         if !mine.is_empty() {
             out.push(parts::section(
                 parts::heading(tokens, tr!("start.mine"), None, None),
-                parts::grid(4, 20.0, 22.0, mine),
+                parts::grid(4, space::GROUPS, space::GROUPS, mine),
             ));
         }
         out
@@ -424,7 +427,7 @@ impl Workspace {
                 .collect();
             out.push(parts::section(
                 parts::heading(tokens, tr!("start.used"), None, None),
-                parts::grid(tiles, 16.0, 16.0, items),
+                parts::grid(tiles, space::GROUPS, space::GROUPS, items),
             ));
         }
         let kind_columns = self.kind_columns();
@@ -450,7 +453,12 @@ impl Workspace {
                     cx,
                 )),
             ),
-            parts::grid(self.start_columns(4, 2), 20.0, 22.0, items),
+            parts::grid(
+                self.start_columns(4, 2),
+                space::GROUPS,
+                space::GROUPS,
+                items,
+            ),
         ));
         out
     }
@@ -515,27 +523,36 @@ impl Workspace {
             div()
                 .child(
                     div()
-                        .mb(px(SPACE_12))
+                        .mb(px(space::ROWS))
                         .flex()
                         .flex_wrap()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::RELATED))
                         .children(chips),
                 )
                 .child(div().mx(px(-KIND_GRID_BLEED / 2.0)).child(parts::grid(
                     columns,
                     KIND_GRID_GAP,
-                    2.0,
+                    space::TIGHT,
                     rows,
                 )))
                 .when(more, |d| {
                     d.child(
-                        div().flex().ml(px(-10.0)).mt(px(SPACE_8)).child(
-                            parts::link("kinds-more", tr!("start.show_all_kinds", n = kinds.len()))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.start.kinds_all = true;
-                                    cx.notify();
-                                })),
-                        ),
+                        div()
+                            .flex()
+                            .ml(px(-inset::CONTROL))
+                            .mt(px(space::RELATED))
+                            .child(
+                                parts::link(
+                                    "kinds-more",
+                                    tr!("start.show_all_kinds", n = kinds.len()),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.start.kinds_all = true;
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
                     )
                 }),
         )
@@ -572,7 +589,11 @@ impl Workspace {
                 Some(total.to_string()),
                 link,
             ),
-            div().flex().flex_wrap().gap(px(SPACE_32)).children(cards),
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(inset::PAGE))
+                .children(cards),
         )
     }
 
@@ -629,10 +650,10 @@ impl Workspace {
             .into_any_element()
         }));
         let mut out = vec![div()
-            .mb(px(SPACE_20))
+            .mb(px(space::GROUPS))
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .children(chips)
             .into_any_element()];
         let cards = self.paper_cards(tokens, query, filter.as_deref(), cx);
@@ -644,8 +665,8 @@ impl Workspace {
             div()
                 .flex()
                 .flex_wrap()
-                .gap_x(px(SPACE_32))
-                .gap_y(px(SPACE_24))
+                .gap_x(px(inset::PAGE))
+                .gap_y(px(space::SECTIONS))
                 .children(cards)
                 .into_any_element(),
         );
@@ -676,9 +697,12 @@ impl Workspace {
                 .collect();
             out.push(parts::section(
                 parts::heading(tokens, tr!("start.kinds"), Some(count), None),
-                div()
-                    .mx(px(-8.0))
-                    .child(parts::grid(columns, 16.0, 4.0, rows)),
+                div().mx(px(-inset::CONTROL)).child(parts::grid(
+                    columns,
+                    space::GROUPS,
+                    space::TIGHT,
+                    rows,
+                )),
             ));
         }
         if !examples.is_empty() {
@@ -705,7 +729,7 @@ impl Workspace {
                     Some(tr_n!("start.results", total)),
                     link,
                 ),
-                parts::grid(columns, 20.0, 22.0, items),
+                parts::grid(columns, space::GROUPS, space::GROUPS, items),
             ));
         }
         if !papers.is_empty() {
@@ -721,7 +745,7 @@ impl Workspace {
                 .collect();
             out.push(parts::section(
                 parts::heading(tokens, tr!("start.recent"), Some(count), None),
-                parts::grid(columns, 20.0, 22.0, cards),
+                parts::grid(columns, space::GROUPS, space::GROUPS, cards),
             ));
         }
         out
@@ -768,10 +792,10 @@ impl Workspace {
                 }),
         );
         let mut out = vec![div()
-            .mb(px(SPACE_20))
+            .mb(px(space::GROUPS))
             .flex()
             .flex_wrap()
-            .gap(px(SPACE_6))
+            .gap(px(space::RELATED))
             .children(chips)
             .into_any_element()];
         let found: Vec<_> = catalog::examples_matching(query)
@@ -787,7 +811,7 @@ impl Workspace {
                 .into_iter()
                 .map(|t| self.example_card(tokens, t, cx))
                 .collect();
-            out.push(parts::grid(columns, 20.0, 22.0, items).into_any_element());
+            out.push(parts::grid(columns, space::GROUPS, space::GROUPS, items).into_any_element());
             return out;
         }
         for category in Category::ALL {
@@ -818,7 +842,7 @@ impl Workspace {
                 .collect();
             out.push(parts::section(
                 parts::heading(tokens, category.label(), Some(total.to_string()), link),
-                parts::grid(columns, 20.0, 22.0, items),
+                parts::grid(columns, space::GROUPS, space::GROUPS, items),
             ));
         }
         out
@@ -843,7 +867,13 @@ impl Workspace {
         if cards.is_empty() {
             return vec![self.no_results(tokens, query, cx)];
         }
-        vec![parts::grid(self.start_columns(4, 2), 20.0, 22.0, cards).into_any_element()]
+        vec![parts::grid(
+            self.start_columns(4, 2),
+            space::GROUPS,
+            space::GROUPS,
+            cards,
+        )
+        .into_any_element()]
     }
 
     fn render_start_sidebar(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
@@ -870,7 +900,7 @@ impl Workspace {
                 .text_color(tint)
                 .when(on, |d| d.bg(tokens.selected))
                 .when(narrow, |d| d.w(px(36.0)).tooltip(label))
-                .when(!narrow, |d| d.w_full().px(px(SPACE_10)))
+                .when(!narrow, |d| d.w_full().px(px(inset::CONTROL)))
                 .on_click(
                     cx.listener(move |this, _, window, cx| this.set_start_tab(tab, window, cx)),
                 )
@@ -884,7 +914,7 @@ impl Workspace {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(SPACE_8))
+                                .gap(px(space::INSIDE))
                                 .min_w(px(0.0))
                                 .child(ui::icon_sized(icon, tint, ui::Region::ListRow))
                                 .when(!narrow, |d| d.child(label)),
@@ -903,14 +933,14 @@ impl Workspace {
         div()
             .w(px(if narrow { SIDEBAR_NARROW_W } else { SIDEBAR_W }))
             .flex_none()
-            .px(px(SPACE_10))
-            .py(px(SPACE_12))
+            .px(px(inset::CONTROL))
+            .py(px(inset::PANEL))
             .bg(tokens.panel)
             .border_r_1()
             .border_color(tokens.hairline)
             .flex()
             .flex_col()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .child(item(
                 "start-all",
                 IconName::LayoutGrid,
@@ -971,10 +1001,10 @@ impl Workspace {
         let caption = div()
             .flex_none()
             .px(px(padding))
-            .pt(px(SPACE_20))
+            .pt(px(space::SECTIONS))
             .flex()
             .items_baseline()
-            .gap(px(SPACE_10))
+            .gap(px(space::RELATED))
             .child(
                 div()
                     .text_size(ui::text_size(ui::TextRole::Body))
@@ -992,11 +1022,11 @@ impl Workspace {
         let header = div()
             .flex_none()
             .px(px(padding))
-            .pt(px(SPACE_12))
-            .pb(px(SPACE_16))
+            .pt(px(space::ROWS))
+            .pb(px(space::GROUPS))
             .flex()
             .items_center()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .child(
                 div()
                     .min_w(px(0.0))
@@ -1039,16 +1069,16 @@ impl Workspace {
         let recovered = self.recovered;
         (recovered > 0).then(|| {
             div()
-                .py(px(SPACE_10))
-                .pl(px(SPACE_12))
-                .pr(px(SPACE_12))
+                .py(px(inset::PANEL))
+                .pl(px(inset::PANEL))
+                .pr(px(inset::PANEL))
                 .rounded(ui::radius(ui::Component::Control))
                 .bg(tokens.panel)
                 .border_1()
                 .border_color(tokens.hairline_strong)
                 .flex()
                 .items_center()
-                .gap(px(SPACE_12))
+                .gap(px(space::ROWS))
                 .child(ui::icon_sized(
                     IconName::Clock,
                     tokens.text,
@@ -1065,7 +1095,7 @@ impl Workspace {
                 .child(
                     div()
                         .flex()
-                        .gap(px(SPACE_4))
+                        .gap(px(space::TIGHT))
                         .child(
                             ui::button(tokens, "discard", tr!("shell.discard"), ui::Kind::Quiet)
                                 .on_click(cx.listener(|this, _, window, cx| {

@@ -163,8 +163,8 @@ pub(crate) fn swatch(
     ui::plain_button(id)
         .accessibility_label(name.clone())
         .tooltip(name)
-        .p(px(optical::SWATCH_RING))
-        .rounded(px(radius + optical::SWATCH_RING))
+        .p(px(optical::RING_GAP))
+        .rounded(px(radius + optical::RING_GAP))
         .border_1()
         .border_color(if on {
             accent

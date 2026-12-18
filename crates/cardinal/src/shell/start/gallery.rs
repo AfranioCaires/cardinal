@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_20, SPACE_4};
+use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Styled};
 use gpui_component::scroll::ScrollableElement as _;
@@ -103,10 +103,10 @@ impl Workspace {
             .overflow_y_scrollbar()
             .child(
                 div()
-                    .py(px(SPACE_4))
+                    .py(px(space::TIGHT))
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_20))
+                    .gap(px(space::SECTIONS))
                     .children(self.gallery_blocks(tokens, cx)),
             )
             .into_any_element()

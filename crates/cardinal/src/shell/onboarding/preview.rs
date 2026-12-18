@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_16, SPACE_2, SPACE_8};
+use crate::theme::tokens::{optical, space};
 use crate::ui;
 use gpui::{
     canvas, div, point, prelude::*, px, AnyElement, Bounds, Context, Div, FontWeight, IntoElement,
@@ -32,12 +32,12 @@ fn card(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(SPACE_8))
+        .gap(px(space::RELATED))
         .cursor_pointer()
         .child(
             div()
                 .rounded(ui::radius(ui::Component::Control))
-                .p(px(SPACE_2))
+                .p(px(optical::RING_GAP))
                 .border_2()
                 .border_color(if on {
                     tokens.accent
@@ -93,7 +93,7 @@ impl Workspace {
             .collect();
         div()
             .flex()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .children(cards)
             .into_any_element()
     }

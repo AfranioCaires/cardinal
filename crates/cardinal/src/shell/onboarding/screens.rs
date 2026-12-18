@@ -1,6 +1,4 @@
-use crate::theme::tokens::{
-    SPACE_10, SPACE_12, SPACE_16, SPACE_2, SPACE_20, SPACE_24, SPACE_32, SPACE_4, SPACE_6, SPACE_8,
-};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::palette::ColorVision;
 use cardinal_i18n::{language, language_name, languages, tr};
 use gpui::{
@@ -37,7 +35,7 @@ fn spread(left: impl IntoElement, right: impl IntoElement) -> Div {
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(SPACE_16))
+        .gap(px(space::GROUPS))
         .child(left)
         .child(right)
 }
@@ -69,17 +67,20 @@ fn layout(choices: Div, art: Option<AnyElement>, wide: bool, width: f32) -> AnyE
         .child(
             div()
                 .when(wide, |d| {
-                    d.w(px(width)).flex_none().pl(px(96.0)).pr(px(SPACE_32))
+                    d.w(px(width))
+                        .flex_none()
+                        .pl(px(space::HERO))
+                        .pr(px(inset::PAGE))
                 })
-                .when(!wide, |d| d.w_full().max_w(px(width)).px(px(SPACE_32)))
-                .py(px(SPACE_32))
+                .when(!wide, |d| d.w_full().max_w(px(width)).px(px(inset::PAGE)))
+                .py(px(inset::PAGE))
                 .child(choices),
         )
         .children(art.map(|art| {
             div()
                 .flex_1()
                 .min_w(px(0.0))
-                .p(px(SPACE_16))
+                .p(px(inset::CARD))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -103,10 +104,10 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         let current = language();
         ui::plain_button(id)
-            .ml(px(-8.0))
+            .ml(px(-inset::CONTROL))
             .h(ui::height(ui::Control::Button))
-            .px(px(SPACE_8))
-            .gap(px(SPACE_8))
+            .px(px(inset::CONTROL))
+            .gap(px(space::INSIDE))
             .accessibility_label(tr!("settings.language"))
             .child(ui::icon_sized(
                 IconName::Globe,
@@ -148,7 +149,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let start = ui::button_with(tokens, "onboarding-start", ui::Kind::Primary, |d| {
-            d.gap(px(SPACE_8))
+            d.gap(px(space::RELATED))
                 .child(tr!("onboarding.welcome.start"))
                 .child(
                     div()
@@ -158,12 +159,12 @@ impl Workspace {
                 )
         })
         .h(px(36.0))
-        .px(px(SPACE_16))
+        .px(px(inset::CARD))
         .on_click(cx.listener(|this, _, window, cx| this.onboarding_next(window, cx)));
         let open = ui::plain_button("onboarding-open")
             .h(ui::height(ui::Control::ListRow))
-            .px(px(SPACE_8))
-            .gap(px(SPACE_8))
+            .px(px(inset::CONTROL))
+            .gap(px(space::RELATED))
             .accessibility_label(tr!("onboarding.welcome.open_file"))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.onboarding_setup.path = Path::Files;
@@ -180,7 +181,7 @@ impl Workspace {
         let choices = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_20))
+            .gap(px(space::SECTIONS))
             .child(
                 title(tr!("onboarding.welcome.headline_a"))
                     .child(div().child(tr!("onboarding.welcome.headline_b"))),
@@ -197,11 +198,11 @@ impl Workspace {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_16))
+                    .gap(px(space::GROUPS))
                     .child(start)
                     .child(open),
             )
-            .child(div().pt(px(40.0)).flex().child(self.language_line(
+            .child(div().pt(px(space::REGION)).flex().child(self.language_line(
                 tokens,
                 "onboarding-language",
                 cx,
@@ -235,7 +236,7 @@ impl Workspace {
                 ui::plain_button(SharedString::from(format!("onboarding-mode-{mode:?}")))
                     .w_full()
                     .h(px(44.0))
-                    .px(px(SPACE_12))
+                    .px(px(inset::BUTTON))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .when(on, |d| d.bg(tokens.selected))
                     .accessibility_label(mode.name())
@@ -246,7 +247,7 @@ impl Workspace {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_10))
+                            .gap(px(space::RELATED))
                             .child(ui::icon_sized(icon, tokens.text_muted, ui::Region::ListRow))
                             .child(
                                 div()
@@ -267,7 +268,7 @@ impl Workspace {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(SPACE_2))
+                .gap(px(space::TIGHT))
                 .children(rows)
                 .into_any_element()
         } else {
@@ -298,8 +299,8 @@ impl Workspace {
         let open = self.onboarding_setup.a11y_open;
         let disclosure = ui::plain_button("onboarding-accessibility")
             .h(ui::height(ui::Control::Button))
-            .px(px(SPACE_4))
-            .gap(px(SPACE_6))
+            .px(px(inset::ICON))
+            .gap(px(space::INSIDE))
             .accessibility_label(tr!("onboarding.look.accessibility"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.onboarding_setup.a11y_open = !this.onboarding_setup.a11y_open;
@@ -342,10 +343,10 @@ impl Workspace {
             .unwrap_or(0);
         let workspace = cx.entity().downgrade();
         let vision_control = div()
-            .pl(px(SPACE_20))
+            .pl(px(inset::DIALOG))
             .flex()
             .flex_col()
-            .gap(px(SPACE_8))
+            .gap(px(space::RELATED))
             .child(div().w(px(340.0)).child(ui::segmented(
                 tokens,
                 "onboarding-vision",
@@ -367,7 +368,7 @@ impl Workspace {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(SPACE_6))
+                        .gap(px(space::INSIDE))
                         .text_size(ui::text_size(ui::TextRole::Control))
                         .text_color(tokens.text_muted)
                         .child(ui::icon_sized(
@@ -381,7 +382,7 @@ impl Workspace {
         let choices = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_24))
+            .gap(px(space::SECTIONS))
             .child(title(if reopened {
                 tr!("onboarding.look.title_reopened")
             } else {
@@ -391,7 +392,7 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(field(tokens, tr!("onboarding.look.mode"), None))
                     .child(modes),
             )
@@ -399,15 +400,21 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_12))
+                    .gap(px(space::ROWS))
                     .child(field(tokens, tr!("onboarding.look.accent"), Some(chosen)))
-                    .child(div().flex().flex_wrap().gap(px(SPACE_8)).children(swatches)),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(space::RELATED))
+                            .children(swatches),
+                    ),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(div().flex().child(disclosure))
                     .when(open, |d| d.child(vision_control)),
             )
@@ -416,7 +423,7 @@ impl Workspace {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(SPACE_8))
+                        .gap(px(space::RELATED))
                         .child(field(tokens, tr!("settings.language"), None))
                         .child(div().flex().child(self.language_line(
                             tokens,
@@ -473,13 +480,13 @@ impl Workspace {
                 let on = setup.path == path;
                 ui::plain_button(SharedString::from(format!("onboarding-path-{i}")))
                     .w_full()
-                    .px(px(SPACE_12))
-                    .py(px(SPACE_12))
+                    .px(px(inset::BUTTON))
+                    .py(px(inset::PANEL))
                     .rounded(ui::radius(ui::Component::Control))
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(SPACE_16))
+                    .gap(px(space::GROUPS))
                     .when(on, |d| d.bg(tokens.selected))
                     .accessibility_label(name)
                     .on_click(
@@ -489,13 +496,13 @@ impl Workspace {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_12))
+                            .gap(px(space::ROWS))
                             .child(cap(tokens, (i + 1).to_string()))
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .gap(px(SPACE_2))
+                                    .gap(px(space::TIGHT))
                                     .max_w(px(300.0))
                                     .child(
                                         div()
@@ -520,9 +527,9 @@ impl Workspace {
         let choices = div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_24))
+            .gap(px(space::SECTIONS))
             .child(title(tr!("onboarding.start.title")))
-            .child(div().flex().flex_col().gap(px(SPACE_4)).children(rows));
+            .child(div().flex().flex_col().gap(px(space::TIGHT)).children(rows));
         let side = match setup.path {
             Path::Blank => Some(self.kind_index(tokens, cx)),
             Path::Example | Path::Files => None,
@@ -538,8 +545,8 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w(px(0.0))
-                    .px(px(SPACE_32))
-                    .pb(px(SPACE_24))
+                    .px(px(inset::PAGE))
+                    .pb(px(space::SECTIONS))
                     .child(side)
             }))
             .into_any_element()
@@ -557,7 +564,7 @@ impl Workspace {
                 ui::plain_button(SharedString::from(format!("onboarding-kind-{kind:?}")))
                     .w_full()
                     .h(ui::height(ui::Control::Button))
-                    .px(px(SPACE_10))
+                    .px(px(inset::CONTROL))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .flex()
                     .items_center()
@@ -587,8 +594,8 @@ impl Workspace {
                 .flex_col()
                 .child(
                     div()
-                        .px(px(SPACE_10))
-                        .pb(px(SPACE_4))
+                        .px(px(inset::CONTROL))
+                        .pb(px(space::LABEL))
                         .text_size(ui::text_size(ui::TextRole::Label))
                         .text_color(tokens.text_muted)
                         .child(category.label()),
@@ -607,15 +614,17 @@ impl Workspace {
             .border_1()
             .border_color(tokens.hairline)
             .child(preview::pattern(tokens, Background::Dots, 20.0))
-            .child(div().absolute().inset_0().p(px(SPACE_24)).child(thumbnail(
-                chosen,
-                tokens.text_muted,
-                tokens.sheet,
-            )));
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .p(px(inset::CARD))
+                    .child(thumbnail(chosen, tokens.text_muted, tokens.sheet)),
+            );
         div()
             .flex()
             .flex_col()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .children(setup.kind_filter.as_ref().map(|(input, _)| {
                 ui::input(input).prefix(ui::icon_sized(
                     IconName::Search,
@@ -627,7 +636,7 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(SPACE_16))
+                    .gap(px(space::GROUPS))
                     .children(columns)
                     .when(empty, |d| {
                         d.child(
