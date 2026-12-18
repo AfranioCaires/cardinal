@@ -135,6 +135,74 @@ pub fn fade_shadows(mut shadows: Vec<BoxShadow>, shown: f32) -> Vec<BoxShadow> {
     shadows
 }
 
+/// A value gliding toward a target. A new target set mid-glide starts from where the value is, so an interrupted
+/// glide turns around instead of jumping back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glide {
+    from: f32,
+    to: f32,
+    started: Instant,
+    duration: Duration,
+}
+
+impl Glide {
+    /// A value resting at `value`.
+    pub fn new(value: f32, now: Instant) -> Self {
+        Self {
+            from: value,
+            to: value,
+            started: now,
+            duration: Duration::ZERO,
+        }
+    }
+
+    /// The value at `now` on `curve`, and whether it is still moving.
+    pub fn sample(&self, now: Instant, curve: Bezier) -> (f32, bool) {
+        let t = progress(now.saturating_duration_since(self.started), self.duration);
+        if t >= 1.0 {
+            return (self.to, false);
+        }
+        (self.from + (self.to - self.from) * ease(curve, t), true)
+    }
+
+    /// Sends the value toward `to` over `duration` from where it is at `now`; the same target again changes nothing.
+    pub fn retarget(&mut self, to: f32, now: Instant, duration: Duration, curve: Bezier) {
+        if to == self.to {
+            return;
+        }
+        let (from, _) = self.sample(now, curve);
+        *self = Self {
+            from,
+            to,
+            started: now,
+            duration,
+        };
+    }
+}
+
+/// The value of the [`Glide`] kept under `key` as it heads for `to` over `duration`. It starts at `rest` the first
+/// time `key` renders, and again after `key` has gone unrendered for a frame.
+pub fn glide(
+    key: impl Into<ElementId>,
+    rest: f32,
+    to: f32,
+    duration: Duration,
+    curve: Bezier,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let at = now(cx);
+    let state = window.use_keyed_state(key, cx, |_, _| Glide::new(rest, at));
+    let (value, moving) = state.update(cx, |glide, _| {
+        glide.retarget(to, at, duration, curve);
+        glide.sample(at, curve)
+    });
+    if moving {
+        window.request_animation_frame();
+    }
+    value
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +253,31 @@ mod tests {
         assert!(0.0 < midway.shown && midway.shown < 1.0 && midway.moving);
         assert_eq!(midway.offset, 0.0);
         assert!(!toast.sample(start + ms(150), motion.normal, &motion).moving);
+    }
+
+    #[test]
+    fn a_glide_sent_elsewhere_midway_turns_from_where_it_is() {
+        let curve = Motion::new(false).easing_enter;
+        let start = Instant::now();
+        let mut glide = Glide::new(0.0, start);
+        glide.retarget(100.0, start, ms(250), curve);
+        let midway = start + ms(100);
+        let (reached, moving) = glide.sample(midway, curve);
+        assert!(0.0 < reached && reached < 100.0 && moving);
+        glide.retarget(-50.0, midway, ms(250), curve);
+        assert!((glide.sample(midway, curve).0 - reached).abs() < 1e-4);
+        assert_eq!(glide.sample(midway + ms(250), curve), (-50.0, false));
+        glide.retarget(-50.0, midway + ms(300), ms(250), curve);
+        assert_eq!(glide.sample(midway + ms(300), curve), (-50.0, false));
+    }
+
+    #[test]
+    fn a_zero_duration_jumps() {
+        let curve = Motion::new(true).easing_enter;
+        let start = Instant::now();
+        let mut glide = Glide::new(0.0, start);
+        glide.retarget(40.0, start, Duration::ZERO, curve);
+        assert_eq!(glide.sample(start, curve), (40.0, false));
     }
 
     #[test]

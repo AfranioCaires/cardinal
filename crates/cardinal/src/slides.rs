@@ -368,7 +368,7 @@ impl Workspace {
     ) -> AnyElement {
         self.slides_sync(window, cx);
         let toolbar = self.render_slides_toolbar(tokens, cx);
-        let filmstrip = self.render_filmstrip(tokens, cx);
+        let filmstrip = self.render_filmstrip(tokens, window, cx);
         let stage = self.render_stage(tokens, cx);
         div()
             .id("slides")

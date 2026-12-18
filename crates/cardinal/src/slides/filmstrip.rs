@@ -24,6 +24,8 @@ use crate::workspace::Workspace;
 /// Width of the filmstrip and of a thumbnail in it.
 const STRIP_W: f32 = 196.0;
 const THUMB_W: f32 = 148.0;
+/// Thickness of the line that marks where a dragged thumbnail drops.
+const DROP_LINE: f32 = 2.0;
 /// Width of a layout's picture in the "+" grid.
 const LAYOUT_W: f32 = 72.0;
 
@@ -215,6 +217,7 @@ impl Workspace {
     pub(crate) fn render_filmstrip(
         &mut self,
         tokens: &Tokens,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if !cx.has_active_drag() {
@@ -251,13 +254,46 @@ impl Workspace {
             .resize(count, Default::default());
         let line = |tokens: &Tokens| {
             div()
-                .h(px(2.0))
+                .h(px(DROP_LINE))
                 .ml(px(SPACE_20))
                 .w(px(THUMB_W))
                 .rounded(ui::radius(ui::Component::Chip))
                 .bg(tokens.accent)
         };
         let dragged = self.slides.dragging;
+        let motion = ui::motion::tokens(cx);
+        let drop_at = self.slides.drop_at;
+        // The gap a drop opens takes the line and the list's gap, so the thumbnails under it slide down by both; a
+        // closed gap pulls the list's gap back so the list rests as if it were not there.
+        let gap = |at: usize, window: &mut Window, cx: &mut Context<Self>| {
+            let target = if drop_at == Some(at) { 1.0 } else { 0.0 };
+            let (curve, glide) = (motion.easing_enter, ui::motion::glide);
+            let open = glide(
+                ("slides-drop-gap", at),
+                0.0,
+                target,
+                motion.slide,
+                curve,
+                window,
+                cx,
+            );
+            let shown = glide(
+                ("slides-drop-line", at),
+                0.0,
+                target,
+                motion.glide,
+                curve,
+                window,
+                cx,
+            );
+            (open > 0.0 || shown > 0.0).then(|| {
+                line(tokens)
+                    .h(px(DROP_LINE * open))
+                    .mt(px(-SPACE_6 * (1.0 - open)))
+                    .opacity(shown)
+                    .into_any_element()
+            })
+        };
         let workspace = cx.entity().downgrade();
         let mut rows: Vec<AnyElement> = Vec::with_capacity(count + 1);
         for index in 0..count {
@@ -267,9 +303,7 @@ impl Workspace {
             let slide = view.slide;
             let scale = THUMB_W / view.width;
             let on = Some(slide) == selected;
-            if self.slides.drop_at == Some(index) {
-                rows.push(line(tokens).into_any_element());
-            }
+            rows.extend(gap(index, window, cx));
             let cell = self.slides.thumb_bounds.clone();
             let (ghost_tokens, workspace) = (*tokens, workspace.clone());
             let thumbnail = self
@@ -340,9 +374,7 @@ impl Workspace {
                 });
             rows.push(row.into_any_element());
         }
-        if self.slides.drop_at == Some(count) {
-            rows.push(line(tokens).into_any_element());
-        }
+        rows.extend(gap(count, window, cx));
         let list = div()
             .id("slides-filmstrip")
             .flex_1()
