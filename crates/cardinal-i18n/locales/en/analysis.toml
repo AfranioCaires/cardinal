@@ -5,7 +5,7 @@ unnamed = "(unnamed)"
 missing_table = "Table not found."
 select_table = "No table selected."
 already_3nf = "The table is already in 3NF: there is nothing to decompose."
-unknown_column = "The column \"{column}\" does not exist in the table {table}. Use the column names."
+unknown_column = "The column “{column}” does not exist in the table {table}. Use the column names."
 
 [findings]
 kind_entity = "entity"
@@ -60,7 +60,7 @@ fk_no_index = "The foreign key {fk} of the table {table} has no index."
 
 [normalize]
 limit_exceeded = "The analysis exceeded the limit of {limit} attribute combinations; reduce the number of attributes or dependencies."
-unknown_attribute = "The dependency \"{fd}\" uses the attribute \"{attr}\", which does not belong to the table."
+unknown_attribute = "The dependency “{fd}” uses the attribute “{attr}”, which does not belong to the table."
 no_attributes = "The table has no attributes."
 parse_error = "Line {line}: {message}"
 nf_first = "1NF"
@@ -74,7 +74,7 @@ explain_transitive = "{attr} depends on {lhs}, which is not a key: the key deter
 parse_unbalanced = "unbalanced braces {{ }} on {side}."
 parse_misplaced = "misplaced braces {{ }} on {side}."
 parse_empty_attr = "empty attribute on {side} (stray comma?)."
-parse_bad_name = "\"{name}\" is not a valid attribute name."
+parse_bad_name = "“{name}” is not a valid attribute name."
 parse_expected_fd = "expected a dependency in the format \"a, b -> c\" (missing \"->\")."
 parse_header_order = "the attribute list \"Table(a, b, c)\" must come before the dependencies, only once."
 parse_missing_table_name = "the table name is missing before \"(\"."
@@ -84,7 +84,7 @@ side_left = "the left side"
 side_right = "the right side"
 parse_missing_rhs = "the right side of the dependency is missing."
 parse_missing_lhs = "the left side of the dependency is missing (use {} for an empty determinant)."
-parse_not_in_list = "the attribute \"{name}\" is not in the table's attribute list."
+parse_not_in_list = "the attribute “{name}” is not in the table's attribute list."
 parse_one_arrow = "use only one arrow \"->\" per line."
 
 [rules.composite_identifier]

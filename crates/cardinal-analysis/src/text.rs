@@ -101,13 +101,13 @@ pub fn is_reserved(name: &str) -> bool {
 
 pub use cardinal_sql::is_portable;
 
-/// `name` trimmed and wrapped in double quotes for use in a message, or the localized word for "unnamed" when it is blank.
+/// `name` trimmed and wrapped in curly quotes for use in a message, or the localized word for "unnamed" when it is blank.
 pub fn quoted(name: &str) -> String {
     let text = name.trim();
     if text.is_empty() {
         cardinal_i18n::tr!("analysis.unnamed").into()
     } else {
-        format!("\"{text}\"")
+        format!("“{text}”")
     }
 }
 

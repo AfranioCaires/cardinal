@@ -5,7 +5,7 @@ unnamed = "(senza nome)"
 missing_table = "Tabella non trovata."
 select_table = "Nessuna tabella selezionata."
 already_3nf = "La tabella è già in 3NF: non c'è nulla da scomporre."
-unknown_column = "La colonna \"{column}\" non esiste nella tabella {table}. Usa i nomi delle colonne."
+unknown_column = "La colonna “{column}” non esiste nella tabella {table}. Usa i nomi delle colonne."
 
 [findings]
 kind_entity = "entità"
@@ -60,7 +60,7 @@ fk_no_index = "La chiave esterna {fk} della tabella {table} non ha un indice."
 
 [normalize]
 limit_exceeded = "L'analisi ha superato il limite di {limit} combinazioni di attributi; riduci il numero di attributi o di dipendenze."
-unknown_attribute = "La dipendenza \"{fd}\" usa l'attributo \"{attr}\", che non appartiene alla tabella."
+unknown_attribute = "La dipendenza “{fd}” usa l'attributo “{attr}”, che non appartiene alla tabella."
 no_attributes = "La tabella non ha attributi."
 parse_error = "Riga {line}: {message}"
 nf_first = "1NF"
@@ -74,7 +74,7 @@ explain_transitive = "{attr} dipende da {lhs}, che non è una chiave: la chiave 
 parse_unbalanced = "parentesi graffe {{ }} non bilanciate in {side}."
 parse_misplaced = "parentesi graffe {{ }} fuori posto in {side}."
 parse_empty_attr = "attributo vuoto in {side} (virgola di troppo?)."
-parse_bad_name = "\"{name}\" non è un nome di attributo valido."
+parse_bad_name = "“{name}” non è un nome di attributo valido."
 parse_expected_fd = "attesa una dipendenza nel formato \"a, b -> c\" (manca \"->\")."
 parse_header_order = "l'elenco degli attributi \"Tabella(a, b, c)\" deve venire prima delle dipendenze, una sola volta."
 parse_missing_table_name = "manca il nome della tabella prima di \"(\"."
@@ -84,7 +84,7 @@ side_left = "il lato sinistro"
 side_right = "il lato destro"
 parse_missing_rhs = "manca il lato destro della dipendenza."
 parse_missing_lhs = "manca il lato sinistro della dipendenza (usa {} per un determinante vuoto)."
-parse_not_in_list = "l'attributo \"{name}\" non è nell'elenco degli attributi della tabella."
+parse_not_in_list = "l'attributo “{name}” non è nell'elenco degli attributi della tabella."
 parse_one_arrow = "usa una sola freccia \"->\" per riga."
 
 [rules.composite_identifier]

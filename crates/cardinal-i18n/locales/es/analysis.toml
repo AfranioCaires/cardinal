@@ -5,7 +5,7 @@ unnamed = "(sin nombre)"
 missing_table = "No se encontró la tabla."
 select_table = "Ninguna tabla seleccionada."
 already_3nf = "La tabla ya está en 3FN: no hay nada que descomponer."
-unknown_column = "La columna \"{column}\" no existe en la tabla {table}. Usa los nombres de las columnas."
+unknown_column = "La columna “{column}” no existe en la tabla {table}. Usa los nombres de las columnas."
 
 [findings]
 kind_entity = "entidad"
@@ -60,7 +60,7 @@ fk_no_index = "La clave foránea {fk} de la tabla {table} no tiene índice."
 
 [normalize]
 limit_exceeded = "El análisis superó el límite de {limit} combinaciones de atributos; reduce la cantidad de atributos o de dependencias."
-unknown_attribute = "La dependencia \"{fd}\" usa el atributo \"{attr}\", que no pertenece a la tabla."
+unknown_attribute = "La dependencia “{fd}” usa el atributo “{attr}”, que no pertenece a la tabla."
 no_attributes = "La tabla no tiene atributos."
 parse_error = "Línea {line}: {message}"
 nf_first = "1FN"
@@ -74,7 +74,7 @@ explain_transitive = "{attr} depende de {lhs}, que no es clave: la clave determi
 parse_unbalanced = "llaves {{ }} desbalanceadas en {side}."
 parse_misplaced = "llaves {{ }} fuera de lugar en {side}."
 parse_empty_attr = "atributo vacío en {side} (¿una coma de más?)."
-parse_bad_name = "\"{name}\" no es un nombre de atributo válido."
+parse_bad_name = "“{name}” no es un nombre de atributo válido."
 parse_expected_fd = "se esperaba una dependencia en el formato \"a, b -> c\" (falta \"->\")."
 parse_header_order = "la lista de atributos \"Tabla(a, b, c)\" debe ir antes de las dependencias, una sola vez."
 parse_missing_table_name = "falta el nombre de la tabla antes de \"(\"."
@@ -84,7 +84,7 @@ side_left = "el lado izquierdo"
 side_right = "el lado derecho"
 parse_missing_rhs = "falta el lado derecho de la dependencia."
 parse_missing_lhs = "falta el lado izquierdo de la dependencia (usa {} para un determinante vacío)."
-parse_not_in_list = "el atributo \"{name}\" no está en la lista de atributos de la tabla."
+parse_not_in_list = "el atributo “{name}” no está en la lista de atributos de la tabla."
 parse_one_arrow = "usa una sola flecha \"->\" por línea."
 
 [rules.composite_identifier]

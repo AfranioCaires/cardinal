@@ -5,7 +5,7 @@ unnamed = "(sem nome)"
 missing_table = "tabela inexistente"
 select_table = "Nenhuma tabela selecionada."
 already_3nf = "A tabela já está na 3FN: não há o que decompor."
-unknown_column = "A coluna \"{column}\" não existe na tabela {table}. Use os nomes das colunas."
+unknown_column = "A coluna “{column}” não existe na tabela {table}. Use os nomes das colunas."
 
 [findings]
 kind_entity = "entidade"
@@ -60,7 +60,7 @@ fk_no_index = "A chave estrangeira {fk} da tabela {table} não tem índice."
 
 [normalize]
 limit_exceeded = "A análise passou do limite de {limit} combinações de atributos; reduza o número de atributos ou de dependências."
-unknown_attribute = "A dependência \"{fd}\" usa o atributo \"{attr}\", que não pertence à tabela."
+unknown_attribute = "A dependência “{fd}” usa o atributo “{attr}”, que não pertence à tabela."
 no_attributes = "A tabela não tem atributos."
 parse_error = "Linha {line}: {message}"
 nf_first = "1FN"
@@ -74,7 +74,7 @@ explain_transitive = "{attr} depende de {lhs}, que não é chave: a chave determ
 parse_unbalanced = "chaves {{ }} desbalanceadas no lado {side}."
 parse_misplaced = "chaves {{ }} fora do lugar no lado {side}."
 parse_empty_attr = "atributo vazio no lado {side} (vírgula sobrando?)."
-parse_bad_name = "\"{name}\" não é um nome de atributo válido."
+parse_bad_name = "“{name}” não é um nome de atributo válido."
 parse_expected_fd = "esperava uma dependência no formato \"a, b -> c\" (falta \"->\")."
 parse_header_order = "a lista de atributos \"Tabela(a, b, c)\" deve vir antes das dependências, uma única vez."
 parse_missing_table_name = "falta o nome da tabela antes de \"(\"."
@@ -84,7 +84,7 @@ side_left = "esquerdo"
 side_right = "direito"
 parse_missing_rhs = "falta o lado direito da dependência."
 parse_missing_lhs = "falta o lado esquerdo da dependência (use {} para um determinante vazio)."
-parse_not_in_list = "o atributo \"{name}\" não está na lista de atributos da tabela."
+parse_not_in_list = "o atributo “{name}” não está na lista de atributos da tabela."
 parse_one_arrow = "use apenas uma seta \"->\" por linha."
 
 [rules.composite_identifier]
