@@ -174,8 +174,9 @@ impl Workspace {
 
     #[cfg(target_family = "wasm")]
     pub fn open_path(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        let path = path.display().to_string();
         self.say(
-            crate::workspace::said!(tr!("workspace.open_via_button", path = path.display())),
+            crate::workspace::said!(tr!("workspace.open_via_button", path = path)),
             Tone::Info,
         );
         cx.notify();
