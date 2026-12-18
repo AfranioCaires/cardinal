@@ -1,7 +1,7 @@
-use cardinal_core::{edit, Diagram, DiagramKind, Rect};
+use cardinal_core::{edit, Diagram, DiagramKind, ElementId, LinePath, Point, Rect};
 use cardinal_i18n::tr;
 
-use super::{boxed, elbow, link, shape, square};
+use super::{boxed, elbow, link, shape};
 
 /// A flowchart that starts, does a step, asks a question, and on yes does a step and ends, or on no does
 /// another step and joins the end. `texts` holds the start, first step, question, yes step, no step, end, and the
@@ -125,6 +125,26 @@ pub fn ticket() -> Diagram {
 }
 
 /// A work breakdown of `root` into four deliverables of two work packages each.
+/// Makes `line` from `parent` to `child` leave the bottom of `parent` and meet the top of `child` through a bus halfway
+/// between them, so every child of `parent` hangs from the same rail.
+fn bus(diagram: &mut Diagram, line: ElementId, parent: ElementId, child: ElementId) {
+    let (Some(from), Some(to)) = (
+        diagram.get(parent).map(|e| e.bounds),
+        diagram.get(child).map(|e| e.bounds),
+    ) else {
+        return;
+    };
+    let rail = (from.bottom() + to.y) / 2.0;
+    if let Some(line) = diagram.get_mut(line).and_then(|e| e.line_mut()) {
+        line.path = LinePath::Orthogonal;
+        line.points = vec![
+            Point::new(from.center().x, rail),
+            Point::new(to.center().x, rail),
+        ];
+        line.smart = false;
+    }
+}
+
 fn breakdown(root: &str, branches: [(&str, [&str; 2]); 4]) -> Diagram {
     let mut diagram = Diagram::new(DiagramKind::Wbs, "");
     let root = shape(&mut diagram, "wbs_package", 450.0, 40.0, root);
@@ -132,7 +152,7 @@ fn breakdown(root: &str, branches: [(&str, [&str; 2]); 4]) -> Diagram {
         let x = 120.0 + i as f32 * 220.0;
         let part = shape(&mut diagram, "wbs_package", x, 160.0, name);
         let line = edit::add_line(&mut diagram, root, part, true);
-        square(&mut diagram, line);
+        bus(&mut diagram, line, root, part);
         let mut above = part;
         for (j, task) in tasks.into_iter().enumerate() {
             let element_id = shape(

@@ -444,7 +444,7 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         doc.add_paper(template.paper(ModelId::default(), tr!("paper.untitled")));
         self.paper.selected = None;
-        self.say(tr!("paper.added"), Tone::Info);
+        self.say(crate::workspace::said!(tr!("paper.added")), Tone::Info);
         self.after_switch(cx);
     }
 
@@ -474,7 +474,7 @@ impl Workspace {
         let Some(paper) = doc.paper() else { return };
         let project = doc.project_ref();
         if project.models.len() + project.papers.len() < 2 {
-            self.say(tr!("paper.last"), Tone::Info);
+            self.say(crate::workspace::said!(tr!("paper.last")), Tone::Info);
             cx.notify();
             return;
         }
@@ -496,7 +496,10 @@ impl Workspace {
                     doc.remove_paper(&id);
                 }
                 this.paper.selected = None;
-                this.say(tr!("shell.model_removed", name = name), Tone::Ok);
+                this.say(
+                    crate::workspace::said!(tr!("shell.model_removed", name = name)),
+                    Tone::Ok,
+                );
                 this.after_switch(cx);
             },
         );
@@ -624,11 +627,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let desk = if tokens.dark {
-            gpui::rgb(0x141414)
-        } else {
-            tokens.recessed
-        };
+        let desk = tokens.recessed;
         let grid = self.paper_grid();
         let area = div()
             .id("paper-pages")
@@ -733,7 +732,7 @@ impl Workspace {
                 .h(px(page.h * scale))
                 .bg(gpui::white())
                 .when(!tokens.dark, |sheet| {
-                    sheet.shadow(vec![ring(gpui::rgb(0xD9D9D9), 0.67)])
+                    sheet.shadow(vec![ring(tokens.hairline_strong, 0.67)])
                 })
                 .when(dim_after.is_some_and(|after| index > after), |sheet| {
                     sheet.opacity(0.35)

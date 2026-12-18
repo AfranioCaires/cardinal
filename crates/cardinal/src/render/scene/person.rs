@@ -76,6 +76,9 @@ pub(super) fn person(cx: &mut Ctx, element: &Element, style: &Style) {
         Rect::new(rect.x, mid - 17.0, rect.w, 17.0),
         Rect::new(rect.x, mid - 9.0, rect.w, 18.0),
     ][role.is_empty() as usize];
+    // A name or role longer than the card is cut at the card's inner edge rather than drawn over its border.
+    cx.out
+        .push(Prim::Clip(Some(Rect::new(rect.x, b.y, rect.w, b.h))));
     cx.label(element, name_at, name, tc, 12.5, true, Align::Left);
     cx.label(
         element,
@@ -86,4 +89,5 @@ pub(super) fn person(cx: &mut Ctx, element: &Element, style: &Style) {
         false,
         Align::Left,
     );
+    cx.out.push(Prim::Clip(None));
 }

@@ -60,28 +60,33 @@ pub(super) fn zone(cx: &mut Ctx, element: &Element, style: &Style) {
     let rect = devices::zone_label(style.bounds);
     let name = element.text.lines().next().unwrap_or("");
     let cidr = element.extra.get(CIDR).map_or("", |c| c.trim());
-    let name_w = (name.chars().count() as f32 * 12.0 * 0.5 + 6.0).min(rect.w);
-    cx.label(
-        element,
-        Rect::new(rect.x, rect.y, name_w, rect.h),
-        name,
-        style.tc,
-        12.0,
-        true,
-        Align::Left,
-    );
     let muted = super::table::muted(cx, element, style);
-    let block = format!("· {cidr}");
     if cidr.is_empty() {
+        cx.label(element, rect, name, style.tc, 12.0, true, Align::Left);
         return;
     }
-    cx.text(
-        Rect::new(rect.x + name_w, rect.y, (rect.w - name_w).max(0.0), rect.h),
-        block,
-        11.0,
-        muted,
-        Align::Left,
-        false,
-        false,
-    );
+    let block = format!(" · {cidr}");
+    cx.out.push(Prim::Text(TextPrim {
+        rect,
+        text: format!("{name}{block}"),
+        size: 12.0,
+        bold: false,
+        italic: false,
+        mono: false,
+        family: None,
+        color: muted,
+        align: Align::Left,
+        runs: vec![
+            Run {
+                len: name.len(),
+                bold: Some(true),
+                color: Some(style.tc),
+                ..Run::default()
+            },
+            Run {
+                len: block.len(),
+                ..Run::default()
+            },
+        ],
+    }));
 }
