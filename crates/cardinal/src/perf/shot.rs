@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 70] = [
+pub const NAMES: [&str; 72] = [
     "start",
     "home-tab",
     "documents",
@@ -224,6 +224,8 @@ pub const NAMES: [&str; 70] = [
     "film-menu",
     "film-palette",
     "film-settings",
+    "film-start-all",
+    "film-settings-look",
 ];
 
 /// The template with stable name `id`.
@@ -971,6 +973,65 @@ fn shots(name: &str) -> Vec<Shot> {
                     hover(window, cx, at);
                 }
             })],
+        "film-start-all" => vec![shot("film-start-all", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+        })
+        .steps(160)
+        .then(|step, window, cx| {
+            // The "used by you" tiles, the filter chips (resting on the selected one), the kinds' rows left to right
+            // on each line (resting on one long enough for its tooltip), then the document cards.
+            const PATH: [(f32, f32); 22] = [
+                (700.0, 170.0),
+                (340.0, 250.0),
+                (520.0, 250.0),
+                (700.0, 250.0),
+                (880.0, 250.0),
+                (299.0, 395.0),
+                (299.0, 395.0),
+                (1180.0, 395.0),
+                (330.0, 442.0),
+                (1250.0, 442.0),
+                (330.0, 488.0),
+                (1250.0, 488.0),
+                (330.0, 534.0),
+                (710.0, 534.0),
+                (710.0, 534.0),
+                (710.0, 534.0),
+                (710.0, 534.0),
+                (360.0, 760.0),
+                (530.0, 760.0),
+                (720.0, 760.0),
+                (900.0, 760.0),
+                (900.0, 760.0),
+            ];
+            if let Some(at) = along(&PATH, 7, 4, step) {
+                hover(window, cx, at);
+            }
+        })],
+        "film-settings-look" => vec![shot("film-settings-look", |ws, window, cx| {
+            ws.open_settings(window, cx);
+            ws.set_settings_page(Page::Appearance, cx);
+        })
+        .steps(120)
+        .then(|step, window, cx| {
+            // Down the pages and back, then across the canvas backgrounds, the accent swatches and the mode.
+            const PATH: [(f32, f32); 10] = [
+                (350.0, 154.0),
+                (350.0, 478.0),
+                (350.0, 190.0),
+                (565.0, 490.0),
+                (760.0, 490.0),
+                (953.0, 490.0),
+                (490.0, 318.0),
+                (886.0, 318.0),
+                (960.0, 194.0),
+                (1073.0, 194.0),
+            ];
+            if let Some(at) = along(&PATH, 10, 4, step) {
+                hover(window, cx, at);
+            }
+        })],
         "caption-maximize" | "caption-restore" => {
             vec![shot(name, |_, _, _| {}).then(caption_step)]
         }
@@ -1399,7 +1460,13 @@ pub fn start_shots(
     // CARDINAL_SHOT_FILM records every step of a shot's script as a numbered frame, in the light theme only, so motion
     // can be watched frame by frame.
     let film = std::env::var_os("CARDINAL_SHOT_FILM").is_some();
-    let themes: &[bool] = if film { &[false] } else { &[false, true] };
+    // CARDINAL_SHOT_FILM_DARK films the dark theme instead.
+    let film_dark = std::env::var_os("CARDINAL_SHOT_FILM_DARK").is_some();
+    let themes: &[bool] = match (film, film_dark) {
+        (true, true) => &[true],
+        (true, false) => &[false],
+        _ => &[false, true],
+    };
     cx.spawn(async move |cx| {
         wait(cx, SETTLE).await;
         for &dark in themes {
