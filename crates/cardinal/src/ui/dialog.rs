@@ -1,5 +1,5 @@
 //! The one frame of every modal dialog, on the kit's `Dialog` (the book's `.dlg`): fixed widths, a 20 px inset, the
-//! title row with its close button, a body that scrolls on its own while the footer stays, and a footer whose main
+//! title row with its close button (alone when the dialog has no title), a body that scrolls on its own while the footer stays, and a footer whose main
 //! action is the last one on the right.
 //!
 //! `shell::modal` is the only caller of [`frame`]; a dialog's body and footer are built from the parts here.
@@ -84,10 +84,7 @@ pub fn frame(
         return dialog.p_0();
     }
     let dialog = dialog.p(px(PADDING));
-    let dialog = match spec.title.clone() {
-        Some(title) => dialog.title(title_row(tokens, title, close)),
-        None => dialog,
-    };
+    let dialog = dialog.title(title_row(tokens, spec.title.clone(), close));
     match footer {
         Some(footer) => dialog.footer(footer),
         None => dialog,
@@ -95,10 +92,10 @@ pub fn frame(
 }
 
 /// The title in the title type, and the close button on the right. The button's 28 px square overhangs the 20 px
-/// line by 4 px above and below.
+/// line by 4 px above and below. A dialog without a title still has the close button.
 fn title_row(
     tokens: &Tokens,
-    title: SharedString,
+    title: Option<SharedString>,
     close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
     div()
@@ -111,7 +108,7 @@ fn title_row(
                 .min_w(px(0.0))
                 .text_role(TextRole::Title)
                 .text_color(tokens.text)
-                .child(title),
+                .children(title),
         )
         .child(
             super::region_icon_button(tokens, Region::Dialog, "dialog-close", IconName::X, false)

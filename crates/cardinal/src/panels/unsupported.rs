@@ -9,7 +9,7 @@ use gpui::{div, prelude::*, px, Context, IntoElement, Window};
 
 use crate::doc::Document;
 use crate::shell::modal::Modal;
-use crate::shell::start::parts::{empty, Illustration};
+use crate::shell::start::parts::{empty_inset, Illustration};
 use crate::theme::tokens::{SPACE_4, SPACE_8};
 use crate::theme::Tokens;
 use crate::ui::{dialog, Kind, TextRole, TextRoleExt as _};
@@ -76,11 +76,12 @@ impl Workspace {
             .items_center()
             .gap(px(SPACE_4))
             .pb(px(SPACE_8))
-            .child(empty(
+            .child(empty_inset(
                 tokens,
                 Illustration::Broken,
                 tr!("workspace.unsupported_title"),
                 None,
+                0.0,
             ))
             .child(
                 div()
