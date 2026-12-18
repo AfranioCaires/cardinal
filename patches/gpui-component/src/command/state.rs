@@ -162,14 +162,12 @@ pub struct CommandState {
     pub(crate) options: CommandOptions,
     _subscriptions: Vec<Subscription>,
     /// Bounds of the item rows the last frame laid out, by matched index, in
-    /// the window: the rows the highlight can glide to.
+    /// the window: where the highlight is drawn.
     laid_rows: std::collections::HashMap<usize, gpui::Bounds<Pixels>>,
     /// The rows the frame being laid out has placed so far.
     laying_rows: std::collections::HashMap<usize, gpui::Bounds<Pixels>>,
     /// Where the list's container starts in the window.
     list_origin: gpui::Point<Pixels>,
-    /// The highlight gliding to the selected row.
-    highlight: crate::glide::RowGlide,
 }
 
 impl CommandState {
@@ -202,7 +200,6 @@ impl CommandState {
             laid_rows: Default::default(),
             laying_rows: Default::default(),
             list_origin: Default::default(),
-            highlight: Default::default(),
         }
     }
 
@@ -785,7 +782,7 @@ impl CommandState {
                 None => this.px_2().py_1p5().text_sm(),
             })
             .rounded(self.item_radius(window, cx))
-            // The fill under the selected row is the list's gliding highlight.
+            // The fill under the selected row is the list's highlight.
             .when(selected, |this| {
                 this.text_color(cx.theme().accent_foreground)
             })
@@ -997,25 +994,13 @@ impl Render for CommandState {
         let row_sizes = self.row_sizes.clone();
         let command_state = cx.entity();
 
-        // The highlight glides to the row the pointer moved to; the arrow keys
-        // and typing move it at once.
+        // The highlight sits on the selected row at once, from the pointer or
+        // the keys alike.
         self.laid_rows = std::mem::take(&mut self.laying_rows);
-        let motion = cx.theme().motion_tokens();
-        let glide = if window.last_input_was_keyboard() {
-            std::time::Duration::ZERO
-        } else {
-            motion.duration_hover
-        };
-        let target = self
+        let highlight = self
             .selected_index
             .filter(|ix| self.item_at(*ix).is_some_and(|item| !item.is_disabled()))
-            .and_then(|ix| Some((ix, *self.laid_rows.get(&ix)?)));
-        let (highlight, gliding) =
-            self.highlight
-                .head(target, instant::Instant::now(), glide, &motion.easing_move);
-        if gliding {
-            window.request_animation_frame();
-        }
+            .and_then(|ix| self.laid_rows.get(&ix).copied());
         let item_radius = self.item_radius(window, cx);
         let origin = self.list_origin;
         let highlight = highlight.map(|rect| {

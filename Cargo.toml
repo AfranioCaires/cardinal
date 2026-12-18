@@ -77,9 +77,8 @@ opt-level = 2
 # with a soft shadow and an inner edge. Drop this once the kit can style those from its theme. Its motion tokens also
 # carry a menu fade and an indicator slide (src/theme/motion.rs): a menu the pointer opens fades in over the former
 # (src/menu/popup_menu.rs), and a tab indicator glides over the latter on the enter curve instead of a spring, at once
-# from the keyboard (src/tab/tab_bar.rs). A menu's and the command palette's highlight is one fill that glides from row
-# to row over the hover duration of the motion tokens (src/glide.rs, src/menu/popup_menu.rs, src/command/state.rs), a
-# menu settles a few pixels from the side it opens from as it fades in, and the pointer may cross other rows on its way
+# from the keyboard (src/tab/tab_bar.rs). A menu's and the command palette's highlight is one fill drawn under the
+# selected row, which moves there at once (src/menu/popup_menu.rs, src/command/state.rs), a menu settles a few pixels from the side it opens from as it fades in, and the pointer may cross other rows on its way
 # to an open submenu without closing it (the grace triangle in src/menu/popup_menu.rs).
 # Its scroll areas, lists, command list and tree scroll themselves instead of
 # letting gpui-base's ScrollBounce take the wheel (`scroll_wheel(false)`), so a wheel notch glides there as everywhere.

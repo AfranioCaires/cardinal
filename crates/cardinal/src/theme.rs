@@ -565,7 +565,6 @@ pub fn kit_motion(reduced: bool) -> MotionTokens {
     kit.duration_slow = duration(motion.slow);
     kit.duration_menu = duration(motion.menu);
     kit.duration_indicator = duration(motion.slide);
-    kit.duration_hover = duration(motion.glide);
     let easing = |[x1, y1, x2, y2]: tokens::Bezier, fallback: &Easing| {
         Easing::cubic_bezier(x1, y1, x2, y2).unwrap_or_else(|_| fallback.clone())
     };

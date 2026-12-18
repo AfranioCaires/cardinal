@@ -394,8 +394,6 @@ pub struct PopupMenu {
     fade_in: bool,
     /// Each item's bounds in the window, from the last layout, by item index.
     row_bounds: Vec<Bounds<Pixels>>,
-    /// The highlight gliding to the selected row.
-    highlight: crate::glide::RowGlide,
     /// While the pointer heads from an open submenu's row toward the submenu,
     /// the area it may cross without the submenu closing.
     grace: Option<Grace>,
@@ -464,7 +462,6 @@ impl PopupMenu {
             _subscriptions: vec![],
             fade_in: false,
             row_bounds: Vec::new(),
-            highlight: Default::default(),
             grace: None,
             pending_hover: None,
             pointer: [None, None],
@@ -1933,23 +1930,12 @@ impl Render for PopupMenu {
         let easing = motion.easing_enter.clone();
         let ring = crate::styled::popover_ring(cx);
 
-        // The highlight glides to the row the pointer moved to; the arrow keys
-        // move it at once.
-        let glide = if window.last_input_was_keyboard() {
-            std::time::Duration::ZERO
-        } else {
-            motion.duration_hover
-        };
-        let target = self.selected_index.and_then(|ix| {
+        // The highlight sits on the selected row at once, from the pointer or
+        // the keys alike.
+        let highlight = self.selected_index.and_then(|ix| {
             self.highlight_fill(ix, cx)?;
-            Some((ix, self.row_bounds(ix)?))
+            self.row_bounds(ix)
         });
-        let (highlight, gliding) =
-            self.highlight
-                .head(target, instant::Instant::now(), glide, &motion.easing_move);
-        if gliding {
-            window.request_animation_frame();
-        }
         let fill = self
             .selected_index
             .and_then(|ix| self.highlight_fill(ix, cx));

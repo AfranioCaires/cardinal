@@ -19,8 +19,8 @@ pub(crate) struct MenuItemElement {
     disabled: bool,
     danger: bool,
     selected: bool,
-    /// Whether the menu draws the highlight itself, gliding from row to row,
-    /// so the row paints no fill of its own.
+    /// Whether the menu draws the highlight itself, so the row paints no fill
+    /// of its own.
     glides: bool,
     checked: Option<bool>,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
