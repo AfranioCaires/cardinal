@@ -119,11 +119,12 @@ impl From<Option<Arc<RenderImage>>> for Decoded {
     }
 }
 
-/// Picture `pic` ready for GPUI to paint, decoded once and kept for later frames.
+/// Picture `pic` ready for GPUI to paint, decoded once and kept for later frames; with `smaller`, its halvings for
+/// [`image_for`] are made along with it.
 ///
 /// Decoding the 150 pictures of a fitted whiteboard took 114 ms of one frame on the main thread, so outside the web
 /// a picture first shown is decoded in the background, and the windows are painted again when it is ready.
-pub(crate) fn decoded(pic: &Picture, cx: &mut App) -> Decoded {
+pub(crate) fn decoded(pic: &Picture, smaller: bool, cx: &mut App) -> Decoded {
     if let Some(found) = SCREEN.with_borrow(|cache| cache.get(&pic.id()).cloned()) {
         return found.into();
     }
@@ -132,7 +133,7 @@ pub(crate) fn decoded(pic: &Picture, cx: &mut App) -> Decoded {
         HALVES.with_borrow_mut(HashMap::clear);
         COLOR.with_borrow_mut(HashMap::clear);
     }
-    decode(pic, cx)
+    decode(pic, smaller, cx)
 }
 
 /// Whether [`decoded`] would paint `pic` rather than a placeholder of it.
@@ -142,26 +143,37 @@ pub(crate) fn shown(pic: &Picture) -> bool {
 
 /// The single-threaded web build has no thread to decode on, so it decodes in place.
 #[cfg(target_family = "wasm")]
-fn decode(pic: &Picture, _cx: &mut App) -> Decoded {
+fn decode(pic: &Picture, _smaller: bool, _cx: &mut App) -> Decoded {
     let made = rgba(pic, SCREEN_MAX).map(gpui_image);
     SCREEN.with_borrow_mut(|cache| cache.insert(pic.id(), made.clone()));
     made.into()
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn decode(pic: &Picture, cx: &mut App) -> Decoded {
+fn decode(pic: &Picture, smaller: bool, cx: &mut App) -> Decoded {
     let id = pic.id();
     if !DECODING.with_borrow_mut(|decoding| decoding.insert(id)) {
         return Decoded::Pending;
     }
     let made = cx.background_executor().spawn({
         let pic = pic.clone();
-        async move { rgba(&pic, SCREEN_MAX).map(bgra) }
+        async move {
+            let img = rgba(&pic, SCREEN_MAX).map(bgra)?;
+            let levels = if smaller {
+                halvings(img.as_raw(), img.width(), img.height(), LEVELS)
+            } else {
+                Vec::new()
+            };
+            Some((img, levels))
+        }
     });
     cx.spawn(async move |cx| {
         let made = made.await;
         DECODING.with_borrow_mut(|decoding| decoding.remove(&id));
-        let image = made.map(|img| Arc::new(RenderImage::new(vec![image::Frame::new(img)])));
+        let image = made.map(|(img, levels)| {
+            keep_halvings(id, levels);
+            Arc::new(RenderImage::new(vec![image::Frame::new(img)]))
+        });
         SCREEN.with_borrow_mut(|cache| cache.insert(id, image));
         GENERATION.set(GENERATION.get() + 1);
         cx.update(|cx| cx.refresh_windows());
@@ -231,24 +243,29 @@ pub(crate) fn image_for(
         cx.spawn(async move |cx| {
             let levels = made.await;
             PENDING.with_borrow_mut(|pending| pending.remove(&id));
-            let average = levels.last().map(|(_, _, bytes)| average_bgra(bytes));
-            HALVES.with_borrow_mut(|halves| {
-                for (level, (w, h, bytes)) in levels.into_iter().enumerate() {
-                    if let Some(frame) = RgbaImage::from_raw(w, h, bytes) {
-                        let image = RenderImage::new(vec![image::Frame::new(frame)]);
-                        halves.insert((id, level + 1), Arc::new(image));
-                    }
-                }
-            });
-            if let Some(average) = average {
-                COLOR.with_borrow_mut(|colors| colors.insert(id, average));
-            }
+            keep_halvings(id, levels);
             GENERATION.set(GENERATION.get() + 1);
             cx.update(|cx| cx.refresh_windows());
         })
         .detach();
     }
     image
+}
+
+/// Keeps `levels`, the [`halvings`] of picture `id`, and its color from the last.
+fn keep_halvings(id: u64, levels: Vec<(u32, u32, Vec<u8>)>) {
+    let average = levels.last().map(|(_, _, bytes)| average_bgra(bytes));
+    HALVES.with_borrow_mut(|halves| {
+        for (level, (w, h, bytes)) in levels.into_iter().enumerate() {
+            if let Some(frame) = RgbaImage::from_raw(w, h, bytes) {
+                let image = RenderImage::new(vec![image::Frame::new(frame)]);
+                halves.insert((id, level + 1), Arc::new(image));
+            }
+        }
+    });
+    if let Some(average) = average {
+        COLOR.with_borrow_mut(|colors| colors.insert(id, average));
+    }
 }
 
 /// The level, in halvings of a picture `longer` pixels on its longer side, to paint it `side` pixels long: the
@@ -366,28 +383,43 @@ mod tests {
         let before = generation();
         assert!(!shown(&pic));
         assert!(matches!(
-            cx.update(|cx| decoded(&pic, cx)),
+            cx.update(|cx| decoded(&pic, false, cx)),
             Decoded::Pending
         ));
         assert!(
-            matches!(cx.update(|cx| decoded(&pic, cx)), Decoded::Pending),
+            matches!(cx.update(|cx| decoded(&pic, false, cx)), Decoded::Pending),
             "asked again before it is ready, it is not decoded twice"
         );
         cx.run_until_parked();
         assert!(shown(&pic));
         assert!(generation() > before, "the canvas paints it once ready");
-        let Decoded::Ready(image) = cx.update(|cx| decoded(&pic, cx)) else {
+        let Decoded::Ready(image) = cx.update(|cx| decoded(&pic, false, cx)) else {
             panic!("decoded");
         };
         assert_eq!((image.size(0).width.0, image.size(0).height.0), (3, 2));
         assert_eq!(&image.as_bytes(0).unwrap()[..4], &[0, 0, 255, 255], "BGRA");
         let broken = Picture::from_bytes("image/png", b"nope");
-        cx.update(|cx| decoded(&broken, cx));
+        cx.update(|cx| decoded(&broken, false, cx));
         cx.run_until_parked();
         assert!(matches!(
-            cx.update(|cx| decoded(&broken, cx)),
+            cx.update(|cx| decoded(&broken, false, cx)),
             Decoded::Unreadable
         ));
+    }
+
+    #[gpui::test]
+    fn a_picture_first_shown_zoomed_out_is_decoded_with_its_halvings(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let pic = Picture::from_bytes("image/png", &tiny_png());
+        cx.update(|cx| decoded(&pic, true, cx));
+        cx.run_until_parked();
+        assert!(color(&pic).is_some());
+        let Decoded::Ready(image) = cx.update(|cx| decoded(&pic, true, cx)) else {
+            panic!("decoded");
+        };
+        let half = cx.update(|cx| image_for(&pic, image, 1.0, cx));
+        assert_eq!((half.size(0).width.0, half.size(0).height.0), (1, 1));
     }
 
     #[test]

@@ -467,7 +467,7 @@ fn paint_prim(
                 window.paint_quad(picture_fill(*frame, *radius, color, view));
                 return;
             }
-            let image = match crate::render::picture::decoded(pic, cx) {
+            let image = match crate::render::picture::decoded(pic, view.zoom < 1.0, cx) {
                 crate::render::picture::Decoded::Ready(image) => image,
                 crate::render::picture::Decoded::Pending => {
                     window.paint_quad(picture_fill(*frame, *radius, *placeholder, view));
