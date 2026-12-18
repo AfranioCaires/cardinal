@@ -1,5 +1,5 @@
 //! The appearance button of the tool bar and the popover of preset cards it opens.
-use crate::theme::tokens::{SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use cardinal_core::extra::{set_style_preset, style_preset, StylePreset};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
@@ -119,7 +119,7 @@ impl Workspace {
                     let on = preset == current;
                     ui::plain_button(SharedString::from(format!("appearance-{}", preset.id())))
                         .debug_selector(move || format!("appearance-{}", preset.id()))
-                        .p(px(SPACE_6))
+                        .p(px(inset::CONTROL))
                         .rounded(ui::radius(ui::Component::ListRow))
                         .border_1()
                         .border_color(if on { tokens.accent } else { tokens.hairline })
@@ -129,7 +129,7 @@ impl Workspace {
                                 .flex()
                                 .flex_col()
                                 .items_center()
-                                .gap(px(SPACE_4))
+                                .gap(px(space::LABEL))
                                 .child(sample(&tokens, preset))
                                 .child(
                                     div()
@@ -148,11 +148,11 @@ impl Workspace {
                         })
                 });
                 div()
-                    .p(px(SPACE_8))
+                    .p(px(inset::CONTROL))
                     .w(px((SAMPLE_W + 24.0) * 3.0 + 16.0))
                     .flex()
                     .flex_wrap()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .children(cards)
             })
             .into_any_element()

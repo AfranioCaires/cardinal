@@ -1,7 +1,7 @@
 //! Document tabs: reordering by drag, moving a tab to another window and opening dropped files.
 //!
 //! Windows register in the [`Windows`] global so a tab dropped outside its window can be adopted by whichever other window is under the pointer, or torn off into a new one.
-use crate::theme::tokens::{SPACE_10, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_i18n::tr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -67,10 +67,10 @@ impl Render for TabGhost {
         let tokens = &self.tokens;
         div()
             .h(ui::height(ui::Control::Tab))
-            .px(px(SPACE_10))
+            .px(px(inset::CONTROL))
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
+            .gap(px(space::INSIDE))
             .rounded(ui::radius(ui::Component::ListRow))
             .bg(tokens.panel)
             .border_1()

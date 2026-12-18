@@ -2,7 +2,7 @@
 //! `TitleBar`, except on Windows, where the caption buttons are the system's own (see [`frame`]).
 //!
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -117,10 +117,10 @@ impl Workspace {
                 window,
                 vec![div()
                     .h_full()
-                    .px(px(SPACE_4))
+                    .px(px(inset::ICON))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(brand_mark(tokens))
                     .child(
                         div()
@@ -137,7 +137,7 @@ impl Workspace {
         let title = div()
             .flex()
             .items_center()
-            .gap(px(SPACE_10))
+            .gap(px(space::ROWS))
             .h_full()
             .flex_1()
             .w(px(0.0))
@@ -146,7 +146,7 @@ impl Workspace {
             .child(
                 ui::plain_button("brand")
                     .h(ui::height(ui::Control::Button))
-                    .px(px(SPACE_4))
+                    .px(px(inset::ICON))
                     .flex()
                     .items_center()
                     .rounded(ui::radius(ui::Component::ListRow))
@@ -167,15 +167,15 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(SPACE_6))
-            .pr(px(SPACE_12))
+            .gap(px(space::RELATED))
+            .pr(px(inset::BUTTON))
             .child(
                 ui::plain_button("palette-btn")
                     .h(ui::height(ui::Control::Bar))
-                    .px(px(SPACE_8))
+                    .px(px(inset::CONTROL))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::INSIDE))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .border_1()
                     .border_color(tokens.hairline)
@@ -325,8 +325,8 @@ impl Workspace {
             .flex()
             .items_center()
             .h(px(30.0))
-            .px(px(SPACE_2))
-            .gap(px(SPACE_2))
+            .px(px(inset::ICON))
+            .gap(px(space::TIGHT))
             .min_w(px(0.0))
             .flex_shrink(1.0)
             .rounded(ui::radius(ui::Component::ListRow))
@@ -358,11 +358,11 @@ impl Workspace {
                     .group("tab")
                     .relative()
                     .h(ui::height(ui::Control::Tab))
-                    .pl(px(SPACE_10))
-                    .pr(px(SPACE_4))
+                    .pl(px(inset::CONTROL))
+                    .pr(px(inset::ICON))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::INSIDE))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .max_w(px(220.0))
                     .min_w(px(MIN_TAB))
@@ -475,11 +475,11 @@ impl Workspace {
                 div()
                     .id("tab-home")
                     .h(ui::height(ui::Control::Tab))
-                    .pl(px(SPACE_10))
-                    .pr(px(SPACE_4))
+                    .pl(px(inset::CONTROL))
+                    .pr(px(inset::ICON))
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::INSIDE))
                     .rounded(ui::radius(ui::Component::ListRow))
                     .min_w(px(MIN_TAB))
                     .flex_none()
@@ -566,7 +566,7 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
+            .gap(px(space::TIGHT))
             .min_w(px(0.0))
             .child(strip)
             .child(
@@ -602,12 +602,12 @@ impl Workspace {
         });
         ui::plain_button("space-button")
             .h(ui::height(ui::Control::Button))
-            .pl(px(SPACE_8))
-            .pr(px(SPACE_4))
+            .pl(px(inset::CONTROL))
+            .pr(px(inset::ICON))
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(SPACE_4))
+            .gap(px(space::INSIDE))
             .rounded(ui::radius(ui::Component::ListRow))
             .occlude()
             .when(self.app_menu.is_none(), |d| {
@@ -712,7 +712,7 @@ fn frame(tokens: &Tokens, window: &Window, content: Vec<AnyElement>) -> AnyEleme
                 .flex()
                 .items_center()
                 .justify_between()
-                .pl(px(SPACE_12))
+                .pl(px(inset::PANEL))
                 .window_control_area(WindowControlArea::Drag)
                 .on_mouse_down(MouseButton::Left, |event, window, cx| {
                     if event.click_count == 2 && !window.default_prevented() {

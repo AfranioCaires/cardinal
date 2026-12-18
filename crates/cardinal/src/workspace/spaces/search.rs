@@ -12,8 +12,7 @@ use gpui_component::IndexPath;
 use std::path::Path;
 
 use crate::shell::modal::Modal;
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_8};
-use crate::theme::Tokens;
+use crate::theme::{tokens, Tokens};
 use crate::ui::{self, Component, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
@@ -130,14 +129,14 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(SPACE_12))
+                    .gap(px(tokens::space::ROWS))
                     .text_role(TextRole::Control)
                     .child(div().min_w_0().truncate().child(label.clone()))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_8))
+                            .gap(px(tokens::space::RELATED))
                             .flex_none()
                             .text_role(TextRole::Label)
                             .text_color(tokens.text_muted)
@@ -157,8 +156,8 @@ impl Workspace {
             .placeholder(tr!("workspace.space_search_placeholder"))
             .empty(move |_, _, _| {
                 div()
-                    .px(px(SPACE_10))
-                    .py(px(SPACE_8))
+                    .px(px(tokens::inset::PANEL))
+                    .py(px(tokens::inset::CONTROL))
                     .text_role(TextRole::Control)
                     .child(if reading {
                         tr!("workspace.space_search_reading")

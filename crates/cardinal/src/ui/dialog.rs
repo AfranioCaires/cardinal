@@ -13,7 +13,7 @@ use gpui_component::dialog::Dialog;
 use gpui_kit_assets::IconName;
 
 use super::{Component, Control, Kind, Region, TextRole, TextRoleExt as _};
-use crate::theme::tokens::{inset, space};
+use crate::theme::tokens::{inset, optical, space};
 use crate::theme::Tokens;
 
 /// The widths a dialog can have.
@@ -89,7 +89,6 @@ fn title_row(
     close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
     let overhang = (Control::IconButton.height() - TextRole::Title.style().line_height) / 2.0;
-    let glyph_inset = (Control::IconButton.height() - Region::Dialog.icon().px()) / 2.0;
     div()
         .flex()
         .items_center()
@@ -105,7 +104,7 @@ fn title_row(
         .child(
             super::region_icon_button(tokens, Region::Dialog, "dialog-close", IconName::X, false)
                 .my(px(-overhang))
-                .mr(px(-glyph_inset))
+                .mr(px(-optical::GLYPH_INSET))
                 .text_color(tokens.text_muted)
                 // Last in the tab order, as the kit orders its own close button: opening a dialog focuses the
                 // first control in that order, which must be the dialog's field or its first action.

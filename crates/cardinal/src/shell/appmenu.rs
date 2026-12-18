@@ -3,7 +3,7 @@
 //! [`OpenMenu`] holds the open menu and the place it was opened at. `entries.rs` lists the rows for each [`Which`].
 //! A row runs a [`crate::commands::Cmd`] after the menu has closed, so a command that opens a dialog can take focus.
 //! The kit's menu owns the keyboard: arrows move, Right opens a submenu, Left goes back, Enter picks, Escape closes.
-use crate::theme::tokens::{SPACE_16, SPACE_6, SPACE_8};
+use crate::theme::tokens::space;
 use crate::ui;
 use std::time::Duration;
 use web_time::Instant;
@@ -30,7 +30,7 @@ mod entries;
 /// The tallest a menu can be that starts `top` from the window's top edge and stays inside the window, so a long menu
 /// scrolls instead of being cut at the kit's default of half the window, or pushed up over the trigger it hangs from.
 fn fits_window(window: &Window, top: Pixels) -> Pixels {
-    (window.viewport_size().height - top - px(SPACE_16)).max(px(MENU_MIN_H))
+    (window.viewport_size().height - top - px(space::GROUPS)).max(px(MENU_MIN_H))
 }
 
 /// The least height `fits_window` gives, so a menu opened low in a small window still shows some rows.
@@ -203,12 +203,12 @@ fn kind_row(kind: DiagramKind, cmd: Cmd, workspace: WeakEntity<Workspace>) -> Po
             .flex_1()
             .items_center()
             .justify_between()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .child(
                 gpui::div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .child(
                         gpui::div()
                             .w(px(KIND_SKETCH_W))
@@ -313,14 +313,14 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
             .min_w(px(0.0))
             .items_center()
             .justify_between()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .when(danger, |row| row.text_color(theme.danger))
             .child(
                 gpui::div()
                     .flex()
                     .min_w(px(0.0))
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::INSIDE))
                     .when(workspace_row, |row| row.child(badge))
                     .when(checked && own_check && !workspace_row, |row| {
                         row.child(check())
@@ -332,7 +332,7 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(SPACE_8))
+                    .gap(px(space::RELATED))
                     .children(kbd.as_ref().map(|kbd| kbd(cx)))
                     .when(workspace_row, |row| {
                         row.child(

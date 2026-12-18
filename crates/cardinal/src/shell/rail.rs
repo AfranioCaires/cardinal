@@ -2,7 +2,7 @@
 //! setting says, or a floating bar at the bottom centre of the canvas when the view setting asks for it.
 //!
 //! The tools offered come from [`crate::tools::Tool::for_kind`], so each diagram kind gets its own set.
-use crate::theme::tokens::{SPACE_10, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, space};
 use crate::ui::{self, TextRoleExt as _};
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -81,9 +81,9 @@ impl Entry {
 /// A small heading over a group of entries in the open rail.
 fn group_heading(tokens: &Tokens, text: &'static str, first: bool) -> gpui::Div {
     div()
-        .px(px(SPACE_8))
-        .pt(px(if first { 2.0 } else { 10.0 }))
-        .pb(px(SPACE_4))
+        .px(px(inset::CONTROL))
+        .when(!first, |d| d.pt(px(space::ROWS)))
+        .pb(px(space::LABEL))
         .text_size(ui::text_size(ui::TextRole::Chip))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(tokens.text_faint)
@@ -247,8 +247,8 @@ impl Workspace {
                 .tooltip(tip),
             Look::Row => base
                 .h(ui::height(ui::Control::ListRow))
-                .px(px(SPACE_6))
-                .gap(px(SPACE_10))
+                .px(px(inset::CONTROL))
+                .gap(px(space::INSIDE))
                 .child(glyph)
                 .child(
                     div()
@@ -267,7 +267,7 @@ impl Workspace {
                     d.child(
                         div()
                             .h(px(18.0))
-                            .px(px(SPACE_4))
+                            .px(px(inset::ICON))
                             .flex()
                             .flex_none()
                             .items_center()
@@ -377,8 +377,8 @@ impl Workspace {
                 ui::plain_button("rail-project")
                     .w_full()
                     .h(ui::height(ui::Control::ListRow))
-                    .px(px(SPACE_6))
-                    .gap(px(SPACE_10))
+                    .px(px(inset::CONTROL))
+                    .gap(px(space::INSIDE))
                     .flex()
                     .flex_none()
                     .items_center()
@@ -414,7 +414,7 @@ impl Workspace {
             div()
                 .w(px(20.0))
                 .h(px(1.0))
-                .my(px(SPACE_4))
+                .my(px(space::TIGHT))
                 .flex_none()
                 .bg(tokens.hairline)
         };
@@ -428,8 +428,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .when(compact, |d| d.items_center())
-            .when(!compact, |d| d.px(px(SPACE_8)))
-            .gap(px(SPACE_2))
+            .when(!compact, |d| d.px(px(inset::CONTROL)))
+            .gap(px(space::TIGHT))
             .when(!self.paper_is_open() && !self.slides_open(), |body| {
                 body.children(self.tool_buttons(tokens, look, rule, cx))
             });
@@ -474,9 +474,9 @@ impl Workspace {
             .flex_none()
             .flex_col()
             .when(compact, |d| d.items_center())
-            .when(!compact, |d| d.px(px(SPACE_8)))
-            .pb(px(SPACE_6))
-            .mb(px(SPACE_6))
+            .when(!compact, |d| d.px(px(inset::CONTROL)))
+            .pb(px(space::RELATED))
+            .mb(px(space::RELATED))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(self.project_button(tokens, open, look, cx));
@@ -505,11 +505,13 @@ impl Workspace {
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
         let named = !self.narrow.get() && !self.paper_is_open() && !self.slides_open();
         let footer = div()
-            .pt(px(SPACE_6))
+            .pt(px(space::RELATED))
             .flex()
             .flex_none()
-            .gap(px(SPACE_2))
-            .when(!compact, |d| d.w_full().px(px(SPACE_8)).items_center())
+            .gap(px(space::TIGHT))
+            .when(!compact, |d| {
+                d.w_full().px(px(inset::CONTROL)).items_center()
+            })
             .when(compact, |d| d.flex_col().items_center())
             .child(settings)
             .when(!compact, |d| d.child(div().flex_1()))
@@ -522,8 +524,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(SPACE_8))
-            .pb(px(SPACE_10))
+            .pt(px(inset::CONTROL))
+            .pb(px(inset::CONTROL))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
@@ -542,7 +544,7 @@ impl Workspace {
             div()
                 .w(px(1.0))
                 .h(ui::height(ui::Control::Chip))
-                .mx(px(SPACE_4))
+                .mx(px(space::TIGHT))
                 .flex_none()
                 .bg(tokens.hairline)
         };
@@ -550,8 +552,8 @@ impl Workspace {
             .id("toolbar")
             .flex()
             .items_center()
-            .gap(px(SPACE_2))
-            .p(px(SPACE_4))
+            .gap(px(space::TIGHT))
+            .p(px(inset::POPOVER))
             .min_w(px(0.0))
             .rounded(ui::radius(ui::Component::Menu))
             .bg(tokens.raised)
@@ -570,9 +572,9 @@ impl Workspace {
             .children(self.tool_buttons(tokens, Look::Icon, rule, cx));
         div()
             .absolute()
-            .left(px(16.0))
-            .right(px(16.0))
-            .bottom(px(16.0))
+            .left(px(inset::OVERLAY))
+            .right(px(inset::OVERLAY))
+            .bottom(px(inset::OVERLAY))
             .flex()
             .justify_center()
             .child(bar)

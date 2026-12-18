@@ -1,5 +1,5 @@
 //! A short message over the canvas with an optional undo, for something that changed the drawing in one go.
-use crate::theme::tokens::{SPACE_10, SPACE_12, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use std::time::Duration;
 
 use cardinal_i18n::tr;
@@ -102,10 +102,10 @@ impl Workspace {
             .opacity(frame.shown)
             .flex()
             .items_center()
-            .gap(px(SPACE_10))
-            .pl(px(SPACE_12))
-            .pr(px(SPACE_6))
-            .py(px(SPACE_6))
+            .gap(px(space::RELATED))
+            .pl(px(inset::PANEL))
+            .pr(px(inset::CONTROL))
+            .py(px(inset::CONTROL))
             .rounded(ui::radius(ui::Component::Control))
             .bg(tokens.raised)
             .border_1()
@@ -146,7 +146,7 @@ impl Workspace {
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(px(48.0))
+                .bottom(px(space::REGION))
                 .flex()
                 .justify_center()
                 .child(card)

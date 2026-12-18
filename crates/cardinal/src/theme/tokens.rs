@@ -401,6 +401,9 @@ pub mod optical {
     /// Inset between a segmented track's edge and its options: the track's ring. At 4 an option would drop to 20 px
     /// in a 28 px track.
     pub const SEGMENTED_INSET: f32 = 2.0;
+    /// The room between an icon button's edge and its glyph. A row's inset minus this lines a trailing icon button's
+    /// glyph up with the row's text edge instead of the button's box.
+    pub const GLYPH_INSET: f32 = 6.0;
 }
 
 pub const SPACE_2: f32 = 2.0;

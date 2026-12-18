@@ -1,4 +1,4 @@
-use crate::theme::tokens::{SPACE_16, SPACE_2, SPACE_4, SPACE_6};
+use crate::theme::tokens::{inset, space};
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
 };
@@ -40,8 +40,8 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(SPACE_4))
-            .pt(px(SPACE_6))
+            .gap(px(space::TIGHT))
+            .pt(px(space::RELATED))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
@@ -55,9 +55,9 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(SPACE_4))
-            .pt(px(SPACE_6))
-            .px(px(SPACE_4))
+            .gap(px(space::TIGHT))
+            .pt(px(space::RELATED))
+            .px(px(inset::POPOVER))
             .bg(tokens.chrome)
             .border_r_1()
             .border_color(tokens.hairline)
@@ -65,7 +65,7 @@ fn preview(tokens: &Tokens, mode: RailMode) -> Div {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(SPACE_4))
+                    .gap(px(space::TIGHT))
                     .child(dot(i == 0))
                     .child(bar(if i % 2 == 0 { 34.0 } else { 24.0 }))
             }))
@@ -114,11 +114,11 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(SPACE_6))
+                    .gap(px(space::LABEL))
                     .child(
                         div()
                             .rounded(ui::radius(ui::Component::Control))
-                            .p(px(SPACE_2))
+                            .p(px(inset::ICON))
                             .border_2()
                             .border_color(if on {
                                 tokens.accent
@@ -151,7 +151,7 @@ impl Workspace {
             .collect();
         div()
             .flex()
-            .gap(px(SPACE_16))
+            .gap(px(space::GROUPS))
             .children(cards)
             .into_any_element()
     }

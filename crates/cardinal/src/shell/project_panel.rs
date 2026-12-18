@@ -4,7 +4,7 @@
 //! Pinned, it becomes a column beside the rail that pushes the canvas. The kit's tree owns the expansion state of
 //! its rows, so [`ProjectTree`] keeps the expanded keys and the tree is only rebuilt when what it shows changes.
 //! The width is stored in the user settings under [`WIDTH_KEY`].
-use crate::theme::tokens::{SPACE_12, SPACE_2, SPACE_4, SPACE_6, SPACE_8};
+use crate::theme::tokens::{inset, optical, space};
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -32,9 +32,9 @@ const DEFAULT_W: f32 = 264.0;
 const MIN_W: f32 = 200.0;
 const MAX_W: f32 = 420.0;
 const ROW_H: f32 = 28.0;
-const INDENT: f32 = 16.0;
-/// Gap between the open panel and the rail and window edges.
-const INSET: f32 = 8.0;
+const INDENT: f32 = space::GROUPS;
+/// The width of a row's chevron slot.
+const LEAD_W: f32 = 14.0;
 /// How long after the panel closed on an outside click a click on its own button is taken as that click.
 const REOPEN_GUARD_MS: u128 = 250;
 
@@ -441,12 +441,12 @@ impl Workspace {
         };
         let label = entry.item().label.clone();
         match row {
-            Row::Section => base.disabled(true).pl(px(SPACE_6)).child(
+            Row::Section => base.disabled(true).pl(px(inset::CONTROL)).child(
                 div()
                     .h_full()
                     .flex()
                     .items_end()
-                    .pb(px(SPACE_4))
+                    .pb(px(space::LABEL))
                     .text_size(ui::text_size(ui::TextRole::Control))
                     .text_color(tokens.text_muted)
                     .child(label),
@@ -457,15 +457,18 @@ impl Workspace {
                         workspace.update(cx, |this, cx| this.project_open_view(&model, &view, cx));
                     }
                 };
-                base.pl(px(6.0 + entry.depth() as f32 * INDENT + 20.0))
-                    .pr(px(SPACE_6))
+                base.pl(px(inset::CONTROL
+                    + entry.depth() as f32 * INDENT
+                    + LEAD_W
+                    + space::INSIDE))
+                    .pr(px(inset::CONTROL))
                     .child(
                         div()
                             .w_full()
                             .h_full()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_8))
+                            .gap(px(space::INSIDE))
                             .child(ui::icon_sized(
                                 IconName::ScanEye,
                                 tokens.text_faint,
@@ -485,7 +488,7 @@ impl Workspace {
             Row::Item { id, chip, changed } => {
                 let is_open = open == Some(&id);
                 let lead = div()
-                    .w(px(14.0))
+                    .w(px(LEAD_W))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -547,8 +550,8 @@ impl Workspace {
                             }
                         });
                     };
-                base.pl(px(6.0 + entry.depth() as f32 * INDENT))
-                    .pr(px(SPACE_4))
+                base.pl(px(inset::CONTROL + entry.depth() as f32 * INDENT))
+                    .pr(px(inset::ICON))
                     .child(
                         div()
                             .group(group.clone())
@@ -556,7 +559,7 @@ impl Workspace {
                             .h_full()
                             .flex()
                             .items_center()
-                            .gap(px(SPACE_6))
+                            .gap(px(space::INSIDE))
                             .child(lead)
                             .child(
                                 div()
@@ -623,9 +626,9 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_center()
-            .pl(px(SPACE_12))
-            .pr(px(SPACE_6))
-            .gap(px(SPACE_2))
+            .pl(px(inset::PANEL))
+            .pr(px(inset::PANEL - optical::GLYPH_INSET))
+            .gap(px(space::TIGHT))
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
@@ -670,8 +673,8 @@ impl Workspace {
                     .id("project-tree")
                     .flex_1()
                     .min_h(px(0.0))
-                    .px(px(SPACE_6))
-                    .pt(px(SPACE_4))
+                    .px(px(inset::ICON))
+                    .pt(px(space::TIGHT))
                     .child(list),
             )
             .into_any_element()
@@ -681,7 +684,7 @@ impl Workspace {
     fn project_resize_handle(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let left = self.rail_width()
             + if self.settings.project_panel == ProjectPanel::Open {
-                INSET
+                inset::OVERLAY
             } else {
                 0.0
             };
@@ -753,9 +756,9 @@ impl Workspace {
             div()
                 .id("project-overlay")
                 .absolute()
-                .top(px(INSET))
-                .bottom(px(INSET))
-                .left(px(self.rail_width() + INSET))
+                .top(px(inset::OVERLAY))
+                .bottom(px(inset::OVERLAY))
+                .left(px(self.rail_width() + inset::OVERLAY))
                 .w(px(self.project_panel_setting()))
                 .bg(tokens.panel)
                 .rounded(ui::radius(ui::Component::Menu))
