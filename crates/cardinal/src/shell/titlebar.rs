@@ -100,6 +100,17 @@ const MIN_TAB: f32 = 128.0;
 /// Width of the fade that shows the tab strip has more tabs past an edge.
 const TAB_FADE: f32 = 16.0;
 
+/// The close button at the end of a tab, the size of a chip so the cross sits close to the title.
+fn tab_close(id: impl Into<gpui::ElementId>) -> gpui_component::button::Button {
+    ui::plain_button(id)
+        .size(ui::height(ui::Control::Chip))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(ui::radius(ui::Component::Chip))
+}
+
 impl Workspace {
     /// Renders the title bar: the brand mark, the workspace, one tab per open project and the actions.
     ///
@@ -453,13 +464,7 @@ impl Workspace {
                             .child(SharedString::from(document.title())),
                     )
                     .child(
-                        ui::plain_button(SharedString::from(format!("close-{}", document.id)))
-                            .size(ui::height(ui::Control::Target))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(ui::radius(ui::Component::Chip))
+                        tab_close(SharedString::from(format!("close-{}", document.id)))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.close_tab(i, window, cx);
@@ -492,7 +497,6 @@ impl Workspace {
                     .items_center()
                     .gap(px(space::INSIDE))
                     .rounded(ui::radius(ui::Component::ListRow))
-                    .min_w(px(MIN_TAB))
                     .flex_none()
                     .occlude()
                     // The start screen's tab is the one shown, so it looks like an open document's active tab.
@@ -510,13 +514,7 @@ impl Workspace {
                             .child(tr!("shell.home_tab")),
                     )
                     .child(
-                        ui::plain_button("close-home")
-                            .size(ui::height(ui::Control::Target))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(ui::radius(ui::Component::Chip))
+                        tab_close("close-home")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.home_tab = false;

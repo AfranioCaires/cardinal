@@ -8,26 +8,17 @@ use crate::ui;
 use crate::workspace::Workspace;
 
 impl Workspace {
-    /// The foot of the start screen sidebar: the theme switch and the settings shortcut, as rows of the sidebar.
+    /// The foot of the start screen sidebar: the settings shortcut, as a row of the sidebar.
     pub(super) fn render_start_footer(
         &self,
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let (theme_icon, theme_label) = if self.theme.tokens.dark {
-            (IconName::Sun, tr!("start.theme_light"))
-        } else {
-            (IconName::Moon, tr!("start.theme_dark"))
-        };
         div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(space::TIGHT))
-            .child(
-                self.start_footer_row(tokens, "start-theme", theme_icon, theme_label)
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
-            )
             .child(
                 self.start_footer_row(
                     tokens,

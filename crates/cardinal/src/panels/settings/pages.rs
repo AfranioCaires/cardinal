@@ -21,17 +21,6 @@ use crate::workspace::Workspace;
 /// Autosave intervals offered, in seconds.
 const INTERVALS: [u32; 4] = [10, 20, 60, 300];
 
-/// How close, in turns of the color wheel, an accent may sit to the error color before it is called out.
-const ERROR_HUE_GAP: f32 = 0.085;
-
-/// True when `accent` is a saturated color within [`ERROR_HUE_GAP`] of `danger`, so a selection in it could be read
-/// as an error.
-pub(super) fn reads_like_error(accent: gpui::Rgba, danger: gpui::Rgba) -> bool {
-    let (accent, danger): (gpui::Hsla, gpui::Hsla) = (accent.into(), danger.into());
-    let gap = (accent.h - danger.h).abs();
-    accent.s > 0.4 && danger.s > 0.4 && gap.min(1.0 - gap) < ERROR_HUE_GAP
-}
-
 fn interval_label(secs: u32) -> String {
     match secs {
         s if s < 60 => tr_n!("settings.every_seconds", s),
@@ -313,42 +302,14 @@ impl Workspace {
 
         let accents = self.accent_swatches(tokens, "settings-accent", cx);
         let chosen = look.accent_def();
-        let chosen_color = gpui::rgb(if tokens.dark {
-            chosen.dark.accent
-        } else {
-            chosen.light.accent
-        });
-        let own_danger = if tokens.dark {
-            chosen.dark.danger
-        } else {
-            chosen.light.danger
-        };
-        let warns = own_danger.is_none() && reads_like_error(chosen_color, tokens.danger);
         let accent_row = stacked(
             tokens,
             tr!("settings.accent"),
             Some(SharedString::from(chosen.label())),
             div()
                 .flex()
-                .flex_col()
-                .gap(px(space::ROWS))
-                .child(div().flex().gap(px(space::RELATED)).children(accents))
-                .when(warns, |d| {
-                    d.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::TIGHT))
-                            .text_size(ui::text_size(ui::TextRole::Control))
-                            .text_color(tokens.text_muted)
-                            .child(ui::icon_sized(
-                                IconName::TriangleAlert,
-                                tokens.text_muted,
-                                ui::Region::Message,
-                            ))
-                            .child(tr!("settings.accent_warning")),
-                    )
-                })
+                .gap(px(space::RELATED))
+                .children(accents)
                 .into_any_element(),
         );
 

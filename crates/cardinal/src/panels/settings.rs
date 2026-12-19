@@ -402,13 +402,4 @@ mod tests {
         assert_eq!(saved.scale, 3);
         assert!(saved.transparent);
     }
-
-    #[test]
-    fn a_saturated_accent_near_the_error_hue_is_called_out() {
-        let danger = gpui::rgb(0xC2410C);
-        assert!(pages::reads_like_error(gpui::rgb(0xC41E3A), danger));
-        assert!(pages::reads_like_error(gpui::rgb(0xF25C05), danger));
-        assert!(!pages::reads_like_error(gpui::rgb(0x2448D8), danger));
-        assert!(!pages::reads_like_error(gpui::rgb(0x2E3440), danger));
-    }
 }
