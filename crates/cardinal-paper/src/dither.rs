@@ -330,6 +330,28 @@ fn png(width: usize, height: usize, field: &[f32]) -> Vec<u8> {
     out
 }
 
+/// `png`, one of this module's 1-bit grey pictures, drawn in `ink` and `paper` instead of black and white.
+pub(crate) fn tinted(png: &[u8], ink: (u8, u8, u8), paper: (u8, u8, u8)) -> Vec<u8> {
+    // Signature (8 bytes), then IHDR: length, type, 13 bytes of data, CRC. The colour type is byte 9 of the data.
+    const IHDR_END: usize = 8 + 4 + 4 + 13 + 4;
+    let (Some(data), Some(rest)) = (png.get(16..29), png.get(IHDR_END..)) else {
+        return png.to_vec();
+    };
+    let mut header = data.to_vec();
+    if let Some(color_type) = header.get_mut(9) {
+        *color_type = 3;
+    }
+    let mut out = vec![137, 80, 78, 71, 13, 10, 26, 10];
+    chunk(&mut out, b"IHDR", &header);
+    chunk(
+        &mut out,
+        b"PLTE",
+        &[ink.0, ink.1, ink.2, paper.0, paper.1, paper.2],
+    );
+    out.extend_from_slice(rest);
+    out
+}
+
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend((data.len() as u32).to_be_bytes());
     let start = out.len();
@@ -380,6 +402,15 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tinted_picture_keeps_its_dots_and_takes_the_palette() {
+        let gray = strip_png();
+        let tinted = tinted(&gray, (237, 237, 237), (17, 17, 17));
+        assert_eq!(tinted.get(25), Some(&3));
+        assert_eq!(tinted.get(37..41), Some(&b"PLTE"[..]));
+        assert!(tinted.ends_with(gray.get(33..).unwrap_or_default()));
+    }
 
     #[test]
     fn the_figure_is_a_one_bit_png_with_ink_and_paper() {

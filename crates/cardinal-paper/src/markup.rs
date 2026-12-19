@@ -172,7 +172,7 @@ pub fn to_typst_with_cover(
     writer.out.push('\n');
     writer.abstract_next = aesthetic.look == Look::Academic;
     if aesthetic.look == Look::Dither {
-        writer.dither(&highlight_of(paper));
+        writer.dither(&highlight_of(paper), aesthetic);
     }
     if cover {
         writer.line(&format!("#cover({})", paper.props.cover == Cover::Dark));
@@ -357,11 +357,20 @@ impl<'a> Writer<'a> {
     }
 
     /// Adds the Dither look's pictures: `text` as the cover figure and the strip that rules the headings.
-    fn dither(&mut self, text: &str) {
+    /// On a dark screen they are drawn in the aesthetic's ink and paper, which are then light on dark.
+    fn dither(&mut self, text: &str, aesthetic: &Aesthetic) {
+        let tint = |png: Vec<u8>| match (
+            aesthetic.dark,
+            crate::aesthetic::hex(&aesthetic.colors.ink),
+            crate::aesthetic::hex(&aesthetic.colors.paper),
+        ) {
+            (true, Some(ink), Some(paper)) => dither::tinted(&png, ink, paper),
+            _ => png,
+        };
         self.files
-            .push(("/dither/figure.png".into(), dither::figure_png(text)));
+            .push(("/dither/figure.png".into(), tint(dither::figure_png(text))));
         self.files
-            .push(("/dither/strip.png".into(), dither::strip_png()));
+            .push(("/dither/strip.png".into(), tint(dither::strip_png())));
     }
 
     /// The cover's logo as a Typst image, or `none`.
