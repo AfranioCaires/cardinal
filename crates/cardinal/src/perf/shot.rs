@@ -153,8 +153,10 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 76] = [
+pub const NAMES: [&str; 78] = [
     "start",
+    "onboarding",
+    "crash",
     "home-tab",
     "documents",
     "discard",
@@ -686,6 +688,40 @@ fn shots(name: &str) -> Vec<Shot> {
             ws.start.discard_open = true;
         })],
         "primary" => vec![shot("primary", |ws, _, cx| open(ws, "Conceptual", cx))],
+        "onboarding" => vec![
+            shot("onboarding-welcome", |ws, window, cx| {
+                ws.settings.onboarded = false;
+                ws.crash = None;
+                ws.open_onboarding(window, cx);
+            }),
+            shot("onboarding-look", |ws, window, cx| {
+                ws.settings.onboarded = false;
+                ws.crash = None;
+                ws.open_onboarding(window, cx);
+                ws.onboarding_go(crate::shell::onboarding::Step::Look, window, cx);
+            }),
+            shot("onboarding-start", |ws, window, cx| {
+                ws.settings.onboarded = false;
+                ws.crash = None;
+                ws.open_onboarding(window, cx);
+                ws.onboarding_go(crate::shell::onboarding::Step::Start, window, cx);
+            }),
+        ],
+        "crash" => vec![shot("crash", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+            let text = crate::crash::report_text(
+                "called `Option::unwrap()` on a `None` value",
+                Some("crates/cardinal/src/canvas/input.rs:412:38"),
+                "main",
+                "   0: std::backtrace::Backtrace::force_capture",
+            );
+            ws.crash = Some(crate::crash::Report {
+                path: std::path::PathBuf::from("crash-0.txt"),
+                summary: text.split("\n\n").next().unwrap_or_default().to_string(),
+                details: text,
+            });
+        })],
         "home-tab" => vec![shot("home-tab", |ws, window, cx| {
             open(ws, "Delivery", cx);
             start(StartTab::All, ws, window, cx);
@@ -1323,8 +1359,10 @@ fn shots(name: &str) -> Vec<Shot> {
         "doc-spec" => vec![
             shot("doc-spec", |ws, _, cx| open_spec_with_diagram(ws, cx))
                 .at(40, |ws, _, _| ws.paper_scroll_by(2600.0)),
-            shot("doc-spec-diagram", |ws, _, cx| open_spec_with_diagram(ws, cx))
-                .at(40, |ws, _, _| ws.paper_scroll_by(3550.0)),
+            shot("doc-spec-diagram", |ws, _, cx| {
+                open_spec_with_diagram(ws, cx)
+            })
+            .at(40, |ws, _, _| ws.paper_scroll_by(3550.0)),
         ],
         "peek-paper" => vec![shot("peek-paper", |ws, window, cx| {
             close_all(ws, cx);
