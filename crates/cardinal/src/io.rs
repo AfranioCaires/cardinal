@@ -567,7 +567,20 @@ pub fn open_bytes(
     let format = registry
         .detect(&bytes, &ext)
         .ok_or_else(|| anyhow!("{}", tr!("files.nothing_recoverable")))?;
-    let opened = format.read(&bytes, &name).map_err(|e| anyhow!("{e}"))?;
+    open_as(format, &bytes, &name, path, next_id)
+}
+
+/// Reads `bytes` as `format` into documents, assigning ids from `next_id`; `name` names untitled documents and `path`
+/// is where they came from, as in [`open_bytes`].
+pub fn open_as(
+    format: &dyn crate::formats::Format,
+    bytes: &[u8],
+    name: &str,
+    path: Option<&Path>,
+    next_id: &mut u64,
+) -> Result<Vec<Document>> {
+    let name = name.to_string();
+    let opened = format.read(bytes, &name).map_err(|e| anyhow!("{e}"))?;
     Ok(opened
         .into_iter()
         .map(|o| {

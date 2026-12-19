@@ -86,7 +86,7 @@ impl Workspace {
         .detach();
     }
 
-    pub(super) fn paste_text(&mut self, text: String, offset: f32, cx: &mut Context<Self>) {
+    pub(crate) fn paste_text(&mut self, text: String, offset: f32, cx: &mut Context<Self>) {
         let Some(json) = text.strip_prefix(CLIP_MARK) else {
             if cardinal_drawio::looks_like_drawio(text.as_bytes()) {
                 self.paste_drawio(&text, offset, cx);
@@ -117,6 +117,10 @@ impl Workspace {
                 return;
             }
             let Some(kind) = super::imports::sniff_schema(&text) else {
+                if let Some(format) = crate::formats::detect_pasted(&text) {
+                    self.open_pasted(format, &text, cx);
+                    return;
+                }
                 self.say(
                     crate::workspace::said!(tr!("workspace.clipboard_nothing")),
                     Tone::Info,
@@ -128,13 +132,61 @@ impl Workspace {
                 self.paste_eraser(&text, cx);
                 return;
             }
+            let blank = self.blank_active();
+            let before = self.docs.len();
             self.import_bytes(kind, tr!("workspace.pasted_name"), text.into_bytes(), cx);
+            self.fill_blank(blank, before, cx);
             return;
         };
         let Ok(elements) = serde_json::from_str::<Vec<cardinal_core::Element>>(json) else {
             return;
         };
         self.paste_elements(elements, offset, cx);
+    }
+
+    /// Opens pasted text in a file format the registry reads, such as PlantUML or a brModelo XML export.
+    fn open_pasted(
+        &mut self,
+        format: &dyn crate::formats::Format,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let blank = self.blank_active();
+        let before = self.docs.len();
+        let name = tr!("workspace.pasted_name");
+        let res = crate::io::open_as(format, text.as_bytes(), name, None, &mut self.next_id).map(
+            |mut docs| {
+                for doc in &mut docs {
+                    doc.dirty = true;
+                }
+                docs
+            },
+        );
+        self.add_opened(res, None, name, cx);
+        self.fill_blank(blank, before, cx);
+        cx.notify();
+    }
+
+    /// The active document's index when it is [blank](crate::doc::Document::is_blank), so a paste can take its place.
+    fn blank_active(&self) -> Option<usize> {
+        let i = self.active?;
+        self.docs.get(i).filter(|d| d.is_blank()).map(|_| i)
+    }
+
+    /// Puts the one document a paste just opened in the place of the blank tab it was pasted into, instead of leaving
+    /// an empty tab behind. `before` is the number of documents before the paste.
+    fn fill_blank(&mut self, blank: Option<usize>, before: usize, cx: &mut Context<Self>) {
+        let Some(i) = blank else { return };
+        if self.docs.len() != before + 1 || i + 1 >= self.docs.len() {
+            return;
+        }
+        let Some(doc) = self.docs.pop() else { return };
+        let Some(slot) = self.docs.get_mut(i) else {
+            self.docs.push(doc);
+            return;
+        };
+        *slot = doc;
+        self.activate(Some(i), cx);
     }
 
     /// Draws pasted Eraser code into the open diagram, below what is there, and offers to undo it.

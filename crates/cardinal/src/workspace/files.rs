@@ -196,7 +196,7 @@ impl Workspace {
         self.add_opened(res, None, file, cx);
     }
 
-    fn add_opened(
+    pub(crate) fn add_opened(
         &mut self,
         res: anyhow::Result<Vec<Document>>,
         path: Option<&std::path::Path>,

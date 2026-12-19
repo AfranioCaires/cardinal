@@ -148,6 +148,20 @@ pub(crate) fn open_brm3(bytes: &[u8], name: &str) -> Result<Imported, Error> {
     })
 }
 
+/// Whether `text` is a brModelo XML export: its root element, after an optional XML declaration, is `DIAGRAMA`.
+pub fn looks_like_xml(text: &str) -> bool {
+    let mut rest = text.trim_start_matches('\u{feff}').trim_start();
+    if rest.starts_with("<?xml") {
+        let Some(end) = rest.find("?>") else {
+            return false;
+        };
+        rest = rest.get(end + 2..).unwrap_or("").trim_start();
+    }
+    rest.strip_prefix("<DIAGRAMA")
+        .and_then(|after| after.chars().next())
+        .is_some_and(|c| c.is_whitespace() || c == '>' || c == '/')
+}
+
 /// Imports an XML export from `text`, which must already be decoded.
 ///
 /// Unlike [`open_brm3`], an unknown or missing `TIPO` attribute is an error, because the XML gives no other hint of the diagram kind.

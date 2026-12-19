@@ -58,3 +58,67 @@ fn an_eraser_file_opens_in_a_tab_with_the_text_panel_showing_eraser_code(cx: &mu
         assert_eq!(this.text_language(kind), TextLanguage::Eraser);
     });
 }
+
+const PLANTUML: &str =
+    "@startuml\nclass Pedido {\n  +id: int\n}\nclass Cliente\nCliente --> Pedido\n@enduml\n";
+
+#[test]
+fn pasted_text_is_read_by_the_format_its_content_shows_and_plain_text_by_none() {
+    let brmodelo = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../cardinal-brmodelo/fixtures/rich.xml"),
+    )
+    .unwrap();
+    let found = |text: &str| crate::formats::detect_pasted(text).map(|f| f.id().to_string());
+    assert_eq!(found(PLANTUML).as_deref(), Some("plantuml"));
+    assert_eq!(found(&brmodelo).as_deref(), Some("brmodelo"));
+    for text in [
+        "just a sentence about a diagram",
+        "{\"name\": \"not a diagram\"}",
+        "<p>some <b>html</b></p>",
+        "<?xml version=\"1.0\"?><note>hi</note>",
+        "",
+    ] {
+        assert_eq!(found(text), None, "{text}");
+    }
+}
+
+#[gpui::test]
+fn pasted_plantuml_takes_the_place_of_a_blank_tab(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    workspace.update(cx, |this, cx| this.open_blank(DiagramKind::Flowchart, cx));
+    workspace.update(cx, |this, cx| {
+        this.paste_text(PLANTUML.to_string(), 0.0, cx)
+    });
+    settle(cx);
+    workspace.read_with(cx, |this, _| {
+        assert_eq!(this.docs.len(), 1, "the blank tab is replaced, not kept");
+        let doc = this.doc().unwrap();
+        assert_eq!(doc.diagram.kind, DiagramKind::Class);
+        assert!(!doc.diagram.elements.is_empty());
+        assert!(doc.dirty);
+    });
+}
+
+#[gpui::test]
+fn pasted_sql_beside_a_diagram_opens_a_new_tab_and_plain_text_opens_nothing(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    workspace.update(cx, |this, cx| {
+        this.open_blank(DiagramKind::Flowchart, cx);
+        this.paste_text(FLOW.to_string(), 0.0, cx);
+    });
+    settle(cx);
+    let sql = "CREATE TABLE cliente (id INT PRIMARY KEY, nome VARCHAR(80));";
+    workspace.update(cx, |this, cx| this.paste_text(sql.to_string(), 0.0, cx));
+    settle(cx);
+    workspace.update(cx, |this, cx| {
+        this.paste_text("uma frase qualquer".to_string(), 0.0, cx)
+    });
+    settle(cx);
+    workspace.read_with(cx, |this, _| {
+        assert_eq!(this.docs.len(), 2);
+        assert_eq!(this.doc().unwrap().diagram.kind, DiagramKind::Logical);
+    });
+}

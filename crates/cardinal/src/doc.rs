@@ -342,6 +342,17 @@ impl Document {
         self.project.paper(self.active_paper.as_ref()?)
     }
 
+    /// Whether this is an untouched new document: one empty diagram, no file, no edits and no paper open.
+    pub fn is_blank(&self) -> bool {
+        self.path.is_none()
+            && self.source.is_none()
+            && self.imported.is_none()
+            && !self.dirty
+            && self.paper().is_none()
+            && self.diagram.elements.is_empty()
+            && self.models().len() == 1
+    }
+
     /// Whether item `id` differs from the version last saved.
     pub fn item_changed(&self, id: &ModelId) -> bool {
         if !self.dirty {

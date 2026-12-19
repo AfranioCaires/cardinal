@@ -32,6 +32,21 @@ pub fn registry() -> &'static Registry {
     })
 }
 
+/// The format of pasted text, judged by content alone. brModelo, which the registry tries last and which takes any
+/// file, only takes text whose root element is its `DIAGRAMA`, so a pasted sentence is never read as a diagram.
+pub fn detect_pasted(text: &str) -> Option<&'static dyn Format> {
+    let bytes = text.as_bytes();
+    registry().all().find(|f| {
+        if f.id() == BRMODELO_ID {
+            cardinal_brmodelo::looks_like_xml(text)
+        } else {
+            f.recognizes(bytes, "")
+        }
+    })
+}
+
+const BRMODELO_ID: &str = "brmodelo";
+
 fn one(project: Project) -> Result<Vec<Opened>, String> {
     Ok(vec![Opened::own(project)])
 }
@@ -398,7 +413,7 @@ struct BrModelo;
 
 impl Format for BrModelo {
     fn id(&self) -> &str {
-        "brmodelo"
+        BRMODELO_ID
     }
     fn name(&self) -> String {
         tr!("workspace.filter_brmodelo").into()
