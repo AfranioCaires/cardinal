@@ -218,17 +218,6 @@ pub fn kbd(tokens: &Tokens, keys: &str) -> Div {
     kbd_in(tokens.recessed, tokens.hairline, tokens.text_muted, keys)
 }
 
-/// The key chips on a primary button: no fill, a half-grey edge and the button's own text color.
-pub fn kbd_on_primary(tokens: &Tokens, keys: &str) -> Div {
-    let edge = Rgba {
-        r: 0.5,
-        g: 0.5,
-        b: 0.5,
-        a: 0.5,
-    };
-    kbd_in(transparent(), edge, tokens.on_primary, keys).opacity(0.8)
-}
-
 /// The key chips in the given colors, for places that read them from the kit's theme instead of the tokens. Each key
 /// is a chip of its own: a mono space inside one chip reads as a gap twice the chips' own.
 pub fn kbd_in(fill: Rgba, edge: Rgba, text: Rgba, keys: &str) -> Div {
@@ -255,15 +244,6 @@ pub fn kbd_in(fill: Rgba, edge: Rgba, text: Rgba, keys: &str) -> Div {
                 .whitespace_nowrap()
                 .child(SharedString::from(key.to_string()))
         }))
-}
-
-fn transparent() -> Rgba {
-    Rgba {
-        r: 0.0,
-        g: 0.0,
-        b: 0.0,
-        a: 0.0,
-    }
 }
 
 /// A framed key cap such as "Enter", as tall as a chip.
@@ -364,6 +344,8 @@ pub enum ButtonSize {
     Default,
     /// For the status bar, where a button is a line of text.
     Small,
+    /// For the title bar: [`Control::Bar`] tall, its label inset as a field's.
+    Bar,
 }
 
 /// The side of a [`ButtonVariant::Icon`] button at [`ButtonSize::Small`].
@@ -395,6 +377,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             .focus_visible(move |style| style.border_color(ring))
     };
     let side = px(inset::BUTTON - if edge > 0.0 { edge } else { FOCUS_RING });
+    let bar_side = px(inset::CONTROL - if edge > 0.0 { edge } else { FOCUS_RING });
     match (variant, size) {
         (ButtonVariant::Surface, _) => button.small().h_auto().flex_none(),
         (ButtonVariant::Icon, ButtonSize::Default) => button
@@ -409,6 +392,16 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             .small()
             .h(height(Control::Button))
             .px(side)
+            .text_size(text_size(TextRole::Control))
+            .max_w_full(),
+        (ButtonVariant::Icon, ButtonSize::Bar) => button
+            .with_size(icon_scale(Region::TitleBar))
+            .size(height(Control::Bar))
+            .flex_none(),
+        (_, ButtonSize::Bar) => button
+            .small()
+            .h(height(Control::Bar))
+            .px(bar_side)
             .text_size(text_size(TextRole::Control))
             .max_w_full(),
         (_, ButtonSize::Small) => button.xsmall().compact(),
@@ -443,6 +436,11 @@ pub fn button(
     control(id, kind.variant(), ButtonSize::Default).caption(label)
 }
 
+/// A text button of the title bar, as tall as the bar's other controls.
+pub fn bar_button(id: impl Into<ElementId>, label: impl Into<SharedString>, kind: Kind) -> Button {
+    control(id, kind.variant(), ButtonSize::Bar).caption(label)
+}
+
 /// A text button that, unless `enabled`, is disabled; the caller attaches `on_click` only when enabled.
 pub fn button_if(
     tokens: &Tokens,
@@ -462,6 +460,15 @@ pub fn button_with(
     content: impl FnOnce(Button) -> Button,
 ) -> Button {
     content(control(id, kind.variant(), ButtonSize::Default))
+}
+
+/// A [`button_with`] of the title bar, as tall as the bar's other controls.
+pub fn bar_button_with(
+    id: impl Into<ElementId>,
+    kind: Kind,
+    content: impl FnOnce(Button) -> Button,
+) -> Button {
+    content(control(id, kind.variant(), ButtonSize::Bar))
 }
 
 /// A square icon button, pressed when `active` (for toggled tools and panels). Callers add a
@@ -511,6 +518,11 @@ pub fn icon_button_if(
         .selected(active)
         .toggled(active)
         .disabled(!enabled)
+}
+
+/// An icon button of the title bar, as tall as the bar's other controls.
+pub fn bar_icon_button(id: impl Into<ElementId>, name: IconName) -> Button {
+    control(id, ButtonVariant::Icon, ButtonSize::Bar).icon(Icon::new(name))
 }
 
 /// A small icon button for a corner of a panel or a card, such as a close button.
@@ -647,9 +659,10 @@ pub fn radio_mark(tokens: &Tokens, on: bool) -> Div {
             .bg(tokens.text)
             .child(div().size(px(RADIO_DOT)).rounded_full().bg(tokens.panel));
     }
+    // The book draws a mark's ring in the hover border (`.ck`), not the hairline: on dark the hairline is lost.
     mark.bg(tokens.panel)
         .border_1()
-        .border_color(tokens.hairline_strong)
+        .border_color(tokens.border_hover)
 }
 
 /// Side of the radio mark, and of the surface dot left inside its 5 px ring when it is on.

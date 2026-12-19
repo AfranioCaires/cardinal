@@ -212,8 +212,10 @@ pub enum Control {
     Segmented,
     /// One option inside the segmented track.
     SegmentedItem,
-    /// A document or panel tab.
+    /// A document tab in the title bar, as tall as the bar's other controls.
     Tab,
+    /// A button or field in the title bar: 24 px, so each keeps about 5 px of the 34 px bar above and below it.
+    Bar,
     /// A row of a list or of the inspector.
     ListRow,
     MenuItem,
@@ -226,8 +228,9 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 13] = [
+    pub const ALL: [Control; 14] = [
         Control::Button,
+        Control::Bar,
         Control::IconButton,
         Control::Input,
         Control::Select,
@@ -249,11 +252,11 @@ impl Control {
             | Control::Input
             | Control::Select
             | Control::Segmented
-            | Control::Tab
             | Control::MenuItem
             | Control::Tooltip => 28.0,
             Control::SegmentedItem => 28.0 - 2.0 * optical::SEGMENTED_INSET,
             Control::ListRow | Control::RailTool => 32.0,
+            Control::Tab | Control::Bar => 24.0,
             Control::Chip => 20.0,
             Control::Target => 24.0,
         }
@@ -414,6 +417,9 @@ pub mod optical {
     pub const RING_GAP: f32 = 2.0;
     /// The drop that centres a 16 px icon on the 20 px first line of the text beside it.
     pub const ICON_ON_LINE: f32 = 2.0;
+    /// The gap between the keys of a shortcut hint written as text ("Ctrl K"): a space in the mono face is about
+    /// 7 px and reads as two hints.
+    pub const KEY_GAP: f32 = 3.0;
 }
 
 /// Width of hairlines and control borders.
@@ -624,11 +630,11 @@ mod tests {
             Control::Input,
             Control::Select,
             Control::Segmented,
-            Control::Tab,
         ];
         assert!(row
             .iter()
             .all(|control| control.height() == Control::Button.height()));
+        assert_eq!(Control::Tab.height(), Control::Bar.height());
         assert!(Control::ALL.iter().all(|control| control.height() > 0.0));
         assert!(Control::Target.height() >= 24.0);
     }

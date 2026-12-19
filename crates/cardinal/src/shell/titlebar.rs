@@ -2,7 +2,7 @@
 //! `TitleBar`, except on Windows, where the caption buttons are the system's own (see [`frame`]).
 //!
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
-use crate::theme::tokens::{inset, space};
+use crate::theme::tokens::{inset, optical, space};
 use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::tr;
@@ -18,7 +18,7 @@ use gpui_kit_assets::IconName;
 
 use crate::paper::PaperFormat;
 use crate::theme::Tokens;
-use crate::ui::{self, Kind};
+use crate::ui::{self, Kind, TextRoleExt as _};
 
 /// Paints the brand mark `h` pixels tall; the width follows from the 45-unit design height.
 pub(crate) fn brand_mark_sized(tokens: &Tokens, h: f32) -> gpui::Canvas<()> {
@@ -94,7 +94,7 @@ pub(crate) fn brand_mark(tokens: &Tokens) -> impl IntoElement {
 /// Widest the name of the workspace gets before it is cut.
 const SPACE_NAME_W: f32 = 130.0;
 /// Width of the commands field: room for its hint and the key chips, like a search field of a toolbar.
-const COMMANDS_W: f32 = 200.0;
+const COMMANDS_W: f32 = 176.0;
 /// Narrowest a tab gets when many are open, enough to read a title; past that the strip scrolls.
 const MIN_TAB: f32 = 128.0;
 /// Width of the fade that shows the tab strip has more tabs past an edge.
@@ -147,7 +147,7 @@ impl Workspace {
             .overflow_hidden()
             .child(
                 ui::plain_button("brand")
-                    .h(ui::height(ui::Control::Button))
+                    .h(ui::height(ui::Control::Bar))
                     .px(px(inset::ICON))
                     .flex()
                     .items_center()
@@ -169,28 +169,25 @@ impl Workspace {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(space::RELATED))
+            // The search field and the document's own actions are two groups.
+            .gap(px(space::GROUPS))
             .pr(px(inset::BUTTON))
             .child(
                 // Drawn as the book's search field (`.fi`), since it opens a search: the field's border, fill and
-                // type, the hint in the placeholder color, and the key chips inset from the right edge as far as
-                // they are from the top and bottom (a 20 px chip in a 28 px field).
+                // type, and the shortcut as the field's trailing mono hint (`.fi .u`) rather than key chips.
                 ui::control(
                     "palette-btn",
                     ui::ButtonVariant::Secondary,
-                    ui::ButtonSize::Default,
+                    ui::ButtonSize::Bar,
                 )
-                .h(ui::height(ui::Control::Input))
                 .w(px(COMMANDS_W))
-                .pl(px(inset::CONTROL))
-                .pr(px(inset::ICON))
+                .pr(px(inset::CONTROL))
                 .flex()
                 .items_center()
                 .gap(px(space::INSIDE))
                 .rounded(ui::radius(ui::Component::Control))
                 .border_color(tokens.hairline_strong)
                 .bg(tokens.panel)
-                .text_size(ui::text_size(ui::TextRole::Control))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(tokens.text_muted)
                 .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
@@ -206,127 +203,127 @@ impl Workspace {
                         .truncate()
                         .child(tr!("shell.commands")),
                 )
-                .child(ui::kbd(
-                    tokens,
-                    &crate::workspace::actions::hint(&crate::commands::Cmd::Palette),
-                )),
-            )
-            .when(self.docs.is_empty(), |d| {
-                d.child(
-                    ui::region_icon_button(
-                        tokens,
-                        ui::Region::TitleBar,
-                        "theme",
-                        if self.theme.tokens.dark {
-                            IconName::Sun
-                        } else {
-                            IconName::Moon
-                        },
-                        false,
-                    )
-                    .tooltip(tr!("shell.toggle_theme_tip"))
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
-                )
-            })
-            .when(editing && self.paper_is_open(), |d| {
-                let workspace = cx.entity().downgrade();
-                d.child(
-                    ui::button(
-                        tokens,
-                        "paper-export",
-                        tr!("paper.export.label"),
-                        Kind::Quiet,
-                    )
-                    .dropdown_menu(move |menu, _, _| {
-                        let formats = [
-                            (tr!("paper.export.pdf"), None),
-                            (tr!("paper.export.word"), Some(PaperFormat::Word)),
-                            (tr!("paper.export.html"), Some(PaperFormat::Html)),
-                            (tr!("paper.export.markdown"), Some(PaperFormat::Markdown)),
-                        ];
-                        formats.into_iter().fold(menu, |menu, (label, format)| {
-                            let workspace = workspace.clone();
-                            menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                                let Some(workspace) = workspace.upgrade() else {
-                                    return;
-                                };
-                                workspace.update(cx, |this, cx| match format {
-                                    Some(format) => this.export_paper(format, cx),
-                                    None => this.export_paper_pdf(window, cx),
-                                });
-                            }))
-                        })
-                    }),
-                )
                 .child(
-                    ui::button(
-                        tokens,
-                        "paper-pdf",
-                        tr!("paper.export.generate_pdf"),
-                        Kind::Primary,
-                    )
-                    .loading(self.paper_pdf_running())
-                    .on_click(cx.listener(|this, _, window, cx| this.export_paper_pdf(window, cx))),
-                )
-            })
-            .when(editing && self.slides_open(), |d| {
-                let workspace = cx.entity().downgrade();
-                d.child(
-                    ui::button(
-                        tokens,
-                        "slides-export",
-                        tr!("paper.export.label"),
-                        Kind::Quiet,
-                    )
-                    .loading(self.slides_exporting())
-                    .dropdown_menu(move |menu, _, _| {
-                        [
-                            (tr!("paper.export.pdf"), crate::slides::SlidesFormat::Pdf),
-                            (
-                                tr!("slides.export.powerpoint"),
-                                crate::slides::SlidesFormat::PowerPoint,
-                            ),
-                        ]
-                        .into_iter()
-                        .fold(menu, |menu, (label, format)| {
-                            let workspace = workspace.clone();
-                            menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                                if let Some(workspace) = workspace.upgrade() {
-                                    workspace.update(cx, |this, cx| this.export_slides(format, cx));
-                                }
-                            }))
-                        })
-                    }),
-                )
-                .child(
-                    ui::button_with(tokens, "slides-present", Kind::Primary, |button| {
-                        button.icon_caption(IconName::Play, tr!("slides.present.label"))
-                    })
-                    .on_click(cx.listener(
-                        |this, event: &gpui::ClickEvent, window, cx| {
-                            let at = gpui::point(event.position().x - px(160.0), px(38.0));
-                            this.toggle_menu_at(
-                                crate::shell::appmenu::Which::Present,
-                                at,
-                                window,
-                                cx,
-                            )
-                        },
-                    )),
-                )
-            })
-            .when_some(primary, |d, label| {
-                d.child(
-                    ui::button(tokens, "primary", label, Kind::Primary)
-                        .child(ui::kbd_on_primary(
-                            tokens,
-                            &crate::workspace::actions::hint(&crate::commands::Cmd::Primary),
-                        ))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.primary_action(window, cx)),
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(optical::KEY_GAP))
+                        .text_role(ui::TextRole::Chip)
+                        .text_color(tokens.text_muted)
+                        .children(
+                            crate::workspace::actions::hint(&crate::commands::Cmd::Palette)
+                                .split_whitespace()
+                                .map(|key| SharedString::from(key.to_string())),
                         ),
-                )
-            });
+                ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::RELATED))
+                    .when(editing && self.paper_is_open(), |d| {
+                        let workspace = cx.entity().downgrade();
+                        d.child(
+                            ui::bar_button("paper-export", tr!("paper.export.label"), Kind::Quiet)
+                                .dropdown_menu(move |menu, _, _| {
+                                    let formats = [
+                                        (tr!("paper.export.pdf"), None),
+                                        (tr!("paper.export.word"), Some(PaperFormat::Word)),
+                                        (tr!("paper.export.html"), Some(PaperFormat::Html)),
+                                        (tr!("paper.export.markdown"), Some(PaperFormat::Markdown)),
+                                    ];
+                                    formats.into_iter().fold(menu, |menu, (label, format)| {
+                                        let workspace = workspace.clone();
+                                        menu.item(PopupMenuItem::new(label).on_click(
+                                            move |_, window, cx| {
+                                                let Some(workspace) = workspace.upgrade() else {
+                                                    return;
+                                                };
+                                                workspace.update(cx, |this, cx| match format {
+                                                    Some(format) => this.export_paper(format, cx),
+                                                    None => this.export_paper_pdf(window, cx),
+                                                });
+                                            },
+                                        ))
+                                    })
+                                }),
+                        )
+                        .child(
+                            ui::bar_button(
+                                "paper-pdf",
+                                tr!("paper.export.generate_pdf"),
+                                Kind::Primary,
+                            )
+                            .loading(self.paper_pdf_running())
+                            .on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    this.export_paper_pdf(window, cx)
+                                }),
+                            ),
+                        )
+                    })
+                    .when(editing && self.slides_open(), |d| {
+                        let workspace = cx.entity().downgrade();
+                        d.child(
+                            ui::bar_button("slides-export", tr!("paper.export.label"), Kind::Quiet)
+                                .loading(self.slides_exporting())
+                                .dropdown_menu(move |menu, _, _| {
+                                    [
+                                        (tr!("paper.export.pdf"), crate::slides::SlidesFormat::Pdf),
+                                        (
+                                            tr!("slides.export.powerpoint"),
+                                            crate::slides::SlidesFormat::PowerPoint,
+                                        ),
+                                    ]
+                                    .into_iter()
+                                    .fold(
+                                        menu,
+                                        |menu, (label, format)| {
+                                            let workspace = workspace.clone();
+                                            menu.item(PopupMenuItem::new(label).on_click(
+                                                move |_, _, cx| {
+                                                    if let Some(workspace) = workspace.upgrade() {
+                                                        workspace.update(cx, |this, cx| {
+                                                            this.export_slides(format, cx)
+                                                        });
+                                                    }
+                                                },
+                                            ))
+                                        },
+                                    )
+                                }),
+                        )
+                        .child(
+                            ui::bar_button_with("slides-present", Kind::Primary, |button| {
+                                button.icon_caption(IconName::Play, tr!("slides.present.label"))
+                            })
+                            .on_click(cx.listener(
+                                |this, event: &gpui::ClickEvent, window, cx| {
+                                    let at = gpui::point(event.position().x - px(160.0), px(38.0));
+                                    this.toggle_menu_at(
+                                        crate::shell::appmenu::Which::Present,
+                                        at,
+                                        window,
+                                        cx,
+                                    )
+                                },
+                            )),
+                        )
+                    })
+                    .when_some(primary, |d, label| {
+                        d.child(
+                            ui::bar_button("primary", label, Kind::Primary)
+                                .tooltip(crate::workspace::actions::hint(
+                                    &crate::commands::Cmd::Primary,
+                                ))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.primary_action(window, cx)
+                                })),
+                        )
+                    }),
+            );
         frame(
             tokens,
             window,
@@ -341,7 +338,7 @@ impl Workspace {
             .id("tab-strip")
             .flex()
             .items_center()
-            .h(px(30.0))
+            .h(ui::height(ui::Control::Tab) + px(2.0 * crate::theme::tokens::BORDER))
             .px(px(inset::ICON))
             .gap(px(space::TIGHT))
             .min_w(px(0.0))
@@ -586,7 +583,7 @@ impl Workspace {
             .child(strip)
             .when(!home, |d| {
                 d.child(
-                    ui::icon_button(tokens, "new-tab", IconName::Plus, false)
+                    ui::bar_icon_button("new-tab", IconName::Plus)
                         .flex_none()
                         .occlude()
                         .when(self.app_menu.is_none(), |b| {
@@ -618,7 +615,7 @@ impl Workspace {
             )
         });
         ui::plain_button("space-button")
-            .h(ui::height(ui::Control::Button))
+            .h(ui::height(ui::Control::Bar))
             .pl(px(inset::CONTROL))
             .pr(px(inset::ICON))
             .flex()
