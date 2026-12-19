@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 80] = [
+pub const NAMES: [&str; 84] = [
     "start",
     "onboarding",
     "crash",
@@ -234,7 +234,15 @@ pub const NAMES: [&str; 80] = [
     "peek-paper",
     "doc-print",
     "copy-image",
+    "paste-plantuml",
+    "paste-brmodelo",
+    "paste-sql",
+    "paste-mermaid",
 ];
+
+const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
+const PASTE_SQL: &str = "CREATE TABLE cliente (id INT PRIMARY KEY, nome VARCHAR(80));\nCREATE TABLE pedido (id INT PRIMARY KEY, cliente_id INT REFERENCES cliente(id), feito_em DATE);\n";
+const PASTE_MERMAID: &str = "flowchart TD\n  A[Pedido recebido] --> B{Pago?}\n  B -->|sim| C[Separar]\n  B -->|nao| D[Cancelar]\n";
 
 /// Writes what "copy as image" left on the clipboard to `CARDINAL_SHOT_OUT`: the PNG as `name-clipboard-theme.png`
 /// and the SVG, if the platform reads one back, beside it.
@@ -791,6 +799,21 @@ fn shots(name: &str) -> Vec<Shot> {
             ws.recovered = ws.recovered.max(29);
             ws.start.discard_open = true;
         })],
+        "paste-plantuml" | "paste-brmodelo" | "paste-sql" | "paste-mermaid" => {
+            let text = match name {
+                "paste-plantuml" => PASTE_PLANTUML,
+                "paste-brmodelo" => {
+                    include_str!("../../../cardinal-brmodelo/fixtures/rich.xml")
+                }
+                "paste-sql" => PASTE_SQL,
+                _ => PASTE_MERMAID,
+            };
+            vec![shot(name, move |ws, _, cx| {
+                close_all(ws, cx);
+                ws.open_blank(cardinal_core::DiagramKind::Flowchart, cx);
+                ws.paste_text(text.to_string(), 0.0, cx);
+            })]
+        }
         "primary" => vec![shot("primary", |ws, _, cx| open(ws, "Conceptual", cx))],
         "onboarding" => vec![
             shot("onboarding-welcome", |ws, window, cx| {
