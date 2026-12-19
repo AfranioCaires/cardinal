@@ -475,6 +475,8 @@ struct Job {
     paper: ModelId,
     session: Option<Session>,
     svgs: DiagramSvgCache,
+    /// Whether the pages are drawn for the dark theme.
+    dark: bool,
 }
 
 /// Writes the markup of the job's paper and compiles it, in the job's session when it has one, then draws only the
@@ -490,7 +492,7 @@ fn lay_out(
     wanted: &Weak<()>,
 ) -> Option<Laid> {
     let paper = job.project.paper(&job.paper)?;
-    let markup = super::markup_cached(paper, &job.project, &job.svgs)?;
+    let markup = super::markup_cached(paper, &job.project, &job.svgs, job.dark)?;
     let margins = aesthetic_margins(paper);
     if wanted.strong_count() == 0 {
         return None;
@@ -604,6 +606,7 @@ impl Workspace {
     /// a layout of the same paper is being made the next one waits for it, then lays out the latest revision. A state
     /// laid out before is taken from the layout cache instead of Typst; only its visible page may need drawing.
     pub(crate) fn paper_relayout(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.paper_follow_theme(cx);
         let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
         let scale_bits = (scale * 100.0) as u32;
         let Some(doc) = self.doc() else { return };
@@ -653,7 +656,9 @@ impl Workspace {
             paper: paper.clone(),
             session,
             svgs: self.paper.diagram_svgs.clone(),
+            dark: self.paper.dark,
         };
+        let dark = self.paper.dark;
         let mut reuse: HashMap<u64, Arc<RenderImage>> = self
             .paper
             .image_cache
@@ -680,6 +685,10 @@ impl Workspace {
                 .await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
+                // Laid out in the tone the theme had before it flipped; the flip already asked for a new layout.
+                if this.paper.dark != dark {
+                    return;
+                }
                 this.paper.pending.landed = true;
                 let Some(mut laid) = laid else {
                     cx.notify();
@@ -805,6 +814,43 @@ impl Workspace {
             _task: Some(task),
             _wanted: None,
         };
+    }
+
+    /// Once the theme flips between light and dark, forgets the pages, the template covers and the thumbnails drawn
+    /// in the other tone, so the open paper and every preview are drawn again in the new one.
+    pub(crate) fn paper_follow_theme(&mut self, cx: &mut Context<Self>) {
+        let dark = self.tokens().dark;
+        if self.paper.dark == dark {
+            return;
+        }
+        self.paper.dark = dark;
+        self.paper.pending = Pending::default();
+        self.paper.drawing = Drawing::default();
+        self.paper.sessions = Sessions::default();
+        self.paper.layout_cache.clear();
+        // A fresh cache rather than a cleared one: a layout still running keeps the old one and cannot write
+        // pictures of the old tone into the new.
+        self.paper.diagram_svgs = DiagramSvgCache::default();
+        self.paper.covers = Covers::default();
+        let mut images: Vec<_> = self
+            .paper
+            .layout
+            .take()
+            .into_iter()
+            .flat_map(|layout| layout.pages)
+            .filter_map(|page| page.image)
+            .collect();
+        for cached in self.paper.image_cache.take_all() {
+            if !images.iter().any(|existing| existing.id == cached.id) {
+                images.push(cached);
+            }
+        }
+        cx.defer(move |cx| {
+            for image in images {
+                cx.drop_image(image, None);
+            }
+        });
+        cx.notify();
     }
 
     /// Frees the pages and Typst's memoized results once no paper is shown, so only a visible paper holds them; the
@@ -1024,6 +1070,8 @@ impl Workspace {
 
     /// Draws a cover in each bundled aesthetic once, for the aesthetic picker.
     pub(crate) fn paper_aesthetic_covers(&mut self, cx: &mut Context<Self>) {
+        self.paper_follow_theme(cx);
+        let dark = self.paper.dark;
         if self.paper.covers.aesthetics_started {
             return;
         }
@@ -1038,7 +1086,10 @@ impl Workspace {
                 let project = cardinal_core::project::Project::new(sample.name.clone());
                 let mut paper = sample.clone();
                 paper.props.aesthetic = slug.to_string();
-                Some((slug.to_string(), super::markup(&paper, &project)?))
+                Some((
+                    slug.to_string(),
+                    super::markup_on_screen(&paper, &project, dark)?,
+                ))
             })
             .collect();
         let task = cx.spawn(async move |this, cx| {
@@ -1068,6 +1119,8 @@ impl Workspace {
     // Each template's layout is forgotten once its page is drawn: keeping them all held 131 MB (see `paper_cover`).
     // The pages themselves take about 0.5 MB each at the cover scale.
     pub(crate) fn paper_thumbs(&mut self, cx: &mut Context<Self>) {
+        self.paper_follow_theme(cx);
+        let dark = self.paper.dark;
         let language = cardinal_i18n::language().to_string();
         if self.paper.covers.thumbs_language.as_ref() == Some(&language) {
             return;
@@ -1081,7 +1134,10 @@ impl Workspace {
             .filter_map(|template| {
                 let project = cardinal_core::project::Project::new(template.name.clone());
                 let paper = template.paper(ModelId("m1".into()), template.name.clone());
-                Some((template.slug, super::markup(&paper, &project)?))
+                Some((
+                    template.slug,
+                    super::markup_on_screen(&paper, &project, dark)?,
+                ))
             })
             .collect();
         let task = cx.spawn(async move |this, cx| {
@@ -1113,6 +1169,8 @@ impl Workspace {
     // Drawing every template when the start screen opened kept the idle heap at 131 MB instead of 19 MB, for previews
     // seen one at a time. One template takes 140-190 ms, inside the 600 ms between the hover and its preview.
     pub(crate) fn paper_cover(&mut self, slug: &str, cx: &mut Context<Self>) {
+        self.paper_follow_theme(cx);
+        let dark = self.paper.dark;
         if slug == super::BLANK_TEMPLATE {
             return;
         }
@@ -1131,7 +1189,7 @@ impl Workspace {
         };
         let project = cardinal_core::project::Project::new(template.name.clone());
         let paper = template.paper(ModelId("m1".into()), template.name.clone());
-        let Some(markup) = super::markup(&paper, &project) else {
+        let Some(markup) = super::markup_on_screen(&paper, &project, dark) else {
             return;
         };
         self.paper.covers.drawing = Some(key.clone());

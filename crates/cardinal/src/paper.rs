@@ -129,6 +129,8 @@ pub struct PaperState {
     pub(crate) file_input: Entity<InputState>,
     /// Covers of the templates on the start screen, drawn once.
     pub(crate) covers: layout::Covers,
+    /// Whether the pages and previews were drawn for the dark theme.
+    pub(crate) dark: bool,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -221,6 +223,7 @@ impl PaperState {
             pdf_dialog: None,
             file_input,
             covers: Default::default(),
+            dark: false,
             _subs: subs,
         }
     }
@@ -338,18 +341,35 @@ pub(crate) fn has_cover(paper: &Paper) -> bool {
     paper.props.template != BLANK_TEMPLATE
 }
 
-/// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`.
+/// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`, as it prints: on light
+/// paper whatever the theme.
+#[cfg(test)]
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
-    markup_cached(paper, project, &layout::DiagramSvgCache::default())
+    markup_cached(paper, project, &layout::DiagramSvgCache::default(), false)
 }
 
-/// Like [`markup`], reusing and updating cached diagram SVGs in `svgs`.
+/// The markup of `paper` as the screen shows it: on a dark sheet with the diagrams in the dark palette when `dark`.
+pub(crate) fn markup_on_screen(
+    paper: &Paper,
+    project: &Project,
+    dark: bool,
+) -> Option<cardinal_paper::Markup> {
+    markup_cached(paper, project, &layout::DiagramSvgCache::default(), dark)
+}
+
+/// Like [`markup_on_screen`], reusing and updating cached diagram SVGs in `svgs`, which must all be of the same tone.
 pub(crate) fn markup_cached(
     paper: &Paper,
     project: &Project,
     svgs: &layout::DiagramSvgCache,
+    dark: bool,
 ) -> Option<cardinal_paper::Markup> {
     let aesthetic = aesthetic_of(paper)?;
+    let aesthetic = if dark {
+        aesthetic.on_dark(DARK_SHEET)
+    } else {
+        aesthetic
+    };
     let labels = labels(paper);
     let cover = has_cover(paper);
     let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
@@ -357,7 +377,7 @@ pub(crate) fn markup_cached(
         if let Some(hit) = svgs.get(model, diagram, *crop) {
             return Some(hit);
         }
-        let bytes = diagram_svg(project, model, crop)?;
+        let bytes = diagram_svg_in(project, model, crop, dark)?;
         svgs.insert(model.clone(), diagram.clone(), *crop, bytes.clone());
         Some(bytes)
     };
@@ -366,18 +386,46 @@ pub(crate) fn markup_cached(
     ))
 }
 
-/// The SVG of the part `crop` of model `model` of `project` as a paper draws it.
+/// The color behind a page while its picture is drawn, and around a preview of one: the sheet the page itself is
+/// drawn on, white or [`DARK_SHEET`].
+pub(crate) fn sheet(tokens: &crate::theme::Tokens) -> gpui::Rgba {
+    if tokens.dark {
+        tokens.panel
+    } else {
+        gpui::white().into()
+    }
+}
+
+/// The sheet a document is drawn on in the dark theme: the dark theme's panel, one step below the desk around it.
+pub(crate) const DARK_SHEET: &str = "#111111";
+
+/// The SVG of the part `crop` of model `model` of `project` as a printed paper draws it.
 pub(crate) fn diagram_svg(
     project: &Project,
     model: &ModelId,
     crop: &DiagramCrop,
+) -> Option<Vec<u8>> {
+    diagram_svg_in(project, model, crop, false)
+}
+
+/// [`diagram_svg`], in the dark palette when `dark`.
+fn diagram_svg_in(
+    project: &Project,
+    model: &ModelId,
+    crop: &DiagramCrop,
+    dark: bool,
 ) -> Option<Vec<u8>> {
     let diagram = &project.model(model)?.diagram;
     let area = match crop {
         DiagramCrop::Whole => None,
         DiagramCrop::Area(area) => Some(*area),
     };
-    Some(crate::render::export::svg_area(diagram, area).into_bytes())
+    let tokens = if dark {
+        crate::theme::Tokens::dark()
+    } else {
+        crate::theme::Tokens::light()
+    };
+    Some(crate::render::export::svg_area_in(diagram, area, &tokens).into_bytes())
 }
 
 /// The PNG of the part `crop` of model `model` of `project`, for formats that cannot embed SVG.
@@ -729,10 +777,8 @@ impl Workspace {
                 .flex_none()
                 .w(px(page.w * scale))
                 .h(px(page.h * scale))
-                .bg(gpui::white())
-                .when(!tokens.dark, |sheet| {
-                    sheet.shadow(vec![ring(tokens.hairline_strong, 0.67)])
-                })
+                .bg(sheet(tokens))
+                .shadow(vec![ring(tokens.hairline_strong, 0.67)])
                 .when(dim_after.is_some_and(|after| index > after), |sheet| {
                     sheet.opacity(0.35)
                 })

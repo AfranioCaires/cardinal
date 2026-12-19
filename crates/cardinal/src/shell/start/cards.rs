@@ -245,7 +245,7 @@ impl Workspace {
                         .aspect_ratio(210.0 / 297.0)
                         .rounded(ui::radius(ui::Component::Chip))
                         .overflow_hidden()
-                        .bg(gpui::white())
+                        .bg(crate::paper::sheet(tokens))
                         .border_1(),
                     tokens,
                     parts::CARD,

@@ -1297,3 +1297,59 @@ fn a_typed_letter_is_drawn_on_its_line_before_typst_lays_it_out(cx: &mut TestApp
         assert_eq!(this.current_layout().unwrap().rev, this.doc().unwrap().rev);
     });
 }
+
+#[test]
+fn a_document_on_a_dark_screen_takes_the_dark_sheet_and_still_prints_on_white() {
+    use crate::theme::Tokens;
+    let panel = Tokens::dark().panel;
+    let byte = |channel: f32| (channel * 255.0).round() as u8;
+    assert_eq!(
+        super::DARK_SHEET,
+        format!(
+            "#{:02x}{:02x}{:02x}",
+            byte(panel.r),
+            byte(panel.g),
+            byte(panel.b)
+        ),
+        "the dark sheet is the dark theme's panel"
+    );
+    let mut paper = Paper::new(ModelId("m1".into()), "Notes");
+    edit::insert_block(&mut paper, None, BlockKind::paragraph("Texto"));
+    let mut project = Project::new("Notes");
+    project.papers.push(paper.clone());
+    let sheet = |source: &str| {
+        source
+            .lines()
+            .find(|line| line.starts_with("#let paper = "))
+            .map(str::to_string)
+    };
+    let printed = super::markup(&paper, &project).unwrap();
+    let light = super::markup_on_screen(&paper, &project, false).unwrap();
+    let dark = super::markup_on_screen(&paper, &project, true).unwrap();
+    assert_eq!(
+        sheet(&printed.source).as_deref(),
+        Some("#let paper = rgb(255, 255, 255)")
+    );
+    assert_eq!(sheet(&light.source), sheet(&printed.source));
+    assert_eq!(
+        sheet(&dark.source).as_deref(),
+        Some("#let paper = rgb(17, 17, 17)")
+    );
+}
+
+#[test]
+fn a_diagram_in_a_dark_document_is_drawn_in_the_dark_palette() {
+    let mut diagram = Diagram::new(DiagramKind::Conceptual, "Loja");
+    diagram.add(
+        cardinal_core::ElementKind::Entity,
+        cardinal_core::Rect::new(0.0, 0.0, 120.0, 50.0),
+        "Cliente",
+    );
+    let mut project = Project::new("Notes");
+    let model = project.add_model(diagram);
+    let crop = DiagramCrop::Whole;
+    let light = super::diagram_svg_in(&project, &model, &crop, false).unwrap();
+    let dark = super::diagram_svg_in(&project, &model, &crop, true).unwrap();
+    assert_eq!(super::diagram_svg(&project, &model, &crop).unwrap(), light);
+    assert_ne!(light, dark);
+}

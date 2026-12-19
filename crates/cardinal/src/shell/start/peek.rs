@@ -384,7 +384,7 @@ impl Workspace {
                         .w_full()
                         .aspect_ratio(210.0 / 297.0)
                         .overflow_hidden()
-                        .bg(gpui::white())
+                        .bg(crate::paper::sheet(tokens))
                         .border_1()
                         .border_color(tokens.hairline_strong)
                         .children(image.map(|image| {

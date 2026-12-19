@@ -112,7 +112,12 @@ fn svg_doc(diagram: &Diagram, transparent: bool, content: &str, metadata: &str) 
 /// The SVG of `area` of `diagram`, in diagram units, see-through: what a slide that crops the diagram shows. Parts
 /// outside the area are cut off. Without an area it is the whole diagram.
 pub fn svg_area(diagram: &Diagram, area: Option<Rect>) -> String {
-    svg_framed(diagram, &Tokens::light(), None, "", "", area)
+    svg_area_in(diagram, area, &Tokens::light())
+}
+
+/// [`svg_area`] drawn in the colors of `tokens`, over no background.
+pub(crate) fn svg_area_in(diagram: &Diagram, area: Option<Rect>, tokens: &Tokens) -> String {
+    svg_framed(diagram, tokens, None, "", "", area)
 }
 
 /// [`svg_area`] rasterized at `scale` pixels per diagram unit, as PNG bytes.
