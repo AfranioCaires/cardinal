@@ -219,7 +219,7 @@ impl Workspace {
             .px(px(inset::PANEL))
             .pb(px(space::GROUPS))
             .pt(px(inset::PANEL))
-            .children(crumb)
+            .children(crumb.map(|crumb| div().flex().child(crumb)))
             .child(
                 div()
                     .pt(px(space::LABEL))

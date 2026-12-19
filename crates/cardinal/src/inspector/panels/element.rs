@@ -101,13 +101,11 @@ impl Workspace {
             out.extend(self.section_attributes(tokens, diagram, element, cx));
         }
         if element.kind.is_entity() {
-            out.push(
-                ui::section_label(tokens, tr!("inspector.hidden_attributes")).into_any_element(),
-            );
+            out.push(div().pt(px(space::ROWS)).into_any_element());
             out.push(row(
                 tokens,
-                tr!("inspector.hidden_hint"),
-                self.area(Area::Hidden, tr!("inspector.hidden_hint")),
+                tr!("inspector.hidden_attributes"),
+                self.area(Area::Hidden, tr!("inspector.hidden_attributes")),
             ));
         }
         let editing_field = matches!(element.kind, ElementKind::Table(_)) && doc.field.is_some();

@@ -203,7 +203,7 @@ impl Workspace {
                 ui::section_label(tokens, &tr!("inspector.attributes_n", n = attrs.len()))
                     .into_any_element(),
             ];
-        let (accent, muted_c) = (tokens.accent, tokens.text_muted);
+        let (ink, muted_c) = (tokens.text, tokens.text_muted);
         for (i, (aid, name, ident)) in attrs.into_iter().enumerate() {
             let dot = ui::plain_button(SharedString::from(format!("attr-dot-{i}")))
                 .size(ui::height(ui::Control::Target))
@@ -215,8 +215,8 @@ impl Workspace {
                         .size(px(9.0))
                         .rounded_full()
                         .border_1()
-                        .border_color(if ident { accent } else { muted_c })
-                        .when(ident, |s| s.bg(accent)),
+                        .border_color(if ident { ink } else { muted_c })
+                        .when(ident, |s| s.bg(ink)),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_doc(tr!("inspector.identifier"), cx, |diagram| {
