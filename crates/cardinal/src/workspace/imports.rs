@@ -251,6 +251,40 @@ pub(crate) fn sniff_dialect(text: &str) -> SqlDialect {
         .map_or(SqlDialect::Generic, |(d, _)| *d)
 }
 
+/// What an import's status line counts: the tables of a logical or document model, the entities of a conceptual one,
+/// and the shapes of anything else, or of a data model that came in without any of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ImportedNoun {
+    Tables,
+    Entities,
+    Elements,
+}
+
+impl ImportedNoun {
+    fn count(diagram: &cardinal_core::Diagram) -> (ImportedNoun, usize) {
+        let counted = |keep: fn(&cardinal_core::ElementKind) -> bool| {
+            diagram.elements.iter().filter(|e| keep(&e.kind)).count()
+        };
+        let own = match diagram.kind {
+            DiagramKind::Logical | DiagramKind::Document => Some((
+                ImportedNoun::Tables,
+                counted(|k| matches!(k, cardinal_core::ElementKind::Table(_))),
+            )),
+            DiagramKind::Conceptual => Some((
+                ImportedNoun::Entities,
+                counted(cardinal_core::ElementKind::is_entity),
+            )),
+            _ => None,
+        };
+        own.filter(|(_, n)| *n > 0).unwrap_or_else(|| {
+            (
+                ImportedNoun::Elements,
+                counted(|k| k.is_box() && !matches!(k, cardinal_core::ElementKind::Attribute(_))),
+            )
+        })
+    }
+}
+
 impl Workspace {
     /// Asks for a file of `kind` and imports it.
     pub fn import_dialog(&mut self, kind: ImportKind, cx: &mut Context<Self>) {
@@ -553,29 +587,23 @@ impl Workspace {
                 list = warnings.join("\n- ")
             );
         }
-        let logical = matches!(diagram.kind, DiagramKind::Logical | DiagramKind::Document);
-        let tables = diagram
-            .elements
-            .iter()
-            .filter(|e| e.table().is_some() || matches!(e.kind, cardinal_core::ElementKind::Entity))
-            .count();
+        let (noun, n) = ImportedNoun::count(&diagram);
         let id = self.new_doc_id();
         let mut doc = Document::new(id, diagram);
         doc.needs_fit = true;
         doc.dirty = true;
         self.add_doc(doc, cx);
         let w = warnings.len();
+        let line = match (noun, w) {
+            (ImportedNoun::Tables, 0) => tr_n!("workspace.imported_tables", n),
+            (ImportedNoun::Entities, 0) => tr_n!("workspace.imported_entities", n),
+            (ImportedNoun::Elements, 0) => tr_n!("workspace.imported_elements", n),
+            (ImportedNoun::Tables, _) => tr_n!("workspace.imported_tables_warn", n),
+            (ImportedNoun::Entities, _) => tr_n!("workspace.imported_entities_warn", n),
+            (ImportedNoun::Elements, _) => tr_n!("workspace.imported_elements_warn", n),
+        };
         self.say(
-            match w {
-                0 if logical => tr_n!("workspace.imported_tables", tables),
-                0 => tr_n!("workspace.imported_entities", tables),
-                _ if logical => {
-                    tr_n!("workspace.imported_tables_warn", tables).replace("{w}", &w.to_string())
-                }
-                _ => {
-                    tr_n!("workspace.imported_entities_warn", tables).replace("{w}", &w.to_string())
-                }
-            },
+            line.replace("{w}", &w.to_string()),
             if w == 0 { Tone::Ok } else { Tone::Info },
         );
     }
@@ -677,5 +705,29 @@ Server > Data
         assert_eq!(imported.diagram.kind, DiagramKind::SystemDesign);
         assert!(imported.warnings.is_empty());
         assert_eq!(kind_of("checkout.eraser"), Some(ImportKind::Eraser));
+    }
+
+    #[test]
+    fn an_import_is_counted_in_a_noun_its_diagram_has() {
+        let flowchart = cardinal_interop::parse_mermaid(
+            "flowchart LR\n  A[Order] --> B[Pack]\n  B --> C[Ship]\n",
+        )
+        .unwrap();
+        let (noun, n) = ImportedNoun::count(&flowchart);
+        assert!(matches!(noun, ImportedNoun::Elements));
+        assert_eq!(n, 3);
+
+        let empty = cardinal_core::Diagram::new(DiagramKind::Conceptual, "x");
+        assert!(matches!(
+            ImportedNoun::count(&empty),
+            (ImportedNoun::Elements, 0)
+        ));
+
+        let tables =
+            cardinal_interop::parse_mermaid("erDiagram\n  CUSTOMER ||--o{ ORDER : places\n")
+                .unwrap();
+        let (noun, n) = ImportedNoun::count(&tables);
+        assert!(!matches!(noun, ImportedNoun::Elements));
+        assert_eq!(n, 2);
     }
 }
