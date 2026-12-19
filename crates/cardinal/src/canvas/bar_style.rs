@@ -143,7 +143,7 @@ fn options(
         .min_w(px(34.0))
         .px(px(inset::CONTROL))
         .border_1()
-        .border_color([tokens.hairline_strong, tokens.accent][(on == Some(i)) as usize])
+        .border_color([tokens.hairline_strong, tokens.text][(on == Some(i)) as usize])
         .on_click(cx.listener(move |this, _, _, cx| pick(this, i, cx)))
         .child(face)
     });

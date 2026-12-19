@@ -63,16 +63,12 @@ impl Workspace {
                 .rounded(ui::radius(ui::Component::ListRow))
                 .border_1()
                 .border_color(if on {
-                    tokens.accent
+                    tokens.text
                 } else {
                     tokens.hairline_strong
                 })
                 .text_size(ui::text_size(ui::TextRole::Control))
-                .text_color(if on {
-                    tokens.accent_text
-                } else {
-                    tokens.text_muted
-                })
+                .text_color(if on { tokens.text } else { tokens.text_muted })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(compare) = &mut this.compare {
                         compare.dialect = d;

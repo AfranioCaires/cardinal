@@ -583,11 +583,11 @@ impl Workspace {
                 .child(spread(
                     div()
                         .text_size(ui::text_size(ui::TextRole::Body))
-                        .text_color(if on { tokens.accent_text } else { tokens.text })
+                        .text_color(tokens.text)
                         .child(kind.label()),
                     div()
                         .text_size(ui::text_size(ui::TextRole::Chip))
-                        .text_color(tokens.accent_text)
+                        .text_color(tokens.text_muted)
                         .child(if on { "↵" } else { "" }),
                 ))
                 .into_any_element()

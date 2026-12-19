@@ -186,9 +186,9 @@ impl Workspace {
                 .items_center()
                 .rounded(ui::radius(ui::Component::Chip))
                 .border_1()
-                .border_color([tokens.hairline_strong, tokens.accent][on as usize])
+                .border_color([tokens.hairline_strong, tokens.text][on as usize])
                 .text_size(ui::text_size(ui::TextRole::Label))
-                .text_color([tokens.text_muted, tokens.accent_text][on as usize])
+                .text_color([tokens.text_muted, tokens.text][on as usize])
                 .child(task_label(k))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.edit_one(tr!("inspector.bpmn.task"), cx, |diagram, id| {

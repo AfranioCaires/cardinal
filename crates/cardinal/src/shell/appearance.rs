@@ -122,7 +122,7 @@ impl Workspace {
                         .p(px(inset::CONTROL))
                         .rounded(ui::radius(ui::Component::ListRow))
                         .border_1()
-                        .border_color(if on { tokens.accent } else { tokens.hairline })
+                        .border_color(if on { tokens.text } else { tokens.hairline })
                         .accessibility_label(name(preset))
                         .child(
                             div()

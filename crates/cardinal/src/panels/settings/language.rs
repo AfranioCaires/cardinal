@@ -103,7 +103,7 @@ impl Workspace {
                     div()
                         .text_size(ui::text_size(ui::TextRole::Body))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(if on { tokens.accent_text } else { tokens.text })
+                        .text_color(tokens.text)
                         .child(own),
                 )
                 .when(label != own, |d| {
