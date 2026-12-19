@@ -12,6 +12,8 @@ use cardinal_i18n::tr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
+#[cfg(not(target_family = "wasm"))]
+use cardinal_core::atomic;
 use cardinal_core::format;
 use cardinal_core::model::Diagram;
 use cardinal_core::project::Project;
@@ -28,12 +30,7 @@ use crate::store;
 pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
     #[cfg(not(target_family = "wasm"))]
     {
-        std::fs::write(path, bytes).map_err(|e| {
-            anyhow!(
-                "{}",
-                tr!("files.write_failed", path = path.display(), error = e)
-            )
-        })
+        atomic::write_atomic(path, bytes).map_err(|e| write_error(path, &e))
     }
     #[cfg(target_family = "wasm")]
     {
@@ -644,12 +641,9 @@ fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
     #[cfg(not(target_family = "wasm"))]
     {
         let guard = guarded.then_some(&doc.disk);
-        let written = replace_file(path, &text, guard, || {}).map_err(|e| {
-            anyhow!(
-                "{}",
-                tr!("files.write_failed", path = path.display(), error = e)
-            )
-        })?;
+        let backups = backups_dir();
+        let written = replace_file(path, &text, guard, backups.as_deref(), || {})
+            .map_err(|e| write_error(path, &e))?;
         let Replaced::Done(own_stamp) = written else {
             return Ok(false);
         };
@@ -682,6 +676,8 @@ pub struct SaveJob {
     /// The diagram to write when the project has no model for the active one.
     orphan: Option<Diagram>,
     guard: Option<cardinal_core::disk::DiskWatch>,
+    /// Where to keep the version this write replaces, resolved on the UI thread where tests point the store.
+    backups: Option<PathBuf>,
 }
 
 /// The outcome of a [`SaveJob`], to be applied to the document it came from.
@@ -714,6 +710,7 @@ impl SaveJob {
             active_model: doc.active_model.clone(),
             orphan,
             guard: guarded.then(|| doc.disk.clone()),
+            backups: backups_dir(),
         }
     }
 
@@ -738,12 +735,14 @@ impl SaveJob {
             .or(self.orphan.as_ref())
             .ok_or_else(|| anyhow!("{}", tr!("files.nothing_recoverable")))?;
         let text = encode(&self.project, diagram, &extension_of(&self.path))?;
-        replace_file(&self.path, &text, self.guard.as_ref(), || {}).map_err(|e| {
-            anyhow!(
-                "{}",
-                tr!("files.write_failed", path = self.path.display(), error = e)
-            )
-        })
+        replace_file(
+            &self.path,
+            &text,
+            self.guard.as_ref(),
+            self.backups.as_deref(),
+            || {},
+        )
+        .map_err(|e| write_error(&self.path, &e))
     }
 }
 
@@ -775,30 +774,89 @@ pub enum Replaced {
     Skipped,
 }
 
-/// Writes `bytes` to a temporary sibling of `path` and renames it over `path`.
+/// Writes `bytes` to a synced temporary sibling of `path` and renames it over `path` ([`atomic`]).
 ///
 /// Returns the stamp of the file the app itself wrote, taken from the temporary file before the rename so a change
 /// by another program right after the rename is not mistaken for the app's own. With a `guard`, the rename is
 /// skipped ([`Replaced::Skipped`]) when `path` no longer has the stamp the guard knows. `before_rename` runs between the write
-/// and that check, which is where a foreign write can land.
+/// and that check, which is where a foreign write can land. With `backups`, the version the first overwrite of this
+/// session replaces is kept there ([`keep_previous_once`]).
 #[cfg(not(target_family = "wasm"))]
 fn replace_file(
     path: &Path,
     bytes: &[u8],
     guard: Option<&cardinal_core::disk::DiskWatch>,
+    backups: Option<&Path>,
     before_rename: impl FnOnce(),
 ) -> std::io::Result<Replaced> {
-    let tmp = path.with_extension(format!("{}.tmp", format::EXTENSION));
-    std::fs::write(&tmp, bytes)?;
+    let tmp = atomic::temp_sibling(path);
+    let discard = || {
+        // Only garbage once the write is abandoned; a leftover temporary file is replaced by the next write.
+        std::fs::remove_file(&tmp).ok();
+    };
+    if let Err(error) = atomic::write_synced(&tmp, bytes) {
+        discard();
+        return Err(error);
+    }
     let written = stamp(&tmp);
     before_rename();
     if guard.is_some_and(|watch| !watch.knows(stamp(path))) {
-        // A leftover temporary file is overwritten by the next write.
-        std::fs::remove_file(&tmp).ok();
+        discard();
         return Ok(Replaced::Skipped);
     }
-    std::fs::rename(&tmp, path)?;
+    if let Some(backups) = backups {
+        keep_previous_once(path, backups);
+    }
+    if let Err(error) = atomic::rename_over(&tmp, path) {
+        discard();
+        return Err(error);
+    }
     Ok(Replaced::Done(written.or_else(|| stamp(path))))
+}
+
+/// The files whose previous version this session already kept.
+#[cfg(not(target_family = "wasm"))]
+static KEPT: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Keeps the version of `path` on disk in `backups`, once per file and session: the copy is the file as it was
+/// before this session's edits, not the write-back from a few seconds ago.
+#[cfg(not(target_family = "wasm"))]
+fn keep_previous_once(path: &Path, backups: &Path) {
+    let Ok(mut kept) = KEPT.lock() else {
+        return;
+    };
+    if kept.iter().any(|known| known == path) {
+        return;
+    }
+    // A failed copy does not stop the save, which replaces the file atomically anyway; the next save tries again.
+    // A file that did not exist yet has nothing to keep, and its first save is kept by the next one.
+    if let Ok(Some(_)) = atomic::keep_previous(path, backups) {
+        kept.push(path.to_path_buf());
+    }
+}
+
+/// Where the previous versions of saved files are kept: `backups` in the data folder. Tests that did not point the
+/// store at their own folder keep none, so they never write into the user's.
+#[cfg(not(target_family = "wasm"))]
+pub fn backups_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if !store::in_test_dir() {
+        return None;
+    }
+    Some(store::data_dir().join("backups"))
+}
+
+/// The error of a failed write, translated, and saying so when another program holds the file open.
+#[cfg(not(target_family = "wasm"))]
+fn write_error(path: &Path, error: &std::io::Error) -> anyhow::Error {
+    if atomic::is_locked(error) {
+        anyhow!("{}", tr!("files.write_locked", path = path.display()))
+    } else {
+        anyhow!(
+            "{}",
+            tr!("files.write_failed", path = path.display(), error = error)
+        )
+    }
 }
 
 /// Default save location: the document's folder (or the documents directory) plus its title with filesystem-reserved characters replaced by `_`.
@@ -881,6 +939,8 @@ pub fn clear_autosave(id: u64) {
 }
 
 /// Lists the autosave base names (`autosave/<id>`) that have a document file, sorted and without duplicates.
+///
+/// An autosave whose content its own file already holds is not unsaved work: it is deleted here instead of listed.
 pub fn recoverable() -> Vec<String> {
     let mut v: Vec<String> = store::list("autosave")
         .into_iter()
@@ -891,7 +951,35 @@ pub fn recoverable() -> Vec<String> {
         .collect();
     v.sort();
     v.dedup();
+    #[cfg(not(target_family = "wasm"))]
+    v.retain(|base| {
+        if !matches_its_file(base) {
+            return true;
+        }
+        store::remove(&autosaved_doc(base));
+        store::remove(&format!("{base}.json"));
+        false
+    });
     v
+}
+
+/// Whether the autosave `base` belongs to a file that holds the same content, read and normalized the way a save
+/// writes it.
+#[cfg(not(target_family = "wasm"))]
+fn matches_its_file(base: &str) -> bool {
+    let Some(path) = store::read(&format!("{base}.json"))
+        .and_then(|text| serde_json::from_str::<AutosaveMeta>(&text).ok())
+        .and_then(|meta| meta.path)
+    else {
+        return false;
+    };
+    let Some(recovered) = store::read(&autosaved_doc(base)).and_then(|t| format::read(&t).ok())
+    else {
+        return false;
+    };
+    let recovered = Document::from_project(0, recovered).project();
+    let on_disk = read_project(&path).ok();
+    !atomic::recovered_unsaved(&recovered, on_disk.as_ref())
 }
 
 fn autosaved_doc(base: &str) -> String {
@@ -1027,7 +1115,7 @@ impl SpaceFiles for DiskFiles {
         std::fs::read_to_string(path)
     }
     fn write(&self, path: &Path, text: &str) -> std::io::Result<()> {
-        std::fs::write(path, text)
+        atomic::write_atomic(path, text.as_bytes())
     }
     fn create_dir_all(&self, path: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(path)
@@ -1357,6 +1445,60 @@ table t { id: INT pk; }
         std::fs::remove_dir_all(dir).ok();
     }
 
+    #[cfg(not(target_family = "wasm"))]
+    fn recovery_case(name: &str) -> (PathBuf, PathBuf, Document) {
+        let dir = std::env::temp_dir().join(format!("cardinal-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        store::use_test_dir(dir.join("data"));
+        let path = dir.join("Biblioteca.cardinal");
+        let mut doc = Document::blank(21, cardinal_core::DiagramKind::Conceptual, 1);
+        save(&mut doc, &path).unwrap();
+        (dir, path, doc)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn an_autosave_its_file_already_holds_is_not_recovered() {
+        let (dir, _path, doc) = recovery_case("recover-same");
+        autosave(&doc);
+        assert!(recoverable().is_empty(), "the file holds that work already");
+        assert!(!autosaved(doc.id), "the redundant autosave is deleted");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn an_autosave_with_edits_its_file_lacks_is_recovered_unsaved() {
+        let (dir, _path, mut doc) = recovery_case("recover-edited");
+        doc.diagram.name = "Biblioteca 2".to_string();
+        autosave(&doc);
+        let mut next_id = 0;
+        let docs = recover(&mut next_id);
+        assert_eq!(docs.len(), 1);
+        assert!(docs[0].dirty);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn the_first_save_over_a_file_keeps_its_previous_version() {
+        let (dir, path, mut doc) = recovery_case("backup");
+        let before = std::fs::read(&path).unwrap();
+        doc.diagram.name = "Biblioteca 2".to_string();
+        save(&mut doc, &path).unwrap();
+        let backups = backups_dir().unwrap();
+        let kept = backups.join(atomic::backup_name(&path));
+        assert_eq!(std::fs::read(&kept).unwrap(), before);
+        doc.diagram.name = "Biblioteca 3".to_string();
+        save(&mut doc, &path).unwrap();
+        assert_eq!(
+            std::fs::read(&kept).unwrap(),
+            before,
+            "the copy stays the file as it was before this session"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
     #[test]
     fn background_is_saved_in_english() {
         let plain: Settings = serde_json::from_str(r#"{"background":"plain"}"#).unwrap();
@@ -1440,14 +1582,12 @@ table t { id: INT pk; }
         let mut doc = Document::blank(1, cardinal_core::DiagramKind::Class, 1);
         save(&mut doc, &path).unwrap();
         let foreign = b"changed by another program".to_vec();
-        let outcome = replace_file(&path, b"the app's version", Some(&doc.disk), || {
+        let outcome = replace_file(&path, b"the app's version", Some(&doc.disk), None, || {
             std::fs::write(&path, &foreign).unwrap();
         })
         .unwrap();
         let on_disk = std::fs::read(&path).unwrap();
-        let tmp_left = path
-            .with_extension(format!("{}.tmp", format::EXTENSION))
-            .exists();
+        let tmp_left = atomic::temp_sibling(&path).exists();
         std::fs::remove_file(&path).unwrap();
         assert!(matches!(outcome, Replaced::Skipped));
         assert_eq!(on_disk, foreign);

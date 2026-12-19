@@ -192,7 +192,7 @@ fn export(
             .write_all(&bytes)
             .map_err(|e| fail(e.to_string()))?;
     } else {
-        std::fs::write(output, bytes).map_err(|e| {
+        cardinal_core::atomic::write_atomic(std::path::Path::new(output), &bytes).map_err(|e| {
             fail(cardinal_i18n::tr!(
                 "files.write_failed",
                 path = output,

@@ -256,7 +256,10 @@ impl Workspace {
                     .map(|i| (i.name.as_str(), i.diagram()))
                     .collect();
                 let pairs: Vec<_> = ds.iter().map(|(n, d)| (*n, d)).collect();
-                match std::fs::write(&path, cardinal_drawio::write_library(&pairs)) {
+                match cardinal_core::atomic::write_atomic(
+                    &path,
+                    cardinal_drawio::write_library(&pairs).as_bytes(),
+                ) {
                     Ok(()) => this.say(
                         crate::workspace::said!(tr!("side.library_exported")),
                         Tone::Info,

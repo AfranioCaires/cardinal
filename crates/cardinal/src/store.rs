@@ -73,7 +73,7 @@ mod imp {
 
     /// Stores `text` under `name`, creating parent folders. Errors are ignored.
     pub fn write(name: &str, text: &str) {
-        fs::write(path(name), text).ok();
+        cardinal_core::atomic::write_atomic(&path(name), text.as_bytes()).ok();
     }
 
     /// Deletes `name`; a missing key is not an error.
@@ -180,7 +180,7 @@ pub fn write_in(dir: Option<&std::path::Path>, name: &str, text: &str) -> anyhow
     if let Some(dir) = dir {
         let path = dir.join(name);
         std::fs::create_dir_all(dir)
-            .and_then(|()| std::fs::write(&path, text))
+            .and_then(|()| cardinal_core::atomic::write_atomic(&path, text.as_bytes()))
             .map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
         return Ok(());
     }
