@@ -654,6 +654,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         radius: px(Component::Tooltip.radius()),
         inset: px(tokens::inset::CONTROL),
         gap: px(tokens::space::RELATED),
+        offset: px(tokens::space::RELATED),
         text_size: px(tokens::TOOLTIP_TEXT),
         font_weight: gpui::FontWeight::MEDIUM,
     });

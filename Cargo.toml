@@ -83,6 +83,7 @@ opt-level = 2
 # Its scroll areas, lists, command list and tree scroll themselves instead of
 # letting gpui-base's ScrollBounce take the wheel (`scroll_wheel(false)`), so a wheel notch glides there as everywhere.
 # A tooltip shows at once, without the kit's slide and fade in or its glide to the next tooltip (src/tooltip.rs).
+# The space between a tooltip and its element is the `TooltipLook` global's offset.
 # A tooltip takes the application's look from the `TooltipLook` global
 # (src/tooltip.rs), and a command palette its field and row sizes from the `CommandLook` global
 # (src/command/state.rs), so both follow the design system instead of the kit's rem-based popover look.
@@ -95,6 +96,8 @@ opt-level = 2
 # in src/gestures.rs, used by src/elements/div.rs and src/elements/list.rs), unless the app asks for less motion; a
 # touchpad still moves the content as the fingers move. And, as in a browser, the innermost area that can still move
 # takes a scroll event and stops it, where every hovered area scrolled.
+# An element's own tooltip (`.tooltip()` on a div) shows beside the element, above it or below it when there is no
+# room above, instead of at the pointer over the element (Window::set_anchored_tooltip in src/window.rs).
 # Drop this once upstream can paint a cached path or scene at an offset.
 [patch.crates-io]
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }

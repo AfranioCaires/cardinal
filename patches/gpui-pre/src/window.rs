@@ -985,6 +985,9 @@ pub(crate) struct TooltipBounds {
 pub(crate) struct TooltipRequest {
     id: TooltipId,
     tooltip: AnyTooltip,
+    /// The bounds of the element the tooltip belongs to. A tooltip with an
+    /// anchor sits beside it instead of at the pointer, so it never covers it.
+    anchor: Option<Bounds<Pixels>>,
 }
 
 /// The ids of the elements being drawn, root first, with the hash of every
@@ -4235,6 +4238,26 @@ impl Window {
         }
     }
 
+    /// Where a tooltip of `size` goes for the element at `anchor`: centered on it,
+    /// above it, or below it when it does not fit above, kept inside `window`.
+    /// It touches the anchor's edge; the gap is the tooltip's own margin.
+    fn beside_anchor(
+        anchor: Bounds<Pixels>,
+        size: Size<Pixels>,
+        window: Bounds<Pixels>,
+    ) -> Bounds<Pixels> {
+        let above = anchor.top() - size.height;
+        let below = anchor.bottom();
+        let y = if above >= window.top() || window.bottom() - below < anchor.top() - window.top() {
+            above.max(window.top())
+        } else {
+            below
+        };
+        let centered = anchor.center().x - size.width / 2.;
+        let x = centered.min(window.right() - size.width).max(window.left());
+        Bounds::new(point(x, y), size)
+    }
+
     fn prepaint_tooltip(&mut self, cx: &mut App) -> Option<AnyElement> {
         // Use indexing instead of iteration to avoid borrowing self for the duration of the loop.
         for tooltip_request_index in (0..self.next_frame.tooltip_requests.len()).rev() {
@@ -4258,7 +4281,9 @@ impl Window {
                 size: self.viewport_size(),
             };
 
-            if tooltip_bounds.right() > window_bounds.right() {
+            if let Some(anchor) = tooltip_request.anchor {
+                tooltip_bounds = Self::beside_anchor(anchor, tooltip_size, window_bounds);
+            } else if tooltip_bounds.right() > window_bounds.right() {
                 let new_x = mouse_position.x - tooltip_bounds.size.width - px(1.);
                 if new_x >= Pixels::ZERO {
                     tooltip_bounds.origin.x = new_x;
@@ -4270,7 +4295,8 @@ impl Window {
                 }
             }
 
-            if tooltip_bounds.bottom() > window_bounds.bottom() {
+            if tooltip_request.anchor.is_none() && tooltip_bounds.bottom() > window_bounds.bottom()
+            {
                 let new_y = mouse_position.y - tooltip_bounds.size.height - px(1.);
                 if new_y >= Pixels::ZERO {
                     tooltip_bounds.origin.y = new_y;
@@ -4603,11 +4629,32 @@ impl Window {
     /// Sets a tooltip to be rendered for the upcoming frame. This method should only be called
     /// during the paint phase of element drawing.
     pub fn set_tooltip(&mut self, tooltip: AnyTooltip) -> TooltipId {
+        self.request_tooltip(tooltip, None)
+    }
+
+    /// Sets a tooltip for the element at `anchor`, in window coordinates, for
+    /// the upcoming frame: it shows above the element, or below it when there
+    /// is no room above, and never over it. Call it during prepaint.
+    pub fn set_anchored_tooltip(
+        &mut self,
+        tooltip: AnyTooltip,
+        anchor: Bounds<Pixels>,
+    ) -> TooltipId {
+        self.request_tooltip(tooltip, Some(anchor))
+    }
+
+    fn request_tooltip(
+        &mut self,
+        tooltip: AnyTooltip,
+        anchor: Option<Bounds<Pixels>>,
+    ) -> TooltipId {
         self.invalidator.debug_assert_prepaint();
         let id = TooltipId(post_inc(&mut self.next_tooltip_id.0));
-        self.next_frame
-            .tooltip_requests
-            .push(Some(TooltipRequest { id, tooltip }));
+        self.next_frame.tooltip_requests.push(Some(TooltipRequest {
+            id,
+            tooltip,
+            anchor,
+        }));
         id
     }
 

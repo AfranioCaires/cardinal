@@ -33,6 +33,8 @@ pub struct TooltipLook {
     pub radius: Pixels,
     pub inset: Pixels,
     pub gap: Pixels,
+    /// The space between the tooltip and the element it belongs to.
+    pub offset: Pixels,
     pub text_size: Pixels,
     pub font_weight: gpui::FontWeight,
 }
@@ -131,7 +133,10 @@ impl Render for Tooltip {
             BaseTooltip::new("tooltip-popup")
                 .h_flex()
                 .font_family(cx.theme().font_family.clone())
-                .m_3()
+                .map(|this| match cx.try_global::<TooltipLook>() {
+                    Some(look) => this.m(look.offset),
+                    None => this.m_3(),
+                })
                 .justify_between()
                 .map(|this| match cx.try_global::<TooltipLook>().copied() {
                     Some(look) => this
