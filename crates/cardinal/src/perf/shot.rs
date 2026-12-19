@@ -235,8 +235,8 @@ pub const NAMES: [&str; 79] = [
     "copy-image",
 ];
 
-/// Writes what "copy as image" left on the clipboard to `CARDINAL_SHOT_OUT`: the PNG as `name-theme.png` and the SVG
-/// beside it, if there is one, as `name-theme.svg`.
+/// Writes what "copy as image" left on the clipboard to `CARDINAL_SHOT_OUT`: the PNG as `name-clipboard-theme.png`
+/// and the SVG, if the platform reads one back, beside it.
 fn save_clipboard(workspace: &Workspace, cx: &mut Context<Workspace>, name: &str) {
     let Some(out) = std::env::var_os("CARDINAL_SHOT_OUT").map(PathBuf::from) else {
         return;
@@ -259,7 +259,8 @@ fn save_clipboard(workspace: &Workspace, cx: &mut Context<Workspace>, name: &str
             gpui::ClipboardEntry::ExternalPaths(_) => "paths".into(),
         })
         .collect();
-    eprintln!("shot: {name}: clipboard holds {formats:?}");
+    let said = workspace.status_shown().map(|(text, _)| text);
+    eprintln!("shot: {name}: clipboard holds {formats:?}, status {said:?}");
     for entry in item.entries() {
         let gpui::ClipboardEntry::Image(image) = entry else {
             continue;
@@ -269,7 +270,7 @@ fn save_clipboard(workspace: &Workspace, cx: &mut Context<Workspace>, name: &str
             gpui::ImageFormat::Svg => "svg",
             _ => continue,
         };
-        let path = out.join(format!("{name}-{theme}.{ext}"));
+        let path = out.join(format!("{name}-clipboard-{theme}.{ext}"));
         if let Err(error) = std::fs::write(&path, image.bytes()) {
             eprintln!("shot: {name}: {error}");
         }
@@ -1468,10 +1469,14 @@ fn shots(name: &str) -> Vec<Shot> {
             shot("copy-image-doc-page", |ws, _, cx| {
                 open_spec_with_diagram(ws, cx)
             })
-            .at(30, |ws, _, cx| ws.copy_image(cx))
-            .at(85, |ws, _, cx| {
+            .at(30, |ws, _, cx| {
+                ws.paper.selected = None;
+                ws.copy_image(cx);
+            })
+            .at(1190, |ws, _, cx| {
                 save_clipboard(ws, cx, "copy-image-doc-page")
-            }),
+            })
+            .steps(1200),
         ],
         "doc-print" => vec![shot("doc-print", |ws, _, cx| {
             open_spec_with_diagram(ws, cx);
