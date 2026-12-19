@@ -153,10 +153,12 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 84] = [
+pub const NAMES: [&str; 86] = [
     "start",
     "onboarding",
     "crash",
+    "drop-hint",
+    "open-forwarded",
     "home-tab",
     "documents",
     "discard",
@@ -779,6 +781,18 @@ fn open_document(
     open_blocks(workspace, window, cx, blocks, selection);
 }
 
+/// A small Mermaid flowchart in the temp folder, as a second launch or a drop would hand it over.
+fn forwarded_file() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join("Pedidos e entregas.mmd");
+    if let Err(error) = std::fs::write(
+        &path,
+        "flowchart LR\n  A[Pedido recebido] --> B{Pago?}\n  B -->|sim| C[Separar]\n  B -->|não| D[Cobrar]\n  C --> E[Entregar]\n",
+    ) {
+        eprintln!("Cardinal: {error}");
+    }
+    path
+}
+
 /// The shots `name` stands for.
 fn shots(name: &str) -> Vec<Shot> {
     use cardinal_core::paper::selection::{Position, Selection, Target};
@@ -792,6 +806,32 @@ fn shots(name: &str) -> Vec<Shot> {
         "documents" => vec![shot("documents", |ws, window, cx| {
             close_all(ws, cx);
             start(StartTab::Documents, ws, window, cx);
+        })],
+        "drop-hint" => vec![shot("drop-hint", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+        })
+        .then(|step, window, cx| {
+            let position = point(px(640.0), px(420.0));
+            let event = if step == 0 {
+                gpui::FileDropEvent::Entered {
+                    position,
+                    paths: gpui::ExternalPaths(vec![forwarded_file()].into()),
+                }
+            } else {
+                gpui::FileDropEvent::Pending { position }
+            };
+            window.dispatch_event(gpui::PlatformInput::FileDrop(event), cx);
+        })],
+        "open-forwarded" => vec![shot("open-forwarded", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::All, ws, window, cx);
+        })
+        .then(|step, _, cx| {
+            if step == 0 {
+                // The hand-off updates the window itself, so it runs once this step's update is over.
+                cx.defer(|cx| crate::open_forwarded(vec![forwarded_file()], cx));
+            }
         })],
         "discard" => vec![shot("discard", |ws, window, cx| {
             close_all(ws, cx);
