@@ -919,11 +919,18 @@ mod tests {
     }
 
     #[test]
-    fn kit_lists_use_the_washes_and_the_primary_button_its_hover() {
+    fn kit_lists_hover_in_the_wash_choose_in_the_neutral_fill_and_the_primary_button_its_hover() {
         for tokens in [Tokens::light(), Tokens::dark()] {
             let theme = kit_theme(&tokens);
             assert_eq!(hex(solid(theme.list_hover)), hex(tokens.hover));
-            assert_eq!(to_color(solid(theme.list_active)), to_color(tokens.accent));
+            assert_eq!(
+                to_color(solid(theme.list_active)),
+                to_color(tokens.selected)
+            );
+            assert_eq!(
+                to_color(solid(theme.list_active_border)),
+                to_color(tokens.hairline_strong)
+            );
             assert_eq!(
                 to_color(solid(theme.button_primary_hover)),
                 to_color(tokens.primary_hover)
@@ -1044,7 +1051,6 @@ mod tests {
                 theme.caret,
                 theme.sidebar_primary,
                 theme.slider_bar,
-                theme.list_active_border,
             ] {
                 assert_eq!(to_color(solid(slot)), to_color(tokens.accent), "{name}");
             }
