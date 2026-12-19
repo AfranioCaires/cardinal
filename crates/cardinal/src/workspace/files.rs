@@ -136,7 +136,14 @@ impl Workspace {
             .unwrap_or_default();
         if let Some(kind) = crate::workspace::imports::kind_of(&file) {
             match std::fs::read(path) {
-                Ok(bytes) => self.import_bytes(kind, &file, bytes, cx),
+                Ok(bytes) => {
+                    let before = self.docs.len();
+                    self.import_bytes(kind, &file, bytes, cx);
+                    // Remembered so opening the same file again goes back to its tab, as `io::open` does.
+                    for doc in self.docs.iter_mut().skip(before) {
+                        doc.source.get_or_insert_with(|| path.to_path_buf());
+                    }
+                }
                 Err(error) => {
                     self.say(
                         crate::workspace::said!(tr!(
