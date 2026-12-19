@@ -246,11 +246,8 @@ impl Workspace {
                             .ml(px(space::SECTIONS))
                             .min_h(ui::height(ui::Control::Button))
                             .px(px(inset::CONTROL))
-                            .py(px(inset::CONTROL))
+                            .py(px(inset::ICON))
                             .rounded(ui::radius(ui::Component::Chip))
-                            .flex()
-                            .items_start()
-                            .gap(px(space::RELATED))
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .when(!opt.enabled, |d| d.text_color(tokens.text_faint))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -260,31 +257,48 @@ impl Workspace {
                                     cx.notify();
                                 }
                             }))
-                            .child(ui::radio_mark(tokens, chosen))
+                            // The button centres its content, so the mark and the label share one row of their own,
+                            // where the mark sits on the label's first line however many lines it wraps to.
                             .child(
                                 div()
-                                    .flex_1()
-                                    .min_w(px(0.0))
+                                    .w_full()
                                     .flex()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_x(px(space::LABEL))
-                                    .whitespace_normal()
-                                    .text_left()
+                                    .items_start()
+                                    .gap(px(space::RELATED))
                                     .child(
                                         div()
-                                            .min_w(px(0.0))
-                                            .child(SharedString::from(opt.label.clone())),
+                                            .h(ui::line_height(ui::TextRole::Control))
+                                            .flex()
+                                            .items_center()
+                                            .child(ui::radio_mark(tokens, chosen)),
                                     )
-                                    .when(oi == dec.recommended, |d| {
-                                        d.child(
-                                            div()
-                                                .flex_none()
-                                                .text_size(ui::text_size(ui::TextRole::Chip))
-                                                .text_color(tokens.text_muted)
-                                                .child(tr!("review.recommended")),
-                                        )
-                                    }),
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .flex()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap_x(px(space::LABEL))
+                                            .whitespace_normal()
+                                            .text_left()
+                                            .child(
+                                                div()
+                                                    .min_w(px(0.0))
+                                                    .child(SharedString::from(opt.label.clone())),
+                                            )
+                                            .when(oi == dec.recommended, |d| {
+                                                d.child(
+                                                    div()
+                                                        .flex_none()
+                                                        .text_size(ui::text_size(
+                                                            ui::TextRole::Chip,
+                                                        ))
+                                                        .text_color(tokens.text_muted)
+                                                        .child(tr!("review.recommended")),
+                                                )
+                                            }),
+                                    ),
                             ),
                     );
                 }
