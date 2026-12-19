@@ -568,7 +568,7 @@ impl Workspace {
                                     .font_family(MONO_FONT)
                                     .text_size(ui::text_size(ui::TextRole::Chip))
                                     .text_color(if is_open {
-                                        tokens.accent_text
+                                        tokens.text
                                     } else {
                                         tokens.text_faint
                                     })

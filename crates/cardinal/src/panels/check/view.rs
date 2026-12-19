@@ -108,7 +108,7 @@ pub(super) fn fd_report_view(tokens: &Tokens, fd_report: &FdReport) -> Vec<AnyEl
                 .child("(")
                 .child(
                     div()
-                        .text_color(tokens.accent_text)
+                        .text_color(tokens.text)
                         .font_weight(FontWeight::SEMIBOLD)
                         .underline()
                         .child(SharedString::from(key.join(", "))),

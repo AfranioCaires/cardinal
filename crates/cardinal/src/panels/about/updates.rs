@@ -45,13 +45,13 @@ impl Workspace {
             ),
             State::Available(release) => (
                 IconName::Download,
-                tokens.accent_text,
+                tokens.text,
                 tr!("about.update.available", version = release.version),
                 Some(tr!("about.update.size", size = mb(release.size))),
             ),
             State::Downloading { release, done } => (
                 IconName::Download,
-                tokens.accent_text,
+                tokens.text,
                 tr!("about.update.downloading", version = release.version),
                 Some(tr!(
                     "about.update.progress",
@@ -61,7 +61,7 @@ impl Workspace {
             ),
             State::Ready { release, .. } => (
                 IconName::CircleCheck,
-                tokens.accent_text,
+                tokens.text,
                 tr!("about.update.ready", version = release.version),
                 Some(tr!("about.update.ready_detail").into()),
             ),

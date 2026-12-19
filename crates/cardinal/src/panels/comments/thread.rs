@@ -66,7 +66,7 @@ impl Workspace {
                 d.child(
                     ui::plain_button(SharedString::from(format!("comment-el-{id}")))
                         .text_size(ui::text_size(ui::TextRole::Label))
-                        .text_color(tokens.accent_text)
+                        .text_color(tokens.text)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if let Some(element_id) = el {
                                 this.reveal(element_id, cx)

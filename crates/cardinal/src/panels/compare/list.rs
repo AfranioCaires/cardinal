@@ -133,7 +133,7 @@ impl Workspace {
             .when(picked, |d| {
                 d.bg(tokens.accent)
                     .border_color(tokens.accent)
-                    .text_color(tokens.accent_text)
+                    .text_color(tokens.on_accent)
                     .child("✓")
             });
         ui::plain_button(SharedString::from(format!("cmp-{i}")))

@@ -138,8 +138,7 @@ impl Workspace {
                         div()
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .when(on, |d| {
-                                d.text_color(tokens.accent_text)
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                d.text_color(tokens.text).font_weight(FontWeight::SEMIBOLD)
                             })
                             .when(!on, |d| d.text_color(tokens.text_muted))
                             .child(mode.label()),

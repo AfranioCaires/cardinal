@@ -464,7 +464,7 @@ fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyEle
                 div()
                     .pl(px(inset::PAGE))
                     .text_size(ui::text_size(ui::TextRole::Label))
-                    .text_color(tokens.accent_text)
+                    .text_color(tokens.text_muted)
                     .child(SharedString::from(more)),
             )
         })

@@ -133,7 +133,7 @@ impl Workspace {
                 let (mark, color) = match sync_change.kind {
                     ChangeKind::Added => ("+", tokens.success),
                     ChangeKind::Removed => ("−", tokens.danger),
-                    ChangeKind::Changed => ("~", tokens.accent_text),
+                    ChangeKind::Changed => ("~", tokens.text),
                     ChangeKind::Conflict => ("!", tokens.warning),
                 };
                 div()
