@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 78] = [
+pub const NAMES: [&str; 79] = [
     "start",
     "onboarding",
     "crash",
@@ -232,7 +232,64 @@ pub const NAMES: [&str; 78] = [
     "doc-spec",
     "peek-paper",
     "doc-print",
+    "copy-image",
 ];
+
+/// Writes what "copy as image" left on the clipboard to `CARDINAL_SHOT_OUT`: the PNG as `name-theme.png` and the SVG
+/// beside it, if there is one, as `name-theme.svg`.
+fn save_clipboard(workspace: &Workspace, cx: &mut Context<Workspace>, name: &str) {
+    let Some(out) = std::env::var_os("CARDINAL_SHOT_OUT").map(PathBuf::from) else {
+        return;
+    };
+    let theme = if workspace.tokens().dark {
+        "dark"
+    } else {
+        "light"
+    };
+    let Some(item) = cx.read_from_clipboard() else {
+        eprintln!("shot: {name}: the clipboard is empty");
+        return;
+    };
+    let formats: Vec<String> = item
+        .entries()
+        .iter()
+        .map(|entry| match entry {
+            gpui::ClipboardEntry::Image(image) => format!("{:?}", image.format),
+            gpui::ClipboardEntry::String(_) => "text".into(),
+            gpui::ClipboardEntry::ExternalPaths(_) => "paths".into(),
+        })
+        .collect();
+    eprintln!("shot: {name}: clipboard holds {formats:?}");
+    for entry in item.entries() {
+        let gpui::ClipboardEntry::Image(image) = entry else {
+            continue;
+        };
+        let ext = match image.format {
+            gpui::ImageFormat::Png => "png",
+            gpui::ImageFormat::Svg => "svg",
+            _ => continue,
+        };
+        let path = out.join(format!("{name}-{theme}.{ext}"));
+        if let Err(error) = std::fs::write(&path, image.bytes()) {
+            eprintln!("shot: {name}: {error}");
+        }
+    }
+}
+
+/// Makes the first diagram block of the open paper the selected block.
+fn select_first_diagram(workspace: &mut Workspace) {
+    let block = workspace
+        .doc()
+        .and_then(|doc| doc.paper())
+        .and_then(|paper| {
+            paper
+                .blocks
+                .iter()
+                .find(|b| matches!(b.kind, cardinal_core::paper::BlockKind::Diagram { .. }))
+                .map(|b| b.id)
+        });
+    workspace.paper.selected = block;
+}
 
 /// The template with stable name `id`.
 fn template(id: &str) -> Option<Template> {
@@ -1381,6 +1438,41 @@ fn shots(name: &str) -> Vec<Shot> {
                 );
             }
         })],
+        "copy-image" => vec![
+            shot("copy-image-selection", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                if let Some(doc) = ws.doc_mut() {
+                    doc.selection = doc.diagram.elements.iter().take(2).map(|e| e.id).collect();
+                }
+            })
+            .at(5, |ws, _, cx| ws.copy_image(cx))
+            .at(10, |ws, _, cx| {
+                save_clipboard(ws, cx, "copy-image-selection")
+            }),
+            shot("copy-image-whole", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                if let Some(doc) = ws.doc_mut() {
+                    doc.selection.clear();
+                }
+            })
+            .at(5, |ws, _, cx| ws.copy_image(cx))
+            .at(10, |ws, _, cx| save_clipboard(ws, cx, "copy-image-whole")),
+            shot("copy-image-doc-diagram", |ws, _, cx| {
+                open_spec_with_diagram(ws, cx)
+            })
+            .at(30, |ws, _, _| select_first_diagram(ws))
+            .at(35, |ws, _, cx| ws.copy_image(cx))
+            .at(40, |ws, _, cx| {
+                save_clipboard(ws, cx, "copy-image-doc-diagram")
+            }),
+            shot("copy-image-doc-page", |ws, _, cx| {
+                open_spec_with_diagram(ws, cx)
+            })
+            .at(30, |ws, _, cx| ws.copy_image(cx))
+            .at(85, |ws, _, cx| {
+                save_clipboard(ws, cx, "copy-image-doc-page")
+            }),
+        ],
         "doc-print" => vec![shot("doc-print", |ws, _, cx| {
             open_spec_with_diagram(ws, cx);
             write_printed_page(ws, ws.tokens().dark);
