@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use cardinal_core::DiagramKind;
+use cardinal_core::{DiagramKind, ElementKind};
 use cardinal_perf::generate;
 use gpui::{point, px, App, AppContext, AsyncApp, Context, Entity, Window};
 
@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 79] = [
+pub const NAMES: [&str; 80] = [
     "start",
     "onboarding",
     "crash",
@@ -172,6 +172,7 @@ pub const NAMES: [&str; 79] = [
     "lists",
     "drawers",
     "inspector",
+    "inspectors",
     "color-picker",
     "settings",
     "modal",
@@ -427,6 +428,51 @@ fn select_first(workspace: &mut Workspace) {
         .map(|element| element.id);
     doc.select(first.into_iter().collect());
     workspace.inspector.invalidate();
+}
+
+/// The element kinds whose inspector the `inspectors` shots show, each with the templates to look for one in.
+const INSPECTED: [(&str, &[&str], fn(&cardinal_core::Element) -> bool); 8] = [
+    ("entity", &["Conceptual"], |e| e.kind == ElementKind::Entity),
+    ("attribute", &["Conceptual"], |e| {
+        matches!(e.kind, ElementKind::Attribute(_))
+    }),
+    ("table", &["Logical"], |e| {
+        matches!(e.kind, ElementKind::Table(_))
+    }),
+    ("class", &["Class"], |e| shape_is(e, |s| s == "uml_class")),
+    ("flow", &["Flowchart"], |e| {
+        shape_is(e, |s| s.starts_with("flow_") && s != "flow_note")
+    }),
+    (
+        "note",
+        &["Flowchart", "Class", "Retro", "Kanban", "Architecture"],
+        |e| shape_is(e, |s| s.ends_with("_note")),
+    ),
+    ("region", &["Delivery"], |e| e.line().is_none()),
+    ("line", &["Conceptual"], |e| e.line().is_some()),
+];
+
+fn shape_is(element: &cardinal_core::Element, test: fn(&str) -> bool) -> bool {
+    matches!(&element.kind, ElementKind::Shape { shape } if test(shape))
+}
+
+/// Selects the first element of the active diagram that passes `wanted`, and says whether there was one.
+fn select_where(workspace: &mut Workspace, wanted: fn(&cardinal_core::Element) -> bool) -> bool {
+    let Some(doc) = workspace.doc_mut() else {
+        return false;
+    };
+    let Some(id) = doc
+        .diagram
+        .elements
+        .iter()
+        .find(|e| wanted(e))
+        .map(|e| e.id)
+    else {
+        return false;
+    };
+    doc.select(vec![id]);
+    workspace.inspector.invalidate();
+    true
 }
 
 fn show_side(workspace: &mut Workspace, side: Side, cx: &mut Context<Workspace>) {
@@ -887,6 +933,20 @@ fn shots(name: &str) -> Vec<Shot> {
             select_first(ws);
             show_side(ws, Side::Inspector, cx);
         })],
+        "inspectors" => INSPECTED
+            .into_iter()
+            .map(|(name, templates, wanted)| {
+                shot(format!("inspector-{name}"), move |ws, _, cx| {
+                    for id in templates {
+                        open(ws, id, cx);
+                        if select_where(ws, wanted) {
+                            break;
+                        }
+                    }
+                    show_side(ws, Side::Inspector, cx);
+                })
+            })
+            .collect(),
         "color-picker" => vec![shot("color-picker", |ws, _, cx| {
             open(ws, "Delivery", cx);
             select_first(ws);
