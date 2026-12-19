@@ -309,3 +309,32 @@ fn the_kinds_grid_drops_columns_before_names_are_cut() {
         3
     );
 }
+
+#[gpui::test]
+fn an_example_opened_from_the_start_screen_closes_without_asking_to_save(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    for template in Template::ALL {
+        cx.update(|_, cx| workspace.update(cx, |this, cx| this.new_from_template(template, cx)));
+        settle(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
+        settle(cx);
+        let dirty = workspace.read_with(cx, |this, _| this.doc().is_some_and(|doc| doc.dirty));
+        assert!(
+            !dirty,
+            "{} is marked changed right after it opened",
+            template.label()
+        );
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                if let Some(i) = this.active {
+                    this.close_tab(i, window, cx);
+                }
+            })
+        });
+        settle(cx);
+        assert!(!workspace.read_with(cx, |this, _| this.any_modal_open()));
+    }
+}

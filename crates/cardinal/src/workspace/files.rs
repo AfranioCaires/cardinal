@@ -344,9 +344,21 @@ impl Workspace {
         if self.docs[i].dirty {
             let name = self.docs[i].title();
             let id = self.docs[i].id;
+            // A document that never had a file has no "changes" to speak of: it is saved for the first time.
+            let (title, detail) = if self.docs[i].path.is_some() {
+                (
+                    tr!("workspace.save_changes_title", name = name),
+                    tr!("workspace.save_changes_detail"),
+                )
+            } else {
+                (
+                    tr!("workspace.save_new_title", name = name),
+                    tr!("workspace.save_new_detail"),
+                )
+            };
             let dialog = crate::panels::confirm::Confirm::new(
-                tr!("workspace.save_changes_title", name = name),
-                tr!("workspace.save_changes_detail"),
+                title,
+                detail,
                 vec![
                     (tr!("workspace.dont_save"), crate::ui::Kind::Danger),
                     (tr!("workspace.cancel"), crate::ui::Kind::Quiet),
