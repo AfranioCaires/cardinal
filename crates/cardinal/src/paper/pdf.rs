@@ -244,6 +244,61 @@ impl Workspace {
         ))
     }
 
+    /// Puts the selected diagram of the open paper on the clipboard as an image, or else the page in view as it
+    /// prints. The page is laid out off the main thread.
+    pub(crate) fn copy_paper_image(&mut self, cx: &mut Context<Self>) {
+        self.paper_commit(cx);
+        let Some(doc) = self.doc() else { return };
+        let Some(paper) = doc.paper() else { return };
+        let prefs = self.settings.export;
+        let scale = f32::from(prefs.scale);
+        if let Some(BlockKind::Diagram { model, crop, .. }) = self.selected_block().map(|b| &b.kind)
+        {
+            let svg = super::diagram_svg(doc.project_ref(), model, crop)
+                .and_then(|bytes| String::from_utf8(bytes).ok());
+            let Some(svg) = svg else {
+                self.say(
+                    crate::workspace::said!(tr!("paper.missing_diagram")),
+                    Tone::Error,
+                );
+                cx.notify();
+                return;
+            };
+            let drawn = crate::render::export::pixmap_of_svg(&svg, scale, prefs.transparent);
+            self.put_image(drawn, Some(svg), cx);
+            return;
+        }
+        let Some(markup) = super::markup(paper, doc.project_ref()) else {
+            self.say(
+                crate::workspace::said!(tr!("paper.no_aesthetic")),
+                Tone::Error,
+            );
+            cx.notify();
+            return;
+        };
+        let page = self.paper_current_page();
+        cx.spawn(async move |this, cx| {
+            let today = super::today();
+            let drawn = cx
+                .background_executor()
+                .spawn(async move {
+                    let pages = cardinal_paper::compile(&markup, today)?;
+                    let svg = pages
+                        .svg(page)
+                        .ok_or_else(|| anyhow::anyhow!("{}", tr!("paper.page_gone")))?;
+                    let pixmap = crate::render::export::pixmap_of_svg(&svg, scale, false)?;
+                    anyhow::Ok((pixmap, svg))
+                })
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| match drawn {
+                Ok((pixmap, svg)) => this.put_image(Ok(pixmap), Some(svg), cx),
+                Err(error) => this.put_image(Err(error), None, cx),
+            });
+        })
+        .detach();
+    }
+
     /// Asks where to save, then writes the open paper as `format`.
     pub(crate) fn export_paper(&mut self, format: PaperFormat, cx: &mut Context<Self>) {
         self.paper_commit(cx);

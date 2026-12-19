@@ -93,7 +93,8 @@ keymap! {
     PresentFromHere => Cmd::Present(false), [("shift-f5", "Slides")];
     PresentWithNotes => Cmd::PresentWithNotes, [("ctrl-f5", "Slides")];
     ExportPng => Cmd::ExportPng, [("ctrl-e", "Workspace")];
-    CopyImage => Cmd::CopyImage, [("ctrl-alt-c", "Canvas")];
+    // Shift+Alt first: Ctrl+Alt is AltGr on many layouts (ć, ₢), so it stays off the page, where people type.
+    CopyImage => Cmd::CopyImage, [("shift-alt-c", "Canvas"), ("ctrl-alt-c", "Canvas"), ("shift-alt-c", "Paper")];
     RotateRight => Cmd::Rotate(Some(90)), [("ctrl-r", "Canvas")];
     RotateLeft => Cmd::Rotate(Some(-90)), [("ctrl-shift-r", "Canvas")];
     ItemsMenu => Cmd::ItemsMenu, [("ctrl-p", "Workspace")];
@@ -180,5 +181,11 @@ mod tests {
         assert_eq!(hint(&Cmd::ZoomOut), "Ctrl -");
         assert_eq!(hint(&Cmd::Delete), "Del");
         assert_eq!(hint(&Cmd::Gallery), "");
+    }
+
+    #[test]
+    fn copy_as_image_shows_a_shortcut_that_altgr_layouts_can_press() {
+        assert_eq!(hint(&Cmd::CopyImage), "Shift Alt C");
+        assert_eq!(hint(&Cmd::CopyStyle(None)), "Ctrl Shift C");
     }
 }

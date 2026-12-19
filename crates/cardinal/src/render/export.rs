@@ -453,6 +453,30 @@ pub(crate) fn svg_png(text: &str, scale: f32) -> anyhow::Result<Vec<u8>> {
     Ok(rasterize(text, scale)?.encode_png()?)
 }
 
+/// The SVG document `text` drawn at `scale` times its own size, laid on white unless `transparent`.
+pub(crate) fn pixmap_of_svg(
+    text: &str,
+    scale: f32,
+    transparent: bool,
+) -> anyhow::Result<resvg::tiny_skia::Pixmap> {
+    let drawn = rasterize(text, scale)?;
+    if transparent {
+        return Ok(drawn);
+    }
+    let mut white = resvg::tiny_skia::Pixmap::new(drawn.width(), drawn.height())
+        .ok_or_else(|| anyhow::anyhow!("{}", tr!("render.image_too_big")))?;
+    white.fill(resvg::tiny_skia::Color::WHITE);
+    white.draw_pixmap(
+        0,
+        0,
+        drawn.as_ref(),
+        &resvg::tiny_skia::PixmapPaint::default(),
+        resvg::tiny_skia::Transform::identity(),
+        None,
+    );
+    Ok(white)
+}
+
 /// Draws the SVG document `text` at `scale` times its own size.
 fn rasterize(text: &str, scale: f32) -> anyhow::Result<resvg::tiny_skia::Pixmap> {
     let opt = resvg::usvg::Options {
@@ -486,6 +510,48 @@ pub fn png_size(diagram: &Diagram, image_options: &ImageOptions, scale: f32) -> 
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_copied_selection_is_its_bounds_with_the_margin_at_the_chosen_scale() {
+        use super::{pixmap_with, png_size, ImageOptions};
+        use cardinal_core::{Diagram, DiagramKind, ElementKind, Rect};
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "shop");
+        let order = diagram.add(
+            ElementKind::Entity,
+            Rect::new(0.0, 0.0, 100.0, 40.0),
+            "Order",
+        );
+        diagram.add(
+            ElementKind::Entity,
+            Rect::new(400.0, 300.0, 100.0, 40.0),
+            "Client",
+        );
+        let selection = ImageOptions {
+            only: vec![order],
+            ..ImageOptions::default()
+        };
+        let whole = ImageOptions::default();
+        let picked = pixmap_with(&diagram, &selection, 2.0).unwrap();
+        assert_eq!(
+            (picked.width(), picked.height()),
+            png_size(&diagram, &selection, 2.0)
+        );
+        let all = pixmap_with(&diagram, &whole, 2.0).unwrap();
+        assert!(picked.width() < all.width() && picked.height() < all.height());
+    }
+
+    #[test]
+    fn a_copied_picture_is_on_white_unless_it_is_see_through() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect x="4" y="4" width="2" height="2" fill="black"/></svg>"#;
+        let corner = |transparent| {
+            let pixmap = super::pixmap_of_svg(svg, 2.0, transparent).unwrap();
+            assert_eq!((pixmap.width(), pixmap.height()), (20, 20));
+            let pixel = pixmap.pixel(0, 0).unwrap();
+            (pixel.red(), pixel.alpha())
+        };
+        assert_eq!(corner(false), (255, 255));
+        assert_eq!(corner(true), (0, 0));
+    }
     use resvg::usvg::fontdb::{Database, Source};
 
     #[test]

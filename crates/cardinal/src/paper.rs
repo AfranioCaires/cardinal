@@ -343,7 +343,6 @@ pub(crate) fn has_cover(paper: &Paper) -> bool {
 
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`, as it prints: on light
 /// paper whatever the theme.
-#[cfg(test)]
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
     markup_cached(paper, project, &layout::DiagramSvgCache::default(), false)
 }

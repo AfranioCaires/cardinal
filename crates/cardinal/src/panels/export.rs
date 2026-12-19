@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
-    canvas, div, fill, img, point, prelude::*, px, size, Bounds, ClipboardItem, Context, Image,
-    ImageFormat, IntoElement, ObjectFit, ParentElement, Pixels, SharedString, Styled, Window,
+    canvas, div, fill, img, point, prelude::*, px, size, Bounds, Context, Image, ImageFormat,
+    IntoElement, ObjectFit, ParentElement, Pixels, SharedString, Styled, Window,
 };
 
 use crate::io;
@@ -181,8 +181,13 @@ impl Workspace {
     }
 
     /// Puts the selection, or the whole diagram when nothing is selected, on the clipboard as an image, skipping the
-    /// export dialog. Uses the scale and background last chosen there.
+    /// export dialog. Uses the scale and background last chosen there. In a document it copies the selected diagram,
+    /// or the page in view.
     pub fn copy_image(&mut self, cx: &mut Context<Self>) {
+        if self.paper_is_open() {
+            self.copy_paper_image(cx);
+            return;
+        }
         let Some(doc) = self.doc() else { return };
         let image_options = ImageOptions {
             only: doc.selection.clone(),
@@ -194,23 +199,28 @@ impl Workspace {
 
     fn copy_image_with(&mut self, image_options: &ImageOptions, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let res = export::pixmap_with(
-            &doc.diagram,
-            image_options,
-            self.settings.export.scale as f32,
-        )
-        .and_then(|pix| Ok((pix.encode_png()?, pix)));
-        match res {
-            Ok((bytes, _pix)) => {
-                let image = Image::from_bytes(ImageFormat::Png, bytes);
-                cx.write_to_clipboard(ClipboardItem::new_image(&image));
-                #[cfg(windows)]
-                crate::render::dib::add_to_clipboard(&crate::render::dib::encode(&_pix));
-                self.say(
-                    crate::workspace::said!(tr!("workspace.image_copied")),
-                    Tone::Ok,
-                );
-            }
+        let scale = self.settings.export.scale as f32;
+        let drawn = export::pixmap_with(&doc.diagram, image_options, scale);
+        let svg = export::svg_with(&doc.diagram, image_options);
+        self.put_image(drawn, Some(svg), cx);
+    }
+
+    /// Puts `drawn` on the clipboard as a PNG, with `svg` beside it for programs that paste vector pictures, and says
+    /// whether it worked.
+    pub(crate) fn put_image(
+        &mut self,
+        drawn: anyhow::Result<resvg::tiny_skia::Pixmap>,
+        svg: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let written = drawn
+            .and_then(|pix| Ok((pix.encode_png()?, pix)))
+            .and_then(|(bytes, pix)| write_image(bytes, svg, &pix, cx));
+        match written {
+            Ok(()) => self.say(
+                crate::workspace::said!(tr!("workspace.image_copied")),
+                Tone::Ok,
+            ),
             Err(error) => self.say(
                 crate::workspace::said!(tr!(
                     "workspace.export_failed",
@@ -397,4 +407,42 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.save_export(window, cx))),
             )
     }
+}
+
+/// Writes the PNG `png` to the clipboard, with the SVG `svg` as a second format and, on Windows, `pixmap` as a bitmap
+/// for programs that read only that.
+#[cfg(not(target_family = "wasm"))]
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn write_image(
+    png: Vec<u8>,
+    svg: Option<String>,
+    pixmap: &resvg::tiny_skia::Pixmap,
+    cx: &mut Context<Workspace>,
+) -> anyhow::Result<()> {
+    let mut entries = vec![gpui::ClipboardEntry::Image(Image::from_bytes(
+        ImageFormat::Png,
+        png,
+    ))];
+    if let Some(svg) = svg {
+        entries.push(gpui::ClipboardEntry::Image(Image::from_bytes(
+            ImageFormat::Svg,
+            svg.into_bytes(),
+        )));
+    }
+    cx.write_to_clipboard(gpui::ClipboardItem { entries });
+    // The PNG is already there; only programs that read nothing but bitmaps miss the picture if this fails.
+    #[cfg(windows)]
+    crate::render::dib::add_to_clipboard(&crate::render::dib::encode(pixmap));
+    Ok(())
+}
+
+/// Writes the PNG `png` to the browser's clipboard; the browser takes one picture format, so `svg` is left out.
+#[cfg(target_family = "wasm")]
+fn write_image(
+    png: Vec<u8>,
+    _svg: Option<String>,
+    _pixmap: &resvg::tiny_skia::Pixmap,
+    _cx: &mut Context<Workspace>,
+) -> anyhow::Result<()> {
+    crate::web::copy_png(&png).map_err(|message| anyhow::anyhow!(message))
 }
