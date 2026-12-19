@@ -118,7 +118,9 @@ fn main() {
     let application = gpui_platform::application().with_assets(assets::AppAssets);
     application.on_open_urls(move |urls| {
         // Only a closed app drops this, and then nothing is left to open the files.
-        forwarded.send_blocking(instance::paths_from_urls(&urls)).ok();
+        forwarded
+            .send_blocking(instance::paths_from_urls(&urls))
+            .ok();
     });
     application.run(move |cx: &mut App| {
         #[cfg(feature = "perf")]
@@ -182,10 +184,11 @@ fn main() {
 #[cfg(not(target_family = "wasm"))]
 fn one_instance() -> bool {
     #[cfg(feature = "perf")]
-    if std::env::var_os("CARDINAL_SHOT").is_some() || std::env::var_os("CARDINAL_BENCH").is_some() {
-        return false;
-    }
-    true
+    let scripted =
+        std::env::var_os("CARDINAL_SHOT").is_some() || std::env::var_os("CARDINAL_BENCH").is_some();
+    #[cfg(not(feature = "perf"))]
+    let scripted = false;
+    !scripted
 }
 
 /// Opens files another launch or the platform handed over in the newest window, and brings it to the front.
