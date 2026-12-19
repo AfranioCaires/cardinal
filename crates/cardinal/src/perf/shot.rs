@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 86] = [
+pub const NAMES: [&str; 87] = [
     "start",
     "onboarding",
     "crash",
@@ -232,6 +232,7 @@ pub const NAMES: [&str; 86] = [
     "film-start-all",
     "film-settings-look",
     "film-tooltips",
+    "film-peek",
     "doc-spec",
     "peek-paper",
     "doc-print",
@@ -1332,6 +1333,51 @@ fn shots(name: &str) -> Vec<Shot> {
                 hover(window, cx, at);
             }
         })],
+        "film-peek" => {
+            let example = |name: &'static str| {
+                move |ws: &mut Workspace, _: &mut Window, cx: &mut Context<Workspace>| {
+                    if let Some(template) = template(name) {
+                        ws.open_peek(
+                            crate::shell::start::peek::PeekKey::Example(template),
+                            point(px(400.0), px(300.0)),
+                            cx,
+                        );
+                    }
+                }
+            };
+            vec![
+                // Opens a preview, swaps it for another card's as the pointer would, then closes it.
+                shot("film-peek", |ws, window, cx| {
+                    close_all(ws, cx);
+                    start(StartTab::Examples, ws, window, cx);
+                })
+                .steps(60)
+                .at(4, example("Delivery"))
+                .at(24, example("Architecture"))
+                .at(40, |ws, _, cx| ws.close_peek(cx)),
+                shot("film-peek-paper", |ws, window, cx| {
+                    close_all(ws, cx);
+                    start(StartTab::Documents, ws, window, cx);
+                })
+                .steps(50)
+                .at(4, |ws, _, cx| {
+                    let language = cardinal_i18n::language();
+                    let slug = cardinal_paper::builtin_templates(language)
+                        .into_iter()
+                        .filter_map(Result::ok)
+                        .map(|template| template.slug)
+                        .find(|slug| slug.contains("banco"));
+                    if let Some(slug) = slug {
+                        ws.open_peek(
+                            crate::shell::start::peek::PeekKey::Paper(slug),
+                            point(px(420.0), px(420.0)),
+                            cx,
+                        );
+                    }
+                })
+                .at(30, |ws, _, cx| ws.close_peek(cx)),
+            ]
+        }
         "film-tooltips" => vec![shot("film-tooltips", |ws, _, cx| open(ws, "Delivery", cx))
             .steps(150)
             .at(84, |ws, window, cx| start(StartTab::All, ws, window, cx))

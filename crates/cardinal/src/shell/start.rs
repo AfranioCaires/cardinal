@@ -89,6 +89,8 @@ pub struct StartState {
     pub search: Entity<InputState>,
     /// The open preview.
     pub peek: Option<Peek>,
+    /// The preview that closed and is still fading out.
+    pub leaving: Option<Peek>,
     pub pointer: PeekPointer,
     /// Whether the question that confirms discarding the last session's autosaves is open beside its button.
     pub discard_open: bool,
@@ -120,6 +122,7 @@ impl StartState {
             recent_list: false,
             search,
             peek: None,
+            leaving: None,
             pointer: PeekPointer::default(),
             discard_open: false,
             _subs: vec![sub],
@@ -241,7 +244,12 @@ impl Workspace {
     }
 
     /// Renders the start screen: the destinations on the left, what the chosen one lists on the right.
-    pub fn render_start(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_start(
+        &mut self,
+        tokens: &Tokens,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         self.paper_thumbs(cx);
         div()
             .flex_1()
@@ -258,7 +266,7 @@ impl Workspace {
                     // The overlay takes the pointer, so it only exists during a drag or the cards below lose their hover.
                     .when(cx.has_active_drag(), |d| d.child(drop_overlay(tokens))),
             )
-            .children(self.render_peek(tokens, cx))
+            .children(self.render_peek(tokens, window, cx))
     }
 
     fn render_start_main(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {

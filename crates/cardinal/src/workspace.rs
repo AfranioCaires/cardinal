@@ -473,7 +473,7 @@ impl Render for Workspace {
         let body = match self.screen() {
             Screen::Review => self.render_review(&tokens, window, cx).into_any_element(),
             Screen::Compare => self.render_compare(&tokens, window, cx).into_any_element(),
-            Screen::Start => self.render_start(&tokens, cx).into_any_element(),
+            Screen::Start => self.render_start(&tokens, window, cx).into_any_element(),
             Screen::Editor => {
                 let slides = self.slides_open();
                 let paper = self.paper_is_open() || slides;

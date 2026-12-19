@@ -124,6 +124,41 @@ pub fn arrival(
     frame
 }
 
+/// The ease-out cubic a floating preview arrives on. The surfaces' enter curve is nearly done a sixth of the way in,
+/// which filmed at 30 ms a frame as one faint frame and then the whole preview: no visible arrival.
+const POPOVER_ENTER: Bezier = [0.215, 0.61, 0.355, 1.0];
+
+/// The frame at `now` of a floating preview's arrival or departure: an overlay's arrival on an ease-out cubic, a
+/// quick departure, and half a surface's travel, so the preview settles away from its anchor without flying in.
+pub fn popover_frame(presence: &Presence, now: Instant, motion: &Motion) -> Frame {
+    let motion = Motion {
+        easing_enter: POPOVER_ENTER,
+        ..*motion
+    };
+    let mut frame = presence.sample(now, motion.normal, &motion);
+    frame.offset *= 0.5;
+    frame
+}
+
+/// The frame of a floating preview whose arrival started when `key` first rendered; see [`arrival`].
+pub fn popover_arrival(key: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Frame {
+    let motion = tokens(cx);
+    let started = window.use_keyed_state(key, cx, |_, cx| now(cx));
+    let frame = popover_frame(&Presence::new(*started.read(cx)), now(cx), &motion);
+    frame.request(window);
+    frame
+}
+
+/// `surface`, a floating preview that opens below its anchor, drawn at `frame`: faded by how much of it shows,
+/// lifted toward its anchor by the frame's offset, and wearing `shadows` only once it is nearly opaque.
+pub fn popover<E: gpui::Styled>(surface: E, frame: Frame, shadows: Vec<BoxShadow>) -> E {
+    surface
+        .relative()
+        .top(gpui::px(-frame.offset))
+        .opacity(frame.shown)
+        .shadow(fade_shadows(shadows, frame.shown))
+}
+
 /// `shadows` with their ink scaled down as their surface fades. GPUI paints a shadow under its surface and has no
 /// group compositing, so a translucent card would show its own shadow through it as a dark slab; ramping the ink by
 /// the cube keeps it out of sight until the card is nearly opaque.
@@ -228,6 +263,25 @@ mod tests {
         assert!(0.0 < midway.shown && midway.shown < 1.0 && midway.offset > 0.0);
         let gone = toast.sample(leaving + motion.fast, motion.normal, &motion);
         assert_eq!((gone.shown, gone.offset, gone.moving), (0.0, 8.0, false));
+    }
+
+    #[test]
+    fn a_preview_fades_in_over_an_overlay_and_out_quicker_lifting_half_a_surface() {
+        let motion = Motion::new(false);
+        let start = Instant::now();
+        let mut preview = Presence::new(start);
+        let first = popover_frame(&preview, start, &motion);
+        assert_eq!((first.shown, first.offset), (0.0, 4.0));
+        let midway = popover_frame(&preview, start + ms(60), &motion);
+        assert!(0.0 < midway.shown && midway.shown < 1.0 && midway.moving);
+        assert!(!popover_frame(&preview, start + motion.normal, &motion).moving);
+
+        let leaving = start + ms(1000);
+        preview.close(leaving, motion.normal, &motion);
+        let fading = popover_frame(&preview, leaving + ms(60), &motion);
+        assert!(0.0 < fading.shown && fading.shown < 1.0 && fading.moving);
+        let gone = popover_frame(&preview, leaving + motion.fast, &motion);
+        assert_eq!((gone.shown, gone.moving), (0.0, false));
     }
 
     #[test]

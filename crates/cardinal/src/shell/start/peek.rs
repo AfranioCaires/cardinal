@@ -5,7 +5,7 @@ use cardinal_core::paper::BlockKind;
 use cardinal_i18n::tr;
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Bounds, Context,
-    FontWeight, IntoElement, Pixels, Point, SharedString, Task,
+    FontWeight, IntoElement, Pixels, Point, SharedString, Task, Window,
 };
 
 use super::parts::{middle, tag};
@@ -13,6 +13,7 @@ use super::starters::cover;
 use crate::templates::Template;
 use crate::theme::tokens::{PREVIEW_CLOSE_DELAY, PREVIEW_DELAY};
 use crate::theme::{Tokens, MONO_FONT};
+use crate::ui::motion::{self, Presence};
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
 
@@ -25,11 +26,12 @@ pub enum PeekKey {
     Paper(String),
 }
 
-/// The open preview: what it shows and the window position its top left corner sits at.
+/// The open preview: what it shows, the window position its top left corner sits at, and its arrival or departure.
 #[derive(Clone, Debug)]
 pub struct Peek {
     pub key: PeekKey,
     pub at: Point<Pixels>,
+    pub presence: Presence,
 }
 
 /// Where the pointer is, which decides when a preview opens and closes.
@@ -50,21 +52,46 @@ pub(super) fn anchor_for(bounds: Bounds<Pixels>) -> Point<Pixels> {
 }
 
 impl Workspace {
-    /// Opens the preview of `key` at `at`.
+    /// Opens the preview of `key` at `at`. A preview already open takes the new content where it stands instead of
+    /// arriving again, so moving from card to card does not flicker.
     pub fn open_peek(&mut self, key: PeekKey, at: Point<Pixels>, cx: &mut Context<Self>) {
         if let PeekKey::Paper(slug) = &key {
             self.paper_cover(slug, cx);
         }
-        self.start.peek = Some(Peek { key, at });
+        let presence = match &self.start.peek {
+            Some(open) => open.presence,
+            None => Presence::new(motion::now(cx)),
+        };
+        self.start.leaving = None;
+        self.start.peek = Some(Peek { key, at, presence });
         cx.notify();
     }
 
-    /// Closes the preview, if one is open.
+    /// Closes the preview, if one is open; it fades out over the next few frames and is dropped once gone.
     pub fn close_peek(&mut self, cx: &mut Context<Self>) {
         self.start.pointer = PeekPointer::default();
-        if self.start.peek.take().is_some() {
-            cx.notify();
-        }
+        let Some(mut peek) = self.start.peek.take() else {
+            return;
+        };
+        let motion = motion::tokens(cx);
+        peek.presence.close(motion::now(cx), motion.normal, &motion);
+        self.start.leaving = Some(peek);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(motion.fast).await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| {
+                let now = motion::now(cx);
+                let gone = this.start.leaving.as_ref().is_some_and(|peek| {
+                    !motion::popover_frame(&peek.presence, now, &motion).moving
+                });
+                if gone {
+                    this.start.leaving = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// The pointer entered or left the card of `key`: opens its preview after a rest, or closes the open one once the
@@ -124,15 +151,22 @@ impl Workspace {
         self.start.pointer.close_task = Some(task);
     }
 
-    /// The open preview drawn above the start screen, kept inside the window.
+    /// The open preview drawn above the start screen, kept inside the window, or the one fading out after it closed.
     pub(super) fn render_peek(
         &self,
         tokens: &Tokens,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let peek = self.start.peek.clone()?;
+        let (peek, live) = match (&self.start.peek, &self.start.leaving) {
+            (Some(peek), _) => (peek.clone(), true),
+            (None, Some(peek)) => (peek.clone(), false),
+            (None, None) => return None,
+        };
+        let frame = motion::popover_frame(&peek.presence, motion::now(cx), &motion::tokens(cx));
+        frame.request(window);
         if let PeekKey::Paper(slug) = &peek.key {
-            return Some(self.paper_preview(tokens, slug, cx));
+            return Some(self.paper_preview(tokens, slug, frame, live, cx));
         }
         let (width, body) = match &peek.key {
             PeekKey::Example(template) => (400.0, self.example_peek(tokens, *template, cx)),
@@ -147,13 +181,12 @@ impl Workspace {
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline)
-            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
-            .occlude()
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
-            .on_hover(
-                cx.listener(|this, hovered: &bool, _, cx| this.peek_panel_hover(*hovered, cx)),
-            )
             .child(body);
+        let panel = self.peek_live(
+            motion::popover(panel, frame, ui::shadow(tokens, ui::Elevation::Floating)),
+            live,
+            cx,
+        );
         Some(
             deferred(
                 anchored()
@@ -165,6 +198,24 @@ impl Workspace {
             .with_priority(gpui_base::POPUP_PRIORITY)
             .into_any_element(),
         )
+    }
+
+    /// `panel` taking the pointer while its preview is open; a departing preview lets it through to what is below.
+    fn peek_live(
+        &self,
+        panel: gpui::Stateful<gpui::Div>,
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        if !live {
+            return panel;
+        }
+        panel
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
+            .on_hover(
+                cx.listener(|this, hovered: &bool, _, cx| this.peek_panel_hover(*hovered, cx)),
+            )
     }
 
     fn peek_rows(&self, tokens: &Tokens, rows: Vec<(&'static str, String)>) -> impl IntoElement {
@@ -351,7 +402,14 @@ impl Workspace {
 
     /// The large preview of document template `slug`, over the grid: its cover and two inner pages, its numbers,
     /// its sections with their pages, and the button that starts a document from it.
-    fn paper_preview(&self, tokens: &Tokens, slug: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn paper_preview(
+        &self,
+        tokens: &Tokens,
+        slug: &str,
+        frame: motion::Frame,
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let language = cardinal_i18n::language().to_string();
         let Some(template) = cardinal_paper::builtin_templates(&language)
             .into_iter()
@@ -479,12 +537,6 @@ impl Workspace {
             .bg(tokens.raised)
             .border_1()
             .border_color(tokens.hairline)
-            .shadow(ui::shadow(tokens, ui::Elevation::Floating))
-            .occlude()
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
-            .on_hover(
-                cx.listener(|this, hovered: &bool, _, cx| this.peek_panel_hover(*hovered, cx)),
-            )
             .child(
                 div()
                     .h(px(56.0))
@@ -550,6 +602,11 @@ impl Workspace {
                             })),
                     ),
             );
+        let panel = self.peek_live(
+            motion::popover(panel, frame, ui::shadow(tokens, ui::Elevation::Floating)),
+            live,
+            cx,
+        );
         deferred(
             anchored()
                 .position(point(px(292.0), px(116.0)))

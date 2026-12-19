@@ -147,7 +147,20 @@ impl Workspace {
                     .top(px(y - PIN)),
             )
             .trigger(button)
-            .content(move |_, _, _| preview_content(&tokens, &comment, replies))
+            .content(move |_, window, cx| {
+                let mut frame = crate::ui::motion::popover_arrival(
+                    SharedString::from(format!("pin-preview-{id}")),
+                    window,
+                    cx,
+                );
+                // The hover card clips its content to its own box, so a lift would wipe the card in from an edge.
+                frame.offset = 0.0;
+                crate::ui::motion::popover(
+                    preview_content(&tokens, &comment, replies),
+                    frame,
+                    ui::shadow(&tokens, ui::Elevation::Floating),
+                )
+            })
             .into_any_element()
     }
 
@@ -440,7 +453,7 @@ pub(super) fn entry(tokens: &Tokens, comment: &Comment) -> impl IntoElement {
 const PREVIEW_H: f32 = 140.0;
 
 /// The compact card shown while hovering a pin: the first comment and the number of replies.
-fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyElement {
+fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> gpui::Div {
     let more = match replies {
         0 => String::new(),
         n => tr_n!("canvas.replies", n),
@@ -457,7 +470,6 @@ fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyEle
         .bg(tokens.raised)
         .border_1()
         .border_color(tokens.hairline)
-        .shadow(ui::shadow(tokens, ui::Elevation::Floating))
         .child(entry(tokens, comment))
         .when(!more.is_empty(), |d| {
             d.child(
@@ -468,5 +480,4 @@ fn preview_content(tokens: &Tokens, comment: &Comment, replies: usize) -> AnyEle
                     .child(SharedString::from(more)),
             )
         })
-        .into_any_element()
 }

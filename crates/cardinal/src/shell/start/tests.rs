@@ -62,6 +62,32 @@ fn a_template_preview_opens_over_the_examples_and_closes_again(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn a_closed_preview_fades_out_before_it_is_dropped(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    let key = PeekKey::Example(Template::ALL[0]);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.open_peek(key.clone(), point(px(300.0), px(200.0)), cx);
+            this.open_peek(
+                PeekKey::Example(Template::ALL[1]),
+                point(px(300.0), px(200.0)),
+                cx,
+            );
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.run_until_parked();
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.close_peek(cx)));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.start.leaving.is_some()));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.start.leaving.is_none()));
+}
+
+#[gpui::test]
 fn escape_closes_a_preview(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);
     cx.update(|window, cx| {
