@@ -103,19 +103,24 @@ impl Palette {
             color: Some(c.into()),
             ..Default::default()
         };
+        // Neutral by design: weight and the ink, muted and faint greys tell the classes apart, and the accent stays
+        // for selection, focus and marks.
         Self([
             HighlightStyle {
                 font_weight: Some(FontWeight::SEMIBOLD),
-                ..color(tokens.accent_text)
+                ..color(tokens.text)
             },
-            color(tokens.danger),
+            HighlightStyle {
+                font_weight: Some(FontWeight::MEDIUM),
+                ..color(tokens.text)
+            },
             color(tokens.text_muted),
-            color(tokens.success),
+            color(tokens.text_muted),
             HighlightStyle {
                 font_style: Some(FontStyle::Italic),
                 ..color(tokens.text_faint)
             },
-            color(tokens.warning),
+            color(tokens.text_muted),
         ])
     }
 

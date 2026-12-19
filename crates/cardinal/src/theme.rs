@@ -530,16 +530,16 @@ pub fn kit_config(tokens: &Tokens) -> ThemeConfig {
     colors.sidebar = slot(tokens.panel);
     colors.sidebar_foreground = slot(tokens.text);
     colors.sidebar_border = slot(tokens.hairline);
-    colors.sidebar_accent = slot(tokens.accent_wash);
-    colors.sidebar_accent_foreground = slot(tokens.accent_text);
+    colors.sidebar_accent = slot(tokens.selected);
+    colors.sidebar_accent_foreground = slot(tokens.text);
     colors.sidebar_primary = slot(tokens.accent);
     colors.sidebar_primary_foreground = slot(tokens.on_accent);
 
     colors.list = slot(tokens.panel);
     colors.list_hover = slot(tokens.hover);
-    // The kit caps the alpha of the active row at 0.2.
-    colors.list_active = slot(with_alpha(tokens.accent, 0.2));
-    colors.list_active_border = slot(tokens.accent);
+    // A chosen row is neutral; the accent marks only what is selected on the canvas.
+    colors.list_active = slot(tokens.selected);
+    colors.list_active_border = slot(tokens.hairline_strong);
     colors.list_highlight_foreground = slot(tokens.accent_text);
     colors.table_active = slot(tokens.selected);
     colors.table_active_border = slot(tokens.accent);

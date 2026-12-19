@@ -233,15 +233,13 @@ impl Workspace {
                     .child(SharedString::from(sample.unwrap_or_default())),
             };
             list = list.child(
-                div()
-                    .id(("legend-entry", i))
+                ui::pick_fill(div().id(("legend-entry", i)), tokens, on)
                     .flex()
                     .items_center()
                     .gap(px(space::INSIDE))
                     .h(ui::height(ui::Control::Button))
                     .px(px(inset::CONTROL))
                     .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
-                    .when(on, |d| d.bg(tokens.accent_wash))
                     .drag_over::<EntryDrag>(move |style, _, _, _| style.bg(hover))
                     .on_drop(cx.listener(move |this, drag: &EntryDrag, _, cx| {
                         if drag.legend == id {

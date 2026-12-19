@@ -14,7 +14,6 @@ use gpui::{
     Window,
 };
 
-use gpui_component::Selectable as _;
 
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
@@ -101,12 +100,15 @@ impl Workspace {
                 field.name.clone()
             };
             list = list.child(
-                ui::control(
-                    SharedString::from(format!("field-{i}")),
-                    ui::ButtonVariant::Ghost,
-                    ui::ButtonSize::Default,
+                ui::picked(
+                    ui::control(
+                        SharedString::from(format!("field-{i}")),
+                        ui::ButtonVariant::Ghost,
+                        ui::ButtonSize::Default,
+                    ),
+                    tokens,
+                    sel,
                 )
-                .selected(sel)
                 .accessibility_label(SharedString::from(format!("{name}, {}", field.data_type)))
                 .w_full()
                 .rounded_none()
@@ -115,7 +117,6 @@ impl Workspace {
                 .gap(px(space::RELATED))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .when(i > 0, |d| d.border_t_1().border_color(tokens.hairline))
-                .when(sel, |d| d.bg(tokens.accent_wash))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(doc) = this.doc_mut() {
                         doc.field = if doc.field == Some((table, i)) {
@@ -134,7 +135,7 @@ impl Workspace {
                         .font_family(MONO_FONT)
                         .text_size(ui::text_size(ui::TextRole::Chip))
                         .text_color(if field.primary_key {
-                            tokens.accent_text
+                            tokens.text
                         } else {
                             tokens.text_muted
                         })

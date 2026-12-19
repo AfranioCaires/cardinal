@@ -102,12 +102,7 @@ pub(super) fn muted(cx: &Ctx, element: &Element, style: &Style) -> gpui::Rgba {
 
 /// One row per field of a relational table: key tag, name and type.
 fn rows(cx: &mut Ctx, element: &Element, tb: &cardinal_core::Table, style: &Style) {
-    let Style {
-        tokens: t,
-        tc,
-        bounds: b,
-        ..
-    } = *style;
+    let Style { tc, bounds: b, .. } = *style;
     let muted = muted(cx, element, style);
     for (i, field) in tb.fields.iter().enumerate() {
         let y = cardinal_core::layout::row_top(b, i);
@@ -136,7 +131,7 @@ fn rows(cx: &mut Ctx, element: &Element, tb: &cardinal_core::Table, style: &Styl
         };
         if !tag.is_empty() {
             let col = if field.primary_key && !cx.paint.dim_others {
-                t.accent_text
+                tc
             } else {
                 muted
             };

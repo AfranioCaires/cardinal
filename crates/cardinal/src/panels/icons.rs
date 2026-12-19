@@ -262,7 +262,7 @@ impl Workspace {
                 .px(px(inset::CONTROL))
                 .py(px(inset::CONTROL))
                 .rounded(ui::radius(ui::Component::ListRow))
-                .bg(tokens.accent_wash)
+                .bg(tokens.recessed)
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .text_color(tokens.text)
                 .child(
@@ -305,27 +305,23 @@ impl Workspace {
             .enumerate()
             .map(|(i, (name, count))| {
                 let on = self.panes.icon_set == i;
-                ui::plain_button(SharedString::from(format!("icon-set-{i}")))
-                    .h(ui::height(ui::Control::Chip))
-                    .px(px(inset::CONTROL))
-                    .rounded(ui::radius(ui::Component::Chip))
-                    .bg(if on {
-                        tokens.accent_wash
-                    } else {
-                        tokens.recessed
-                    })
-                    .text_color(if on {
-                        tokens.accent_text
-                    } else {
-                        tokens.text_muted
-                    })
-                    .text_role(ui::TextRole::Chip)
-                    .toggled(on)
-                    .child(SharedString::from(format!("{name} {count}")))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.panes.icon_set = i;
-                        cx.notify();
-                    }))
+                ui::picked(
+                    ui::plain_button(SharedString::from(format!("icon-set-{i}"))),
+                    tokens,
+                    on,
+                )
+                .h(ui::height(ui::Control::Chip))
+                .px(px(inset::CONTROL))
+                .rounded(ui::radius(ui::Component::Chip))
+                .when(!on, |chip| chip.bg(tokens.recessed))
+                .text_color(if on { tokens.text } else { tokens.text_muted })
+                .text_role(ui::TextRole::Chip)
+                .toggled(on)
+                .child(SharedString::from(format!("{name} {count}")))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.panes.icon_set = i;
+                    cx.notify();
+                }))
             });
         div()
             .flex()

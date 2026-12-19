@@ -189,54 +189,56 @@ impl Workspace {
                     return div().into_any_element();
                 };
                 let focused = review.focus == Some(Focus::Decision(i));
-                let mut item = div()
-                    .id(SharedString::from(format!("dec-{i}")))
-                    .px(px(inset::PANEL))
-                    .py(px(inset::PANEL))
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::RELATED))
-                    .border_t_1()
-                    .border_color(tokens.hairline)
-                    .when(focused, |d| d.bg(tokens.accent_wash))
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        this.hover_focus(Focus::Decision(i), *hovered, cx)
-                    }))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(space::RELATED))
-                            .child(
-                                div()
-                                    .w(px(16.0))
-                                    .flex_none()
-                                    .font_family(MONO_FONT)
-                                    .text_size(ui::text_size(ui::TextRole::Label))
-                                    .text_color(tokens.text_muted)
-                                    .child(SharedString::from(format!("{}", i + 1))),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(space::TIGHT))
-                                    .min_w(px(0.0))
-                                    .child(
+                let mut item = ui::pick_fill(
+                    div().id(SharedString::from(format!("dec-{i}"))),
+                    tokens,
+                    focused,
+                )
+                .px(px(inset::PANEL))
+                .py(px(inset::PANEL))
+                .flex()
+                .flex_col()
+                .gap(px(space::RELATED))
+                .border_t_1()
+                .border_color(tokens.hairline)
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    this.hover_focus(Focus::Decision(i), *hovered, cx)
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(space::RELATED))
+                        .child(
+                            div()
+                                .w(px(16.0))
+                                .flex_none()
+                                .font_family(MONO_FONT)
+                                .text_size(ui::text_size(ui::TextRole::Label))
+                                .text_color(tokens.text_muted)
+                                .child(SharedString::from(format!("{}", i + 1))),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(space::TIGHT))
+                                .min_w(px(0.0))
+                                .child(
+                                    div()
+                                        .text_size(ui::text_size(ui::TextRole::Control))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(SharedString::from(dec.title.clone())),
+                                )
+                                .when(!dec.detail.is_empty(), |d| {
+                                    d.child(
                                         div()
-                                            .text_size(ui::text_size(ui::TextRole::Control))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(SharedString::from(dec.title.clone())),
+                                            .text_size(ui::text_size(ui::TextRole::Label))
+                                            .text_color(tokens.text_muted)
+                                            .child(SharedString::from(dec.detail.clone())),
                                     )
-                                    .when(!dec.detail.is_empty(), |d| {
-                                        d.child(
-                                            div()
-                                                .text_size(ui::text_size(ui::TextRole::Label))
-                                                .text_color(tokens.text_muted)
-                                                .child(SharedString::from(dec.detail.clone())),
-                                        )
-                                    }),
-                            ),
-                    );
+                                }),
+                        ),
+                );
                 for (oi, opt) in dec.options.iter().enumerate() {
                     let chosen = dec.chosen == oi;
                     let key = dec.key;
@@ -327,38 +329,40 @@ impl Workspace {
                     Some(Focus::Logic(id)) => step.results.contains(&id),
                     _ => false,
                 };
-                div()
-                    .id(SharedString::from(format!("step-{i}")))
-                    .px(px(inset::PANEL))
-                    .py(px(inset::POPOVER))
-                    .flex()
-                    .gap(px(space::RELATED))
-                    .text_size(ui::text_size(ui::TextRole::Control))
-                    .when(focused || linked, |d| d.bg(tokens.accent_wash))
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        this.hover_focus(Focus::Step(i), *hovered, cx)
-                    }))
-                    .child(
-                        div()
-                            .w(px(16.0))
-                            .flex_none()
-                            .font_family(MONO_FONT)
-                            .text_size(ui::text_size(ui::TextRole::Chip))
-                            .text_color(tokens.text_muted)
-                            .child(SharedString::from(format!("{}", i + 1))),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .text_color(if step.decision.is_some() {
-                                tokens.text
-                            } else {
-                                tokens.text_muted
-                            })
-                            .child(SharedString::from(step.rule.clone())),
-                    )
-                    .into_any_element()
+                ui::pick_fill(
+                    div().id(SharedString::from(format!("step-{i}"))),
+                    tokens,
+                    focused || linked,
+                )
+                .px(px(inset::PANEL))
+                .py(px(inset::POPOVER))
+                .flex()
+                .gap(px(space::RELATED))
+                .text_size(ui::text_size(ui::TextRole::Control))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    this.hover_focus(Focus::Step(i), *hovered, cx)
+                }))
+                .child(
+                    div()
+                        .w(px(16.0))
+                        .flex_none()
+                        .font_family(MONO_FONT)
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(format!("{}", i + 1))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_color(if step.decision.is_some() {
+                            tokens.text
+                        } else {
+                            tokens.text_muted
+                        })
+                        .child(SharedString::from(step.rule.clone())),
+                )
+                .into_any_element()
             }
         }
     }

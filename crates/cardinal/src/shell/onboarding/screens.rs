@@ -563,31 +563,34 @@ impl Workspace {
         let columns = groups.into_iter().map(|(category, kinds)| {
             let rows = kinds.into_iter().map(|kind| {
                 let on = kind == chosen;
-                ui::plain_button(SharedString::from(format!("onboarding-kind-{kind:?}")))
-                    .w_full()
-                    .h(ui::height(ui::Control::Button))
-                    .px(px(inset::CONTROL))
-                    .rounded(ui::radius(ui::Component::ListRow))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .when(on, |d| d.bg(tokens.accent_wash))
-                    .accessibility_label(kind.label())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.onboarding_setup.kind = kind;
-                        cx.notify();
-                    }))
-                    .child(spread(
-                        div()
-                            .text_size(ui::text_size(ui::TextRole::Body))
-                            .text_color(if on { tokens.accent_text } else { tokens.text })
-                            .child(kind.label()),
-                        div()
-                            .text_size(ui::text_size(ui::TextRole::Chip))
-                            .text_color(tokens.accent_text)
-                            .child(if on { "↵" } else { "" }),
-                    ))
-                    .into_any_element()
+                ui::picked(
+                    ui::plain_button(SharedString::from(format!("onboarding-kind-{kind:?}"))),
+                    tokens,
+                    on,
+                )
+                .w_full()
+                .h(ui::height(ui::Control::Button))
+                .px(px(inset::CONTROL))
+                .rounded(ui::radius(ui::Component::ListRow))
+                .flex()
+                .items_center()
+                .justify_between()
+                .accessibility_label(kind.label())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.onboarding_setup.kind = kind;
+                    cx.notify();
+                }))
+                .child(spread(
+                    div()
+                        .text_size(ui::text_size(ui::TextRole::Body))
+                        .text_color(if on { tokens.accent_text } else { tokens.text })
+                        .child(kind.label()),
+                    div()
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .text_color(tokens.accent_text)
+                        .child(if on { "↵" } else { "" }),
+                ))
+                .into_any_element()
             });
             div()
                 .w(px(200.0))

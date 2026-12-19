@@ -71,49 +71,50 @@ impl Workspace {
         let on = code == language();
         let own = language_name(code);
         let label = language_label(code);
-        ui::plain_button(SharedString::from(format!("lang-{code}")))
-            .h(px(44.0))
-            .flex_none()
-            .px(px(inset::CONTROL))
-            .flex()
-            .items_center()
-            .gap(px(space::INSIDE))
-            .rounded(ui::radius(ui::Component::ListRow))
-            .when(on, |d| d.bg(tokens.accent_wash))
-            .on_click(
-                cx.listener(move |this, _, window, cx| {
-                    this.run_cmd(Cmd::Language(code), window, cx)
-                }),
-            )
-            .child(div().w(px(14.0)).flex_none().when(on, |d| {
-                d.child(ui::icon_sized(
-                    IconName::Check,
-                    tokens.text,
-                    ui::Region::ListRow,
-                ))
-            }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex()
-                    .flex_col()
-                    .child(
+        ui::picked(
+            ui::plain_button(SharedString::from(format!("lang-{code}"))),
+            tokens,
+            on,
+        )
+        .h(px(44.0))
+        .flex_none()
+        .px(px(inset::CONTROL))
+        .flex()
+        .items_center()
+        .gap(px(space::INSIDE))
+        .rounded(ui::radius(ui::Component::ListRow))
+        .on_click(
+            cx.listener(move |this, _, window, cx| this.run_cmd(Cmd::Language(code), window, cx)),
+        )
+        .child(div().w(px(14.0)).flex_none().when(on, |d| {
+            d.child(ui::icon_sized(
+                IconName::Check,
+                tokens.text,
+                ui::Region::ListRow,
+            ))
+        }))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(ui::text_size(ui::TextRole::Body))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if on { tokens.accent_text } else { tokens.text })
+                        .child(own),
+                )
+                .when(label != own, |d| {
+                    d.child(
                         div()
-                            .text_size(ui::text_size(ui::TextRole::Body))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(if on { tokens.accent_text } else { tokens.text })
-                            .child(own),
+                            .text_size(ui::text_size(ui::TextRole::Label))
+                            .text_color(tokens.text_faint)
+                            .child(label),
                     )
-                    .when(label != own, |d| {
-                        d.child(
-                            div()
-                                .text_size(ui::text_size(ui::TextRole::Label))
-                                .text_color(tokens.text_faint)
-                                .child(label),
-                        )
-                    }),
-            )
+                }),
+        )
     }
 
     /// A search box over every compiled-in language, the system's pinned on top and the rest by their own names;
