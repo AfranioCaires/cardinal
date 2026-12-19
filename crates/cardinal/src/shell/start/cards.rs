@@ -101,7 +101,6 @@ impl Workspace {
             .items_center()
             .justify_start()
             .gap(px(space::RELATED))
-            .tooltip((crate::kinds::ui(kind).detail)())
             .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
             .child(
                 div()
@@ -139,7 +138,6 @@ impl Workspace {
             .w_full()
             .max_w(px(USED_TILE_MAX_W))
             .p_0()
-            .tooltip((crate::kinds::ui(kind).detail)())
             .on_click(cx.listener(move |this, _, _, cx| this.open_blank(kind, cx)))
             .child(
                 parts::stack(space::RELATED)
