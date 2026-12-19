@@ -42,9 +42,16 @@ pub fn wheel_point(window: &Window) -> Point<gpui::Pixels> {
     point(size.width * 0.6, size.height * 0.6)
 }
 
-/// Shows the examples on the start screen, the longest page of cards.
+/// Shows the examples on the start screen, the longest page of cards, or the destination `CARDINAL_BENCH_TAB` names
+/// (`all`, `documents`, `recent`).
 pub fn enter_home(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
-    workspace.set_start_tab(StartTab::Examples, window, cx);
+    let tab = match std::env::var("CARDINAL_BENCH_TAB").as_deref().map(str::trim) {
+        Ok("all") => StartTab::All,
+        Ok("documents") => StartTab::Documents,
+        Ok("recent") => StartTab::Recent,
+        _ => StartTab::Examples,
+    };
+    workspace.set_start_tab(tab, window, cx);
 }
 
 /// Opens the bundled document template `especificacao-de-banco`, or the one `CARDINAL_BENCH_TEMPLATE` names.

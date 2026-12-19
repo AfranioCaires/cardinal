@@ -298,6 +298,9 @@ fn tick(handle: &Handle, probes: &[(&'static str, u64)]) -> bool {
     for (name, value) in hovering {
         session.recorder.note(name, value);
     }
+    if let Some(draws) = draw::summary() {
+        session.recorder.note("draw_ms", draws);
+    }
     let added = session
         .run
         .as_ref()
@@ -351,6 +354,72 @@ fn frame(
 
 /// Timing of the way from the process's creation to the window: [`startup::begin`] at the top of `main`, then a
 /// [`startup::mark`] after each step, reported as `startup_<step>_ms` from the process's creation.
+/// How long the workspace takes to draw a frame: from the start of its render to the paint of a marker after
+/// everything else, the work a frame costs on this thread whether or not the display shows it.
+pub mod draw {
+    use std::cell::RefCell;
+    use std::time::Instant;
+
+    use gpui::{canvas, IntoElement, Styled};
+
+    #[derive(Default)]
+    struct Draws {
+        began: Option<Instant>,
+        took_ms: Vec<f64>,
+    }
+
+    thread_local! {
+        static DRAWS: RefCell<Draws> = RefCell::default();
+    }
+
+    pub fn began() {
+        DRAWS.with(|draws| draws.borrow_mut().began = Some(Instant::now()));
+    }
+
+    /// An empty element to put last in the window, so that its paint closes the frame [`began`] opened.
+    pub fn marker() -> impl IntoElement {
+        canvas(
+            |_, _, _| {},
+            |_, _, _, _| {
+                DRAWS.with(|draws| {
+                    let mut draws = draws.borrow_mut();
+                    if let Some(began) = draws.began.take() {
+                        draws.took_ms.push(began.elapsed().as_secs_f64() * 1000.0);
+                    }
+                })
+            },
+        )
+        .absolute()
+        .size_0()
+    }
+
+    /// The percentiles of the draws so far and how many took longer than 5 ms.
+    pub fn summary() -> Option<String> {
+        DRAWS.with(|draws| {
+            let mut took = draws.borrow().took_ms.clone();
+            if took.is_empty() {
+                return None;
+            }
+            took.sort_by(f64::total_cmp);
+            let at = |q: f64| {
+                let index = ((took.len() - 1) as f64 * q).round() as usize;
+                took.get(index).copied().unwrap_or_default()
+            };
+            let over = took.iter().filter(|ms| **ms > 5.0).count();
+            Some(format!(
+                "p50 {:.2}  p95 {:.2}  p99 {:.2}  max {:.2}  draws {}  over_5ms {} ({:.1}%)",
+                at(0.5),
+                at(0.95),
+                at(0.99),
+                at(1.0),
+                took.len(),
+                over,
+                over as f64 * 100.0 / took.len() as f64
+            ))
+        })
+    }
+}
+
 pub mod startup {
     use super::{Instant, Mutex};
 

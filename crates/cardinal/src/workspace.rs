@@ -424,6 +424,8 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "perf")]
         crate::perf::startup::mark("render");
+        #[cfg(feature = "perf")]
+        crate::perf::draw::began();
         let view = self.view_key();
         if self
             .last_view
@@ -566,7 +568,7 @@ impl Render for Workspace {
         if let Some(show) = self.render_show(&tokens, window, cx) {
             return actions::wire(root, cx).child(show).children(meter);
         }
-        actions::wire(root, cx)
+        let root = actions::wire(root, cx)
             .child(self.render_titlebar(&tokens, window, cx))
             .child(match self.onboarding {
                 Some(step) => self
@@ -580,7 +582,10 @@ impl Render for Workspace {
             )
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
             .children(self.render_toast(&tokens, window, cx))
-            .children(meter)
+            .children(meter);
+        #[cfg(feature = "perf")]
+        let root = root.child(crate::perf::draw::marker());
+        root
     }
 }
 
