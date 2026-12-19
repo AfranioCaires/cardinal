@@ -333,10 +333,12 @@ fn svg_framed(
                             format!(" text-decoration=\"{}\"", deco.join(" "))
                         };
                         let face = if piece.mono != tp.mono && tp.family.is_none() {
-                            format!(
-                                " font-family=\"{}\"",
-                                esc(if piece.mono { MONO_FONT } else { UI_FONT })
-                            )
+                            let (name, fallback) = if piece.mono {
+                                (MONO_FONT, "monospace")
+                            } else {
+                                (UI_FONT, "Arial, sans-serif")
+                            };
+                            format!(" font-family=\"{}, {fallback}\"", esc(name))
                         } else {
                             String::new()
                         };
