@@ -45,13 +45,7 @@ impl Workspace {
             .children(
                 arrival
                     .then(|| {
-                        let art = picture(
-                            Art::Arrival,
-                            tokens,
-                            !self.settings.accessibility.color_vision.is_standard(),
-                            230.0,
-                            170.0,
-                        )?;
+                        let art = picture(Art::Arrival, tokens, 230.0, 170.0)?;
                         let motion = ui::motion::tokens(cx);
                         let frame = self.arrival_at.map(|at| {
                             Presence::new(at).sample(ui::motion::now(cx), motion.slow, &motion)

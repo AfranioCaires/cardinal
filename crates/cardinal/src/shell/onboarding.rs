@@ -154,7 +154,12 @@ impl Workspace {
     }
 
     /// Shows `step`; the last screen starts with its kind filter focused so typing narrows the list at once.
-    fn onboarding_go(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn onboarding_go(
+        &mut self,
+        step: Step,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.onboarding = Some(step);
         if step == Step::Start {
             let input = cx.new(|cx| {

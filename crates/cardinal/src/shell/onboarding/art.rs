@@ -1,9 +1,9 @@
-//! The isometric drawings of the setup and of the first empty canvas, repainted in the colors of the theme.
+//! The isometric drawings of the setup and of the first empty canvas, repainted in the colors of the theme. They
+//! carry no words.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use cardinal_i18n::tr;
 use gpui::{img, prelude::*, px, IntoElement, ObjectFit, Rgba};
 
 use crate::paper::layout::rasterize;
@@ -47,54 +47,9 @@ fn mix(color: Rgba, toward: f32, amount: f32) -> Rgba {
     }
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-/// The drawing's own words and colors: `@@name@@` marks a translated label, `#AA00nn` a face of the selection block
-/// (1 top, 2 front, 3 side) or a status color (11 error, 12 warning, 13 success). `safe` is a color-vision mode.
-fn paint(art: Art, tokens: &Tokens, safe: bool) -> String {
-    let labels = [
-        ("flow", tr!("onboarding.art.flow")),
-        ("architecture", tr!("onboarding.art.architecture")),
-        ("mind", tr!("onboarding.art.mind")),
-        ("board", tr!("onboarding.art.board")),
-        ("document", tr!("onboarding.art.document")),
-        ("data", tr!("onboarding.art.data")),
-        ("one_file", tr!("onboarding.art.one_file")),
-        ("all_diagrams", tr!("onboarding.art.all_diagrams")),
-        ("surfaces", tr!("onboarding.art.surfaces")),
-        (
-            "surfaces_value",
-            if tokens.dark {
-                tr!("onboarding.art.surfaces_dark")
-            } else {
-                tr!("onboarding.art.surfaces_light")
-            },
-        ),
-        ("selection", tr!("onboarding.art.selection")),
-        (
-            "selection_value",
-            if safe {
-                tr!("onboarding.art.selection_value_safe")
-            } else {
-                tr!("onboarding.art.selection_value")
-            },
-        ),
-        ("panel", tr!("onboarding.art.panel")),
-        ("status", tr!("onboarding.art.status")),
-        (
-            "status_value",
-            if safe {
-                tr!("onboarding.art.status_value_safe")
-            } else {
-                tr!("onboarding.art.status_value")
-            },
-        ),
-        ("zero_shapes", tr!("onboarding.art.zero_shapes")),
-    ];
+/// The drawing in the colors of `tokens`: `#AA00nn` is a face of the selection block (1 top, 2 front, 3 side) or a
+/// status color (11 error, 12 warning, 13 success).
+fn paint(art: Art, tokens: &Tokens) -> String {
     let block = tokens.selection;
     let colors = [
         ("#AA0001", mix(block, 1.0, 0.2)),
@@ -105,32 +60,28 @@ fn paint(art: Art, tokens: &Tokens, safe: bool) -> String {
         ("#AA0013", tokens.success),
     ];
     let mut svg = recolor(art.svg(), tokens);
-    for (name, text) in labels.iter() {
-        svg = svg.replace(&format!("@@{name}@@"), &escape(text));
-    }
     for (from, to) in colors {
         svg = svg.replace(from, &hex(to));
     }
     svg
 }
 
-/// The drawing in the colors of `tokens`; `safe` is whether a color-vision mode is on.
-pub(crate) fn drawing(art: Art, tokens: &Tokens, safe: bool) -> Option<Arc<gpui::RenderImage>> {
+/// The drawing in the colors of `tokens`.
+pub(crate) fn drawing(art: Art, tokens: &Tokens) -> Option<Arc<gpui::RenderImage>> {
     let key = (
         art,
         format!(
-            "{}{}{}{}{}",
+            "{}{}{}{}",
             hex(tokens.accent),
             hex(tokens.selection),
             hex(tokens.danger),
-            tokens.dark,
-            safe
+            tokens.dark
         ),
     );
     if let Some(image) = DRAWN.with(|drawn| drawn.borrow().get(&key).cloned()) {
         return Some(image);
     }
-    let image = rasterize(&paint(art, tokens, safe), 2.0)?;
+    let image = rasterize(&paint(art, tokens), 2.0)?;
     DRAWN.with(|drawn| drawn.borrow_mut().insert(key, image.clone()));
     Some(image)
 }
@@ -139,11 +90,10 @@ pub(crate) fn drawing(art: Art, tokens: &Tokens, safe: bool) -> Option<Arc<gpui:
 pub(crate) fn picture(
     art: Art,
     tokens: &Tokens,
-    safe: bool,
     width: f32,
     height: f32,
 ) -> Option<impl IntoElement> {
-    drawing(art, tokens, safe).map(|image| {
+    drawing(art, tokens).map(|image| {
         img(gpui::ImageSource::Render(image))
             .w(px(width))
             .h(px(height))

@@ -90,10 +90,6 @@ fn layout(choices: Div, art: Option<AnyElement>, wide: bool, width: f32) -> AnyE
 }
 
 impl Workspace {
-    fn vision_is_safe(&self) -> bool {
-        !self.settings.accessibility.color_vision.is_standard()
-    }
-
     /// The language as a line that opens the list of languages.
     fn language_line(
         &self,
@@ -208,7 +204,7 @@ impl Workspace {
                 cx,
             )));
         let size = if wide { 600.0 } else { 360.0 };
-        let art = picture(Art::Product, tokens, false, size, size).map(|p| p.into_any_element());
+        let art = picture(Art::Product, tokens, size, size).map(|p| p.into_any_element());
         layout(choices, art, wide, 600.0)
     }
 
@@ -437,8 +433,7 @@ impl Workspace {
                 )
             });
         let (w, h) = if wide { (640.0, 448.0) } else { (480.0, 336.0) };
-        let art =
-            picture(Art::Editor, tokens, self.vision_is_safe(), w, h).map(|p| p.into_any_element());
+        let art = picture(Art::Editor, tokens, w, h).map(|p| p.into_any_element());
         layout(choices, art, wide, 560.0)
     }
 
@@ -527,7 +522,7 @@ impl Workspace {
                                         .child(SharedString::from(detail)),
                                 ),
                         ),
-                    div().children(picture(art, tokens, false, 96.0, 72.0)),
+                    div().children(picture(art, tokens, 96.0, 72.0)),
                 ))
                 .into_any_element()
             });
