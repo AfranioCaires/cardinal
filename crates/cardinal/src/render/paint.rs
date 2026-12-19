@@ -510,18 +510,20 @@ fn paint_prim(
                 greek(text, view, window);
                 return;
             }
-            let family = text.family.clone().unwrap_or_else(|| {
-                if text.mono {
-                    MONO_FONT.to_string()
-                } else {
-                    UI_FONT.to_string()
-                }
-            });
+            let family = |mono: bool| {
+                text.family.clone().unwrap_or_else(|| {
+                    if mono {
+                        MONO_FONT.to_string()
+                    } else {
+                        UI_FONT.to_string()
+                    }
+                })
+            };
             let runs: Vec<TextRun> = text
                 .pieces()
                 .into_iter()
                 .map(|piece| {
-                    let mut run_font = font(family.clone());
+                    let mut run_font = font(family(piece.mono));
                     run_font.weight = if piece.bold {
                         FontWeight::SEMIBOLD
                     } else {

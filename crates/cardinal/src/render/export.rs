@@ -332,8 +332,16 @@ fn svg_framed(
                         } else {
                             format!(" text-decoration=\"{}\"", deco.join(" "))
                         };
+                        let face = if piece.mono != tp.mono && tp.family.is_none() {
+                            format!(
+                                " font-family=\"{}\"",
+                                esc(if piece.mono { MONO_FONT } else { UI_FONT })
+                            )
+                        } else {
+                            String::new()
+                        };
                         format!(
-                            "<tspan{}{}{lines} fill=\"{}\">{}</tspan>",
+                            "<tspan{}{}{face}{lines} fill=\"{}\">{}</tspan>",
                             own(piece.bold, tp.bold, &weight),
                             own(piece.italic, tp.italic, &slant),
                             col(piece.color),

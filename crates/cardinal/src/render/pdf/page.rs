@@ -195,7 +195,7 @@ impl Page {
         let pieces: Vec<_> = text_prim
             .pieces()
             .into_iter()
-            .map(|p| (p, Font::pick(text_prim.mono, p.bold, p.italic)))
+            .map(|p| (p, Font::pick(p.mono, p.bold, p.italic)))
             .collect();
         let w: f32 = pieces
             .iter()

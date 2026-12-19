@@ -381,7 +381,11 @@ fn class_box(cx: &mut Ctx, element: &Element, style: &Style) {
                 break;
             }
             if i > 0 {
+                let at = cx.out.len();
                 cx.label(element, rect, line.trim_end(), tc, 12.0, false, Align::Left);
+                if let Some(Prim::Text(member)) = cx.out.get_mut(at) {
+                    set_type_in_mono(member);
+                }
                 continue;
             }
             let stereotype = uml::is_stereotype(line);
@@ -398,6 +402,47 @@ fn class_box(cx: &mut Ctx, element: &Element, style: &Style) {
         }
         y += uml::compartment_height(lines.len());
     }
+}
+
+/// Sets the type of a class member line (`+ name: Type`, `+ op(a: A): Type`) in the monospace face and leaves its
+/// name in the interface face. A line in the user's own font or with rich text keeps its single face.
+fn set_type_in_mono(member: &mut super::TextPrim) {
+    if member.family.is_some() || !member.runs.is_empty() {
+        return;
+    }
+    let Some(at) = type_start(&member.text) else {
+        return;
+    };
+    member.runs = vec![
+        super::Run {
+            len: at,
+            ..super::Run::default()
+        },
+        super::Run {
+            len: member.text.len() - at,
+            mono: Some(true),
+            ..super::Run::default()
+        },
+    ];
+}
+
+/// Where the type of a member line starts: after the last colon outside its parentheses, brackets and angle
+/// brackets, past the spaces that follow it.
+fn type_start(line: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut colon = None;
+    for (i, c) in line.char_indices() {
+        match c {
+            '(' | '[' | '<' | '{' => depth += 1,
+            ')' | ']' | '>' | '}' => depth -= 1,
+            ':' if depth == 0 => colon = Some(i),
+            _ => {}
+        }
+    }
+    let after = colon? + 1;
+    let rest = line.get(after..)?;
+    let start = after + (rest.len() - rest.trim_start().len());
+    (start < line.len()).then_some(start)
 }
 
 /// Draws an unregistered shape as an ellipse, diamond or rectangle, with only the first line of its text as the label.
