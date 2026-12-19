@@ -483,7 +483,19 @@ pub fn region_icon_button(
     name: IconName,
     active: bool,
 ) -> Button {
-    icon_button(tokens, id, name, active).with_size(icon_scale(region))
+    tooltip_side(
+        icon_button(tokens, id, name, active).with_size(icon_scale(region)),
+        region,
+    )
+}
+
+/// Puts a button's tooltip where it covers neither the button nor its neighbours in `region`: beside the rail's
+/// column of tools, above or below a button elsewhere.
+pub fn tooltip_side(button: Button, region: Region) -> Button {
+    match region {
+        Region::Rail => button.tooltip_placement(gpui_component::Placement::Right),
+        _ => button,
+    }
 }
 
 /// An [`icon_button`] that is disabled unless `enabled`.

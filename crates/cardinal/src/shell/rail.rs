@@ -224,7 +224,8 @@ impl Workspace {
             "" => entry.label().to_string(),
             key => format!("{}  {key}", entry.label()),
         };
-        let base = ui::picked(ui::plain_button(entry.id(i)), tokens, active)
+        let base = ui::picked(ui::plain_button(entry.id(i)), tokens, active);
+        let base = ui::tooltip_side(base, ui::Region::Rail)
             .flex()
             .flex_none()
             .items_center()
@@ -394,7 +395,7 @@ impl Workspace {
                     )
             }
         };
-        button
+        ui::tooltip_side(button, ui::Region::Rail)
             .tooltip(tr!("shell.project.tip"))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_project_panel(cx)))
     }
