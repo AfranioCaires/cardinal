@@ -27,6 +27,8 @@
 //! Text shown to users goes through `cardinal_i18n`. Interchange formats (Mermaid, DBML,
 //! brModelo 3 and so on) live in the interop and brmodelo crates, which depend on this one.
 
+/// Writing user files whole, keeping the version a save replaces, and what a crash left unsaved.
+pub mod atomic;
 /// BPMN 2.0 process diagrams: event triggers, gateway kinds, task types and how flows are read.
 pub mod bpmn;
 /// The `postMessage` protocol between a host page and the embedded web editor.
