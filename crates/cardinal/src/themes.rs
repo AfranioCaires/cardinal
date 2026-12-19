@@ -96,7 +96,6 @@ impl AccentDef {
     pub fn label(&self) -> &'static str {
         match self.id {
             "blue" => tr!("themes.accent.blue"),
-            "indigo" => tr!("themes.accent.indigo"),
             "violet" => tr!("themes.accent.violet"),
             "teal" => tr!("themes.accent.teal"),
             "graphite" => tr!("themes.accent.graphite"),
@@ -121,7 +120,8 @@ const fn def(id: &'static str, name: &'static str, light: Accent, dark: Accent) 
     }
 }
 
-const CARDINAL: [AccentDef; 12] = [
+// One accent per hue family: indigo sat beside violet and red beside cardinal, too close to tell apart.
+const CARDINAL: [AccentDef; 10] = [
     def(
         "cardinal",
         "Cardinal",
@@ -133,12 +133,6 @@ const CARDINAL: [AccentDef; 12] = [
         "Blue",
         acc(0x2448D8, 0xFFFFFF, 0xE5EBFD, 0x1F40C8, 0x2448D8),
         acc(0x5B7CFF, 0x0B1030, 0x222C4F, 0x8EA5FF, 0x6F8CFF),
-    ),
-    def(
-        "indigo",
-        "Indigo",
-        acc(0x4F46E5, 0xFFFFFF, 0xEAE8FD, 0x4338CA, 0x4F46E5),
-        acc(0x818CF8, 0x12103A, 0x27264F, 0xA5B4FC, 0x8F98F9),
     ),
     def(
         "violet",
@@ -181,12 +175,6 @@ const CARDINAL: [AccentDef; 12] = [
         "Yellow",
         acc(0xB58900, 0x002B36, 0xF3E7C3, 0x736919, 0xB58900),
         acc(0xB58900, 0x002B36, 0x2D4228, 0xC5A338, 0xB58900),
-    ),
-    def(
-        "red",
-        "Red",
-        acc(0xD33230, 0xFDF6E3, 0xF8DBCA, 0xB63332, 0xDC322F),
-        acc(0xD33230, 0xFDF6E3, 0x372D34, 0xE87876, 0xDC322F),
     ),
     def(
         "magenta",
@@ -271,6 +259,7 @@ fn canonical_accent(id: &str) -> &str {
     match id {
         "azul" => "blue",
         "violeta" => "violet",
+        "indigo" => "violet",
         "petroleo" => "teal",
         "grafite" => "graphite",
         "cardeal" => "cardinal",
