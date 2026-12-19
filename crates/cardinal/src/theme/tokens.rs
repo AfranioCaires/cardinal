@@ -176,10 +176,10 @@ impl Region {
             | Region::Field
             | Region::Button
             | Region::Dialog => IconSize::Inline,
-            Region::Card | Region::Sidebar => IconSize::Panel,
+            Region::Card | Region::Sidebar | Region::Rail => IconSize::Panel,
             Region::StatusBar => IconSize::Status,
             Region::Message | Region::Indicator => IconSize::Small,
-            Region::Rail | Region::Placeholder => IconSize::Large,
+            Region::Placeholder => IconSize::Large,
         }
     }
 
@@ -214,7 +214,7 @@ pub enum Control {
     SegmentedItem,
     /// A document tab in the title bar, as tall as the bar's other controls.
     Tab,
-    /// A button or field in the title bar: 24 px, so each keeps about 5 px of the 34 px bar above and below it.
+    /// A button or field in the title bar: 24 px, so each keeps 10 px of the 44 px bar above and below it.
     Bar,
     /// A row of a list or of the inspector.
     ListRow,
@@ -637,6 +637,22 @@ mod tests {
         assert_eq!(Control::Tab.height(), Control::Bar.height());
         assert!(Control::ALL.iter().all(|control| control.height() > 0.0));
         assert!(Control::Target.height() >= 24.0);
+    }
+
+    #[test]
+    fn the_shell_bars_keep_the_books_sizes_and_the_kit_agrees() {
+        assert_eq!(crate::theme::TITLE_H, 44.0);
+        assert_eq!(
+            f32::from(gpui_component::TITLE_BAR_HEIGHT),
+            crate::theme::TITLE_H
+        );
+        assert_eq!(crate::theme::RAIL_W, 48.0);
+        assert_eq!(crate::theme::STATUS_H, 28.0);
+        assert_eq!(Region::Rail.icon().px(), 16.0);
+        assert_eq!(
+            (crate::theme::RAIL_W - Control::RailTool.height()) / 2.0,
+            8.0
+        );
     }
 
     #[test]

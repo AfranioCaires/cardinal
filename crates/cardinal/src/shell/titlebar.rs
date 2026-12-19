@@ -711,7 +711,7 @@ fn frame(tokens: &Tokens, window: &Window, content: Vec<AnyElement>) -> AnyEleme
     let close_red: gpui::Hsla = gpui::rgb(0xc42b1c).into();
     div()
         .flex_none()
-        .h(px(34.0))
+        .h(px(crate::theme::TITLE_H))
         .flex()
         .items_center()
         .bg(tokens.chrome)

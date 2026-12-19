@@ -101,10 +101,12 @@ pub const DISPLAY_FONT: &str = "Geist";
 /// Monospace family for data, values, code and identifiers: Fragment Mono, bundled on every platform.
 pub const MONO_FONT: &str = "Fragment Mono";
 
-/// Width of the tool rail, in pixels.
-pub const RAIL_W: f32 = 44.0;
-/// Height of the status bar, in pixels.
-pub const STATUS_H: f32 = 24.0;
+/// Height of the title bar, in pixels (the book's `.tbar`). The kit's `TITLE_BAR_HEIGHT` is patched to match.
+pub const TITLE_H: f32 = 44.0;
+/// Width of the tool rail, in pixels (the book's `.rl`).
+pub const RAIL_W: f32 = 48.0;
+/// Height of the status bar, in pixels (the book's `.stb`).
+pub const STATUS_H: f32 = 28.0;
 
 fn c(hex: u32) -> Rgba {
     rgb(hex)

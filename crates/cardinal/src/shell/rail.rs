@@ -109,9 +109,9 @@ impl Workspace {
         }
     }
 
-    /// Width the tool rail takes in the layout: none while the tools float.
+    /// Width the tool rail takes in the layout: none while the tools float or a document is open, which has no rail.
     pub(crate) fn rail_width(&self) -> f32 {
-        if self.settings.floating_tools {
+        if self.settings.floating_tools || self.paper_is_open() {
             0.0
         } else {
             self.rail_own_width()
@@ -411,7 +411,7 @@ impl Workspace {
     ) -> impl IntoElement {
         let rule = || {
             div()
-                .w(px(20.0))
+                .w(px(space::SECTIONS))
                 .h(px(1.0))
                 .my(px(space::TIGHT))
                 .flex_none()

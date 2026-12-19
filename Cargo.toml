@@ -87,6 +87,8 @@ opt-level = 2
 # A tooltip takes the application's look from the `TooltipLook` global
 # (src/tooltip.rs), and a command palette its field and row sizes from the `CommandLook` global
 # (src/command/state.rs), so both follow the design system instead of the kit's rem-based popover look.
+# The title bar is 44 px tall (TITLE_BAR_HEIGHT in src/title_bar.rs), the design system's bar, which the kit's
+# dialogs and notifications keep clear of.
 #
 # gpui-pre 0.3.15 with one addition: a binned path can be painted again moved and scaled, so a moving selection,
 # a pan or a zoom does not bin its paths on every frame. PaintedPath gets a uniform scale and an offset that
