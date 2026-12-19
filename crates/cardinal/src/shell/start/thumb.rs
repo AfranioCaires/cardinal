@@ -1,6 +1,11 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use cardinal_core::shapes::Glyph;
 use cardinal_core::{DiagramKind, Point, Rect};
-use gpui::{canvas, point, px, Bounds, IntoElement, PathBuilder, Pixels, Rgba, Styled, Window};
+use gpui::{
+    canvas, point, px, Bounds, IntoElement, PaintedPath, PathBuilder, Pixels, Rgba, Styled, Window,
+};
 
 use crate::render::glyphs;
 
@@ -298,10 +303,8 @@ fn extent(marks: &[Mark]) -> Rect {
     Rect::new(min.x, min.y, max.x - min.x, max.y - min.y)
 }
 
-fn stroke(fit: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, window: &mut Window) {
-    let Some((first, rest)) = pts.split_first() else {
-        return;
-    };
+fn stroke(fit: &Fit, pts: &[Point], closed: bool, dashed: bool) -> Option<gpui::Path> {
+    let (first, rest) = pts.split_first()?;
     let mut path_builder = PathBuilder::stroke(px(1.0));
     if dashed {
         path_builder = path_builder.dash_array(&[px(3.0), px(3.0)]);
@@ -313,24 +316,74 @@ fn stroke(fit: &Fit, pts: &[Point], closed: bool, dashed: bool, color: Rgba, win
     if closed {
         path_builder.close();
     }
-    if let Ok(path) = path_builder.build() {
-        window.paint_path(path, color);
-    }
+    path_builder.build().ok()
 }
 
-fn fill(fit: &Fit, pts: &[Point], color: Rgba, window: &mut Window) {
-    let Some((first, rest)) = pts.split_first() else {
-        return;
-    };
+fn fill(fit: &Fit, pts: &[Point]) -> Option<gpui::Path> {
+    let (first, rest) = pts.split_first()?;
     let mut path_builder = PathBuilder::fill();
     path_builder.move_to(fit.at(*first));
     for point in rest {
         path_builder.line_to(fit.at(*point));
     }
     path_builder.close();
-    if let Ok(path) = path_builder.build() {
-        window.paint_path(path, color);
+    path_builder.build().ok()
+}
+
+/// The paths of one sketch, binned where it was first painted.
+struct Binned {
+    origin: gpui::Point<Pixels>,
+    paths: Vec<PaintedPath>,
+}
+
+/// A sketch by its kind, its size and scale, and its tones.
+type SketchKey = (DiagramKind, [u32; 5]);
+
+/// Sketches cached before the cache starts over, more than every kind in every size a screen shows.
+const SKETCHES_KEPT: usize = 256;
+
+thread_local! {
+    // The start screen paints the sketch of every kind on each frame of a scroll. Building and binning their paths
+    // again each time kept the "Tudo" page over a 5 ms frame on a quarter of its frames.
+    static SKETCHES: RefCell<HashMap<SketchKey, Binned>> = RefCell::default();
+}
+
+fn tone(color: Rgba) -> u32 {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    byte(color.r) << 24 | byte(color.g) << 16 | byte(color.b) << 8 | byte(color.a)
+}
+
+/// The paths of the sketch of `kind` fitted to `bounds`.
+fn sketch_paths(
+    kind: DiagramKind,
+    ink: Rgba,
+    paper: Rgba,
+    bounds: Bounds<Pixels>,
+    window: &Window,
+) -> Vec<PaintedPath> {
+    let marks = sketch(kind);
+    let fit = Fit::new(bounds, &marks);
+    let mut paths = Vec::new();
+    let mut add = |path: Option<gpui::Path>, color: Rgba| {
+        if let Some(path) = path {
+            paths.push(window.prepare_path(path, color));
+        }
+    };
+    for mark in &marks {
+        match mark {
+            Mark::Shape(glyph, rect) => {
+                for part in glyphs::parts(*glyph, *rect) {
+                    if part.closed {
+                        add(fill(&fit, &part.pts), if part.solid { ink } else { paper });
+                    }
+                    add(stroke(&fit, &part.pts, part.closed, part.dashed), ink);
+                }
+            }
+            Mark::Line(pts) => add(stroke(&fit, pts, false, false), ink),
+            Mark::Dashed(pts) => add(stroke(&fit, pts, false, true), ink),
+        }
     }
+    paths
 }
 
 /// An element that fills its parent with the sketch of `kind`, in `ink` on a `paper` background.
@@ -341,23 +394,38 @@ pub fn thumbnail(kind: DiagramKind, ink: Rgba, paper: Rgba) -> impl IntoElement 
             if !window.content_mask().bounds.intersects(&bounds) {
                 return;
             }
-            let marks = sketch(kind);
-            let fit = Fit::new(bounds, &marks);
-            for mark in marks {
-                match mark {
-                    Mark::Shape(glyph, rect) => {
-                        for part in glyphs::parts(glyph, rect) {
-                            let color = if part.solid { ink } else { paper };
-                            if part.closed {
-                                fill(&fit, &part.pts, color, window);
-                            }
-                            stroke(&fit, &part.pts, part.closed, part.dashed, ink, window);
-                        }
+            let key = (
+                kind,
+                [
+                    f32::from(bounds.size.width).to_bits(),
+                    f32::from(bounds.size.height).to_bits(),
+                    window.scale_factor().to_bits(),
+                    tone(ink),
+                    tone(paper),
+                ],
+            );
+            SKETCHES.with(|sketches| {
+                let mut sketches = sketches.borrow_mut();
+                if !sketches.contains_key(&key) {
+                    if sketches.len() >= SKETCHES_KEPT {
+                        sketches.clear();
                     }
-                    Mark::Line(pts) => stroke(&fit, &pts, false, false, ink, window),
-                    Mark::Dashed(pts) => stroke(&fit, &pts, false, true, ink, window),
+                    let paths = sketch_paths(kind, ink, paper, bounds, window);
+                    sketches.insert(
+                        key,
+                        Binned {
+                            origin: bounds.origin,
+                            paths,
+                        },
+                    );
                 }
-            }
+                if let Some(binned) = sketches.get(&key) {
+                    let offset = bounds.origin - binned.origin;
+                    for path in &binned.paths {
+                        window.paint_prepared_path(path, 1.0, offset);
+                    }
+                }
+            });
         },
     )
     .size_full()
