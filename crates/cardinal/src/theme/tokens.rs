@@ -269,6 +269,9 @@ pub const SEGMENTED_TEXT: f32 = 12.0;
 /// The text size of a tooltip, the book's 12 px medium (`.tip`).
 pub const TOOLTIP_TEXT: f32 = 12.0;
 
+/// The column of an inspector field's label (the book's `.ir`): the control takes the rest of the row beside it.
+pub const FIELD_LABEL_W: f32 = 84.0;
+
 /// A shape whose corner radius the design system fixes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Component {

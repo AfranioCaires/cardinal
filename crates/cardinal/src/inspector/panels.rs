@@ -7,7 +7,7 @@
 
 use super::apply::*;
 use super::*;
-use crate::theme::tokens::{inset, space};
+use crate::theme::tokens::{inset, space, FIELD_LABEL_W};
 use crate::ui::Face as _;
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
@@ -18,7 +18,6 @@ use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window,
 };
-use gpui_component::form::field;
 
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
@@ -83,20 +82,28 @@ pub(crate) fn count_summary(diagram: &Diagram) -> Vec<(String, usize)> {
     counts
 }
 
-/// A labelled form row: small caption above the control, in the kit's form field.
+/// A labelled field row (the book's `.ir`): the caption in a fixed column on the left, level with a one-line control
+/// and at the top of a taller one, and the control filling the rest.
 pub(crate) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElement {
-    let caption = SharedString::from(label.to_string());
-    let color = tokens.text_muted;
-    field()
-        .pb(px(space::ROWS))
-        .label_fn(move |_, _| {
+    div()
+        .w_full()
+        .flex()
+        .items_start()
+        .gap(px(space::RELATED))
+        .pb(px(space::INSIDE))
+        .child(
             div()
+                .w(px(FIELD_LABEL_W))
+                .flex_none()
+                .h(ui::height(ui::Control::Input))
+                .flex()
+                .items_center()
                 .text_size(ui::text_size(ui::TextRole::Label))
                 .font_weight(FontWeight::NORMAL)
-                .text_color(color)
-                .child(caption.clone())
-        })
-        .child(el)
+                .text_color(tokens.text_muted)
+                .child(SharedString::from(label.to_string())),
+        )
+        .child(div().flex_1().min_w(px(0.0)).child(el))
         .into_any_element()
 }
 
