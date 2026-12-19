@@ -449,7 +449,7 @@ impl PopupMenu {
             min_width: None,
             max_width: None,
             max_height: None,
-            check_side: Side::Left,
+            check_side: Side::Right,
             checkable: HashSet::new(),
             bounds: Bounds::default(),
             scrollable: false,
@@ -580,7 +580,7 @@ impl PopupMenu {
         self
     }
 
-    /// Set the side to show check icon, default is `Side::Left`.
+    /// Set the side to show check icon, default is `Side::Right`: the check closes the row, after its label.
     pub fn check_side(mut self, side: Side) -> Self {
         self.check_side = side;
         self
@@ -1651,15 +1651,26 @@ impl PopupMenu {
                 .border_b(px(2.))
                 .border_color(cx.theme().border)
                 .disabled(true),
-            PopupMenuItem::Label(label) => this.disabled(true).cursor_default().child(
-                h_flex()
-                    .flex_row_dir(cx)
-                    .cursor_default()
-                    .items_center()
-                    .gap_x_1()
-                    .children(Self::render_icon(has_left_icon, false, None, window, cx))
-                    .child(div().flex_1().child(label.clone())),
-            ),
+            // A group heading: small, muted and in the interface face, with more air above than below so it reads with
+            // the rows it heads.
+            PopupMenuItem::Label(label) => this
+                .disabled(true)
+                .cursor_default()
+                .h_auto()
+                .pt(px(6.))
+                .pb(px(2.))
+                .text_size(px(11.))
+                .line_height(px(16.))
+                .text_color(cx.theme().muted_foreground)
+                .child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .cursor_default()
+                        .items_center()
+                        .gap_x_1()
+                        .children(Self::render_icon(has_left_icon, false, None, window, cx))
+                        .child(div().flex_1().child(label.clone())),
+                ),
             PopupMenuItem::ElementItem {
                 render,
                 icon,
@@ -2088,9 +2099,16 @@ impl Render for PopupMenu {
     }
 }
 
-/// An item's icon at the size it was given, or the menu's small one.
+/// The side of a menu row's leading icon, and of the blank that keeps the labels of rows without one in line.
+const ITEM_ICON: Pixels = px(15.);
+
+/// An item's icon at the size it was given, or [`ITEM_ICON`].
 fn item_icon(icon: Icon) -> Icon {
-    if icon.has_size() { icon } else { icon.xsmall() }
+    if icon.has_size() {
+        icon
+    } else {
+        icon.size(ITEM_ICON)
+    }
 }
 
 #[cfg(test)]
@@ -2106,7 +2124,7 @@ mod tests {
         assert!(item_icon(styled.clone()).same_layout(&styled));
 
         let unsized_icon = Icon::new(IconName::Search);
-        assert!(item_icon(unsized_icon).same_layout(&Icon::new(IconName::Search).xsmall()));
+        assert!(item_icon(unsized_icon).same_layout(&Icon::new(IconName::Search).size(ITEM_ICON)));
     }
 
     #[gpui::test]

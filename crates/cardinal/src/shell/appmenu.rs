@@ -266,12 +266,82 @@ fn destroys(cmd: &Cmd) -> bool {
     )
 }
 
+/// The icon a menu row for `cmd` leads with, for the commands that have a familiar one. Lists of like rows (recent
+/// files, languages, diagrams of a project) take none, so the icon column does not repeat one glyph down the menu.
+fn menu_icon(cmd: &Cmd) -> Option<IconName> {
+    Some(match cmd {
+        Cmd::New(_) => IconName::FilePlus,
+        Cmd::Open => IconName::FolderOpen,
+        Cmd::Gallery => IconName::LayoutGrid,
+        Cmd::Home => IconName::House,
+        Cmd::ExportPng | Cmd::ExportSvg | Cmd::CopyImage => IconName::Image,
+        Cmd::ExportPdf | Cmd::ExportText(_) | Cmd::AddPaper => IconName::FileText,
+        Cmd::ExportDrawio | Cmd::ExportExcalidraw | Cmd::ExportPowerPoint | Cmd::ExportVisio => {
+            IconName::Upload
+        }
+        Cmd::Close => IconName::X,
+        Cmd::Undo => IconName::Undo2,
+        Cmd::Redo => IconName::Redo2,
+        Cmd::Copy | Cmd::CopyPath(_) | Cmd::CopyDrawio | Cmd::CopyExcalidraw => IconName::Copy,
+        Cmd::Delete
+        | Cmd::RemoveItem(_)
+        | Cmd::RemoveSpace
+        | Cmd::RemoveView
+        | Cmd::RemoveSlide => IconName::Trash,
+        Cmd::Duplicate | Cmd::DuplicateItem(_) | Cmd::DuplicateSlide => IconName::Files,
+        Cmd::Rename | Cmd::RenameItem(_) | Cmd::RenameSpace => IconName::Pencil,
+        Cmd::Lock => IconName::Lock,
+        Cmd::Unlock(_) => IconName::LockOpen,
+        Cmd::Present(_) | Cmd::PresentWithNotes => IconName::Play,
+        Cmd::Settings => IconName::Settings,
+        Cmd::About => IconName::Info,
+        Cmd::SearchSpace | Cmd::Palette => IconName::Search,
+        Cmd::RevealFile(_) | Cmd::OpenSpaceFolder => IconName::Folder,
+        Cmd::Fit => IconName::Maximize,
+        Cmd::Rotate(_) => IconName::RotateCw,
+        Cmd::InsertPicture => IconName::ImagePlus,
+        Cmd::LinkFrom(_) => IconName::Link,
+        Cmd::AddPresentation => IconName::Presentation,
+        Cmd::Properties => IconName::SlidersHorizontal,
+        Cmd::Compare => IconName::SquareSplitVertical,
+        Cmd::NewSpace | Cmd::NewView => IconName::Plus,
+        _ => return None,
+    })
+}
+
+/// The colors of a row's icon: muted, or the danger color on a row that destroys something.
+#[derive(Clone, Copy)]
+struct Tint {
+    muted: gpui::Hsla,
+    danger: gpui::Hsla,
+}
+
+impl Tint {
+    fn of(cx: &gpui::App) -> Self {
+        let theme = cx.theme();
+        Self {
+            muted: theme.muted_foreground,
+            danger: theme.danger,
+        }
+    }
+}
+
 /// A menu row that runs `cmd` once the menu has closed. Every row is an element row, so the kit keeps it at the
-/// menu row height whether or not it has a shortcut.
-fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) -> PopupMenuItem {
+/// menu row height whether or not it has a shortcut. The icon, when the command has one, leads the row, and the
+/// check of a chosen row closes it.
+fn row(
+    label: String,
+    cmd: Cmd,
+    chosen: bool,
+    workspace: WeakEntity<Workspace>,
+    tint: Tint,
+) -> PopupMenuItem {
     let checked =
         chosen || matches!(&cmd, Cmd::Language(code) if *code == cardinal_i18n::language());
     let danger = destroys(&cmd);
+    let icon = menu_icon(&cmd).map(|name| {
+        gpui_component::Icon::new(name).text_color(if danger { tint.danger } else { tint.muted })
+    });
     let run = runner(cmd.clone(), workspace);
     let kbd = shortcut(&cmd);
     // A row with a shortcut draws its own check; the others leave it to the kit, on the side the menu puts it.
@@ -285,7 +355,7 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
         .map(|c| c.to_uppercase().collect::<String>())
         .unwrap_or_default()
         .into();
-    PopupMenuItem::element(move |_, cx| {
+    let item = PopupMenuItem::element(move |_, cx| {
         let theme = cx.theme();
         let foreground = theme.foreground;
         let check = move || {
@@ -322,9 +392,6 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                     .items_center()
                     .gap(px(space::INSIDE))
                     .when(workspace_row, |row| row.child(badge))
-                    .when(checked && own_check && !workspace_row, |row| {
-                        row.child(check())
-                    })
                     .child(gpui::div().min_w(px(0.0)).truncate().child(shown.clone())),
             )
             .child(
@@ -334,6 +401,9 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
                     .items_center()
                     .gap(px(space::RELATED))
                     .children(kbd.as_ref().map(|kbd| kbd(cx)))
+                    .when(checked && own_check && !workspace_row, |row| {
+                        row.child(check())
+                    })
                     .when(workspace_row, |row| {
                         row.child(
                             gpui::div()
@@ -347,7 +417,11 @@ fn row(label: String, cmd: Cmd, chosen: bool, workspace: WeakEntity<Workspace>) 
     })
     .checked(checked && !own_check)
     .accessibility_label(text)
-    .on_click(run)
+    .on_click(run);
+    match icon {
+        Some(icon) => item.icon(icon),
+        None => item,
+    }
 }
 
 /// Fills `menu` with `entries`, the submenus included.
@@ -359,6 +433,7 @@ fn fill(
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let mut menu = menu;
+    let tint = Tint::of(cx);
     for entry in entries {
         menu = match entry {
             Entry::Rule => menu.separator(),
@@ -367,7 +442,13 @@ fn fill(
                 label,
                 cmd,
                 checked,
-            } => menu.item(row(label.clone(), cmd.clone(), *checked, workspace.clone())),
+            } => menu.item(row(
+                label.clone(),
+                cmd.clone(),
+                *checked,
+                workspace.clone(),
+                tint,
+            )),
             Entry::Kinds { make } => kind_rows(menu, *make, workspace),
             Entry::SubKinds { label, first, make } => {
                 let (first, make, workspace) = (first.clone(), *make, workspace.clone());
@@ -376,7 +457,13 @@ fn fill(
                         first
                             .iter()
                             .fold(submenu.check_side(Side::Right), |menu, (label, cmd)| {
-                                menu.item(row(label.clone(), cmd.clone(), false, workspace.clone()))
+                                menu.item(row(
+                                    label.clone(),
+                                    cmd.clone(),
+                                    false,
+                                    workspace.clone(),
+                                    tint,
+                                ))
                             });
                     if !first.is_empty() {
                         submenu = submenu.separator();
@@ -394,7 +481,13 @@ fn fill(
                         items
                             .iter()
                             .fold(submenu.check_side(Side::Right), |menu, (label, cmd)| {
-                                menu.item(row(label.clone(), cmd.clone(), false, workspace.clone()))
+                                menu.item(row(
+                                    label.clone(),
+                                    cmd.clone(),
+                                    false,
+                                    workspace.clone(),
+                                    tint,
+                                ))
                             });
                     submenu.max_h(fits_window(window, px(0.0))).scrollable(true)
                 })
