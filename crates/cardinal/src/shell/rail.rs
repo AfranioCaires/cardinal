@@ -94,7 +94,7 @@ impl Workspace {
     /// The rail mode in use: the saved one, except that a narrow window, a document or a presentation always shows
     /// icons, since there are no tools to name.
     pub(crate) fn rail_mode(&self) -> RailMode {
-        if self.narrow.get() || self.paper_is_open() || self.slides_open() {
+        if self.narrow.get() || !self.rail_has_tools() {
             RailMode::Compact
         } else {
             self.settings.tool_rail
@@ -109,9 +109,15 @@ impl Workspace {
         }
     }
 
-    /// Width the tool rail takes in the layout: none while the tools float or a document is open, which has no rail.
+    /// Whether the editor has tools for the rail. A document or a presentation has none, and a rail holding only the
+    /// project and settings buttons is not drawn: both stay in the palette, the app menu and their shortcuts.
+    pub(crate) fn rail_has_tools(&self) -> bool {
+        !self.paper_is_open() && !self.slides_open()
+    }
+
+    /// Width the tool rail takes in the layout: none while the tools float or the editor has no tools for it.
     pub(crate) fn rail_width(&self) -> f32 {
-        if self.settings.floating_tools || self.paper_is_open() {
+        if self.settings.floating_tools || !self.rail_has_tools() {
             0.0
         } else {
             self.rail_own_width()
@@ -429,7 +435,7 @@ impl Workspace {
             .when(compact, |d| d.items_center())
             .when(!compact, |d| d.px(px(inset::CONTROL)))
             .gap(px(space::TIGHT))
-            .when(!self.paper_is_open() && !self.slides_open(), |body| {
+            .when(self.rail_has_tools(), |body| {
                 body.children(self.tool_buttons(tokens, look, rule, cx))
             });
         let scrolled = -f32::from(self.rail_scroll.offset().y);
@@ -502,7 +508,7 @@ impl Workspace {
         let names = ui::region_icon_button(tokens, ui::Region::Rail, "rail-names", icon, false)
             .tooltip(tip)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_tool_names(cx)));
-        let named = !self.narrow.get() && !self.paper_is_open() && !self.slides_open();
+        let named = !self.narrow.get() && self.rail_has_tools();
         let footer = div()
             .pt(px(space::RELATED))
             .flex()

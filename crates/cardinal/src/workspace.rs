@@ -504,7 +504,7 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h(px(0.0))
                     .when(
-                        !self.paper_is_open() && (slides || !self.settings.floating_tools),
+                        self.rail_has_tools() && !self.settings.floating_tools,
                         |area| area.child(self.render_rail(&tokens, cx)),
                     )
                     .children(self.render_project_column(&tokens, cx))
