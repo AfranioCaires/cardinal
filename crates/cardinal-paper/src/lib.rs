@@ -29,7 +29,9 @@ pub use live::{LiveLabels, DISABLED_RULES_SETTING, SQL_TARGET_SETTING};
 pub use markdown_out::{to_markdown, MarkdownText};
 pub use markup::{to_typst, to_typst_with_cover, Labels, LookLabels, Markup, SourceMap};
 pub use slides::{slides_pptx, slides_typst, DiagramArt};
-pub use template::{builtin_template_titles, builtin_templates, Template};
+pub use template::{
+    builtin_template_titles, builtin_templates, builtin_templates_shared, Template,
+};
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};

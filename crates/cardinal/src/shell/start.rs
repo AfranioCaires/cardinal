@@ -595,10 +595,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let filter = self.start.documents_filter.clone();
-        let templates: Vec<_> = cardinal_paper::builtin_templates(cardinal_i18n::language())
-            .into_iter()
-            .filter_map(Result::ok)
-            .collect();
+        let all = cardinal_paper::builtin_templates_shared(cardinal_i18n::language());
+        let templates: Vec<_> = all.iter().filter_map(|t| t.as_ref().ok()).collect();
         let mut subjects: Vec<(String, &'static str, usize)> = Vec::new();
         for template in &templates {
             let Some(label) = catalog::document_category(&template.category) else {

@@ -81,6 +81,12 @@ pub fn builtin_templates(language: &str) -> Vec<Result<Template, PaperError>> {
         .collect()
 }
 
+/// The bundled templates for `language`, in gallery order, shared instead of copied: the start screen lists
+/// them on every frame it draws, and copying their blocks each time cost more than drawing the cards.
+pub fn builtin_templates_shared(language: &str) -> Arc<Vec<Result<Template, String>>> {
+    parsed(language)
+}
+
 /// The slug and title of every bundled template for `language` that reads, in gallery order, without copying their
 /// blocks.
 pub fn builtin_template_titles(language: &str) -> Vec<(String, String)> {

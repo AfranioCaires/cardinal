@@ -219,9 +219,10 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let language = cardinal_i18n::language().to_string();
         let blank = crate::paper::BLANK_TEMPLATE;
-        let mut templates: Vec<_> = cardinal_paper::builtin_templates(&language)
-            .into_iter()
-            .filter_map(Result::ok)
+        let all = cardinal_paper::builtin_templates_shared(&language);
+        let mut templates: Vec<_> = all
+            .iter()
+            .filter_map(|t| t.as_ref().ok())
             .filter(|t| super::catalog::matches(query, &[&t.title, &t.description]))
             .filter(|t| t.slug == blank || category.is_none_or(|c| t.category == c))
             .collect();
@@ -289,7 +290,7 @@ impl Workspace {
                             .text_size(ui::text_size(ui::TextRole::Control))
                             .text_color(tokens.text_muted)
                             .truncate()
-                            .child(SharedString::from(template.description)),
+                            .child(SharedString::from(template.description.clone())),
                     );
                 let id = format!("paper-template-{slug}");
                 let hover_slug = slug.clone();
