@@ -49,8 +49,8 @@ impl Workspace {
                         .whitespace_nowrap()
                         .px(px(inset::CONTROL))
                         .rounded(ui::radius(ui::Component::Chip))
-                        .bg(tokens.accent_wash)
-                        .text_color(tokens.accent_text)
+                        .bg(tokens.selected)
+                        .text_color(tokens.text_muted)
                         .text_size(ui::text_size(ui::TextRole::Chip))
                         .child(SharedString::from(import_origin.label.clone())),
                 );
