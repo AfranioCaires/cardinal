@@ -140,8 +140,8 @@ fn search_hint(tab: StartTab) -> &'static str {
 
 /// A full-area hint that appears only while files are dragged over the start screen.
 fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
-    let wash = tokens.accent_wash;
-    let accent = tokens.accent;
+    let mut veil = tokens.panel;
+    veil.a = 0.92;
     div()
         .absolute()
         .top_0()
@@ -156,14 +156,14 @@ fn drop_overlay(tokens: &Tokens) -> impl IntoElement {
                 .rounded(ui::radius(ui::Component::Control))
                 .border_2()
                 .border_dashed()
-                .border_color(accent)
-                .bg(wash)
+                .border_color(tokens.text_muted)
+                .bg(veil)
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(ui::text_size(ui::TextRole::Title))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(tokens.accent_text)
+                .text_color(tokens.text)
                 .child(tr!("start.drop_hint")),
         )
 }
