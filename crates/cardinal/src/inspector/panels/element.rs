@@ -9,7 +9,7 @@ use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 
 use cardinal_core::{Diagram, Element, ElementKind};
-use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, Styled};
+use gpui::{div, px, AnyElement, Context, IntoElement, Styled};
 
 use crate::doc::Document;
 use crate::theme::Tokens;
@@ -112,23 +112,17 @@ impl Workspace {
         }
         let editing_field = matches!(element.kind, ElementKind::Table(_)) && doc.field.is_some();
         if !element.kind.is_line() && element.kind != ElementKind::Text && !editing_field {
-            out.push(
-                ui::section_label(tokens, tr!("inspector.data_dictionary")).into_any_element(),
-            );
-            out.push(
-                self.area(Area::Dict, tr!("inspector.data_dictionary"))
-                    .into_any_element(),
-            );
-            out.push(
-                div()
-                    .pt(px(space::ROWS))
-                    .child(row(
-                        tokens,
-                        tr!("inspector.notes"),
-                        self.area(Area::Notes, tr!("inspector.notes")),
-                    ))
-                    .into_any_element(),
-            );
+            out.push(div().pt(px(space::ROWS)).into_any_element());
+            out.push(row(
+                tokens,
+                tr!("inspector.data_dictionary"),
+                self.area(Area::Dict, tr!("inspector.data_dictionary")),
+            ));
+            out.push(row(
+                tokens,
+                tr!("inspector.notes"),
+                self.area(Area::Notes, tr!("inspector.notes")),
+            ));
         }
         if !element.kind.is_line() {
             out.extend(self.section_links(tokens, diagram, element, cx));

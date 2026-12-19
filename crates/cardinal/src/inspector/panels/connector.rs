@@ -76,7 +76,7 @@ impl Workspace {
                     },
                 ),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "ln-jumps",
                 tr!("inspector.line_jumps"),

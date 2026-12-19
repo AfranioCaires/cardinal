@@ -123,7 +123,7 @@ impl Workspace {
         };
         let anchor = {
             let me = me.clone();
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "legend-anchor",
                 tr!("inspector.legend_anchor"),
@@ -373,7 +373,7 @@ impl Workspace {
             ];
             for (button, label, on, which) in toggles {
                 let me = me.clone();
-                editor = editor.child(ui::toggle(
+                editor = editor.child(ui::field_toggle(
                     tokens,
                     button,
                     label,

@@ -11,27 +11,22 @@ use crate::canvas::format_bar::{
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// A line of controls with a caption on its left.
+/// A line of controls in the field row beside its caption.
 fn line(
     tokens: &Tokens,
     caption: &str,
     controls: impl IntoIterator<Item = AnyElement>,
 ) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(space::TIGHT))
-        .pb(px(space::RELATED))
-        .child(
-            div()
-                .w(px(62.0))
-                .flex_none()
-                .text_size(ui::text_size(ui::TextRole::Label))
-                .text_color(tokens.text_muted)
-                .child(SharedString::from(caption.to_string())),
-        )
-        .children(controls)
-        .into_any_element()
+    super::row(
+        tokens,
+        caption,
+        div()
+            .min_h(ui::height(ui::Control::Input))
+            .flex()
+            .items_center()
+            .gap(px(space::TIGHT))
+            .children(controls),
+    )
 }
 
 impl Workspace {
@@ -46,8 +41,6 @@ impl Workspace {
         let Some(look) = self.text_look(cx) else {
             return Vec::new();
         };
-        let scope =
-            [tr!("inspector.format_all"), tr!("inspector.format_stretch")][look.stretch as usize];
         let head = div()
             .flex()
             .items_center()
@@ -56,13 +49,15 @@ impl Workspace {
                     .flex_1()
                     .child(crate::ui::section_label(tokens, tr!("inspector.format"))),
             )
-            .child(
-                div()
-                    .pt(px(space::LABEL))
-                    .text_size(ui::text_size(ui::TextRole::Chip))
-                    .text_color([tokens.text_faint, tokens.accent_text][look.stretch as usize])
-                    .child(scope),
-            );
+            .when(look.stretch, |head| {
+                head.child(
+                    div()
+                        .pt(px(space::LABEL))
+                        .text_size(ui::text_size(ui::TextRole::Chip))
+                        .text_color(tokens.text_muted)
+                        .child(tr!("inspector.format_stretch")),
+                )
+            });
         let mut style = flag_buttons(tokens, "ifmt", &look, cx);
         style.push(clear_button(tokens, "ifmt", cx));
         let mut out = vec![

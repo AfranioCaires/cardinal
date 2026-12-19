@@ -57,7 +57,7 @@ impl Workspace {
                 tr!("inspector.role"),
                 self.input(Key::Role, tr!("inspector.role")),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "card-manual",
                 tr!("inspector.fixed_position"),
@@ -225,7 +225,7 @@ impl Workspace {
             }
         };
         out.extend([
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "ln-dash",
                 tr!("inspector.dashed"),
@@ -233,7 +233,7 @@ impl Workspace {
                 true,
                 flip(tr!("inspector.dashed"), |l| l.dashed = !l.dashed),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "ln-a",
                 tr!("inspector.arrow_a"),
@@ -241,7 +241,7 @@ impl Workspace {
                 true,
                 flip(tr!("inspector.edit.arrow"), |l| l.a.arrow = !l.a.arrow),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "ln-b",
                 tr!("inspector.arrow_b"),
@@ -350,7 +350,7 @@ impl Workspace {
                         .items_center()
                         .justify_between()
                         .text_size(ui::text_size(ui::TextRole::Control))
-                        .when(on, |s| s.text_color(tokens.accent))
+                        .when(on, |s| s.text_color(tokens.text))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.edit_one(relation.label(), cx, |diagram, id| {
                                 if let Some(element) = diagram.get_mut(id) {
@@ -403,7 +403,8 @@ impl Workspace {
                 !(element.kind.takes_attributes() && matches!(x.kind, ElementKind::Attribute(_)))
             })
             .map(|x| {
-                let name = display_name(x).replace('\n', " ");
+                let name = display_name(x);
+                let name = name.lines().next().unwrap_or_default();
                 (x.id, format!("{} · {}", x.kind.label(), name))
             })
             .collect();
@@ -418,6 +419,7 @@ impl Workspace {
                     .h(ui::height(ui::Control::Button))
                     .px(px(inset::CONTROL))
                     .mx(px(-inset::CONTROL))
+                    .w_full()
                     .rounded(ui::radius(ui::Component::Chip))
                     .flex()
                     .items_center()
@@ -432,6 +434,7 @@ impl Workspace {
                     }))
                     .child(
                         div()
+                            .flex_1()
                             .min_w(px(0.0))
                             .overflow_hidden()
                             .whitespace_nowrap()

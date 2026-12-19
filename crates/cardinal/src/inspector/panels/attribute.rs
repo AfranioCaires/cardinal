@@ -25,7 +25,7 @@ impl Workspace {
     ) -> Vec<AnyElement> {
         let mut out = vec![
             ui::section_label(tokens, tr!("inspector.schema")).into_any_element(),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "attr-id",
                 tr!("inspector.identifier"),
@@ -37,7 +37,7 @@ impl Workspace {
                     })
                 }),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "attr-opt",
                 tr!("inspector.optional"),
@@ -49,7 +49,7 @@ impl Workspace {
                     })
                 }),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "attr-mv",
                 tr!("inspector.multivalued"),
@@ -135,7 +135,7 @@ impl Workspace {
         let plain = !attribute.identifier && !attribute.multivalued;
         vec![
             ui::section_label(tokens, tr!("inspector.sql_optional")).into_any_element(),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "sql-nn",
                 tr!("inspector.not_null"),
@@ -143,7 +143,7 @@ impl Workspace {
                 plain && !attribute.optional,
                 flip(tr!("inspector.edit.required"), |h| h.not_null = !h.not_null),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "sql-uq",
                 tr!("inspector.unique_uq"),
@@ -151,7 +151,7 @@ impl Workspace {
                 plain,
                 flip(tr!("inspector.unique"), |h| h.unique = !h.unique),
             ),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "sql-ai",
                 tr!("inspector.auto_increment"),
@@ -228,7 +228,13 @@ impl Workspace {
                 .min_w(px(0.0))
                 .truncate()
                 .when(ident, |s| s.font_weight(FontWeight::SEMIBOLD))
-                .child(SharedString::from(name))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(SharedString::from(name)),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(doc) = this.doc_mut() {
                         doc.select(vec![aid]);

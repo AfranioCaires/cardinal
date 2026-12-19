@@ -95,13 +95,14 @@ pub(crate) fn row(tokens: &Tokens, label: &str, el: impl IntoElement) -> AnyElem
             div()
                 .w(px(FIELD_LABEL_W))
                 .flex_none()
-                .h(ui::height(ui::Control::Input))
+                .min_h(ui::height(ui::Control::Input))
                 .flex()
-                .items_center()
+                .flex_col()
+                .justify_center()
                 .text_size(ui::text_size(ui::TextRole::Label))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(tokens.text_muted)
-                .child(SharedString::from(label.to_string())),
+                .child(div().w_full().child(SharedString::from(label.to_string()))),
         )
         .child(div().flex_1().min_w(px(0.0)).child(el))
         .into_any_element()

@@ -31,7 +31,7 @@ const ALLOWED_CONSTRUCTORS: [(&str, &str, &str); 2] = [
 ];
 
 /// Constructors of controls whose builder chain is checked for sizes of their own.
-const CHAIN_ROOTS: [&str; 18] = [
+const CHAIN_ROOTS: [&str; 19] = [
     "ui::control(",
     "ui::button(",
     "ui::button_if(",
@@ -50,6 +50,7 @@ const CHAIN_ROOTS: [&str; 18] = [
     "ui::select(",
     "ui::segmented(",
     "ui::toggle(",
+    "ui::field_toggle(",
 ];
 
 const SIZE_METHODS: [&str; 6] = [

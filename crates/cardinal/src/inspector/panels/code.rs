@@ -24,7 +24,7 @@ impl Workspace {
         let id = element.id;
         let code = element.text.clone();
         let me = cx.entity().downgrade();
-        let numbers = ui::toggle(
+        let numbers = ui::field_toggle(
             tokens,
             "code-numbers",
             tr!("inspector.code_numbers"),

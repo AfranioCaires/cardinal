@@ -709,6 +709,57 @@ pub fn toggle(
     enabled: bool,
     handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    switch_row(
+        tokens,
+        id,
+        label,
+        on,
+        enabled,
+        TextRole::Control,
+        tokens.text,
+        handler,
+    )
+}
+
+/// A [`toggle`] among labelled fields: its label is set like the field captions beside it, so a panel of fields and
+/// switches reads as one column of captions.
+pub fn field_toggle(
+    tokens: &Tokens,
+    id: impl Into<ElementId>,
+    label: &str,
+    on: bool,
+    enabled: bool,
+    handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    // The row reaches past the transparent focus ring on both sides, so its label and switch line up with the
+    // captions and fields beside it.
+    div()
+        .mx(px(-FOCUS_RING))
+        .pb(px(space::INSIDE))
+        .child(switch_row(
+            tokens,
+            id,
+            label,
+            on,
+            enabled,
+            TextRole::Label,
+            tokens.text_muted,
+            handler,
+        ))
+        .into_any_element()
+}
+
+#[allow(clippy::too_many_arguments)] // The two public rows differ only in the face of the label.
+fn switch_row(
+    tokens: &Tokens,
+    id: impl Into<ElementId>,
+    label: &str,
+    on: bool,
+    enabled: bool,
+    role: TextRole,
+    color: Rgba,
+    handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> AnyElement {
     let id = id.into();
     let label = SharedString::from(label.to_string());
     let on_row = Rc::new(handler);
@@ -726,12 +777,8 @@ pub fn toggle(
                 .min_w(px(0.0))
                 .truncate()
                 .text_left()
-                .text_size(text_size(TextRole::Control))
-                .text_color(if enabled {
-                    tokens.text
-                } else {
-                    tokens.text_faint
-                })
+                .text_size(text_size(role))
+                .text_color(if enabled { color } else { tokens.text_faint })
                 .child(label),
         )
         .child(

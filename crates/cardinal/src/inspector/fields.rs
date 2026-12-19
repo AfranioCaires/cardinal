@@ -14,7 +14,6 @@ use gpui::{
     Window,
 };
 
-
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
@@ -167,20 +166,7 @@ impl Workspace {
         if let Some(i) = selected.filter(|i| *i < tb.fields.len()) {
             let field = tb.fields[i].clone();
             let count = tb.fields.len();
-            let row = |label: &str, el: AnyElement| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::LABEL))
-                    .pb(px(space::ROWS))
-                    .child(
-                        div()
-                            .text_size(ui::text_size(ui::TextRole::Label))
-                            .text_color(tokens.text_muted)
-                            .child(SharedString::from(label.to_string())),
-                    )
-                    .child(el)
-            };
+            let row = |label: &str, el: AnyElement| super::panels::row(tokens, label, el);
             col = col.child(ui::section_label(tokens, tr!("inspector.selected_field")));
             col = col.child(row(
                 tr!("inspector.name"),
@@ -203,7 +189,7 @@ impl Workspace {
                 ))
             });
             col = col.when(!document, |col| {
-                col.child(ui::toggle(
+                col.child(ui::field_toggle(
                     tokens,
                     "f-pk",
                     tr!("inspector.primary_key"),
@@ -220,7 +206,7 @@ impl Workspace {
                 ))
             });
             col = col.when(!document, |col| {
-                col.child(ui::toggle(
+                col.child(ui::field_toggle(
                     tokens,
                     "f-uq",
                     tr!("inspector.unique"),

@@ -53,7 +53,7 @@ impl Workspace {
         let on = element.container;
         vec![
             div().pt(px(space::ROWS)).into_any_element(),
-            ui::toggle(
+            ui::field_toggle(
                 tokens,
                 "shape-container",
                 tr!("inspector.container"),
