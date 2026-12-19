@@ -54,6 +54,8 @@ mod doc;
 /// The file formats Cardinal opens and saves, tried in order through one registry.
 mod formats;
 mod inspector;
+#[cfg(not(target_family = "wasm"))]
+mod instance;
 mod io;
 mod kinds;
 /// Pieces of diagram the user saved to reuse in any document.
@@ -99,58 +101,122 @@ fn main() {
     if let Some(code) = cli::run(&args) {
         std::process::exit(code);
     }
+    let data = store::data_dir();
+    let (forwarded, incoming) = async_channel::unbounded();
+    let one = one_instance();
+    if one && instance::forward(&data, &files) {
+        return;
+    }
     crash::start();
+    if one {
+        instance::listen(&data, forwarded.clone());
+    }
     update::clean_up();
     #[cfg(feature = "perf")]
     perf::startup::mark("cli");
 
-    gpui_platform::application()
-        .with_assets(assets::AppAssets)
-        .run(move |cx: &mut App| {
-            #[cfg(feature = "perf")]
-            perf::startup::mark("platform");
-            let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
-                render::HAND_FONT_DATA.into(),
-                render::SANS_FONT_DATA.into(),
-                include_bytes!("../assets/fonts/Inter-Medium.ttf")
-                    .as_slice()
-                    .into(),
-                include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
-                    .as_slice()
-                    .into(),
-                include_bytes!("../assets/fonts/Geist-Regular.ttf")
-                    .as_slice()
-                    .into(),
-                include_bytes!("../assets/fonts/Geist-SemiBold.ttf")
-                    .as_slice()
-                    .into(),
-                include_bytes!("../assets/fonts/FragmentMono-Regular.ttf")
-                    .as_slice()
-                    .into(),
-                render::CODE_FONT_DATA.into(),
-            ];
-            let fonts = fonts
-                .into_iter()
-                .chain(cardinal_paper::PAGE_ONLY_FONTS.map(std::borrow::Cow::Borrowed))
-                .collect();
-            if let Err(error) = cx.text_system().add_fonts(fonts) {
-                eprintln!("Cardinal: {error}");
+    let application = gpui_platform::application().with_assets(assets::AppAssets);
+    application.on_open_urls(move |urls| {
+        // Only a closed app drops this, and then nothing is left to open the files.
+        forwarded.send_blocking(instance::paths_from_urls(&urls)).ok();
+    });
+    application.run(move |cx: &mut App| {
+        #[cfg(feature = "perf")]
+        perf::startup::mark("platform");
+        let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
+            render::HAND_FONT_DATA.into(),
+            render::SANS_FONT_DATA.into(),
+            include_bytes!("../assets/fonts/Inter-Medium.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/Inter-SemiBold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/Geist-Regular.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/Geist-SemiBold.ttf")
+                .as_slice()
+                .into(),
+            include_bytes!("../assets/fonts/FragmentMono-Regular.ttf")
+                .as_slice()
+                .into(),
+            render::CODE_FONT_DATA.into(),
+        ];
+        let fonts = fonts
+            .into_iter()
+            .chain(cardinal_paper::PAGE_ONLY_FONTS.map(std::borrow::Cow::Borrowed))
+            .collect();
+        if let Err(error) = cx.text_system().add_fonts(fonts) {
+            eprintln!("Cardinal: {error}");
+        }
+        #[cfg(feature = "perf")]
+        perf::startup::mark("fonts");
+        gpui_component::init(cx);
+        #[cfg(feature = "perf")]
+        perf::startup::mark("kit");
+        workspace::actions::bind_keys(cx);
+        #[cfg(feature = "perf")]
+        perf::startup::mark("keys");
+        if let Err(error) = open_main_window(cx, files, Vec::new(), None) {
+            eprintln!("Cardinal: {error}");
+            cx.quit();
+        }
+        cx.on_app_quit(move |_| {
+            instance::forget(&data);
+            async {}
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while let Ok(paths) = incoming.recv().await {
+                cx.update(|cx| open_forwarded(paths, cx));
             }
-            #[cfg(feature = "perf")]
-            perf::startup::mark("fonts");
-            gpui_component::init(cx);
-            #[cfg(feature = "perf")]
-            perf::startup::mark("kit");
-            workspace::actions::bind_keys(cx);
-            #[cfg(feature = "perf")]
-            perf::startup::mark("keys");
-            if let Err(error) = open_main_window(cx, files, Vec::new(), None) {
-                eprintln!("Cardinal: {error}");
-                cx.quit();
-            }
-            #[cfg(feature = "perf")]
-            perf::startup::mark("drawn");
+        })
+        .detach();
+        #[cfg(feature = "perf")]
+        perf::startup::mark("drawn");
+    });
+}
+
+/// Whether this launch takes part in the one-instance hand-off; scripted perf runs always start their own app.
+#[cfg(not(target_family = "wasm"))]
+fn one_instance() -> bool {
+    #[cfg(feature = "perf")]
+    if std::env::var_os("CARDINAL_SHOT").is_some() || std::env::var_os("CARDINAL_BENCH").is_some() {
+        return false;
+    }
+    true
+}
+
+/// Opens files another launch or the platform handed over in the newest window, and brings it to the front.
+#[cfg(not(target_family = "wasm"))]
+fn open_forwarded(paths: instance::Paths, cx: &mut App) {
+    let target = cx
+        .try_global::<workspace::tabs::Windows>()
+        .and_then(|windows| {
+            windows
+                .0
+                .iter()
+                .rev()
+                .find_map(|(handle, ws)| ws.upgrade().map(|ws| (*handle, ws)))
         });
+    let Some((handle, ws)) = target else {
+        if let Err(error) = open_main_window(cx, paths, Vec::new(), None) {
+            eprintln!("Cardinal: {error}");
+        }
+        return;
+    };
+    let opened = handle.update(cx, |_, window, cx| {
+        instance::bring_to_front(window);
+        ws.update(cx, |ws, cx| {
+            for path in &paths {
+                ws.open_path(path, cx);
+            }
+        });
+    });
+    if let Err(error) = opened {
+        eprintln!("Cardinal: {error}");
+    }
 }
 
 #[cfg(target_family = "wasm")]

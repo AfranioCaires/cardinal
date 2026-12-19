@@ -59,6 +59,8 @@ serde_json = "=1.0.154"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sha2 = "0.10"
+# Carries the files a second launch forwards from the listener thread to the window (src/instance.rs).
+async-channel = "2.5"
 cardinal-perf = { path = "../cardinal-perf" }
 cardinal-reverse = { path = "../cardinal-reverse", features = ["native"] }
 
