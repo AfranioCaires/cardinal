@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 72] = [
+pub const NAMES: [&str; 73] = [
     "start",
     "home-tab",
     "documents",
@@ -226,6 +226,7 @@ pub const NAMES: [&str; 72] = [
     "film-settings",
     "film-start-all",
     "film-settings-look",
+    "film-tooltips",
 ];
 
 /// The template with stable name `id`.
@@ -1032,6 +1033,20 @@ fn shots(name: &str) -> Vec<Shot> {
                 hover(window, cx, at);
             }
         })],
+        "film-tooltips" => vec![shot("film-tooltips", |ws, _, cx| open(ws, "Delivery", cx))
+            .steps(150)
+            .at(84, |ws, window, cx| start(StartTab::All, ws, window, cx))
+            .then(|step, window, cx| {
+                // Long enough on each for its tooltip: a document tab (GPUI's own tooltip), a rail tool and a kind's
+                // row on the start screen (the kit's).
+                let at = match step {
+                    4..44 => (290.0, 16.0),
+                    44..84 => (29.0, 260.0),
+                    90.. => (710.0, 534.0),
+                    _ => return,
+                };
+                hover(window, cx, point(px(at.0), px(at.1)));
+            })],
         "caption-maximize" | "caption-restore" => {
             vec![shot(name, |_, _, _| {}).then(caption_step)]
         }
