@@ -152,6 +152,24 @@ jobs:
         shell: bash
         run: ./scripts/package-${{ matrix.package }}.sh ${{ matrix.target }}
 
+      # Inno Setup pinned to the release the installer was verified with, checked against its SHA-256. Chocolatey
+      # does not carry 6.7.4.
+      - name: Inno Setup
+        if: matrix.package == 'windows'
+        shell: pwsh
+        env:
+          INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+          INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno'
+          Invoke-WebRequest $env:INNO_URL -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup checksum mismatch: $hash" }
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/CURRENTUSER',"/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       # The per-user installer (packaging/windows/cardinal.iss). Signing runs only when both secrets exist; without
       # them the installer is published unsigned. Its name (…-setup.exe) never collides with the updater's asset.
       - name: Installer
@@ -160,9 +178,7 @@ jobs:
         env:
           WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-        run: |
-          choco install innosetup --no-progress -y
-          ./scripts/package-windows-installer.sh ${{ matrix.target }}
+        run: ./scripts/package-windows-installer.sh ${{ matrix.target }}
 
       # The bare executable and its checksum, under the name the in-app updater looks for.
       - name: Update asset

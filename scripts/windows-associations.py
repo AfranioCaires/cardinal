@@ -74,6 +74,9 @@ def main() -> None:
     ]
     for extension in others:
         other = "." + extension.lstrip(".")
+        # Owns the extension key itself so uninstalling removes it when Cardinal was its only entry. Inno Setup undoes
+        # entries in reverse order, so this runs after OpenWithProgids below is gone.
+        out.append(f'Root: HKA; Subkey: "Software\\Classes\\{other}"; ValueType: none; Flags: uninsdeletekeyifempty')
         out.append(line(f"{other}\\OpenWithProgids", IMPORT_PROG_ID, "", "uninsdeletevalue uninsdeletekeyifempty"))
         out.append(line(f"Applications\\{EXE}\\SupportedTypes", other, "", "uninsdeletekey"))
 
