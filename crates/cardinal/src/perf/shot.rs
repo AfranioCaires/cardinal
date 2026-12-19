@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 73] = [
+pub const NAMES: [&str; 76] = [
     "start",
     "home-tab",
     "documents",
@@ -227,6 +227,9 @@ pub const NAMES: [&str; 73] = [
     "film-start-all",
     "film-settings-look",
     "film-tooltips",
+    "doc-spec",
+    "peek-paper",
+    "doc-print",
 ];
 
 /// The template with stable name `id`.
@@ -400,6 +403,85 @@ fn new_paper(workspace: &mut Workspace, index: usize, cx: &mut Context<Workspace
     close_all(workspace, cx);
     if let Some(slug) = paper_template(index) {
         workspace.new_paper_doc(&slug, cx);
+    }
+}
+
+/// Opens the bundled database specification with its diagram block showing the logical example, the document with a
+/// linked diagram that the dark sheet has to carry. The template is matched by its having a diagram block and, where
+/// the language has one, the database specification's slug.
+fn open_spec_with_diagram(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
+    use cardinal_core::paper::BlockKind;
+    use cardinal_core::project::{ModelId, Project};
+    close_all(workspace, cx);
+    let language = cardinal_i18n::language();
+    let templates: Vec<_> = cardinal_paper::builtin_templates(language)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|t| {
+            t.paper(ModelId("d1".into()), String::new())
+                .blocks
+                .iter()
+                .any(|b| matches!(b.kind, BlockKind::Diagram { .. }))
+        })
+        .collect();
+    let Some(spec) = templates
+        .iter()
+        .find(|t| t.slug.contains("banco"))
+        .or_else(|| templates.first())
+    else {
+        return;
+    };
+    let mut project = Project::new(spec.name.clone());
+    let model = template("Logical").map(|logical| project.add_model(logical.build()));
+    let paper_id = ModelId("doc-spec".into());
+    let mut paper = spec.paper(paper_id.clone(), spec.name.clone());
+    if let Some(model) = model {
+        let linked = paper
+            .blocks
+            .iter_mut()
+            .find_map(|block| match &mut block.kind {
+                BlockKind::Diagram { model, .. } if model.0.is_empty() => Some(model),
+                _ => None,
+            });
+        if let Some(slot) = linked {
+            *slot = model;
+        }
+    }
+    project.papers.push(paper);
+    let mut doc = crate::doc::Document::from_project(workspace.new_doc_id(), project);
+    workspace.seed_defaults(&mut doc);
+    doc.active_paper = Some(paper_id);
+    workspace.add_doc(doc, cx);
+}
+
+/// Writes the first page of the open document as the PDF draws it, light whatever the theme, beside the shots as
+/// `doc-print-page-<theme>.png`.
+fn write_printed_page(workspace: &Workspace, dark: bool) {
+    let Some(out) = std::env::var_os("CARDINAL_SHOT_OUT").map(PathBuf::from) else {
+        return;
+    };
+    let Some(doc) = workspace.doc() else { return };
+    let Some(paper) = doc.paper() else { return };
+    let project = doc.project();
+    let printed = crate::paper::markup_cached(
+        paper,
+        &project,
+        &crate::paper::layout::DiagramSvgCache::default(),
+        false,
+    );
+    let svg = printed
+        .and_then(|markup| cardinal_paper::compile(&markup, crate::paper::today()).ok())
+        .and_then(|pages| pages.svg(0));
+    let Some(svg) = svg else { return };
+    let theme = if dark { "dark" } else { "light" };
+    match crate::render::export::svg_png(&svg, 1.5) {
+        Ok(png) => {
+            if let Err(error) = std::fs::write(out.join(format!("doc-print-page-{theme}.png")), png)
+            {
+                eprintln!("shot: doc-print: {error}");
+            }
+        }
+        Err(error) => eprintln!("shot: doc-print: {error}"),
     }
 }
 
@@ -1238,6 +1320,33 @@ fn shots(name: &str) -> Vec<Shot> {
         "doc-open-top" => vec![shot("doc-open-top", |ws, _, cx| new_paper(ws, 0, cx))
             .at(0, |ws, _, _| ws.paper_scroll_by(1200.0))
             .at(20, |ws, _, cx| new_paper(ws, 1, cx))],
+        "doc-spec" => vec![
+            shot("doc-spec", |ws, _, cx| open_spec_with_diagram(ws, cx))
+                .at(40, |ws, _, _| ws.paper_scroll_by(2600.0)),
+            shot("doc-spec-diagram", |ws, _, cx| open_spec_with_diagram(ws, cx))
+                .at(40, |ws, _, _| ws.paper_scroll_by(3550.0)),
+        ],
+        "peek-paper" => vec![shot("peek-paper", |ws, window, cx| {
+            close_all(ws, cx);
+            start(StartTab::Documents, ws, window, cx);
+            let language = cardinal_i18n::language();
+            let slug = cardinal_paper::builtin_templates(language)
+                .into_iter()
+                .filter_map(Result::ok)
+                .map(|template| template.slug)
+                .find(|slug| slug.contains("banco"));
+            if let Some(slug) = slug {
+                ws.open_peek(
+                    crate::shell::start::peek::PeekKey::Paper(slug),
+                    point(px(420.0), px(420.0)),
+                    cx,
+                );
+            }
+        })],
+        "doc-print" => vec![shot("doc-print", |ws, _, cx| {
+            open_spec_with_diagram(ws, cx);
+            write_printed_page(ws, ws.tokens().dark);
+        })],
         "paper-start" => vec![shot("paper-start", |ws, window, cx| {
             close_all(ws, cx);
             ws.new_paper_doc(crate::paper::BLANK_TEMPLATE, cx);

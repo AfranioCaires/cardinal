@@ -447,6 +447,12 @@ pub fn pixmap_with(
     rasterize(&svg_doc(diagram, image_options.transparent, "", ""), scale)
 }
 
+/// The SVG document `text` drawn at `scale` times its own size, as PNG bytes.
+#[cfg(feature = "perf")]
+pub(crate) fn svg_png(text: &str, scale: f32) -> anyhow::Result<Vec<u8>> {
+    Ok(rasterize(text, scale)?.encode_png()?)
+}
+
 /// Draws the SVG document `text` at `scale` times its own size.
 fn rasterize(text: &str, scale: f32) -> anyhow::Result<resvg::tiny_skia::Pixmap> {
     let opt = resvg::usvg::Options {
