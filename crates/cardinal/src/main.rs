@@ -47,6 +47,7 @@ mod canvas;
 #[cfg(not(target_family = "wasm"))]
 mod cli;
 mod commands;
+mod crash;
 mod cursor;
 mod devmeter;
 mod doc;
@@ -98,6 +99,7 @@ fn main() {
     if let Some(code) = cli::run(&args) {
         std::process::exit(code);
     }
+    crash::start();
     update::clean_up();
     #[cfg(feature = "perf")]
     perf::startup::mark("cli");

@@ -32,6 +32,7 @@ pub enum Modal {
     SpaceSearch,
     PaperPdf,
     Unsupported,
+    Crash,
 }
 
 /// The part of a modal a [`Body`] draws.
@@ -91,6 +92,7 @@ impl Workspace {
             Modal::SpaceSearch => self.space_search.is_some(),
             Modal::PaperPdf => self.paper.pdf_dialog.is_some(),
             Modal::Unsupported => self.unsupported.is_some(),
+            Modal::Crash => self.crash.is_some(),
         }
     }
 
@@ -113,6 +115,7 @@ impl Workspace {
             Modal::SpaceSearch,
             Modal::PaperPdf,
             Modal::Unsupported,
+            Modal::Crash,
         ]
         .into_iter()
         .any(|modal| self.modal_open(modal))
@@ -169,6 +172,11 @@ impl Workspace {
                 Layout::Form,
             ),
             Modal::Unsupported => (None, Width::Small, Layout::Form),
+            Modal::Crash => (
+                Some(tr!("shell.crash_title").into()),
+                Width::Medium,
+                Layout::Form,
+            ),
         };
         Spec {
             title,
@@ -188,6 +196,7 @@ impl Workspace {
                 | Modal::SpaceName
                 | Modal::PaperPdf
                 | Modal::Unsupported
+                | Modal::Crash
         )
     }
 
@@ -205,6 +214,7 @@ impl Workspace {
             Modal::SpaceName => self.space_name_footer(tokens, cx)?,
             Modal::PaperPdf => self.paper_pdf_footer(tokens, cx)?,
             Modal::Unsupported => self.unsupported_footer(tokens, cx),
+            Modal::Crash => self.crash_footer(tokens, cx),
             Modal::Settings | Modal::Gallery | Modal::Palette | Modal::SpaceSearch => return None,
         };
         Some(footer.into_any_element())
@@ -229,6 +239,7 @@ impl Workspace {
             Modal::SpaceSearch => self.space_search_body(tokens, cx).into_any_element(),
             Modal::PaperPdf => self.paper_pdf_body(tokens, cx),
             Modal::Unsupported => self.unsupported_body(tokens, cx).into_any_element(),
+            Modal::Crash => self.crash_body(tokens, cx).into_any_element(),
         }
     }
 
@@ -340,6 +351,7 @@ impl Workspace {
             Modal::SpaceSearch => self.space_search = None,
             Modal::PaperPdf => self.paper.pdf_dialog = None,
             Modal::Unsupported => self.unsupported = None,
+            Modal::Crash => self.crash = None,
         }
     }
 }
@@ -367,6 +379,7 @@ fn enter(
             Modal::SpaceName => this.confirm_space_name(window, cx),
             Modal::PaperPdf => this.save_paper_pdf(window, cx),
             Modal::Unsupported => this.dismiss_modal(Modal::Unsupported, window, cx),
+            Modal::Crash => this.dismiss_modal(Modal::Crash, window, cx),
             Modal::Settings | Modal::Gallery | Modal::Palette | Modal::SpaceSearch => {}
         });
     }

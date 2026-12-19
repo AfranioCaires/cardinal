@@ -11,6 +11,7 @@ pub mod comments;
 pub mod compare;
 pub mod confirm;
 pub mod connect;
+pub mod crash;
 /// The drawer beside the tool rail, holding what can be added to the diagram: the library and the service icons.
 pub mod drawer;
 /// The export dialog: format, scope, scale and a preview of the image.

@@ -129,6 +129,23 @@ impl Workspace {
                 )
                 .child(announcement),
         );
+        if tone == Tone::Error && !message.is_empty() {
+            let details = message;
+            left = left.child(
+                ui::control(
+                    "status-copy",
+                    ui::ButtonVariant::Ghost,
+                    ui::ButtonSize::Small,
+                )
+                .text_color(tokens.text_muted)
+                .small_caption(tr!("shell.copy_details").to_string())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(details.clone()));
+                    this.say(said!(tr!("shell.details_copied")), Tone::Ok);
+                    cx.notify();
+                })),
+            );
+        }
         #[cfg(not(target_family = "wasm"))]
         if let Some(count) = doc.and_then(|d| d.conflicts.as_ref()).map(|c| c.count) {
             let action = |id: &'static str, label: String| {

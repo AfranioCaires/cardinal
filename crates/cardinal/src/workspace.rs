@@ -338,6 +338,8 @@ pub struct Workspace {
     pub toast_count: u64,
     /// The content no editor reads, while the dialog that says so is open.
     pub unsupported: Option<crate::panels::unsupported::Unsupported>,
+    /// The crash the previous run left, while the dialog that reports it is open.
+    pub crash: Option<crate::crash::Report>,
     /// Focus anchor of the first-run setup, which takes over the window body.
     pub onboarding_focus: FocusHandle,
     /// The kit dialogs that are open, each with its opening token.
@@ -523,6 +525,7 @@ impl Render for Workspace {
             self.onboarding_focus.focus(window, cx);
         }
         self.open_pending_unsupported(window, cx);
+        self.open_pending_crash(window, cx);
         let root = div()
             .id("workspace")
             .when(!modal && self.app_menu.is_none(), |d| {
@@ -711,6 +714,12 @@ impl Workspace {
             toast: None,
             toast_count: 0,
             unsupported: None,
+            // Tests build many workspaces in parallel; none of them may take a report a test holds.
+            crash: if cfg!(test) {
+                None
+            } else {
+                crate::crash::claim()
+            },
             onboarding_focus: cx.focus_handle(),
             modals: Vec::new(),
             about: false,
