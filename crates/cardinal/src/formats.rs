@@ -534,6 +534,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_installer_registers_only_files_cardinal_opens() {
+        let data = include_str!("../../../packaging/windows/associations.toml");
+        let quoted = |key: &str| -> Vec<String> {
+            data.lines()
+                .filter(|line| line.trim_start().starts_with(key))
+                .flat_map(|line| line.split('"').skip(1).step_by(2).map(str::to_string))
+                .collect()
+        };
+        let listed: Vec<String> = quoted("extension");
+        assert!(listed.contains(&format::EXTENSION.to_string()));
+        assert!(listed.len() > 1);
+        let readable = readable_extensions();
+        for extension in &listed {
+            assert!(
+                readable.iter().any(|r| r.eq_ignore_ascii_case(extension)),
+                "Cardinal does not open .{extension}"
+            );
+        }
+    }
+
+    #[test]
     fn files_are_recognized_by_the_right_format() {
         let registry = registry();
         let scene = br#"{"type": "excalidraw", "elements": []}"#;

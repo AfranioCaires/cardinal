@@ -1,0 +1,16 @@
+# The file types the Windows installer registers for Cardinal. The app itself never writes to the registry.
+#
+# `default` makes Cardinal the handler of its own files (double-click opens them). `open_with` only adds Cardinal to
+# the "Open with" list of other tools' files, so their own apps stay the default. The installer passes the file as
+# the first argument (`cardinal.exe "%1"`); a running Cardinal takes it over and opens it in a new tab.
+# A test in crates/cardinal/src/formats.rs checks that Cardinal opens every extension listed here.
+
+[default]
+extension = "cardinal"
+prog_id = "Cardinal.Document"
+description = "Cardinal diagram"
+icon = "crates/cardinal/assets/logo/cardinal.ico"
+command = '"[INSTALLDIR]cardinal.exe" "%1"'
+
+[open_with]
+extensions = ["drawio", "brm3", "brmt", "chc", "excalidraw", "asta", "jude", "mmd", "mermaid", "sql", "ddl", "prisma", "bpmn", "eraser"]
