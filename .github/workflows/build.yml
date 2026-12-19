@@ -152,6 +152,18 @@ jobs:
         shell: bash
         run: ./scripts/package-${{ matrix.package }}.sh ${{ matrix.target }}
 
+      # The per-user installer (packaging/windows/cardinal.iss). Signing runs only when both secrets exist; without
+      # them the installer is published unsigned. Its name (…-setup.exe) never collides with the updater's asset.
+      - name: Installer
+        if: matrix.package == 'windows'
+        shell: bash
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          choco install innosetup --no-progress -y
+          ./scripts/package-windows-installer.sh ${{ matrix.target }}
+
       # The bare executable and its checksum, under the name the in-app updater looks for.
       - name: Update asset
         shell: bash
