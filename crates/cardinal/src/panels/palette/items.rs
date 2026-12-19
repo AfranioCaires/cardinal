@@ -265,6 +265,7 @@ impl Workspace {
         }
         add!(tr!("palette.about"), Cmd::About);
         add!(tr!("palette.settings"), Cmd::Settings);
+        add!(tr!("palette.project_panel"), Cmd::ProjectPanel);
         add!(
             if self.settings.snap_off {
                 tr!("palette.snap_on")
