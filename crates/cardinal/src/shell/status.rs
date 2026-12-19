@@ -49,7 +49,7 @@ impl Workspace {
                         .whitespace_nowrap()
                         .px(px(inset::CONTROL))
                         .rounded(ui::radius(ui::Component::Chip))
-                        .bg(tokens.selected)
+                        .bg(tokens.recessed)
                         .text_color(tokens.text_muted)
                         .text_size(ui::text_size(ui::TextRole::Chip))
                         .child(SharedString::from(import_origin.label.clone())),
