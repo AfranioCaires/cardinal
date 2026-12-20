@@ -911,10 +911,19 @@ fn shots(name: &str) -> Vec<Shot> {
                 details: text,
             });
         })],
-        "home-tab" => vec![shot("home-tab", |ws, window, cx| {
-            open(ws, "Delivery", cx);
-            start(StartTab::All, ws, window, cx);
-        })],
+        "home-tab" => vec![
+            shot("home-tab", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                start(StartTab::All, ws, window, cx);
+            }),
+            shot("home-tab-between", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                start(StartTab::All, ws, window, cx);
+                open(ws, "Flowchart", cx);
+                ws.home_at = Some(1);
+                ws.activate(Some(0), cx);
+            }),
+        ],
         "app-menu" => vec![shot("app-menu", |ws, window, cx| {
             ws.toggle_app_menu(window, cx);
         })],
