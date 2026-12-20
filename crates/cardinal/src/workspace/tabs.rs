@@ -140,7 +140,34 @@ pub(crate) fn drag_watcher(ws: WeakEntity<Workspace>) -> impl IntoElement {
     .size_0()
 }
 
+/// The slot between tabs that a pointer at window x `x` points at: before the first tab whose middle lies past it.
+pub(crate) fn drop_slot(edges: &[(f32, f32)], x: f32) -> usize {
+    edges
+        .iter()
+        .take_while(|(left, right)| (left + right) / 2.0 < x)
+        .count()
+}
+
+/// Where the tab at `from` lands when dropped at `slot`: the slots after it shift left once it leaves its place.
+pub(crate) fn drop_index(from: usize, slot: usize) -> usize {
+    if slot > from {
+        slot - 1
+    } else {
+        slot
+    }
+}
+
 impl Workspace {
+    /// Moves the dragged document to the slot under the pointer at window x `x`, as browsers do.
+    pub(crate) fn tab_drop_at(&mut self, drag: &TabDrag, x: f32, cx: &mut Context<Self>) {
+        let Some(from) = self.docs.iter().position(|d| d.id == drag.doc) else {
+            self.tab_drag = None;
+            return;
+        };
+        let slot = drop_slot(&self.tab_edges.borrow(), x);
+        self.tab_drop_on(drag, drop_index(from, slot), cx);
+    }
+
     /// Moves the dragged document to index `at`; ignored when the drag came from another window.
     pub(crate) fn tab_drop_on(&mut self, drag: &TabDrag, at: usize, cx: &mut Context<Self>) {
         self.tab_drag = None;
@@ -397,6 +424,66 @@ mod tests {
         });
         assert_eq!(order, vec![ids[2], ids[0], ids[1]]);
         assert_eq!(active, Some(0));
+    }
+
+    #[test]
+    fn a_tab_lands_in_the_slot_on_the_side_of_the_middle_the_pointer_is_on() {
+        use super::{drop_index, drop_slot};
+        let edges = [(0.0, 100.0), (104.0, 204.0), (208.0, 308.0)];
+        assert_eq!(drop_slot(&edges, 20.0), 0);
+        assert_eq!(drop_slot(&edges, 140.0), 1);
+        assert_eq!(drop_slot(&edges, 170.0), 2);
+        assert_eq!(drop_slot(&edges, 400.0), 3);
+        assert_eq!(drop_index(0, 2), 1);
+        assert_eq!(drop_index(0, 3), 2);
+        assert_eq!(drop_index(2, 0), 0);
+        assert_eq!(drop_index(1, 1), 1);
+    }
+
+    /// Drags the tab at `from` by the mouse and releases it `fraction` of the way across the tab at `onto`.
+    fn drag_tab(cx: &mut gpui::VisualTestContext, from: usize, onto: usize, fraction: f32) {
+        use gpui::{point, Modifiers, MouseButton};
+        const TABS: [&str; 3] = ["tab-at-0", "tab-at-1", "tab-at-2"];
+        let source = cx.debug_bounds(TABS[from]).expect("dragged tab drawn");
+        let target = cx.debug_bounds(TABS[onto]).expect("target tab drawn");
+        let start = source.center();
+        let end = point(target.origin.x + target.size.width * fraction, start.y);
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        for step in 1..=8 {
+            let x = start.x + (end.x - start.x) * (step as f32 / 8.0);
+            cx.simulate_mouse_move(point(x, start.y), MouseButton::Left, Modifiers::none());
+        }
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        settle(cx);
+    }
+
+    fn order(
+        cx: &mut gpui::VisualTestContext,
+        workspace: &gpui::Entity<crate::workspace::Workspace>,
+    ) -> Vec<u64> {
+        workspace.read_with(cx, |this, _| this.docs.iter().map(|d| d.id).collect())
+    }
+
+    #[gpui::test]
+    fn dragging_a_tab_past_the_middle_of_the_next_one_swaps_them(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.simulate_resize(gpui::size(gpui::px(1360.0), gpui::px(840.0)));
+        let ids = open_three(cx, &workspace);
+        settle(cx);
+        drag_tab(cx, 0, 1, 0.75);
+        assert_eq!(order(cx, &workspace), vec![ids[1], ids[0], ids[2]]);
+    }
+
+    #[gpui::test]
+    fn a_tab_released_on_the_left_half_of_another_lands_before_it(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.simulate_resize(gpui::size(gpui::px(1360.0), gpui::px(840.0)));
+        let ids = open_three(cx, &workspace);
+        settle(cx);
+        drag_tab(cx, 0, 2, 0.25);
+        assert_eq!(order(cx, &workspace), vec![ids[1], ids[0], ids[2]]);
+        drag_tab(cx, 0, 2, 0.75);
+        assert_eq!(order(cx, &workspace), vec![ids[0], ids[2], ids[1]]);
     }
 
     #[gpui::test]

@@ -316,6 +316,8 @@ pub struct Workspace {
     pub tab_scroll: (gpui::ScrollHandle, Option<usize>),
     /// Window x of the active tab in the title bar, measured each frame, where the items menu opens.
     pub project_x: std::rc::Rc<std::cell::Cell<f32>>,
+    /// Window x of each document tab's left and right edges, measured each frame, where a dragged tab drops.
+    pub tab_edges: std::rc::Rc<std::cell::RefCell<Vec<(f32, f32)>>>,
     /// The diagram or document the item actions menu was opened on.
     pub item_menu_target: Option<cardinal_core::project::ModelId>,
     /// Whether the window was narrower than [`NARROW_W`] at the last render; read by handlers that have no window.
@@ -712,6 +714,7 @@ impl Workspace {
             minimap_drag: false,
             merge_hint: false,
             project_x: std::rc::Rc::new(std::cell::Cell::new(200.0)),
+            tab_edges: std::rc::Rc::default(),
             tab_scroll: (gpui::ScrollHandle::new(), None),
             item_menu_target: None,
             narrow: std::cell::Cell::new(false),

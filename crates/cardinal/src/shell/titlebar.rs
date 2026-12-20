@@ -374,15 +374,20 @@ impl Workspace {
         let me = cx.entity_id();
         // A lone tab has nowhere to go: there is no order to change and nothing left behind to tear it from.
         let draggable = self.docs.len() > 1;
+        self.tab_edges
+            .borrow_mut()
+            .resize(self.docs.len(), (0.0, 0.0));
         for (i, document) in self.docs.iter().enumerate() {
             let active = self.active == Some(i) && !self.home_tab;
             let hov = tokens.hover;
             let tag = document.open_chip();
             let (ws, title, tokens) = (ws.clone(), document.title(), *tokens);
             let x_cell = self.project_x.clone();
+            let edges = self.tab_edges.clone();
             strip = strip.child(
                 div()
                     .id(SharedString::from(format!("tab-{}", document.id)))
+                    .debug_selector(move || format!("tab-at-{i}"))
                     .group("tab")
                     .relative()
                     .h(ui::height(ui::Control::Tab))
@@ -429,18 +434,37 @@ impl Workspace {
                             move |drag, _, _, cx| {
                                 let doc = drag.doc;
                                 if let Some(ws) = ws.upgrade() {
-                                    ws.update(cx, |w, _| w.tab_drag = Some(doc));
+                                    ws.update(cx, |w, cx| {
+                                        w.tab_drag = Some(doc);
+                                        cx.notify();
+                                    });
                                 }
                                 crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
                             },
                         )
                     })
-                    .drag_over::<crate::workspace::tabs::TabDrag>(move |s, _, _, _| s.bg(hov))
                     .on_drop(cx.listener(
-                        move |this, drag: &crate::workspace::tabs::TabDrag, _, cx| {
-                            this.tab_drop_on(drag, i, cx)
+                        move |this, drag: &crate::workspace::tabs::TabDrag, window, cx| {
+                            this.tab_drop_at(drag, f32::from(window.mouse_position().x), cx)
                         },
                     ))
+                    .child(
+                        gpui::canvas(
+                            |_, _, _| {},
+                            move |bounds, _, _, _| {
+                                if let Some(edge) = edges.borrow_mut().get_mut(i) {
+                                    *edge = (
+                                        f32::from(bounds.origin.x),
+                                        f32::from(bounds.origin.x + bounds.size.width),
+                                    );
+                                }
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
                     .when(active, |d| {
                         d.child(
                             gpui::canvas(
@@ -565,12 +589,60 @@ impl Workspace {
                     gpui::linear_color_stop(to, 1.0),
                 ))
         };
+        // The slot a dragged tab would drop into, marked by a bar in the gap there.
+        let marker = self.tab_drag.and_then(|doc| {
+            let from = self.docs.iter().position(|d| d.id == doc)?;
+            let (edges, ink) = (self.tab_edges.clone(), tokens.text);
+            Some(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let pointer = window.mouse_position();
+                        if !bounds.contains(&pointer) {
+                            return;
+                        }
+                        let edges = edges.borrow();
+                        let slot = crate::workspace::tabs::drop_slot(&edges, f32::from(pointer.x));
+                        if crate::workspace::tabs::drop_index(from, slot) == from {
+                            return;
+                        }
+                        let half = space::TIGHT / 2.0;
+                        let x = match slot.checked_sub(1).and_then(|i| edges.get(i)) {
+                            Some((_, right)) => right + half,
+                            None => edges.first().map_or(0.0, |(left, _)| left - half),
+                        };
+                        let h = ui::height(ui::Control::Chip);
+                        window.paint_quad(gpui::fill(
+                            gpui::Bounds {
+                                origin: gpui::point(
+                                    px(x - 1.0),
+                                    bounds.origin.y + (bounds.size.height - h) / 2.0,
+                                ),
+                                size: gpui::size(px(2.0), h),
+                            },
+                            ink,
+                        ));
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+        });
         let strip = div()
+            .id("tab-strip-drop")
             .relative()
             .flex()
             .min_w(px(0.0))
             .flex_shrink(1.0)
+            .on_drop(cx.listener(
+                move |this, drag: &crate::workspace::tabs::TabDrag, window, cx| {
+                    this.tab_drop_at(drag, f32::from(window.mouse_position().x), cx)
+                },
+            ))
             .child(strip)
+            .children(marker)
             .when(scrolled > 0.5, |d| d.child(fade(true)))
             .when(room - scrolled > 0.5, |d| d.child(fade(false)));
         // On the start screen the button would open the screen already shown.
