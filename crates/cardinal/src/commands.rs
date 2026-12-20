@@ -382,7 +382,7 @@ impl Workspace {
             Cmd::FloatingTools => self.toggle_floating_tools(cx),
             Cmd::ToolNames => self.toggle_tool_names(cx),
             Cmd::Rail(mode) => self.set_rail_mode(mode, cx),
-            Cmd::Onboarding => self.open_onboarding(window, cx),
+            Cmd::Onboarding => self.restart_onboarding(window, cx),
             Cmd::Pins => {
                 self.settings.hide_pins = !self.settings.hide_pins;
                 self.settings.save();

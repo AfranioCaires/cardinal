@@ -71,7 +71,7 @@ pub struct Setup {
     pub path: Path,
     /// The kind a blank start creates.
     pub kind: DiagramKind,
-    /// Opened again from the Help menu: one screen with the look and the language, and nothing is created.
+    /// Opened again from the empty canvas: one screen with the look and the language, and nothing is created.
     pub reopened: bool,
     /// The filter of the kind list, made when the last screen opens so its hint is in the language then chosen.
     kind_filter: Option<(Entity<InputState>, Subscription)>,
@@ -143,6 +143,14 @@ impl Workspace {
             Step::Welcome
         };
         self.onboarding_go(first, window, cx);
+    }
+
+    /// Walks the whole setup again from its first screen, exactly as on the first launch.
+    pub(crate) fn restart_onboarding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_open = false;
+        self.app_menu = None;
+        self.onboarding_setup = Setup::default();
+        self.onboarding_go(Step::Welcome, window, cx);
     }
 
     fn kind_query(&self, cx: &gpui::App) -> String {
@@ -660,6 +668,24 @@ mod tests {
         workspace.read_with(cx, |this, _| {
             assert_eq!(this.onboarding_setup.path, Path::Blank);
         });
+    }
+
+    #[gpui::test]
+    fn redoing_the_setup_walks_every_screen_like_the_first_launch(cx: &mut TestAppContext) {
+        let (cx, workspace) = window(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.settings.onboarded = true;
+                this.run_cmd(crate::commands::Cmd::Onboarding, window, cx)
+            })
+        });
+        settle(cx);
+        assert_eq!(step_of(cx, &workspace), Some(Step::Welcome));
+        assert!(!workspace.read_with(cx, |this, _| this.onboarding_setup.reopened));
+        press(cx, "enter");
+        assert_eq!(step_of(cx, &workspace), Some(Step::Look));
+        press(cx, "enter");
+        assert_eq!(step_of(cx, &workspace), Some(Step::Start));
     }
 
     #[gpui::test]
