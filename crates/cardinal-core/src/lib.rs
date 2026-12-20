@@ -69,6 +69,8 @@ pub mod paper;
 /// Presentations: slides with text blocks and live diagrams, where each goes on the page, and the presenter's walk.
 pub mod presentation;
 pub mod project;
+/// Release notes: a short Markdown dialect per language, read into releases of grouped items.
+pub mod release_notes;
 pub mod route;
 /// Which writes of one document's file may run: one at a time, the rest coalesced, and clean only if unchanged.
 pub mod save_gate;
