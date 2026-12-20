@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 89] = [
+pub const NAMES: [&str; 90] = [
     "start",
     "onboarding",
     "crash",
@@ -170,6 +170,7 @@ pub const NAMES: [&str; 89] = [
     "delivery",
     "rail",
     "rail-wide",
+    "floating",
     "sides",
     "lists",
     "drawers",
@@ -961,11 +962,36 @@ fn shots(name: &str) -> Vec<Shot> {
             }
         })],
         "delivery" => vec![shot("delivery", |ws, _, cx| open(ws, "Delivery", cx))],
-        "rail" => vec![shot("rail", |ws, _, cx| open(ws, "Architecture", cx))],
-        "rail-wide" => vec![shot("rail-wide", |ws, _, cx| {
-            ws.settings.tool_rail = crate::io::RailMode::Wide;
+        "rail" => vec![shot("rail", |ws, _, cx| {
+            ws.settings.floating_tools = false;
             open(ws, "Architecture", cx);
         })],
+        "rail-wide" => vec![
+            shot("rail-wide", |ws, _, cx| {
+                ws.settings.floating_tools = false;
+                ws.settings.tool_rail = crate::io::RailMode::Wide;
+                open(ws, "Architecture", cx);
+            }),
+            shot("rail-wide-appearance", |ws, _, cx| {
+                ws.settings.floating_tools = false;
+                ws.settings.tool_rail = crate::io::RailMode::Wide;
+                open(ws, "Flowchart", cx);
+                ws.appearance_open = true;
+                ws.rail_scroll
+                    .set_offset(point(px(0.0), px(-10_000.0)));
+            }),
+        ],
+        "floating" => vec![
+            shot("floating", |ws, _, cx| {
+                ws.settings.floating_tools = true;
+                open(ws, "Architecture", cx);
+            }),
+            shot("floating-appearance", |ws, _, cx| {
+                ws.settings.floating_tools = true;
+                open(ws, "Architecture", cx);
+                ws.appearance_open = true;
+            }),
+        ],
         "sides" => [
             Side::Inspector,
             Side::Layers,

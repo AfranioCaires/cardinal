@@ -4,7 +4,6 @@ use cardinal_core::extra::{set_style_preset, style_preset, StylePreset};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
 use gpui_component::popover::Popover;
-use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
 use crate::ui;
@@ -86,16 +85,21 @@ impl Workspace {
         });
     }
 
-    /// The appearance button of the tool bar, with the cards of the six presets in its popover.
-    pub(crate) fn appearance_picker(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    /// `trigger`, the appearance entry of the tools, with the cards of the six presets in a popover above it: the
+    /// entry is the last of the rail and sits on the floating bar at the bottom of the canvas.
+    pub(crate) fn appearance_picker(
+        &self,
+        trigger: gpui_component::button::Button,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let workspace = cx.entity().downgrade();
-        let tokens = *tokens;
+        let tokens = self.tokens();
         let current = self
             .doc()
             .map(|doc| style_preset(&doc.diagram.extra))
             .unwrap_or_default();
         Popover::new("appearance-picker")
-            .anchor(gpui::Anchor::TopLeft)
+            .anchor(gpui::Anchor::BottomLeft)
             .open(self.appearance_open)
             .on_open_change({
                 let workspace = workspace.clone();
@@ -109,10 +113,7 @@ impl Workspace {
                     }
                 }
             })
-            .trigger(
-                ui::icon_button(&tokens, "appearance", IconName::Palette, false)
-                    .tooltip(tr!("tools.appearance")),
-            )
+            .trigger(trigger)
             .content(move |_, _, _| {
                 let cards = StylePreset::ALL.into_iter().map(|preset| {
                     let workspace = workspace.clone();

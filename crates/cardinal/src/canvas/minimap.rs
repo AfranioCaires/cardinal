@@ -153,6 +153,11 @@ impl Workspace {
         }
     }
 
+    /// Whether the minimap shows in the canvas's bottom right corner.
+    pub(crate) fn minimap_shown(&self) -> bool {
+        self.minimap().is_some()
+    }
+
     fn minimap(&self) -> Option<Map> {
         if self.settings.hide_minimap {
             return None;

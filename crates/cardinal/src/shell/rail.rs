@@ -48,6 +48,8 @@ enum Entry {
     Drawer(Drawer),
     /// Asks for image files and places them.
     Picture,
+    /// Opens the cards of the style presets.
+    Appearance,
 }
 
 impl Entry {
@@ -57,6 +59,7 @@ impl Entry {
             Entry::Organize => tr!("shell.organize"),
             Entry::Drawer(drawer) => drawer.label(),
             Entry::Picture => tr!("shell.add_picture"),
+            Entry::Appearance => tr!("tools.appearance"),
         }
     }
 
@@ -64,7 +67,7 @@ impl Entry {
         match self {
             Entry::Tool(tool) => tool.key(),
             Entry::Organize => "Ctrl L",
-            Entry::Drawer(_) | Entry::Picture => "",
+            Entry::Drawer(_) | Entry::Picture | Entry::Appearance => "",
         }
     }
 
@@ -74,6 +77,7 @@ impl Entry {
             Entry::Organize => SharedString::from("rail-organize"),
             Entry::Drawer(drawer) => SharedString::from(format!("rail-drawer-{drawer:?}")),
             Entry::Picture => SharedString::from("rail-picture"),
+            Entry::Appearance => SharedString::from("appearance"),
         }
     }
 }
@@ -171,6 +175,7 @@ impl Workspace {
         let active = match entry {
             Entry::Tool(tool) => tool == self.tool,
             Entry::Organize | Entry::Picture => false,
+            Entry::Appearance => self.appearance_open,
             Entry::Drawer(drawer) => self.shown_drawer() == Some(drawer),
         };
         let color = if active {
@@ -210,10 +215,11 @@ impl Workspace {
                     )
                 })
                 .into_any_element(),
-            Entry::Organize | Entry::Drawer(_) | Entry::Picture => {
+            Entry::Organize | Entry::Drawer(_) | Entry::Picture | Entry::Appearance => {
                 let icon = match entry {
                     Entry::Drawer(drawer) => drawer.icon(),
                     Entry::Picture => gpui_kit_assets::IconName::ImagePlus,
+                    Entry::Appearance => gpui_kit_assets::IconName::Palette,
                     _ => gpui_kit_assets::IconName::LayoutDashboard,
                 };
                 div()
@@ -242,6 +248,8 @@ impl Workspace {
                     Entry::Organize => this.organize(cx),
                     Entry::Drawer(drawer) => this.toggle_drawer(drawer, cx),
                     Entry::Picture => this.pick_pictures(cx),
+                    // Its popover opens and closes itself, and keeps the focus while it shows.
+                    Entry::Appearance => return,
                 }
                 this.canvas_focus.focus(window, cx);
             }));
@@ -302,10 +310,14 @@ impl Workspace {
             .unwrap_or(tools.len());
         let split = link_at.min(2);
         let entries = |list: &[Tool]| list.iter().map(|t| Entry::Tool(*t)).collect::<Vec<_>>();
-        let diagram = match kind.spec().layout {
-            cardinal_core::kinds::Layout::ByHand => Vec::new(),
-            _ => vec![Entry::Organize],
-        };
+        let organize = kind.spec().layout != cardinal_core::kinds::Layout::ByHand;
+        let diagram: Vec<Entry> = [
+            organize.then_some(Entry::Organize),
+            self.doc().is_some().then_some(Entry::Appearance),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let add: Vec<Entry> = Drawer::ALL
             .into_iter()
             .filter(|d| d.fits(kind))
@@ -352,17 +364,31 @@ impl Workspace {
             }
             for entry in group {
                 count += 1;
-                out.push(
-                    self.rail_entry(tokens, *entry, count, look, cx)
-                        .into_any_element(),
-                );
+                let button = self.rail_entry(tokens, *entry, count, look, cx);
+                out.push(match entry {
+                    Entry::Appearance => self.appearance_picker(button, cx),
+                    _ => button.into_any_element(),
+                });
             }
         }
-        if self.doc().is_some() {
-            out.push(rule().into_any_element());
-            out.push(self.appearance_picker(tokens, cx));
-        }
         out
+    }
+
+    /// The button that opens Settings, at the foot of the rail or beside the project button on the floating bar.
+    fn settings_button(
+        &self,
+        tokens: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> gpui_component::button::Button {
+        ui::region_icon_button(
+            tokens,
+            ui::Region::Rail,
+            "rail-settings",
+            gpui_kit_assets::IconName::Settings,
+            false,
+        )
+        .tooltip(tr!("shell.settings_tip"))
+        .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)))
     }
 
     /// The button that opens the project panel, pressed while the panel shows.
@@ -485,15 +511,7 @@ impl Workspace {
             .border_b_1()
             .border_color(tokens.hairline)
             .child(self.project_button(tokens, open, look, cx));
-        let settings = ui::region_icon_button(
-            tokens,
-            ui::Region::Rail,
-            "rail-settings",
-            gpui_kit_assets::IconName::Settings,
-            false,
-        )
-        .tooltip(tr!("shell.settings_tip"))
-        .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
+        let settings = self.settings_button(tokens, cx);
         let (icon, tip) = if compact {
             (
                 gpui_kit_assets::IconName::PanelLeftOpen,
@@ -578,12 +596,20 @@ impl Workspace {
                 Look::Icon,
                 cx,
             ))
+            .child(self.settings_button(tokens, cx))
             .child(rule())
             .children(self.tool_buttons(tokens, Look::Icon, rule, cx));
+        // The bar keeps clear of the minimap in the bottom right corner, and as far from the left edge, so it stays
+        // centred on the canvas.
+        let side = if self.minimap_shown() {
+            inset::OVERLAY + crate::canvas::minimap::W + crate::canvas::minimap::MARGIN
+        } else {
+            inset::OVERLAY
+        };
         div()
             .absolute()
-            .left(px(inset::OVERLAY))
-            .right(px(inset::OVERLAY))
+            .left(px(side))
+            .right(px(side))
             .bottom(px(inset::OVERLAY))
             .flex()
             .justify_center()
