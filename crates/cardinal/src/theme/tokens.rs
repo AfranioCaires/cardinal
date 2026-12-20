@@ -79,7 +79,7 @@ impl TextRole {
 /// [`Region`] the icon sits in, and [`Region::icon`] picks the size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconSize {
-    /// Beside 11.5 px text: a field's error, a hint, and the chevrons, checks and closes inside a control.
+    /// Beside 11.5 px text: a field's error, a hint, and the chevrons and checks inside a control.
     Small,
     /// Beside the status bar's 11.5 px text.
     Status,
@@ -140,14 +140,17 @@ pub enum Region {
     Card,
     /// A one-line message or hint under a field.
     Message,
-    /// Chevrons, checks and close crosses that trail a label inside a control.
+    /// Chevrons and checks that trail a label inside a control.
     Indicator,
+    /// The cross of a close button that trails a label, such as a tab's. The cross fills only the middle half of its
+    /// box, so it takes the inline step to read as a cross beside the label.
+    Close,
     /// A glyph alone in an empty card.
     Placeholder,
 }
 
 impl Region {
-    pub const ALL: [Region; 15] = [
+    pub const ALL: [Region; 16] = [
         Region::TitleBar,
         Region::Toolbar,
         Region::Rail,
@@ -162,6 +165,7 @@ impl Region {
         Region::Card,
         Region::Message,
         Region::Indicator,
+        Region::Close,
         Region::Placeholder,
     ];
 
@@ -175,6 +179,7 @@ impl Region {
             | Region::Menu
             | Region::Field
             | Region::Button
+            | Region::Close
             | Region::Dialog => IconSize::Inline,
             Region::Card | Region::Sidebar | Region::Rail => IconSize::Panel,
             Region::StatusBar => IconSize::Status,
@@ -193,7 +198,8 @@ impl Region {
             | Region::Menu
             | Region::Field
             | Region::Button
-            | Region::Indicator => Some(TextRole::Control),
+            | Region::Indicator
+            | Region::Close => Some(TextRole::Control),
             Region::Dialog | Region::Card | Region::Sidebar => Some(TextRole::Body),
             Region::StatusBar | Region::Message => Some(TextRole::Label),
             Region::Rail | Region::Placeholder => None,
@@ -562,7 +568,9 @@ pub const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 /// How long a tooltip stays after the pointer leaves; entering another control within it shows that one at once.
 pub const TOOLTIP_GRACE: Duration = Duration::from_millis(300);
 /// How long the pointer rests on an item before its hover preview opens (the Kit's `HoverCard`).
-pub const PREVIEW_DELAY: Duration = Duration::from_millis(600);
+pub const PREVIEW_DELAY: Duration = Duration::from_millis(450);
+/// How long after a hover preview closes that entering another item opens its preview at once, as tooltips do.
+pub const PREVIEW_GRACE: Duration = Duration::from_millis(300);
 /// How long a hover preview stays after the pointer leaves it (the Kit's `HoverCard`).
 pub const PREVIEW_CLOSE_DELAY: Duration = Duration::from_millis(300);
 

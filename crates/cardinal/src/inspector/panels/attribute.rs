@@ -12,6 +12,7 @@ use gpui::{
 use crate::theme::Tokens;
 use crate::ui::{self};
 use crate::workspace::Workspace;
+use gpui_kit_assets::IconName;
 
 impl Workspace {
     /// Properties of a selected attribute: identifier, optional, multivalued (with its minimum and maximum), domain type and which side the name is drawn on.
@@ -242,19 +243,14 @@ impl Workspace {
                     this.inspector.invalidate();
                     cx.notify();
                 }));
-            let remove = ui::plain_button(SharedString::from(format!("attr-del-{i}")))
-                .size(ui::height(ui::Control::Target))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(ui::radius(ui::Component::Chip))
-                .text_color(muted_c)
-                .child("×")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.edit_doc(tr!("inspector.edit.remove_attribute"), cx, |diagram| {
-                        cardinal_core::edit::delete(diagram, &[aid])
-                    })
-                }));
+            let remove =
+                ui::small_icon_button(SharedString::from(format!("attr-del-{i}")), IconName::X)
+                    .text_color(muted_c)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_doc(tr!("inspector.edit.remove_attribute"), cx, |diagram| {
+                            cardinal_core::edit::delete(diagram, &[aid])
+                        })
+                    }));
             out.push(
                 ui::pick_fill(
                     div().id(SharedString::from(format!("attr-row-{i}"))),

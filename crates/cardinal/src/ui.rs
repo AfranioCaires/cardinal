@@ -385,7 +385,7 @@ pub fn control(id: impl Into<ElementId>, variant: ButtonVariant, size: ButtonSiz
             .size(height(Control::IconButton))
             .flex_none(),
         (ButtonVariant::Icon, ButtonSize::Small) => button
-            .with_size(icon_scale(Region::Indicator))
+            .with_size(icon_scale(Region::Close))
             .size(px(ICON_BUTTON_SMALL))
             .flex_none(),
         (_, ButtonSize::Default) => button
@@ -525,7 +525,7 @@ pub fn bar_icon_button(id: impl Into<ElementId>, name: IconName) -> Button {
     control(id, ButtonVariant::Icon, ButtonSize::Bar).icon(Icon::new(name))
 }
 
-/// A small icon button for a corner of a panel or a card, such as a close button.
+/// A small close button for a corner of a panel or a card; its cross is drawn at the [`Region::Close`] step.
 pub fn small_icon_button(id: impl Into<ElementId>, name: IconName) -> Button {
     control(id, ButtonVariant::Icon, ButtonSize::Small).icon(Icon::new(name))
 }

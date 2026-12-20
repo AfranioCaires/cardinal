@@ -100,10 +100,12 @@ const MIN_TAB: f32 = 128.0;
 /// Width of the fade that shows the tab strip has more tabs past an edge.
 const TAB_FADE: f32 = 16.0;
 
-/// The close button at the end of a tab, the size of a chip so the cross sits close to the title.
+/// The close button at the end of a tab, the size of a chip so the cross sits close to the title. It has no padding,
+/// since the button's own would leave the cross a sliver of its width.
 fn tab_close(id: impl Into<gpui::ElementId>) -> gpui_component::button::Button {
     ui::plain_button(id)
         .size(ui::height(ui::Control::Chip))
+        .p_0()
         .flex_none()
         .flex()
         .items_center()
@@ -476,12 +478,8 @@ impl Workspace {
                                     .bg(tokens.text_muted)
                                     .into_any_element()
                             } else {
-                                ui::icon_sized(
-                                    IconName::X,
-                                    tokens.text_muted,
-                                    ui::Region::Indicator,
-                                )
-                                .into_any_element()
+                                ui::icon_sized(IconName::X, tokens.text_muted, ui::Region::Close)
+                                    .into_any_element()
                             }),
                     ),
             );
@@ -523,7 +521,7 @@ impl Workspace {
                             .child(ui::icon_sized(
                                 IconName::X,
                                 tokens.text_muted,
-                                ui::Region::Indicator,
+                                ui::Region::Close,
                             )),
                     ),
             );
