@@ -22,7 +22,6 @@ use crate::workspace::Workspace;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modal {
     Confirm,
-    About,
     Settings,
     Export,
     Connect,
@@ -82,7 +81,6 @@ impl Workspace {
     pub(crate) fn modal_open(&self, modal: Modal) -> bool {
         match modal {
             Modal::Confirm => self.confirm.is_some(),
-            Modal::About => self.about,
             Modal::Settings => self.settings_open,
             Modal::Export => self.export_dialog.is_some(),
             Modal::Connect => self.connect.is_some(),
@@ -105,7 +103,6 @@ impl Workspace {
     pub(crate) fn any_modal_open(&self) -> bool {
         [
             Modal::Confirm,
-            Modal::About,
             Modal::Settings,
             Modal::Export,
             Modal::Connect,
@@ -131,7 +128,6 @@ impl Workspace {
                 Width::Small,
                 Layout::Form,
             ),
-            Modal::About => (None, Width::Small, Layout::Form),
             Modal::Settings => (None, Width::Large, Layout::Bare),
             Modal::Export => (
                 Some(tr!("canvas.export_title").into()),
@@ -190,7 +186,6 @@ impl Workspace {
         matches!(
             modal,
             Modal::Confirm
-                | Modal::About
                 | Modal::Export
                 | Modal::Connect
                 | Modal::SpaceName
@@ -208,7 +203,6 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let footer = match modal {
             Modal::Confirm => self.confirm_footer(tokens, cx)?,
-            Modal::About => self.about_footer(tokens, cx),
             Modal::Export => self.export_footer(tokens, cx),
             Modal::Connect => self.connect_footer(tokens, cx)?,
             Modal::SpaceName => self.space_name_footer(tokens, cx)?,
@@ -229,7 +223,6 @@ impl Workspace {
     ) -> AnyElement {
         match modal {
             Modal::Confirm => self.confirm_body(tokens, cx).into_any_element(),
-            Modal::About => self.about_body(tokens, cx).into_any_element(),
             Modal::Settings => self.settings_body(tokens, window, cx).into_any_element(),
             Modal::Export => self.export_body(tokens, cx).into_any_element(),
             Modal::Connect => self.connect_body(tokens, cx).into_any_element(),
@@ -341,7 +334,6 @@ impl Workspace {
     fn forget_modal(&mut self, modal: Modal) {
         match modal {
             Modal::Confirm => self.confirm = None,
-            Modal::About => self.about = false,
             Modal::Settings => self.settings_open = false,
             Modal::Export => self.export_dialog = None,
             Modal::Connect => self.connect = None,
@@ -373,7 +365,6 @@ fn enter(
     if let Some(workspace) = workspace.upgrade() {
         workspace.update(cx, |this, cx| match modal {
             Modal::Confirm => this.answer_default(window, cx),
-            Modal::About => this.dismiss_modal(Modal::About, window, cx),
             Modal::Export => this.save_export(window, cx),
             Modal::Connect => this.run_connect(cx),
             Modal::SpaceName => this.confirm_space_name(window, cx),

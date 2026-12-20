@@ -347,7 +347,6 @@ pub struct Workspace {
         crate::shell::modal::Modal,
         std::rc::Rc<std::cell::Cell<bool>>,
     )>,
-    pub about: bool,
     /// True while the settings dialog is open.
     pub settings_open: bool,
     /// Screen of the first-run setup being shown, if it is open.
@@ -727,7 +726,6 @@ impl Workspace {
             },
             onboarding_focus: cx.focus_handle(),
             modals: Vec::new(),
-            about: false,
             settings_open: false,
             onboarding: first_run,
             onboarding_setup: Default::default(),

@@ -4,7 +4,6 @@ use gpui::{
 };
 use gpui_kit_assets::IconName;
 
-use crate::shell::modal::Modal;
 use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::ui::{self, Component, Control, Kind, Region, TextRole, TextRoleExt as _};
@@ -20,7 +19,7 @@ const MARK_SIZE: f32 = 30.0;
 /// Width of the label column of the details, in pixels.
 const LABEL_WIDTH: f32 = 96.0;
 
-/// Product name shown in the title bar, the about dialog and [`version_line`].
+/// Product name shown in the title bar, the About page of the settings and [`version_line`].
 pub const NAME: &str = "Cardinal";
 /// The version of this build: the one CI stamps on releases, else the workspace's.
 pub const VERSION: &str = match option_env!("CARDINAL_VERSION") {
@@ -44,21 +43,13 @@ pub fn version_line() -> String {
 }
 
 impl Workspace {
-    /// Shows the about dialog, closes the rail menu and moves focus into the dialog.
-    /// The first time it opens in a session it also looks for a new release.
+    /// Opens the settings on the About page. The first time it opens in a session it also looks for a new release.
     pub(crate) fn open_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.about = true;
-        self.close_app_menu(window, cx);
-        self.open_modal(Modal::About, window, cx);
+        self.set_settings_page(crate::panels::settings::Page::About, cx);
+        self.open_settings(window, cx);
         if matches!(self.update, crate::update::State::Idle) {
             self.check_updates(false, cx);
         }
-        cx.notify();
-    }
-
-    /// Hides the about dialog.
-    pub(crate) fn close_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dismiss_modal(Modal::About, window, cx);
     }
 
     /// The app mark, name, version and tagline.
@@ -183,28 +174,6 @@ impl Workspace {
                 ui::dialog::action(tokens, "about-site", tr!("about.project_page"), Kind::Quiet)
                     .child(ui::glyph(IconName::ExternalLink, Region::Indicator))
                     .on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))),
-            )
-    }
-
-    /// The content of the about dialog: header, update card and details.
-    pub(crate) fn about_body(&self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        ui::dialog::body()
-            .child(self.about_header(tokens))
-            .children(self.about_updates(tokens, cx))
-            .child(self.about_details(tokens))
-    }
-
-    /// The links on the left and Close.
-    pub(crate) fn about_footer(
-        &self,
-        tokens: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> ui::dialog::Footer {
-        ui::dialog::footer()
-            .aside(self.about_links(tokens, cx))
-            .main(
-                ui::dialog::action(tokens, "about-close", tr!("about.close"), Kind::Primary)
-                    .on_click(cx.listener(|this, _, window, cx| this.close_about(window, cx))),
             )
     }
 }

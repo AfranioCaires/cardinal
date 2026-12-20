@@ -35,8 +35,8 @@ pub enum Page {
     Export,
     Shortcuts,
     Language,
-    About,
     Credits,
+    About,
 }
 
 impl Page {
@@ -49,8 +49,8 @@ impl Page {
         Page::Export,
         Page::Shortcuts,
         Page::Language,
-        Page::About,
         Page::Credits,
+        Page::About,
     ];
 
     fn label(self) -> &'static str {
@@ -345,10 +345,10 @@ mod tests {
         assert_eq!(page(cx, &workspace), Page::Accessibility);
         cx.simulate_keystrokes("end");
         settle(cx);
-        assert_eq!(page(cx, &workspace), Page::Credits);
+        assert_eq!(page(cx, &workspace), Page::About);
         cx.simulate_keystrokes("down");
         settle(cx);
-        assert_eq!(page(cx, &workspace), Page::Credits);
+        assert_eq!(page(cx, &workspace), Page::About);
         cx.simulate_keystrokes("home");
         settle(cx);
         assert_eq!(page(cx, &workspace), Page::Appearance);
