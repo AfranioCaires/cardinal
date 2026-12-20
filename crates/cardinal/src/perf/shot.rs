@@ -390,6 +390,15 @@ fn open_generated(
 /// canvas's center. Snapping is off, as with Alt held, so the held and the dropped move end at the same place.
 fn begin_move(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     workspace.select_all(cx);
+    begin_move_selected(workspace, window, cx);
+}
+
+/// Starts moving the current selection from the middle of the canvas, as [`begin_move`] does.
+fn begin_move_selected(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
     let from = workspace.canvas_bounds.get().center();
     workspace.drag = crate::workspace::Drag::Move {
         start: workspace.to_diagram(from),
@@ -1456,6 +1465,12 @@ fn shots(name: &str) -> Vec<Shot> {
             shot("move-dropped", |ws, _, cx| open(ws, "Delivery", cx))
                 .at(30, begin_move)
                 .at(40, |ws, window, cx| move_all(ws, true, window, cx)),
+            shot("move-inside", |ws, _, cx| open(ws, "Delivery", cx))
+                .at(30, |ws, window, cx| {
+                    select_where(ws, |e| shape_is(e, |s| s.contains("gateway")));
+                    begin_move_selected(ws, window, cx);
+                })
+                .at(40, |ws, window, cx| move_all(ws, false, window, cx)),
         ],
         "rail-overflow" => vec![shot("rail-overflow", |ws, window, cx| {
             open(ws, "EventStorming", cx);
