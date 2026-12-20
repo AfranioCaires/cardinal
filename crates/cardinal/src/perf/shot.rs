@@ -1696,6 +1696,10 @@ fn shots(name: &str) -> Vec<Shot> {
                 open(ws, "Delivery", cx);
                 ws.toggle_items_menu(window, cx);
             }),
+            shot("menu-space", |ws, window, cx| {
+                open(ws, "Delivery", cx);
+                ws.toggle_menu(crate::shell::appmenu::Which::Space, 44.0, window, cx);
+            }),
             shot("menu-space-actions", |ws, window, cx| {
                 open(ws, "Delivery", cx);
                 ws.open_space_actions_menu(point(px(200.0), px(44.0)), window, cx);

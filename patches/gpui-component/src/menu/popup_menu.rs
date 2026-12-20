@@ -1,16 +1,16 @@
-use crate::ThemeStyled as _;
 use crate::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use crate::actions::{SelectLeft, SelectRight};
 use crate::menu::menu_item::MenuItemElement;
 use crate::scroll::ScrollableElement;
-use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
-use crate::{Side, Size, kbd::Kbd};
+use crate::ThemeStyled as _;
+use crate::{h_flex, v_flex, ActiveTheme, ElementExt, Icon, IconName, Sizable as _};
+use crate::{kbd::Kbd, Side, Size};
 use gpui::{
-    Action, Anchor, Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context,
-    DismissEvent, Edges, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, deferred, div,
-    prelude::FluentBuilder, px, rems,
+    anchored, deferred, div, prelude::FluentBuilder, px, rems, Action, Anchor, Animation,
+    AnimationExt as _, AnyElement, App, AppContext, Bounds, Context, DismissEvent, Edges, Entity,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window,
 };
 use gpui::{ClickEvent, Half, MouseDownEvent, OwnedMenuItem, Point, Subscription};
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, TestSupportExt as _};
@@ -63,6 +63,9 @@ pub enum PopupMenuItem {
     /// A menu item with custom element render.
     ElementItem {
         icon: Option<Icon>,
+        /// An element drawn in the icon column instead of an icon, set with
+        /// [`PopupMenuItem::leading`].
+        leading: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>>,
         /// The name assistive technology reads, set with
         /// [`PopupMenuItem::accessibility_label`].
         accessibility_label: Option<SharedString>,
@@ -107,6 +110,7 @@ impl PopupMenuItem {
     {
         PopupMenuItem::ElementItem {
             icon: None,
+            leading: None,
             accessibility_label: None,
             disabled: false,
             checked: false,
@@ -154,6 +158,22 @@ impl PopupMenuItem {
                 *i = Some(icon.into());
             }
             _ => {}
+        }
+        self
+    }
+
+    /// Draws `leading` in the icon column of an item made by
+    /// [`PopupMenuItem::element`], sized to that column, so a mark such as a
+    /// monogram lines up with the icons of the other rows.
+    pub fn leading<F, E>(mut self, leading: F) -> Self
+    where
+        F: Fn(&mut Window, &mut App) -> E + 'static,
+        E: IntoElement,
+    {
+        if let PopupMenuItem::ElementItem { leading: l, .. } = &mut self {
+            *l = Some(Rc::new(move |window, cx| {
+                leading(window, cx).into_any_element()
+            }));
         }
         self
     }
@@ -302,9 +322,12 @@ impl PopupMenuItem {
             PopupMenuItem::Item { icon, checked, .. } => {
                 icon.is_some() || (check_side.is_left() && *checked)
             }
-            PopupMenuItem::ElementItem { icon, checked, .. } => {
-                icon.is_some() || (check_side.is_left() && *checked)
-            }
+            PopupMenuItem::ElementItem {
+                icon,
+                leading,
+                checked,
+                ..
+            } => icon.is_some() || leading.is_some() || (check_side.is_left() && *checked),
             PopupMenuItem::Submenu { icon, .. } => icon.is_some(),
             _ => false,
         }
@@ -1674,6 +1697,7 @@ impl PopupMenu {
             PopupMenuItem::ElementItem {
                 render,
                 icon,
+                leading,
                 disabled,
                 ..
             } => this
@@ -1690,13 +1714,24 @@ impl PopupMenu {
                         .min_h(item_height)
                         .items_center()
                         .gap_x_1()
-                        .children(Self::render_icon(
-                            has_left_icon,
-                            is_left_check,
-                            icon.clone(),
-                            window,
-                            cx,
-                        ))
+                        .map(|row| match leading {
+                            Some(leading) if has_left_icon => row.child(
+                                div()
+                                    .size(ITEM_ICON)
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child((leading)(window, cx)),
+                            ),
+                            _ => row.children(Self::render_icon(
+                                has_left_icon,
+                                is_left_check,
+                                icon.clone(),
+                                window,
+                                cx,
+                            )),
+                        })
                         .child((render)(window, cx))
                         .children(right_check_icon.map(|icon| icon.ms(rems(0.75), cx))),
                 ),
