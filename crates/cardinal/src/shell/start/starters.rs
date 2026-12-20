@@ -89,6 +89,16 @@ pub(super) fn cover(template: Template, tokens: &Tokens, large: bool) -> AnyElem
     show(drawn)
 }
 
+/// How many shapes and how many lines starter `template` holds, counted on the diagram built for the covers.
+pub(super) fn counts(template: Template) -> (usize, usize) {
+    let all = built();
+    let Some((_, diagram)) = all.iter().find(|(x, _)| *x == template) else {
+        return (0, 0);
+    };
+    let lines = diagram.elements.iter().filter(|e| e.kind.is_line()).count();
+    (diagram.elements.len() - lines, lines)
+}
+
 fn rgba_key(color: gpui::Rgba) -> u32 {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
     byte(color.r) << 24 | byte(color.g) << 16 | byte(color.b) << 8 | byte(color.a)

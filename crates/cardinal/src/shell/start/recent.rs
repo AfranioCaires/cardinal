@@ -44,7 +44,6 @@ fn tag(recent: &Recent) -> String {
         .unwrap_or_default()
 }
 
-/// How long ago `path` was modified, such as `2 h ago`, or an empty string when it cannot be read.
 /// `dir` as the platform writes folders, so a path saved with `/` on Windows reads like the workspace's own.
 fn folder(dir: &Path) -> String {
     let text = dir.display().to_string();
@@ -54,8 +53,37 @@ fn folder(dir: &Path) -> String {
     text.replace('/', std::path::MAIN_SEPARATOR_STR)
 }
 
-fn modified(path: &Path, now: SystemTime) -> String {
-    let Some(at) = std::fs::metadata(path).and_then(|m| m.modified()).ok() else {
+/// How long a recent file's existence and time of change are trusted before the disk is asked again. The start
+/// screen lists them on every frame it draws, a scroll's included, and asking the disk each time cost a stat per file
+/// per frame.
+const FACTS_FRESH: Duration = Duration::from_secs(2);
+
+thread_local! {
+    /// Each recent file's existence and time of change, with when they were read.
+    static FACTS: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::Instant, bool, Option<SystemTime>)>> =
+        std::cell::RefCell::default();
+}
+
+/// Whether `path` exists and when it last changed, read from the disk at most every [`FACTS_FRESH`].
+fn facts(path: &Path) -> (bool, Option<SystemTime>) {
+    FACTS.with(|facts| {
+        let mut facts = facts.borrow_mut();
+        if let Some((read, exists, at)) = facts.get(path) {
+            if read.elapsed() < FACTS_FRESH {
+                return (*exists, *at);
+            }
+        }
+        let metadata = std::fs::metadata(path).ok();
+        let exists = metadata.is_some();
+        let at = metadata.and_then(|m| m.modified().ok());
+        facts.insert(path.to_path_buf(), (std::time::Instant::now(), exists, at));
+        (exists, at)
+    })
+}
+
+/// How long ago a file changed `at`, such as `2 h ago`, or an empty string when that could not be read.
+fn modified(at: Option<SystemTime>, now: SystemTime) -> String {
+    let Some(at) = at else {
         return String::new();
     };
     ago(now.duration_since(at).unwrap_or_default(), at)
@@ -274,18 +302,21 @@ impl Workspace {
         self.settings
             .recent
             .iter()
-            .map(|recent| RecentRow {
-                path: recent.path.clone(),
-                name: recent
-                    .path
-                    .file_name()
-                    .map(|f| f.to_string_lossy().to_string())
-                    .unwrap_or_default(),
-                dir: recent.path.parent().map(folder).unwrap_or_default(),
-                tag: tag(recent),
-                modified: modified(&recent.path, now),
-                kind: recent.kind,
-                missing: !recent.path.exists(),
+            .map(|recent| {
+                let (exists, at) = facts(&recent.path);
+                RecentRow {
+                    path: recent.path.clone(),
+                    name: recent
+                        .path
+                        .file_name()
+                        .map(|f| f.to_string_lossy().to_string())
+                        .unwrap_or_default(),
+                    dir: recent.path.parent().map(folder).unwrap_or_default(),
+                    tag: tag(recent),
+                    modified: modified(at, now),
+                    kind: recent.kind,
+                    missing: !exists,
+                }
             })
             .collect()
     }

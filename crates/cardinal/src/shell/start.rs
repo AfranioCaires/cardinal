@@ -296,6 +296,8 @@ impl Workspace {
                     .overflow_y_scrollbar()
                     .child(
                         div()
+                            .id("start-content")
+                            .on_scroll(cx.listener(|this, _, _, cx| this.peek_scrolled(cx)))
                             .px(px(padding))
                             .pt(px(space::TIGHT))
                             .pb(px(space::REGION))

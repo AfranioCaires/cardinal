@@ -256,6 +256,75 @@ fn hovering_a_card_opens_the_preview_only_after_the_intent_delay(cx: &mut TestAp
         .is_some_and(|p| p.key == key)));
 }
 
+/// Turns the mouse wheel one notch down at `at`, through the window's own event dispatch.
+fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
+    cx.update(|window, cx| {
+        let event = gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Lines(point(0.0, -3.0)),
+            modifiers: gpui::Modifiers::default(),
+            touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
+        };
+        window.dispatch_event(gpui::PlatformInput::Scroll(event), cx);
+    });
+    settle(cx);
+}
+
+#[gpui::test]
+fn the_wheel_over_an_open_preview_closes_it_instead_of_being_swallowed(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.set_start_tab(StartTab::Examples, window, cx);
+            this.open_peek(
+                PeekKey::Example(Template::ALL[0]),
+                point(px(400.0), px(300.0)),
+                cx,
+            );
+        })
+    });
+    settle(cx);
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_some()));
+    wheel(cx, point(px(500.0), px(400.0)));
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+}
+
+#[gpui::test]
+fn a_card_that_scrolls_under_the_pointer_does_not_open_its_preview(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    cx.update(|window, cx| {
+        workspace.update(cx, |this, cx| {
+            this.set_start_tab(StartTab::Examples, window, cx)
+        })
+    });
+    settle(cx);
+    let key = PeekKey::Example(Template::ALL[0]);
+    let bounds = gpui::Bounds::new(
+        point(px(400.0), px(300.0)),
+        gpui::size(px(200.0), px(150.0)),
+    );
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.peek_card_hover(key.clone(), bounds, true, cx)
+        })
+    });
+    wheel(cx, point(px(500.0), px(400.0)));
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.peek_card_hover(key.clone(), bounds, true, cx)
+        })
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
+    cx.run_until_parked();
+    wheel(cx, point(px(500.0), px(400.0)));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(650));
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |this, _| this.start.peek.is_none()));
+}
+
 #[gpui::test]
 fn moving_to_another_card_while_a_preview_is_open_or_just_closed_opens_it_at_once(
     cx: &mut TestAppContext,

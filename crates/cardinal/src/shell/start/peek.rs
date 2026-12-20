@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::parts::{middle, tag};
-use super::starters::cover;
+use super::starters::{counts, cover};
 use crate::templates::Template;
 use crate::theme::tokens::{PREVIEW_CLOSE_DELAY, PREVIEW_DELAY, PREVIEW_GRACE};
 use crate::theme::{Tokens, MONO_FONT};
@@ -43,7 +43,13 @@ pub struct PeekPointer {
     close_task: Option<Task<()>>,
     /// Until when a closed preview leaves the next card's preview opening at once.
     warm_until: Option<web_time::Instant>,
+    /// When the start screen last scrolled: cards passing under a resting pointer do not open their previews.
+    scrolled_at: Option<web_time::Instant>,
 }
+
+/// How long after the start screen last scrolled a card under the pointer waits before its preview may open, as a
+/// browser keeps hover effects off while a page scrolls.
+const SCROLL_REST: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The window position a preview of the card at `bounds` opens at: over its right half, below its top edge.
 pub(super) fn anchor_for(bounds: Bounds<Pixels>) -> Point<Pixels> {
@@ -69,9 +75,25 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The start screen scrolled: an open preview no longer sits by its card, so it closes, and a preview about to
+    /// open stays shut.
+    pub(super) fn peek_scrolled(&mut self, cx: &mut Context<Self>) {
+        let now = web_time::Instant::now();
+        self.start.pointer.card = None;
+        self.start.pointer.open_task = None;
+        if self.start.peek.is_some() {
+            self.close_peek(cx);
+        }
+        self.start.pointer.scrolled_at = Some(now);
+    }
+
     /// Closes the preview, if one is open; it fades out over the next few frames and is dropped once gone.
     pub fn close_peek(&mut self, cx: &mut Context<Self>) {
-        self.start.pointer = PeekPointer::default();
+        let scrolled_at = self.start.pointer.scrolled_at;
+        self.start.pointer = PeekPointer {
+            scrolled_at,
+            ..PeekPointer::default()
+        };
         let Some(mut peek) = self.start.peek.take() else {
             return;
         };
@@ -114,8 +136,12 @@ impl Workspace {
             return;
         }
         self.start.pointer.close_task = None;
-        if let PeekKey::Paper(slug) = &key {
-            self.paper_cover(slug, cx);
+        match &key {
+            PeekKey::Paper(slug) => self.paper_cover(slug, cx),
+            // The preview's large cover is drawn while the pointer rests, so the frame the preview opens on does not
+            // also build its picture: built then, it held up the first frames of the fade by about 2 ms.
+            PeekKey::Example(template) => drop(cover(*template, &self.tokens(), true)),
+            PeekKey::Recent(_) => {}
         }
         self.start.pointer.card = Some(key.clone());
         let at = anchor_for(bounds);
@@ -125,7 +151,12 @@ impl Workspace {
                 .pointer
                 .warm_until
                 .is_some_and(|until| motion::now(cx) < until);
-        if warm {
+        let scrolling = self
+            .start
+            .pointer
+            .scrolled_at
+            .is_some_and(|at| at.elapsed() < SCROLL_REST);
+        if warm && !scrolling {
             self.start.pointer.open_task = None;
             self.open_peek(key, at, cx);
             return;
@@ -134,7 +165,12 @@ impl Workspace {
             cx.background_executor().timer(PREVIEW_DELAY).await;
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
-                if this.start.pointer.card.as_ref() == Some(&key) {
+                let scrolling = this
+                    .start
+                    .pointer
+                    .scrolled_at
+                    .is_some_and(|at| at.elapsed() < SCROLL_REST);
+                if this.start.pointer.card.as_ref() == Some(&key) && !scrolling {
                     this.open_peek(key, at, cx);
                 }
             });
@@ -228,7 +264,7 @@ impl Workspace {
             return panel;
         }
         panel
-            .occlude()
+            .block_mouse_except_scroll()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_peek(cx)))
             .on_hover(
                 cx.listener(|this, hovered: &bool, _, cx| this.peek_panel_hover(*hovered, cx)),
@@ -296,9 +332,7 @@ impl Workspace {
         template: Template,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let diagram = template.build();
-        let lines = diagram.elements.iter().filter(|e| e.kind.is_line()).count();
-        let shapes = diagram.elements.len() - lines;
+        let (shapes, lines) = counts(template);
         let category = crate::kinds::ui(template.kind).category;
         div()
             .child(
@@ -428,9 +462,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let language = cardinal_i18n::language().to_string();
-        let Some(template) = cardinal_paper::builtin_templates(&language)
-            .into_iter()
-            .filter_map(Result::ok)
+        let all = cardinal_paper::builtin_templates_shared(&language);
+        let Some(template) = all
+            .iter()
+            .filter_map(|t| t.as_ref().ok())
             .find(|t| t.slug == slug)
         else {
             return div().into_any_element();
