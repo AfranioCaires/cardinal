@@ -99,7 +99,13 @@ pub fn icon_sized(name: IconName, color: Rgba, region: Region) -> impl IntoEleme
 /// An [`icon_sized`] for any served SVG, such as a database's mark under `brands/`.
 pub fn mark_sized(path: &str, color: Rgba, region: Region) -> impl IntoElement {
     let slot = region.icon().px();
-    let fitted = crate::assets::optics(path).fit(slot);
+    // A close cross sits beside a title and is sized to its x-height, so it is drawn as drawn rather than grown to
+    // the weight of the icons beside it.
+    let optics = match region {
+        Region::Close => crate::assets::Optics::NONE,
+        _ => crate::assets::optics(path),
+    };
+    let fitted = optics.fit(slot);
     div()
         .size(px(slot))
         .flex_none()

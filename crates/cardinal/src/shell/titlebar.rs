@@ -372,6 +372,8 @@ impl Workspace {
         }
         let ws = cx.entity().downgrade();
         let me = cx.entity_id();
+        // A lone tab has nowhere to go: there is no order to change and nothing left behind to tear it from.
+        let draggable = self.docs.len() > 1;
         for (i, document) in self.docs.iter().enumerate() {
             let active = self.active == Some(i) && !self.home_tab;
             let hov = tokens.hover;
@@ -418,19 +420,21 @@ impl Workspace {
                         gpui::MouseButton::Middle,
                         cx.listener(move |this, _, window, cx| this.close_tab(i, window, cx)),
                     )
-                    .on_drag(
-                        crate::workspace::tabs::TabDrag {
-                            from: me,
-                            doc: document.id,
-                        },
-                        move |drag, _, _, cx| {
-                            let doc = drag.doc;
-                            if let Some(ws) = ws.upgrade() {
-                                ws.update(cx, |w, _| w.tab_drag = Some(doc));
-                            }
-                            crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
-                        },
-                    )
+                    .when(draggable, |d| {
+                        d.on_drag(
+                            crate::workspace::tabs::TabDrag {
+                                from: me,
+                                doc: document.id,
+                            },
+                            move |drag, _, _, cx| {
+                                let doc = drag.doc;
+                                if let Some(ws) = ws.upgrade() {
+                                    ws.update(cx, |w, _| w.tab_drag = Some(doc));
+                                }
+                                crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
+                            },
+                        )
+                    })
                     .drag_over::<crate::workspace::tabs::TabDrag>(move |s, _, _, _| s.bg(hov))
                     .on_drop(cx.listener(
                         move |this, drag: &crate::workspace::tabs::TabDrag, _, cx| {

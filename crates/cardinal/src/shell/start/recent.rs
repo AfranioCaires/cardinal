@@ -548,7 +548,7 @@ impl Workspace {
             return vec![self.no_results(tokens, query, cx)];
         }
         let list = self.start.recent_list;
-        let switch = div().w(px(150.0)).child(ui::segmented(
+        let switch = div().flex_none().child(ui::segmented(
             tokens,
             "recent-view",
             &[tr!("start.grid"), tr!("start.list")],

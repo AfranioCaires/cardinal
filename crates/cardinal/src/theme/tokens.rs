@@ -179,11 +179,10 @@ impl Region {
             | Region::Menu
             | Region::Field
             | Region::Button
-            | Region::Close
             | Region::Dialog => IconSize::Inline,
             Region::Card | Region::Sidebar | Region::Rail => IconSize::Panel,
             Region::StatusBar => IconSize::Status,
-            Region::Message | Region::Indicator => IconSize::Small,
+            Region::Message | Region::Indicator | Region::Close => IconSize::Small,
             Region::Placeholder => IconSize::Large,
         }
     }
@@ -619,7 +618,8 @@ mod tests {
                 continue;
             };
             let ratio = region.icon().px() / role.style().size;
-            let low = if region == Region::Indicator {
+            // Indicators and close crosses sit inside a control at the text's x-height, not beside it as a glyph.
+            let low = if matches!(region, Region::Indicator | Region::Close) {
                 0.9
             } else {
                 1.0
