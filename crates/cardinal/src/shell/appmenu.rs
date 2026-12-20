@@ -349,12 +349,6 @@ fn row(
     let text = gpui::SharedString::from(label);
     let shown = text.clone();
     let workspace_row = matches!(cmd, Cmd::Space(_));
-    let initial: gpui::SharedString = text
-        .chars()
-        .next()
-        .map(|c| c.to_uppercase().collect::<String>())
-        .unwrap_or_default()
-        .into();
     let item = PopupMenuItem::element(move |_, cx| {
         let theme = cx.theme();
         let foreground = theme.foreground;
@@ -404,24 +398,7 @@ fn row(
     })
     .checked(checked && !own_check)
     .accessibility_label(text)
-    .on_click(run)
-    .when(workspace_row, |item| {
-        item.leading(move |_, cx| {
-            let theme = cx.theme();
-            gpui::div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(ui::radius(ui::Component::Chip))
-                .border_1()
-                .border_color(theme.border)
-                .text_size(ui::text_size(ui::TextRole::Chip))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(theme.muted_foreground)
-                .child(initial.clone())
-        })
-    });
+    .on_click(run);
     match icon {
         Some(icon) => item.icon(icon),
         None => item,
