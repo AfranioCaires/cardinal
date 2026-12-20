@@ -37,6 +37,9 @@ pub(crate) enum Field {
 /// The width the diagram block's Width choices set, in their order.
 const WIDTHS: [f32; 3] = [0.5, 0.75, 1.0];
 
+/// The pointer group of an aesthetic card, whose page draws the edge.
+const AESTHETIC_CARD: &str = "paper-aesthetic";
+
 /// The heading of the panel's first group.
 fn title(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
     div()
@@ -739,27 +742,34 @@ impl Workspace {
             };
             let chosen = current == slug;
             let cover = self.paper.covers.aesthetics.get(slug).cloned();
-            let card = ui::plain_button(SharedString::from(format!("paper-aesthetic-{slug}")))
-                .w_full()
-                .h(px(158.0))
-                .rounded(ui::radius(ui::Component::ListRow))
-                .accessibility_label(SharedString::from(aesthetic.name.clone()))
-                .bg(tokens.sheet)
-                .shadow(vec![super::ring(
-                    if chosen {
-                        tokens.accent
-                    } else {
-                        tokens.hairline
-                    },
-                    if chosen { 2.0 } else { 1.0 },
-                )])
-                .overflow_hidden()
-                .children(cover.map(|image| {
-                    img(gpui::ImageSource::Render(image))
-                        .size_full()
-                        .object_fit(ObjectFit::Fill)
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| this.set_paper_aesthetic(slug, cx)));
+            let page = ui::pick_edge(
+                div()
+                    .size_full()
+                    .rounded(ui::radius(ui::Component::ListRow))
+                    .border_1()
+                    .bg(tokens.sheet)
+                    .overflow_hidden()
+                    .children(cover.map(|image| {
+                        img(gpui::ImageSource::Render(image))
+                            .size_full()
+                            .object_fit(ObjectFit::Fill)
+                    })),
+                tokens,
+                AESTHETIC_CARD,
+                chosen,
+            );
+            let card = ui::card_button(
+                SharedString::from(format!("paper-aesthetic-{slug}")),
+                tokens,
+                cx,
+            )
+            .group(AESTHETIC_CARD)
+            .w_full()
+            .h(px(158.0))
+            .p_0()
+            .accessibility_label(SharedString::from(aesthetic.name.clone()))
+            .child(page)
+            .on_click(cx.listener(move |this, _, _, cx| this.set_paper_aesthetic(slug, cx)));
             let label = div()
                 .flex()
                 .items_center()

@@ -1568,6 +1568,12 @@ fn shots(name: &str) -> Vec<Shot> {
                 new_paper(ws, 0, cx);
                 ws.set_paper_aesthetic(SWITCHED_AESTHETIC, cx);
             }),
+            shot("doc-aesthetic-panel", |ws, _, cx| {
+                new_paper(ws, 0, cx);
+                ws.settings.side_hidden = false;
+                ws.side = crate::panels::side::Side::Inspector;
+                cx.notify();
+            }),
             {
                 let first = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
                 let kept = first.clone();
