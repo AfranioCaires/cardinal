@@ -11,7 +11,7 @@ use gpui::{
 use super::parts::{middle, tag};
 use super::starters::cover;
 use crate::templates::Template;
-use crate::theme::tokens::{PREVIEW_CLOSE_DELAY, PREVIEW_DELAY};
+use crate::theme::tokens::{PREVIEW_CLOSE_DELAY, PREVIEW_DELAY, PREVIEW_GRACE};
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::motion::{self, Presence};
 use crate::ui::{self, Kind};
@@ -41,6 +41,8 @@ pub struct PeekPointer {
     over_panel: bool,
     open_task: Option<Task<()>>,
     close_task: Option<Task<()>>,
+    /// Until when a closed preview leaves the next card's preview opening at once.
+    warm_until: Option<web_time::Instant>,
 }
 
 /// The window position a preview of the card at `bounds` opens at: over its right half, below its top edge.
@@ -94,8 +96,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The pointer entered or left the card of `key`: opens its preview after a rest, or closes the open one once the
-    /// pointer is on neither.
+    /// The pointer entered or left the card of `key`: opens its preview after a rest, or at once while another preview
+    /// is open or has just closed, or closes the open one once the pointer is on neither.
     pub(super) fn peek_card_hover(
         &mut self,
         key: PeekKey,
@@ -117,6 +119,17 @@ impl Workspace {
         }
         self.start.pointer.card = Some(key.clone());
         let at = anchor_for(bounds);
+        let warm = self.start.peek.is_some()
+            || self
+                .start
+                .pointer
+                .warm_until
+                .is_some_and(|until| motion::now(cx) < until);
+        if warm {
+            self.start.pointer.open_task = None;
+            self.open_peek(key, at, cx);
+            return;
+        }
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PREVIEW_DELAY).await;
             let Some(entity) = this.upgrade() else { return };
@@ -144,7 +157,11 @@ impl Workspace {
             let Some(entity) = this.upgrade() else { return };
             entity.update(cx, |this, cx| {
                 if this.start.pointer.card.is_none() && !this.start.pointer.over_panel {
+                    let was_open = this.start.peek.is_some();
                     this.close_peek(cx);
+                    if was_open {
+                        this.start.pointer.warm_until = Some(motion::now(cx) + PREVIEW_GRACE);
+                    }
                 }
             });
         });

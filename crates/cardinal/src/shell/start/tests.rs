@@ -228,7 +228,7 @@ fn hovering_a_card_opens_the_preview_only_after_the_intent_delay(cx: &mut TestAp
             this.peek_card_hover(key.clone(), bounds, true, cx)
         })
     });
-    // Passing through before PREVIEW_DELAY (600 ms) must not open the preview.
+    // Passing through before PREVIEW_DELAY (450 ms) must not open the preview.
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(400));
     cx.run_until_parked();
@@ -254,6 +254,60 @@ fn hovering_a_card_opens_the_preview_only_after_the_intent_delay(cx: &mut TestAp
         .peek
         .as_ref()
         .is_some_and(|p| p.key == key)));
+}
+
+#[gpui::test]
+fn moving_to_another_card_while_a_preview_is_open_or_just_closed_opens_it_at_once(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    let bounds = gpui::Bounds::new(
+        point(px(100.0), px(100.0)),
+        gpui::size(px(200.0), px(150.0)),
+    );
+    let first = PeekKey::Example(Template::ALL[0]);
+    let second = PeekKey::Example(Template::ALL[1]);
+    let third = PeekKey::Example(Template::ALL[2]);
+    let hover = |cx: &mut gpui::VisualTestContext, key: &PeekKey, on: bool| {
+        cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| {
+                this.peek_card_hover(key.clone(), bounds, on, cx)
+            })
+        });
+        cx.run_until_parked();
+    };
+    let shown = |cx: &mut gpui::VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            this.start.peek.as_ref().map(|p| p.key.clone())
+        })
+    };
+    hover(cx, &first, true);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.run_until_parked();
+    assert_eq!(shown(cx), Some(first.clone()));
+
+    hover(cx, &first, false);
+    hover(cx, &second, true);
+    assert_eq!(shown(cx), Some(second.clone()));
+
+    // Off every card: the preview closes after its close delay, and a card entered just after opens at once.
+    hover(cx, &second, false);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(350));
+    cx.run_until_parked();
+    assert_eq!(shown(cx), None);
+    hover(cx, &third, true);
+    assert_eq!(shown(cx), Some(third.clone()));
+
+    // Once the grace has passed, the next card waits for the rest again.
+    hover(cx, &third, false);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(1000));
+    cx.run_until_parked();
+    assert_eq!(shown(cx), None);
+    hover(cx, &first, true);
+    assert_eq!(shown(cx), None);
 }
 
 #[gpui::test]
