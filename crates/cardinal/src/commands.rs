@@ -407,11 +407,7 @@ impl Workspace {
             Cmd::NextTab(by) => self.switch_tab(by.into(), cx),
             Cmd::ItemsMenu => self.toggle_items_menu(window, cx),
             Cmd::ProjectPanel => self.toggle_project_panel(cx),
-            Cmd::Home => {
-                self.gallery_open = false;
-                self.home_tab = true;
-                cx.notify();
-            }
+            Cmd::Home => self.show_home(cx),
             Cmd::RenameItem(id) => self.rename_item(&id, window, cx),
             Cmd::DuplicateItem(id) => self.duplicate_item(&id, cx),
             Cmd::RemoveItem(id) => self.remove_item(&id, window, cx),

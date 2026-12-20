@@ -443,6 +443,7 @@ impl Workspace {
             return;
         }
         let doc = self.docs.remove(i);
+        self.doc_removed(i);
         io::clear_autosave(doc.id);
         self.activate(
             if self.docs.is_empty() {

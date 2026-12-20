@@ -4,6 +4,7 @@
 //! The brand mark is painted as a path (a crow's foot) rather than loaded as an image, so it follows the theme colors.
 use crate::theme::tokens::{inset, optical, space};
 use crate::ui::Face as _;
+use crate::workspace::tabs::Tab;
 use crate::workspace::*;
 use cardinal_i18n::tr;
 
@@ -344,7 +345,116 @@ impl Workspace {
         )
     }
 
-    /// The strip of tabs, one per open project, the start screen's tab while it shows, and the new-tab button.
+    /// The start screen's tab at place `at` of the strip: drawn as the active tab while the start screen shows, and
+    /// dragged along the strip like the others.
+    fn home_tab_element(
+        &self,
+        tokens: &Tokens,
+        at: usize,
+        draggable: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let shown = self.home_tab;
+        let hov = tokens.hover;
+        let color = if shown {
+            tokens.text
+        } else {
+            tokens.text_muted
+        };
+        let (ws, me, tokens, edges) = (
+            cx.entity().downgrade(),
+            cx.entity_id(),
+            *tokens,
+            self.tab_edges.clone(),
+        );
+        div()
+            .id("tab-home")
+            .debug_selector(move || format!("tab-at-{at}"))
+            .relative()
+            .h(ui::height(ui::Control::Tab))
+            .pl(px(inset::CONTROL))
+            .pr(px(inset::ICON))
+            .flex()
+            .items_center()
+            .gap(px(space::INSIDE))
+            .rounded(ui::radius(ui::Component::ListRow))
+            .flex_none()
+            .cursor_pointer()
+            .occlude()
+            .when(shown, |s| s.bg(tokens.selected))
+            .when(!shown, |s| s.hover(move |s| s.bg(hov)))
+            .on_click(cx.listener(|this, _, _, cx| this.show_home(cx)))
+            .on_mouse_up(
+                gpui::MouseButton::Middle,
+                cx.listener(|this, _, _, cx| this.close_home(cx)),
+            )
+            .when(draggable, |d| {
+                d.on_drag(
+                    crate::workspace::tabs::TabDrag {
+                        from: me,
+                        tab: Tab::Home,
+                    },
+                    move |_, _, _, cx| {
+                        if let Some(ws) = ws.upgrade() {
+                            ws.update(cx, |w, cx| {
+                                w.tab_drag = Some(Tab::Home);
+                                cx.notify();
+                            });
+                        }
+                        crate::workspace::tabs::ghost(
+                            None,
+                            tr!("shell.home_tab").to_string(),
+                            tokens,
+                            cx,
+                        )
+                    },
+                )
+            })
+            .on_drop(cx.listener(
+                move |this, drag: &crate::workspace::tabs::TabDrag, window, cx| {
+                    this.tab_drop_at(drag, f32::from(window.mouse_position().x), cx)
+                },
+            ))
+            .child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, _, _| {
+                        if let Some(edge) = edges.borrow_mut().get_mut(at) {
+                            *edge = (
+                                f32::from(bounds.origin.x),
+                                f32::from(bounds.origin.x + bounds.size.width),
+                            );
+                        }
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            )
+            .child(ui::icon_sized(IconName::House, color, ui::Region::TitleBar))
+            .child(
+                div()
+                    .text_size(ui::text_size(ui::TextRole::Control))
+                    .text_color(color)
+                    .whitespace_nowrap()
+                    .child(tr!("shell.home_tab")),
+            )
+            .child(
+                tab_close("close-home")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.close_home(cx);
+                    }))
+                    .child(ui::icon_sized(
+                        IconName::X,
+                        tokens.text_muted,
+                        ui::Region::Close,
+                    )),
+            )
+    }
+
+    /// The strip of tabs, one per open project, the start screen's tab while it is open, and the new-tab button.
     fn render_tabs(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let hint = self.merge_hint;
         let mut strip = div()
@@ -372,12 +482,24 @@ impl Workspace {
         }
         let ws = cx.entity().downgrade();
         let me = cx.entity_id();
+        let tabs = self.strip();
         // A lone tab has nowhere to go: there is no order to change and nothing left behind to tear it from.
-        let draggable = self.docs.len() > 1;
-        self.tab_edges
-            .borrow_mut()
-            .resize(self.docs.len(), (0.0, 0.0));
-        for (i, document) in self.docs.iter().enumerate() {
+        let draggable = tabs.len() > 1;
+        self.tab_edges.borrow_mut().resize(tabs.len(), (0.0, 0.0));
+        for (at, tab) in tabs.iter().enumerate() {
+            let id = match *tab {
+                Tab::Home => {
+                    strip = strip.child(self.home_tab_element(tokens, at, draggable, cx));
+                    continue;
+                }
+                Tab::Doc(id) => id,
+            };
+            let Some(i) = self.docs.iter().position(|d| d.id == id) else {
+                continue;
+            };
+            let Some(document) = self.docs.get(i) else {
+                continue;
+            };
             let active = self.active == Some(i) && !self.home_tab;
             let hov = tokens.hover;
             let tag = document.open_chip();
@@ -387,7 +509,7 @@ impl Workspace {
             strip = strip.child(
                 div()
                     .id(SharedString::from(format!("tab-{}", document.id)))
-                    .debug_selector(move || format!("tab-at-{i}"))
+                    .debug_selector(move || format!("tab-at-{at}"))
                     .group("tab")
                     .relative()
                     .h(ui::height(ui::Control::Tab))
@@ -429,17 +551,17 @@ impl Workspace {
                         d.on_drag(
                             crate::workspace::tabs::TabDrag {
                                 from: me,
-                                doc: document.id,
+                                tab: Tab::Doc(document.id),
                             },
                             move |drag, _, _, cx| {
-                                let doc = drag.doc;
+                                let tab = drag.tab;
                                 if let Some(ws) = ws.upgrade() {
                                     ws.update(cx, |w, cx| {
-                                        w.tab_drag = Some(doc);
+                                        w.tab_drag = Some(tab);
                                         cx.notify();
                                     });
                                 }
-                                crate::workspace::tabs::ghost(tag, title.clone(), tokens, cx)
+                                crate::workspace::tabs::ghost(Some(tag), title.clone(), tokens, cx)
                             },
                         )
                     })
@@ -452,7 +574,7 @@ impl Workspace {
                         gpui::canvas(
                             |_, _, _| {},
                             move |bounds, _, _, _| {
-                                if let Some(edge) = edges.borrow_mut().get_mut(i) {
+                                if let Some(edge) = edges.borrow_mut().get_mut(at) {
                                     *edge = (
                                         f32::from(bounds.origin.x),
                                         f32::from(bounds.origin.x + bounds.size.width),
@@ -512,48 +634,6 @@ impl Workspace {
                     ),
             );
         }
-        if self.home_tab && !self.docs.is_empty() {
-            strip = strip.child(
-                div()
-                    .id("tab-home")
-                    .h(ui::height(ui::Control::Tab))
-                    .pl(px(inset::CONTROL))
-                    .pr(px(inset::ICON))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::INSIDE))
-                    .rounded(ui::radius(ui::Component::ListRow))
-                    .flex_none()
-                    .occlude()
-                    // The start screen's tab is the one shown, so it looks like an open document's active tab.
-                    .bg(tokens.selected)
-                    .child(ui::icon_sized(
-                        IconName::House,
-                        tokens.text,
-                        ui::Region::TitleBar,
-                    ))
-                    .child(
-                        div()
-                            .text_size(ui::text_size(ui::TextRole::Control))
-                            .text_color(tokens.text)
-                            .whitespace_nowrap()
-                            .child(tr!("shell.home_tab")),
-                    )
-                    .child(
-                        tab_close("close-home")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.home_tab = false;
-                                cx.notify();
-                            }))
-                            .child(ui::icon_sized(
-                                IconName::X,
-                                tokens.text_muted,
-                                ui::Region::Close,
-                            )),
-                    ),
-            );
-        }
         let strip = strip.when(hint, |d| {
             d.child(
                 div()
@@ -590,8 +670,8 @@ impl Workspace {
                 ))
         };
         // The slot a dragged tab would drop into, marked by a bar in the gap there.
-        let marker = self.tab_drag.and_then(|doc| {
-            let from = self.docs.iter().position(|d| d.id == doc)?;
+        let marker = self.tab_drag.and_then(|tab| {
+            let from = tabs.iter().position(|t| *t == tab)?;
             let (edges, ink) = (self.tab_edges.clone(), tokens.text);
             Some(
                 gpui::canvas(
@@ -664,9 +744,7 @@ impl Workspace {
                         // Like a browser's new tab: the start screen, where every kind and template is.
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.app_menu = None;
-                            this.gallery_open = false;
-                            this.home_tab = true;
-                            cx.notify();
+                            this.show_home(cx);
                         })),
                 )
             })

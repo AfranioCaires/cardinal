@@ -221,8 +221,8 @@ pub struct Workspace {
     pub(crate) rail_scroll: gpui::ScrollHandle,
     /// The pan a mouse wheel asked for that the canvas has not glided through yet, and when the glide last stepped.
     pub(crate) glide: (f32, f32, Option<Instant>),
-    /// Id of the document whose tab is being dragged, if any.
-    pub tab_drag: Option<u64>,
+    /// The tab being dragged, if any.
+    pub tab_drag: Option<crate::workspace::tabs::Tab>,
     pub hover: Option<layout::Hit>,
     /// Index of the resize handle under the pointer.
     pub hover_handle: Option<usize>,
@@ -304,6 +304,8 @@ pub struct Workspace {
     pub gallery_open: bool,
     /// The start screen is open in a tab of its own, like a browser's new tab, while documents stay open.
     pub home_tab: bool,
+    /// How many document tabs come before the start screen's tab, while that tab is open.
+    pub home_at: Option<usize>,
     /// The drawer open beside the tool rail, if any.
     pub drawer: Option<crate::panels::drawer::Drawer>,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
@@ -711,6 +713,7 @@ impl Workspace {
             my_templates,
             gallery_open: false,
             home_tab: false,
+            home_at: None,
             minimap_drag: false,
             merge_hint: false,
             project_x: std::rc::Rc::new(std::cell::Cell::new(200.0)),
