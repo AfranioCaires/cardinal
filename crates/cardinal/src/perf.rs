@@ -366,6 +366,7 @@ pub mod draw {
     struct Draws {
         began: Option<Instant>,
         took_ms: Vec<f64>,
+        built_ms: Vec<f64>,
     }
 
     thread_local! {
@@ -376,21 +377,34 @@ pub mod draw {
         DRAWS.with(|draws| draws.borrow_mut().began = Some(Instant::now()));
     }
 
-    /// An empty element to put last in the window, so that its paint closes the frame [`began`] opened.
+    /// Notes that the workspace's elements are built, so the summary can tell building from layout and paint.
+    pub fn built() {
+        DRAWS.with(|draws| {
+            let mut draws = draws.borrow_mut();
+            if let Some(began) = draws.began {
+                draws.built_ms.push(began.elapsed().as_secs_f64() * 1000.0);
+            }
+        });
+    }
+
+    /// An empty element painted after everything else in the window, popovers included, so that its paint closes the
+    /// frame [`began`] opened.
     pub fn marker() -> impl IntoElement {
-        canvas(
-            |_, _, _| {},
-            |_, _, _, _| {
-                DRAWS.with(|draws| {
-                    let mut draws = draws.borrow_mut();
-                    if let Some(began) = draws.began.take() {
-                        draws.took_ms.push(began.elapsed().as_secs_f64() * 1000.0);
-                    }
-                })
-            },
+        gpui::deferred(
+            canvas(
+                |_, _, _| {},
+                |_, _, _, _| {
+                    DRAWS.with(|draws| {
+                        let mut draws = draws.borrow_mut();
+                        if let Some(began) = draws.began.take() {
+                            draws.took_ms.push(began.elapsed().as_secs_f64() * 1000.0);
+                        }
+                    })
+                },
+            )
+            .size_0(),
         )
-        .absolute()
-        .size_0()
+        .with_priority(usize::MAX)
     }
 
     /// The percentiles of the draws so far and how many took longer than 5 ms.
@@ -406,15 +420,23 @@ pub mod draw {
                 took.get(index).copied().unwrap_or_default()
             };
             let over = took.iter().filter(|ms| **ms > 5.0).count();
+            let mut built = draws.borrow().built_ms.clone();
+            built.sort_by(f64::total_cmp);
+            let built_at = |q: f64| {
+                let index = ((built.len().saturating_sub(1)) as f64 * q).round() as usize;
+                built.get(index).copied().unwrap_or_default()
+            };
             Some(format!(
-                "p50 {:.2}  p95 {:.2}  p99 {:.2}  max {:.2}  draws {}  over_5ms {} ({:.1}%)",
+                "p50 {:.2}  p95 {:.2}  p99 {:.2}  max {:.2}  draws {}  over_5ms {} ({:.1}%)  built p50 {:.2}  p95 {:.2}",
                 at(0.5),
                 at(0.95),
                 at(0.99),
                 at(1.0),
                 took.len(),
                 over,
-                over as f64 * 100.0 / took.len() as f64
+                over as f64 * 100.0 / took.len() as f64,
+                built_at(0.5),
+                built_at(0.95)
             ))
         })
     }

@@ -425,6 +425,7 @@ impl Render for Workspace {
         crate::perf::startup::mark("render");
         #[cfg(feature = "perf")]
         crate::perf::draw::began();
+        crate::devmeter::began(cx);
         let view = self.view_key();
         if self
             .last_view
@@ -582,6 +583,8 @@ impl Render for Workspace {
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
             .children(self.render_toast(&tokens, window, cx))
             .children(meter);
+        #[cfg(feature = "perf")]
+        crate::perf::draw::built();
         #[cfg(feature = "perf")]
         let root = root.child(crate::perf::draw::marker());
         root

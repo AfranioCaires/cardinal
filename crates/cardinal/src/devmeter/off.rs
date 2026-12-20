@@ -5,6 +5,8 @@ use crate::workspace::Workspace;
 
 pub fn attach(_workspace: &Entity<Workspace>, _window: &mut Window, _cx: &mut App) {}
 
+pub fn began(_cx: &App) {}
+
 pub fn overlay(
     _visible: bool,
     _tokens: &Tokens,

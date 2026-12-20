@@ -15,8 +15,12 @@ use crate::theme::{Tokens, MONO_FONT, STATUS_H};
 use crate::ui::{self, TextRole};
 use crate::workspace::Workspace;
 
-/// How far back the figures look: frames per second count the frames of this last stretch.
+/// How far back the figures look.
 const WINDOW: Duration = Duration::from_secs(1);
+
+/// The longest pause between two frames that still counts as one stretch of motion. GPUI draws only when something
+/// changes, so a pause longer than this is the window resting, not a slow frame, and is left out of the rate.
+const IDLE_GAP: Duration = Duration::from_millis(100);
 
 /// How often the corner is refreshed while it changes. Figures redrawn on every frame would flicker past unread.
 const TICK: Duration = Duration::from_millis(250);
@@ -46,16 +50,36 @@ impl Frames {
         }
     }
 
-    /// Frames drawn in the last [`WINDOW`], their mean cost and their worst cost, or `None` when none was drawn.
-    fn figures(&self, now: Instant) -> Option<(usize, f64, f64)> {
-        let recent = self
+    /// The frames of the last [`WINDOW`]: how many per second came while something moved, or `None` when they came
+    /// one at a time; their mean cost; and their worst cost. `None` when none was drawn.
+    ///
+    /// The rate is measured over the time the frames covered, from one to the next while they came within
+    /// [`IDLE_GAP`] of each other, not over the whole second: a 180 ms fade drawn at 180 Hz is 180 frames per second,
+    /// not the 32 frames it took.
+    fn figures(&self, now: Instant) -> Option<(Option<f64>, f64, f64)> {
+        let recent: Vec<&(Instant, f64)> = self
             .times
             .iter()
-            .filter(|(then, _)| now.saturating_duration_since(*then) <= WINDOW);
-        let (count, sum, worst) = recent.fold((0, 0.0, 0.0_f64), |(count, sum, worst), (_, ms)| {
-            (count + 1, sum + ms, worst.max(*ms))
+            .filter(|(then, _)| now.saturating_duration_since(*then) <= WINDOW)
+            .collect();
+        if recent.is_empty() {
+            return None;
+        }
+        let (sum, worst) = recent.iter().fold((0.0, 0.0_f64), |(sum, worst), (_, ms)| {
+            (sum + ms, worst.max(*ms))
         });
-        (count > 0).then(|| (count, sum / count as f64, worst))
+        let (steps, span) = recent
+            .windows(2)
+            .filter_map(|pair| match pair {
+                [(from, _), (to, _)] => Some(to.saturating_duration_since(*from)),
+                _ => None,
+            })
+            .filter(|gap| *gap <= IDLE_GAP)
+            .fold((0_u32, Duration::ZERO), |(steps, span), gap| {
+                (steps + 1, span + gap)
+            });
+        let rate = (steps > 0 && !span.is_zero()).then(|| f64::from(steps) / span.as_secs_f64());
+        Some((rate, sum / recent.len() as f64, worst))
     }
 }
 
@@ -71,8 +95,8 @@ struct Shown {
 impl Shown {
     fn of(frames: &Frames, memory_mb: Option<u64>, now: Instant) -> Self {
         let (rate, mean, worst) = match frames.figures(now) {
-            Some((count, mean, worst)) => (
-                count.to_string(),
+            Some((rate, mean, worst)) => (
+                rate.map_or_else(|| "-".into(), |rate| format!("{rate:.0}")),
                 format!("{mean:.1}"),
                 format!("{worst:.1}"),
             ),
@@ -92,8 +116,10 @@ struct State {
     visible: bool,
     memory_mb: Option<u64>,
     shown: Shown,
-    /// When the frame being drawn began, until its paint reaches the meter.
+    /// When the workspace began building the frame being drawn, until the frame's last paint reaches the meter.
     began: Option<Instant>,
+    /// When the workspace's render began, noted by [`began`] before the meter knows whether to count it.
+    render_began: Option<Instant>,
     /// Whether the next frame is the meter's own refresh, which is not counted.
     refreshing: bool,
 }
@@ -112,6 +138,7 @@ pub fn attach(workspace: &Entity<Workspace>, _window: &mut Window, cx: &mut App)
         memory_mb: None,
         shown: Shown::default(),
         began: None,
+        render_began: None,
         refreshing: false,
     })));
     cx.set_global(handle.clone());
@@ -152,6 +179,17 @@ pub fn attach(workspace: &Entity<Workspace>, _window: &mut Window, cx: &mut App)
     .detach();
 }
 
+/// Notes that the workspace began building a frame, so the meter times all of it: building its elements, laying
+/// them out and painting them.
+pub fn began(cx: &App) {
+    if let Some(handle) = cx.try_global::<Handle>() {
+        let mut state = handle.0.borrow_mut();
+        if state.visible {
+            state.render_began = Some(Instant::now());
+        }
+    }
+}
+
 /// Counts this render as a frame and, when `visible`, draws the meter at the bottom right of the canvas, left of the
 /// minimap. Where there is no canvas it sits at the window's corner, above the status bar when `status_shown`.
 pub fn overlay(
@@ -172,7 +210,7 @@ pub fn overlay(
     if !visible {
         return None;
     }
-    let began = Instant::now();
+    let began = state.render_began.take().unwrap_or_else(Instant::now);
     state.began = (!own_refresh).then_some(began);
     let Shown {
         rate,
@@ -181,20 +219,24 @@ pub fn overlay(
         memory_mb,
     } = state.shown.clone();
     drop(state);
+    // Painted after every other element, the popovers and menus drawn above the window included, so the cost covers
+    // the whole frame.
     let painted = {
         let handle = handle.clone();
-        gpui::canvas(
-            |_, _, _| {},
-            move |_, _, _, _| {
-                let mut state = handle.0.borrow_mut();
-                if let Some(began) = state.began.take() {
-                    let cost_ms = began.elapsed().as_secs_f64() * 1000.0;
-                    state.frames.record(began, cost_ms);
-                }
-            },
+        gpui::deferred(
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, _, _| {
+                    let mut state = handle.0.borrow_mut();
+                    if let Some(began) = state.began.take() {
+                        let cost_ms = began.elapsed().as_secs_f64() * 1000.0;
+                        state.frames.record(began, cost_ms);
+                    }
+                },
+            )
+            .size(px(1.0)),
         )
-        .absolute()
-        .size(px(1.0))
+        .with_priority(usize::MAX)
     };
     let cell = |value: String, unit: String| {
         div()
@@ -264,12 +306,41 @@ mod tests {
     }
 
     #[test]
-    fn the_rate_counts_the_frames_of_the_last_second() {
+    fn the_rate_is_the_frames_per_second_of_a_steady_stream() {
         let offsets: Vec<(u64, f64)> = (0..120).map(|i| (i * 1000 / 120, 2.0)).collect();
         let (frames, now) = frames_at(&offsets);
-        let (count, mean, _) = frames.figures(now).unwrap();
-        assert_eq!(count, 120);
+        let (rate, mean, _) = frames.figures(now).unwrap();
+        let rate = rate.unwrap();
+        assert!((rate - 120.0).abs() < 2.0, "{rate}");
         assert!((mean - 2.0).abs() < 0.01, "{mean}");
+    }
+
+    #[test]
+    fn a_short_motion_reports_the_rate_it_was_drawn_at() {
+        // A 180 ms fade at 180 Hz: 33 frames, 5.5 ms apart, then rest.
+        let offsets: Vec<(u64, f64)> = (0..33).map(|i| (i * 55 / 10, 1.0)).collect();
+        let (frames, now) = frames_at(&offsets);
+        let (rate, _, _) = frames.figures(now + Duration::from_millis(500)).unwrap();
+        let rate = rate.unwrap();
+        assert!(rate > 170.0 && rate < 190.0, "{rate}");
+    }
+
+    #[test]
+    fn pauses_between_motions_are_not_counted_as_slow_frames() {
+        let mut offsets: Vec<(u64, f64)> = (0..10).map(|i| (i * 10, 1.0)).collect();
+        offsets.extend((0..10).map(|i| (600 + i * 10, 1.0)));
+        let (frames, now) = frames_at(&offsets);
+        let rate = frames.figures(now).unwrap().0.unwrap();
+        assert!((rate - 100.0).abs() < 1.0, "{rate}");
+    }
+
+    #[test]
+    fn a_lone_frame_has_no_rate() {
+        let (frames, now) = frames_at(&[(0, 3.0)]);
+        let (rate, mean, _) = frames.figures(now).unwrap();
+        assert!(rate.is_none());
+        assert!((mean - 3.0).abs() < 0.01, "{mean}");
+        assert_eq!(Shown::of(&frames, None, now).rate, "-");
     }
 
     #[test]
@@ -282,8 +353,8 @@ mod tests {
     #[test]
     fn frames_older_than_a_second_drop_out() {
         let (frames, now) = frames_at(&[(0, 40.0), (1500, 2.0)]);
-        let (count, _, worst) = frames.figures(now).unwrap();
-        assert_eq!(count, 1);
+        let (_, mean, worst) = frames.figures(now).unwrap();
+        assert!((mean - 2.0).abs() < 0.01, "{mean}");
         assert!((worst - 2.0).abs() < 0.01, "{worst}");
     }
 
