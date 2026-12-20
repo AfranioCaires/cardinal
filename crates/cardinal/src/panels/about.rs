@@ -9,6 +9,8 @@ use crate::theme::Tokens;
 use crate::ui::{self, Component, Control, Kind, Region, TextRole, TextRoleExt as _};
 use crate::workspace::Workspace;
 
+/// The release notes: the status bar notice, its popover and the history.
+pub mod notes;
 /// The update panel: checking, downloading and installing a new release.
 mod updates;
 

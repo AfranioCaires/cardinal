@@ -923,6 +923,7 @@ impl Workspace {
             .gap(px(space::ROWS))
             .child(self.about_header(tokens))
             .children(self.about_updates(tokens, cx))
+            .children(self.about_notes(tokens, cx))
             .child(self.about_details(tokens))
             .child(self.about_links(tokens, cx))
             .into_any_element()

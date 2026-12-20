@@ -365,6 +365,8 @@ pub struct Workspace {
     pub space_search: Option<spaces::SpaceSearch>,
     /// Where the update flow stands; shown in the about dialog.
     pub update: crate::update::State,
+    /// The popover of this build's release notes and the older releases opened on the About page.
+    pub notes: crate::panels::about::notes::NotesView,
     /// Page shown in the settings dialog.
     pub settings_page: crate::panels::settings::Page,
     /// Focus anchor of the settings sidebar, which the arrow keys step through.
@@ -581,6 +583,7 @@ impl Render for Workspace {
                 |d| d.child(self.render_status(&tokens, cx)),
             )
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
+            .children(self.render_notes_popover(&tokens, window, cx))
             .children(self.render_toast(&tokens, window, cx))
             .children(meter);
         #[cfg(feature = "perf")]
@@ -738,6 +741,7 @@ impl Workspace {
             space_dialog: None,
             space_search: None,
             update: Default::default(),
+            notes: Default::default(),
             settings_page: Default::default(),
             settings_focus: cx.focus_handle(),
             settings_credit: None,
@@ -838,6 +842,7 @@ impl Workspace {
             true
         });
         tabs::register(window, cx.entity().downgrade(), cx);
+        ws.arrive_notes();
         ws.focus.focus(window, cx);
         if let Some(error) = space_error {
             ws.say(error.to_string(), Tone::Error);

@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 87] = [
+pub const NAMES: [&str; 89] = [
     "start",
     "onboarding",
     "crash",
@@ -241,6 +241,8 @@ pub const NAMES: [&str; 87] = [
     "paste-brmodelo",
     "paste-sql",
     "paste-mermaid",
+    "notes",
+    "film-notes",
 ];
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
@@ -341,6 +343,15 @@ fn close_all(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
 }
 
 /// Opens `id` as the only tab.
+/// Puts the release notes notice in the status bar, as the first launch after an update does.
+fn offer_notes(workspace: &mut Workspace) {
+    workspace.settings.notes_seen = Some(crate::panels::about::notes::Seen {
+        version: crate::panels::about::VERSION.to_string(),
+        since: crate::panels::about::notes::unix_now(),
+        opened: false,
+    });
+}
+
 fn open(workspace: &mut Workspace, id: &str, cx: &mut Context<Workspace>) {
     close_all(workspace, cx);
     if let Some(template) = template(id) {
@@ -1797,6 +1808,25 @@ fn shots(name: &str) -> Vec<Shot> {
                 ws.close_tab(0, window, cx);
             }),
         ],
+        "notes" => vec![
+            shot("notes-notice", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                offer_notes(ws);
+            }),
+            shot("notes-popover", |ws, _, cx| {
+                open(ws, "Delivery", cx);
+                offer_notes(ws);
+                ws.open_notes(cx);
+            }),
+            shot("notes-about", |ws, window, cx| ws.open_about(window, cx)),
+        ],
+        "film-notes" => vec![shot("film-notes", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            offer_notes(ws);
+        })
+        .steps(60)
+        .at(4, |ws, _, cx| ws.open_notes(cx))
+        .at(36, |ws, _, cx| ws.close_notes(cx))],
         "status" => vec![
             shot("status-error", |ws, _, cx| {
                 open(ws, "Delivery", cx);

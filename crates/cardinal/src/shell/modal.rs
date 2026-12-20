@@ -240,6 +240,7 @@ impl Workspace {
     /// modal's state first.
     pub(crate) fn open_modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
         self.shut(modal, window, cx);
+        self.close_notes(cx);
         let spec = Rc::new(self.modal_frame(modal));
         let open: Open = Rc::new(Cell::new(true));
         self.modals.push((modal, open.clone()));

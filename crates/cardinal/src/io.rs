@@ -355,6 +355,9 @@ pub struct Settings {
     /// Ids of the icons placed last, newest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_icons: Vec<String>,
+    /// The version whose release notes were last offered, and whether they were looked at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes_seen: Option<crate::panels::about::notes::Seen>,
 }
 
 /// How many recent icons the icon browser keeps.

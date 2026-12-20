@@ -178,6 +178,9 @@ impl Workspace {
             .items_center()
             .gap(px(space::GROUPS))
             .flex_none();
+        if self.notes_offered() {
+            right = right.child(self.render_notes_notice(tokens, cx));
+        }
         if let Some(presentation) = presentation {
             let minutes =
                 cardinal_core::presentation::navigate::total_seconds(presentation).div_ceil(60);
