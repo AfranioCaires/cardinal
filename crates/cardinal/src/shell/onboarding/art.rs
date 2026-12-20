@@ -51,10 +51,17 @@ fn mix(color: Rgba, toward: f32, amount: f32) -> Rgba {
 /// status color (11 error, 12 warning, 13 success).
 fn paint(art: Art, tokens: &Tokens) -> String {
     let block = tokens.selection;
+    // Lit from above: in the light the top is the block lifted toward white; in the dark the top is the block itself
+    // and the sides fall into shadow, so it does not glow brighter than the theme's own accent.
+    let (top, front, side) = if tokens.dark {
+        (block, mix(block, 0.0, 0.3), mix(block, 0.0, 0.48))
+    } else {
+        (mix(block, 1.0, 0.2), block, mix(block, 0.0, 0.24))
+    };
     let colors = [
-        ("#AA0001", mix(block, 1.0, 0.2)),
-        ("#AA0002", block),
-        ("#AA0003", mix(block, 0.0, 0.24)),
+        ("#AA0001", top),
+        ("#AA0002", front),
+        ("#AA0003", side),
         ("#AA0011", tokens.danger),
         ("#AA0012", tokens.warning),
         ("#AA0013", tokens.success),

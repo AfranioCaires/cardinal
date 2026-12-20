@@ -44,25 +44,44 @@ pub(crate) fn hex(color: Rgba) -> String {
     )
 }
 
-/// `svg`, drawn in the book's light colors, repainted with the greys of `tokens` and its accent. Only the six digit,
-/// upper case hexes are the book's; the lower case `#fff` of the masks stays.
+/// `color` moved `amount` of the way toward `toward`.
+fn toward(color: Rgba, toward: Rgba, amount: f32) -> Rgba {
+    let step = |from: f32, to: f32| from + (to - from) * amount;
+    Rgba {
+        r: step(color.r, toward.r),
+        g: step(color.g, toward.g),
+        b: step(color.b, toward.b),
+        a: 1.0,
+    }
+}
+
+/// `svg`, drawn in the book's light colors, repainted with the greys of `tokens` and its accent. The six digit, upper
+/// case hexes are the book's colors; the lower case `fill="#fff"` is the inside of a drawn shape, while the masks'
+/// `stop-color="#fff"` stays.
+///
+/// In the dark the drawing is a dark object lit from above, not the light drawing inverted: its faces are the panel
+/// lifted a few steps toward the text, the top lightest, and its lines are the faint text color, so nothing in it
+/// glows against the surfaces around it.
 pub(crate) fn recolor(svg: &str, tokens: &Tokens) -> String {
     let accent = hex(tokens.accent);
     let light = |from: &'static str, to: String| (from, to);
     let pairs: Vec<(&str, String)> = if tokens.dark {
+        let lift = |amount: f32| hex(toward(tokens.panel, tokens.text, amount));
         vec![
-            ("#0A0A0A", hex(tokens.text)),
-            ("#FFFFFF", "#2B2B2B".into()),
-            ("#F6F6F6", "#252525".into()),
-            ("#ECECEC", "#1F1F1F".into()),
-            ("#F4F4F4", "#232323".into()),
-            ("#EAEAEA", "#1D1D1D".into()),
-            ("#DEDEDE", "#181818".into()),
-            ("#E6E6E6", hex(tokens.hairline)),
-            ("#D0D0D0", "#3A3A3A".into()),
-            ("#C8C8C8", "#444444".into()),
-            ("#B5B5B5", "#555555".into()),
-            ("#8F8F8F", "#777777".into()),
+            ("#0A0A0A", hex(tokens.text_faint)),
+            ("#FFFFFF", lift(0.06)),
+            ("fill=\"#fff\"", format!("fill=\"{}\"", lift(0.06))),
+            ("#F6F6F6", lift(0.03)),
+            ("#ECECEC", lift(0.005)),
+            ("#F4F4F4", lift(0.1)),
+            ("#EAEAEA", lift(0.03)),
+            ("#DEDEDE", lift(0.005)),
+            ("#E6E6E6", lift(0.07)),
+            ("#D0D0D0", lift(0.25)),
+            ("#C8C8C8", lift(0.25)),
+            ("#A1A1A1", lift(0.25)),
+            ("#B5B5B5", lift(0.3)),
+            ("#8F8F8F", lift(0.3)),
             ("#666", hex(tokens.text_muted)),
             ("#6E64E6", accent.clone()),
             ("#3A2FB4", accent.clone()),
