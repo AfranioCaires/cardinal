@@ -42,8 +42,10 @@ impl Width {
 pub enum Layout {
     /// The inset, the title row and the footer of the frame.
     Form,
-    /// No inset, title or footer: a search or a settings window that lays out its own edges.
+    /// No inset, title or footer: a window that lays out its own edges, such as Settings.
     Bare,
+    /// As [`Layout::Bare`], for a search whose height follows its results: its top edge stays put while it changes.
+    Search,
 }
 
 /// What a dialog shows around its body.
@@ -72,10 +74,12 @@ pub fn frame(
         .overflow_hidden()
         .close_button(false)
         .child(body);
-    if spec.layout == Layout::Bare {
-        return dialog.p_0();
+    match spec.layout {
+        Layout::Search => return dialog.p_0(),
+        Layout::Bare => return dialog.centered().p_0(),
+        Layout::Form => {}
     }
-    let dialog = dialog.p(px(inset::DIALOG));
+    let dialog = dialog.centered().p(px(inset::DIALOG));
     let dialog = dialog.title(title_row(tokens, spec.title.clone(), close));
     match footer {
         Some(footer) => dialog.footer(footer),

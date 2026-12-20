@@ -144,7 +144,7 @@ impl Workspace {
                 Width::Large,
                 Layout::Form,
             ),
-            Modal::Palette => (None, Width::Medium, Layout::Bare),
+            Modal::Palette => (None, Width::Medium, Layout::Search),
             Modal::SpaceName => (
                 Some(
                     if self
@@ -161,7 +161,7 @@ impl Workspace {
                 Width::Small,
                 Layout::Form,
             ),
-            Modal::SpaceSearch => (None, Width::Medium, Layout::Bare),
+            Modal::SpaceSearch => (None, Width::Medium, Layout::Search),
             Modal::PaperPdf => (
                 Some(tr!("paper.pdf.title").into()),
                 Width::Large,
