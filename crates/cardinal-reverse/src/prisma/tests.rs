@@ -393,6 +393,10 @@ fn single_text_import_has_no_file_prefix() {
 #[test]
 fn directory_import_finds_nested_prisma_files_and_skips_node_modules() {
     let root = std::env::temp_dir().join(format!("cardinal-prisma-dir-{}", std::process::id()));
+    // A process id can repeat across runs, so a folder an interrupted run left behind is cleared first.
+    if root.exists() {
+        std::fs::remove_dir_all(&root).unwrap();
+    }
     let nested = root.join("models/deep");
     let ignored = root.join("node_modules/pkg");
     std::fs::create_dir_all(&nested).unwrap();
