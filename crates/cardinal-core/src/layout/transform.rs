@@ -81,7 +81,7 @@ pub struct MoveReach {
     /// Elements whose whole drawing travels with the move, unchanged in shape.
     pub carried: HashSet<ElementId>,
     /// Elements that stay but are drawn differently: lines with one moved end and their cardinality labels, and the
-    /// groups and containers fitted around moved members.
+    /// groups fitted around moved members. A container keeps its drawing, which is painted under its members.
     pub reshaped: HashSet<ElementId>,
 }
 
@@ -125,7 +125,12 @@ pub fn move_reach(diagram: &Diagram, ids: &[ElementId]) -> MoveReach {
         .carried
         .iter()
         .flat_map(|id| diagram.owner_path(*id).into_iter().skip(1))
-        .filter(|id| !reach.carried.contains(id))
+        .filter(|id| {
+            !reach.carried.contains(id)
+                && diagram
+                    .get(*id)
+                    .is_some_and(|e| matches!(e.kind, ElementKind::Group))
+        })
         .collect();
     reach.reshaped.extend(around);
     reach

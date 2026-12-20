@@ -173,6 +173,31 @@ fn a_move_carries_lines_between_moved_shapes_and_reshapes_lines_to_shapes_that_s
 }
 
 #[test]
+fn a_move_inside_a_container_leaves_the_container_and_the_other_members_as_they_are() {
+    let mut diagram = Diagram::new(DiagramKind::SystemDesign, "t");
+    let shape = |d: &mut Diagram, rect: Rect| {
+        d.add(
+            ElementKind::Shape {
+                shape: "rect".into(),
+            },
+            rect,
+            "",
+        )
+    };
+    let zone = shape(&mut diagram, Rect::new(0.0, 0.0, 600.0, 400.0));
+    let (member, other) = (
+        shape(&mut diagram, Rect::new(20.0, 20.0, 100.0, 60.0)),
+        shape(&mut diagram, Rect::new(300.0, 20.0, 100.0, 60.0)),
+    );
+    diagram.get_mut(zone).unwrap().container = true;
+    diagram.adopt(&[member, other]);
+    assert_eq!(diagram.get(member).unwrap().owner, Some(zone));
+    let reach = move_reach(&diagram, &[member]);
+    assert_eq!(reach.carried, [member].into_iter().collect());
+    assert!(reach.reshaped.is_empty());
+}
+
+#[test]
 fn a_move_reshapes_the_group_around_a_moved_member() {
     let mut diagram = Diagram::new(DiagramKind::Free, "t");
     let shape = |d: &mut Diagram, x: f32| {
