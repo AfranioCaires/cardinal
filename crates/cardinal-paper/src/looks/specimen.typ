@@ -12,7 +12,7 @@
       place(top + left, text(font: mono-font, size: small-size, fill: if dark { dark-ink } else { muted }, upper(doc-project)))
     }
     if show-tags {
-      place(top + right, stack(dir: ttb, spacing: 5pt, ..doc-tags.map(t => align(right, tag(t, guide)))))
+      place(top + right, stack(dir: ttb, spacing: 5pt, ..edit-tags.map(t => align(right, tag(t, guide)))))
     }
     v(1fr)
     for _ in range(guides) {
@@ -20,7 +20,7 @@
       v(title-size * 0.35)
     }
     line(length: 100%, stroke: hairline + guide)
-    block(inset: (y: title-size * 0.18), text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, doc-title))
+    block(inset: (y: title-size * 0.18), text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, edit("title", doc-title)))
     line(length: 100%, stroke: hairline + guide)
     for _ in range(guides) {
       v(title-size * 0.35)

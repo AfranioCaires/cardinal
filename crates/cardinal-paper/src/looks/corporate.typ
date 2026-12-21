@@ -12,7 +12,7 @@
   )
 }
 
-#let status-tag = text(font: mono-font, size: small-size, weight: "semibold", fill: accent, upper(doc-status))
+#let status-tag = text(font: mono-font, size: small-size, weight: "semibold", fill: accent, upper(edit("status", doc-status)))
 
 #set page(
   header: context {
@@ -62,9 +62,9 @@
   v(1fr)
   text(font: body-font, size: small-size + 1pt, fill: accent, doc-kind)
   v(6pt)
-  text(font: display-font, weight: "semibold", size: title-size, doc-title)
+  text(font: display-font, weight: "semibold", size: title-size, edit("title", doc-title))
   v(8pt)
-  text(font: mono-font, size: small-size, fill: muted, upper(doc-tags.filter(t => t != doc-kind and t != doc-status).join("  ·  ")))
+  text(font: mono-font, size: small-size, fill: muted, upper(doc-tags.zip(doc-tag-keys).filter(((value, key)) => key != none and key != "status").map(((value, key)) => edit(key, value)).join("  ·  ")))
   v(1fr)
   text(font: heading-font, weight: "semibold", size: body-size, doc-labels.control)
   v(4pt)
@@ -74,10 +74,10 @@
     inset: (x: 6pt, y: 5pt),
     stroke: hairline + rule,
     fill: (x, y) => if calc.even(x) { fill },
-    text(fill: muted, cap(doc-labels.code)), doc-code,
-    text(fill: muted, cap(doc-labels.version)), doc-version,
-    text(fill: muted, cap(doc-labels.date)), doc-date,
-    text(fill: muted, cap(doc-labels.state)), doc-status,
+    text(fill: muted, cap(doc-labels.code)), edit("code", doc-code),
+    text(fill: muted, cap(doc-labels.version)), edit("version", doc-version),
+    text(fill: muted, cap(doc-labels.date)), edit("date", doc-date),
+    text(fill: muted, cap(doc-labels.state)), edit("status", doc-status),
     text(fill: muted, cap(doc-labels.author)), table.cell(colspan: 3, doc-project),
   )
   v(24pt)

@@ -3,7 +3,7 @@
 use cardinal_core::model::RichText;
 use cardinal_core::paper::{BlockKind, Cover, Paper, Status};
 use cardinal_core::project::{ModelId, Project};
-use cardinal_paper::{compile, to_typst, Aesthetic, Date, Labels, LookLabels, Pages};
+use cardinal_paper::{compile, to_typst, Aesthetic, CoverKey, Date, Labels, LookLabels, Pages};
 
 const TODAY: Date = Date {
     year: 2026,
@@ -155,6 +155,77 @@ fn every_aesthetic_lays_out_the_incident_report() {
             std::fs::write(format!("{dir}/{slug}.pdf"), pages.pdf().unwrap()).unwrap();
         }
     }
+}
+
+#[test]
+fn every_aesthetic_marks_the_title_of_its_cover_with_the_box_it_is_drawn_in() {
+    for slug in Aesthetic::builtin_slugs() {
+        let pages = render(slug);
+        let fields = pages.cover_fields();
+        let title = fields
+            .iter()
+            .find(|f| f.key == CoverKey::Title)
+            .unwrap_or_else(|| panic!("{slug}: no title field in {fields:?}"));
+        assert_eq!(title.page, 0, "{slug}");
+        let (w, h) = pages.page_size(0).unwrap();
+        for field in &fields {
+            assert!(field.w > 1.0 && field.h > 1.0, "{slug}: {field:?}");
+            assert!(field.size > 4.0, "{slug}: {field:?}");
+            assert!(
+                field.x >= 0.0 && field.x + field.w <= w + 0.5,
+                "{slug}: {field:?}"
+            );
+            assert!(
+                field.y >= 0.0 && field.y + field.h <= h + 0.5,
+                "{slug}: {field:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_specimen_cover_marks_every_tag_that_comes_from_the_paper() {
+    let fields = render("especime").cover_fields();
+    for key in [
+        CoverKey::Code,
+        CoverKey::Version,
+        CoverKey::Date,
+        CoverKey::Status,
+    ] {
+        assert!(fields.iter().any(|f| f.key == key), "{key:?} in {fields:?}");
+    }
+}
+
+#[test]
+fn the_corporate_cover_marks_the_control_block() {
+    let fields = render("corporativo").cover_fields();
+    let title = fields.iter().find(|f| f.key == CoverKey::Title).unwrap();
+    let code = fields.iter().rfind(|f| f.key == CoverKey::Code).unwrap();
+    assert!(code.y > title.y, "the control block sits under the title");
+    assert!(title.size > code.size * 2.0, "{title:?} against {code:?}");
+}
+
+#[test]
+fn a_long_title_is_marked_over_every_line_it_wraps_to() {
+    let aesthetic = Aesthetic::builtin("especime").unwrap().unwrap();
+    let mut paper = incident();
+    paper.name =
+        "Arquitetura do faturamento eletrônico de notas fiscais do ERP da distribuidora".into();
+    let markup = to_typst(
+        &paper,
+        &Project::new("p"),
+        &aesthetic,
+        &labels(),
+        &|_: &ModelId, _: &cardinal_core::presentation::DiagramCrop| None,
+    );
+    let pages = compile(&markup, TODAY).unwrap();
+    let short = render("especime").cover_fields();
+    let short = short.iter().find(|f| f.key == CoverKey::Title).unwrap();
+    let fields = pages.cover_fields();
+    let long = fields.iter().find(|f| f.key == CoverKey::Title).unwrap();
+    let (w, _) = pages.page_size(0).unwrap();
+    assert!(long.w < w, "{long:?}");
+    assert!(long.h > short.h * 1.5, "{long:?} wraps against {short:?}");
 }
 
 #[test]

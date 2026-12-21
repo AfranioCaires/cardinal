@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 90] = [
+pub const NAMES: [&str; 91] = [
     "start",
     "onboarding",
     "crash",
@@ -214,6 +214,7 @@ pub const NAMES: [&str; 90] = [
     "doc-table",
     "doc-autoscroll",
     "doc-aesthetic",
+    "doc-cover-edit",
     "doc-template",
     "doc-typing",
     "doc-list-indent",
@@ -986,8 +987,7 @@ fn shots(name: &str) -> Vec<Shot> {
                 ws.settings.tool_rail = crate::io::RailMode::Wide;
                 open(ws, "Flowchart", cx);
                 ws.appearance_open = true;
-                ws.rail_scroll
-                    .set_offset(point(px(0.0), px(-10_000.0)));
+                ws.rail_scroll.set_offset(point(px(0.0), px(-10_000.0)));
             }),
         ],
         "floating" => vec![
@@ -1590,6 +1590,23 @@ fn shots(name: &str) -> Vec<Shot> {
                     })
             },
         ],
+        "doc-cover-edit" => vec![shot("doc-cover-edit", |ws, _, cx| new_paper(ws, 0, cx)).at(
+            60,
+            |ws, window, cx| {
+                let title = ws.current_layout().and_then(|layout| {
+                    layout
+                        .covers
+                        .iter()
+                        .position(|f| f.key == cardinal_paper::CoverKey::Title)
+                });
+                let Some(title) = title else { return };
+                ws.paper_cover_edit(title, window, cx);
+                ws.paper.cover_input.update(cx, |state, cx| {
+                    let typed = format!("{} 2027", state.value());
+                    state.set_value(typed, window, cx);
+                });
+            },
+        )],
         "doc-template" => vec![
             shot("doc-template", |ws, _, cx| {
                 new_paper(ws, 0, cx);

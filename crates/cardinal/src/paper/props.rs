@@ -154,6 +154,28 @@ pub(super) fn select(
         .into_any_element()
 }
 
+/// The paper's statuses as a menu with `status` checked; picking one sets it on the open paper.
+pub(super) fn status_menu(
+    menu: PopupMenu,
+    status: Status,
+    workspace: gpui::WeakEntity<Workspace>,
+) -> PopupMenu {
+    Status::ALL.into_iter().fold(menu, |menu, choice| {
+        let workspace = workspace.clone();
+        menu.item(
+            PopupMenuItem::new(super::status_label(choice))
+                .checked(choice == status)
+                .on_click(move |_, _, cx| {
+                    if let Some(workspace) = workspace.upgrade() {
+                        workspace.update(cx, |this, cx| {
+                            this.set_paper_props(cx, |paper| paper.props.status = choice)
+                        });
+                    }
+                }),
+        )
+    })
+}
+
 /// Segmented choices drawn as icons, with `selected` raised.
 fn icon_choices(
     id: &'static str,
@@ -202,6 +224,11 @@ impl Workspace {
             Field::Highlight => &self.paper.highlight_input,
         };
         let value = input.read(cx).value().trim().to_string();
+        self.set_paper_field(which, value, cx);
+    }
+
+    /// Sets one of the paper's texts the properties and the cover show, as one undo step when it changes.
+    pub(crate) fn set_paper_field(&mut self, which: Field, value: String, cx: &mut Context<Self>) {
         let Some(paper) = self.doc().and_then(|d| d.paper()) else {
             return;
         };
@@ -440,23 +467,12 @@ impl Workspace {
         };
         let status = paper.props.status;
         let statuses = {
-            let set = set.clone();
+            let workspace = cx.entity().downgrade();
             select(
                 tokens,
                 "paper-status",
                 super::status_label(status),
-                move |menu| {
-                    Status::ALL.into_iter().fold(menu, |menu, choice| {
-                        let set = set.clone();
-                        menu.item(
-                            PopupMenuItem::new(super::status_label(choice))
-                                .checked(choice == status)
-                                .on_click(move |_, _, cx| {
-                                    set(Box::new(move |paper| paper.props.status = choice), cx)
-                                }),
-                        )
-                    })
-                },
+                move |menu| status_menu(menu, status, workspace.clone()),
             )
         };
         let mono = |input: &gpui::Entity<gpui_component::input::InputState>, name: &'static str| {

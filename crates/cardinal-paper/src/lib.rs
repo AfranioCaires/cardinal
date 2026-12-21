@@ -54,6 +54,66 @@ const MAIN_PATH: &str = "/main.typ";
 /// The label of the markers [`to_typst`] puts at the start of every block.
 pub(crate) const BLOCK_LABEL: &str = "cardinal-block";
 
+/// The labels of the markers the looks put at the two corners of every cover text that can be changed in place:
+/// the top left one, carrying the text's [`CoverKey::slug`] and the size of its type, and the bottom right one,
+/// carrying the slug.
+const FIELD_START_LABEL: &str = "cardinal-field-start";
+const FIELD_END_LABEL: &str = "cardinal-field-end";
+
+/// A text of the cover that the reader can change in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CoverKey {
+    /// The paper's name.
+    Title,
+    Code,
+    Version,
+    Date,
+    Status,
+    /// The figure the cover leads with.
+    Highlight,
+}
+
+impl CoverKey {
+    pub const ALL: [CoverKey; 6] = [
+        CoverKey::Title,
+        CoverKey::Code,
+        CoverKey::Version,
+        CoverKey::Date,
+        CoverKey::Status,
+        CoverKey::Highlight,
+    ];
+
+    /// The name the looks mark the text with.
+    pub fn slug(self) -> &'static str {
+        match self {
+            CoverKey::Title => "title",
+            CoverKey::Code => "code",
+            CoverKey::Version => "version",
+            CoverKey::Date => "date",
+            CoverKey::Status => "status",
+            CoverKey::Highlight => "highlight",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|key| key.slug() == slug)
+    }
+}
+
+/// Where a cover text that can be changed in place is drawn: its box in points from the page's top left corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoverField {
+    pub key: CoverKey,
+    /// The page, counted from 0.
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    /// The size of the text's type, in points.
+    pub size: f32,
+}
+
 /// Where a block starts on the laid-out pages, in points from the page's top left corner.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlockMark {
@@ -302,6 +362,64 @@ impl Pages {
             .collect();
         marks.sort_by(|a, b| a.page.cmp(&b.page).then(a.y.total_cmp(&b.y)));
         marks
+    }
+
+    /// The cover texts that can be changed in place, in reading order, each with the box it is drawn in. A text the
+    /// cover shows twice, such as the status of some looks, has a field for each.
+    pub fn cover_fields(&self) -> Vec<CoverField> {
+        let introspector = self.document.introspector();
+        let corners = |name: &str| {
+            let Some(label) = Label::new(PicoStr::intern(name)) else {
+                return Vec::new();
+            };
+            introspector
+                .query(&Selector::Label(label))
+                .iter()
+                .filter_map(|content| {
+                    let (slug, size) = match &content.to_packed::<MetadataElem>()?.value {
+                        Value::Str(slug) => (slug.clone(), 0.0),
+                        Value::Dict(fields) => {
+                            let Ok(Value::Str(slug)) = fields.get("key") else {
+                                return None;
+                            };
+                            let size = match fields.get("size") {
+                                Ok(Value::Float(size)) => *size as f32,
+                                _ => 0.0,
+                            };
+                            (slug.clone(), size)
+                        }
+                        _ => return None,
+                    };
+                    let key = CoverKey::from_slug(slug.as_str())?;
+                    let position = introspector.position(content.location()?)?;
+                    Some((
+                        key,
+                        position.page.get() - 1,
+                        position.point.x.to_pt() as f32,
+                        position.point.y.to_pt() as f32,
+                        size,
+                    ))
+                })
+                .collect::<Vec<_>>()
+        };
+        let starts = corners(FIELD_START_LABEL);
+        let ends = corners(FIELD_END_LABEL);
+        starts
+            .into_iter()
+            .zip(ends)
+            .filter(|(start, end)| start.0 == end.0 && start.1 == end.1)
+            .map(
+                |((key, page, x, y, size), (_, _, right, bottom, _))| CoverField {
+                    key,
+                    page,
+                    x: x.min(right),
+                    y: y.min(bottom),
+                    w: (right - x).abs(),
+                    h: (bottom - y).abs(),
+                    size,
+                },
+            )
+            .collect()
     }
 
     /// A hash of what page `index` shows, taken from its laid-out frame without drawing it: pages with the same

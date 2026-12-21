@@ -319,6 +319,14 @@ pub fn inline_textarea(state: &Entity<TextareaState>) -> Textarea {
     Textarea::new(state).appearance(false)
 }
 
+/// An [`inline_textarea`] typed in the size of the text it sits over, `size` pixels with lines `leading` times as
+/// tall, for a text whose type scales with the page's zoom.
+pub fn inline_textarea_sized(state: &Entity<TextareaState>, size: f32, leading: f32) -> Textarea {
+    inline_textarea(state)
+        .text_size(px(size))
+        .line_height(px(size * leading))
+}
+
 /// A numeric field on `state`, as tall as a text field and in the same type.
 pub fn number_input(state: &Entity<InputState>) -> NumberInput {
     NumberInput::new(state)

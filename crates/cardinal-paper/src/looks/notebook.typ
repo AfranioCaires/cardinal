@@ -38,25 +38,25 @@
 #show raw.where(block: true): it => block(width: 100%, fill: paper, stroke: hairline + rule, inset: 10pt, it)
 
 #let cover(dark) = page(fill: paper, header: none, footer: none, {
-  let note(label, value) = {
+  let note(label, key, value) = {
     text(font: mono-font, size: small-size, fill: faint, upper(label))
     linebreak()
-    text(font: mono-font, size: small-size, fill: muted, value)
+    text(font: mono-font, size: small-size, fill: muted, edit(key, value))
     v(10pt)
   }
   place(dx: -(margins.left + 12mm), top + left, {
     text(font: mono-font, size: small-size, fill: faint, upper(doc-labels.code))
     linebreak()
-    text(font: display-font, weight: "semibold", size: h1-size, doc-highlight)
+    text(font: display-font, weight: "semibold", size: h1-size, edit("highlight", doc-highlight))
     v(10pt)
-    note(doc-labels.date, doc-date)
-    note(doc-labels.state, doc-status)
-    note(doc-labels.version, doc-version)
+    note(doc-labels.date, "date", doc-date)
+    note(doc-labels.state, "status", doc-status)
+    note(doc-labels.version, "version", doc-version)
   })
   set text(font: mono-font, size: small-size, fill: muted)
-  grid(columns: (1fr, auto), doc-kind + " · " + doc-project, doc-code)
+  grid(columns: (1fr, auto), doc-kind + " · " + doc-project, edit("code", doc-code))
   v(8pt)
   v(1fr)
-  text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, fill: ink, doc-title)
+  text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, fill: ink, edit("title", doc-title))
   v(2fr)
 })

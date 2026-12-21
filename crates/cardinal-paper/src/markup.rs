@@ -15,7 +15,7 @@ use cardinal_core::Color;
 use crate::links::{self, Index, Piece, Resolved};
 use crate::live;
 use crate::slides::DiagramArt;
-use crate::{dither, Aesthetic, Look};
+use crate::{dither, Aesthetic, CoverKey, Look};
 
 /// The labels of headings and figures, which links jump to.
 const SECTION_LABEL: &str = "sec-";
@@ -310,14 +310,18 @@ impl<'a> Writer<'a> {
     fn header(&mut self, paper: &Paper, project: &Project, labels: &Labels) {
         let props = &paper.props;
         let mut tags = Vec::new();
+        let mut keys = Vec::new();
         if !props.code.is_empty() {
             tags.push(string(&props.code));
+            keys.push(string(CoverKey::Code.slug()));
         }
         if !labels.kind.is_empty() {
             tags.push(string(&labels.kind));
+            keys.push("none".to_string());
         }
         if !props.version.is_empty() {
             tags.push(string(&props.version));
+            keys.push(string(CoverKey::Version.slug()));
         }
         let date = if props.date.is_empty() {
             (!labels.date_pattern.is_empty())
@@ -325,22 +329,20 @@ impl<'a> Writer<'a> {
         } else {
             Some(string(&props.date))
         };
-        tags.extend(date.clone());
+        if let Some(date) = date.clone() {
+            tags.push(date);
+            keys.push(string(CoverKey::Date.slug()));
+        }
         if !labels.status.is_empty() {
             tags.push(string(&labels.status));
+            keys.push(string(CoverKey::Status.slug()));
         }
         let lets = [
             ("doc-title", string(&paper.name)),
             ("doc-kind", string(&labels.kind)),
             ("doc-author", string(&footer(paper, project, labels))),
-            (
-                "doc-tags",
-                format!(
-                    "({}{})",
-                    tags.join(", "),
-                    if tags.len() == 1 { "," } else { "" }
-                ),
-            ),
+            ("doc-tags", array(&tags)),
+            ("doc-tag-keys", array(&keys)),
             ("doc-numbered", props.numbering.to_string()),
             ("doc-code", string(&props.code)),
             ("doc-version", string(&props.version)),
@@ -557,6 +559,15 @@ fn highlight_of(paper: &Paper) -> String {
         .find(|text| !text.trim().is_empty())
         .map(|text| text.trim().to_string())
         .unwrap_or_default()
+}
+
+/// `items`, already Typst expressions, as a Typst array.
+fn array(items: &[String]) -> String {
+    format!(
+        "({}{})",
+        items.join(", "),
+        if items.len() == 1 { "," } else { "" }
+    )
 }
 
 /// The look's words as a Typst dictionary.

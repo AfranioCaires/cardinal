@@ -32,14 +32,14 @@
   grid(
     columns: (1fr, auto),
     text(font: mono-font, size: small-size, fill: muted, doc-project),
-    text(font: mono-font, size: small-size, fill: accent, upper(doc-tags.slice(0, calc.min(2, doc-tags.len())).join("  ·  "))),
+    text(font: mono-font, size: small-size, fill: accent, upper(edit-tags.slice(0, calc.min(2, edit-tags.len())).join("  ·  "))),
   )
   v(1fr)
   image("/dither/figure.png", width: 100%, scaling: "pixelated")
   v(14pt)
-  text(font: mono-font, size: small-size, fill: accent, upper((doc-kind, doc-date, doc-status).filter(t => t != "").join("  ·  ")))
+  text(font: mono-font, size: small-size, fill: accent, upper(edit-join(((none, doc-kind), ("date", doc-date), ("status", doc-status)), "  ·  ")))
   v(8pt)
-  text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, doc-title)
+  text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, edit("title", doc-title))
   v(1fr)
   strip(height: 4pt)
   v(8pt)

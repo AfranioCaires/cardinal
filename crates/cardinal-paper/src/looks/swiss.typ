@@ -37,17 +37,19 @@
     grid(
       columns: (1fr, auto),
       text(font: heading-font, weight: "semibold", size: small-size, doc-project),
-      text(font: mono-font, weight: "semibold", size: small-size, fill: accent, doc-code),
+      text(font: mono-font, weight: "semibold", size: small-size, fill: accent, edit("code", doc-code)),
     )
     v(1fr)
     let (number, ..unit) = doc-highlight.split(" ")
-    text(font: display-font, weight: "semibold", size: title-size * 3, tracking: -0.04em, fill: white, number)
-    if unit.len() > 0 {
-      h(10pt)
-      text(font: display-font, weight: "semibold", size: title-size * 0.5, fill: white, unit.join(" "))
-    }
+    edit("highlight", {
+      text(font: display-font, weight: "semibold", size: title-size * 3, tracking: -0.04em, fill: white, number)
+      if unit.len() > 0 {
+        h(10pt)
+        text(font: display-font, weight: "semibold", size: title-size * 0.5, fill: white, unit.join(" "))
+      }
+    })
     v(1fr)
-    text(font: display-font, weight: "semibold", size: title-size * 0.45, fill: white, doc-title)
+    text(font: display-font, weight: "semibold", size: title-size * 0.45, fill: white, edit("title", doc-title))
   })
   block(width: 100%, inset: (x: side, top: 14pt), {
     line(length: 100%, stroke: 1.5pt + ink)
@@ -55,11 +57,11 @@
     grid(
       columns: (1fr, 1fr, 1fr),
       ..(
-        (doc-labels.version, doc-version),
-        (doc-labels.date, doc-date),
-        (doc-labels.state, doc-status),
-      ).map(((label, value)) => {
-        text(font: display-font, weight: "semibold", size: title-size * 0.4, value)
+        (doc-labels.version, "version", doc-version),
+        (doc-labels.date, "date", doc-date),
+        (doc-labels.state, "status", doc-status),
+      ).map(((label, key, value)) => {
+        text(font: display-font, weight: "semibold", size: title-size * 0.4, edit(key, value))
         v(2pt)
         text(font: mono-font, size: small-size, fill: muted, upper(label))
       }),

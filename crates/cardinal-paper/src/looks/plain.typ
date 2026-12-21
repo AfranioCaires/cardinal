@@ -28,23 +28,23 @@
 
 #let cover(dark) = page(fill: paper, header: none, footer: none, {
   set text(size: small-size, fill: muted)
-  grid(columns: (1fr, auto), lower(doc-project), doc-code)
+  grid(columns: (1fr, auto), lower(doc-project), edit("code", doc-code))
   v(1fr)
-  text(font: display-font, weight: "medium", size: title-size, tracking: -0.03em, fill: ink, lower(doc-title))
+  text(font: display-font, weight: "medium", size: title-size, tracking: -0.03em, fill: ink, lower(edit("title", doc-title)))
   v(12pt)
   text(size: body-size, fill: accent, lower(doc-kind))
   v(28pt)
-  let pill(value, label, round) = box(
+  let pill(key, value, label, round) = box(
     stroke: hairline + faint,
     radius: if round { 50pt } else { 14pt },
     inset: (x: 14pt, y: 12pt),
     align(center, {
-      text(size: h2-size, fill: ink, value)
+      text(size: h2-size, fill: ink, edit(key, value))
       linebreak()
       text(size: small-size, fill: muted, lower(label))
     }),
   )
-  stack(dir: ltr, spacing: 10pt, pill(doc-highlight, doc-labels.code, true), pill(doc-version, doc-labels.version, false), pill(doc-status, doc-labels.state, false))
+  stack(dir: ltr, spacing: 10pt, pill("highlight", doc-highlight, doc-labels.code, true), pill("version", doc-version, doc-labels.version, false), pill("status", doc-status, doc-labels.state, false))
   v(1fr)
-  text(size: small-size, fill: muted, lower((doc-project, doc-date, doc-status).filter(t => t != "").join(" · ")))
+  text(size: small-size, fill: muted, lower(edit-join(((none, doc-project), ("date", doc-date), ("status", doc-status)), " · ")))
 })

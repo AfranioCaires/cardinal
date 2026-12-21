@@ -1,6 +1,23 @@
 
 // Shared document style. Expects the aesthetic's bindings (fonts, sizes, colours) and the document's
-// (doc-title, doc-kind, doc-author, doc-tags, doc-numbered, doc-logo) to be bound before it.
+// (doc-title, doc-kind, doc-author, doc-tags with doc-tag-keys, doc-numbered, doc-logo) to be bound before it.
+
+// A cover text the editor lets the reader change in place, `key` naming which: a marker at its top left corner, with
+// the size of its type, and one at its bottom right corner, read back by `Pages::cover_fields`. A `none` key or an
+// empty text marks nothing.
+#let edit(key, body) = if key == none or body == "" or body == none { body } else {
+  box({
+    place(top + left, context [#metadata((key: key, size: text.size.to-absolute().pt()))<cardinal-field-start>])
+    body
+    place(bottom + right, [#metadata(key)<cardinal-field-end>])
+  })
+}
+
+// `pairs` of a key and a text, the empty texts left out, each marked by `edit` and joined by `separator`.
+#let edit-join(pairs, separator) = pairs.filter(((key, value)) => value != "").map(((key, value)) => edit(key, value)).join(separator)
+
+// The tags, each marked by `edit` with its key.
+#let edit-tags = doc-tags.zip(doc-tag-keys).map(((value, key)) => edit(key, value))
 
 #let pad2(n) = if n < 10 { "0" + str(n) } else { str(n) }
 

@@ -13,6 +13,7 @@ mod ahead;
 mod autoscroll;
 mod clipboard;
 mod comments;
+mod cover;
 mod editor;
 mod insert;
 pub(crate) mod layout;
@@ -39,7 +40,7 @@ use gpui::{
     canvas, div, img, prelude::*, px, AnyElement, Context, Entity, FocusHandle, MouseButton,
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
 };
-use gpui_component::input::{InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState, TextareaState};
 
 use crate::doc::Document;
 use crate::theme::Tokens;
@@ -113,6 +114,9 @@ pub struct PaperState {
     pub version_input: Entity<InputState>,
     pub date_input: Entity<InputState>,
     pub highlight_input: Entity<InputState>,
+    /// The box a cover text is typed in on the page, and which text it is.
+    pub(crate) cover_input: Entity<TextareaState>,
+    pub(crate) cover_edit: Option<cover::CoverEdit>,
     pub(crate) props_of: Option<(u64, ModelId, u64)>,
     /// The PDF being written or the reason the last one failed.
     /// The choice of a link's target, the card of a link that leads nowhere, and its search box.
@@ -144,6 +148,11 @@ impl PaperState {
         let version_input = field(window, cx);
         let date_input = field(window, cx);
         let highlight_input = field(window, cx);
+        let cover_input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, 8)
+                .submit_on_enter(true)
+        });
         let file_input = field(window, cx);
         let link_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr!("paper.link.search")));
@@ -174,6 +183,18 @@ impl PaperState {
                 },
             ));
         }
+        subs.push(cx.subscribe_in(
+            &cover_input,
+            window,
+            |this: &mut Workspace, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => {
+                    this.paper_cover_done(cx);
+                    this.paper.focus.focus(window, cx);
+                }
+                InputEvent::Blur => this.paper_cover_done(cx),
+                _ => {}
+            },
+        ));
         let picker_search = cx
             .new(|cx| InputState::new(window, cx).placeholder(tr!("paper.insert.search_project")));
         subs.push(
@@ -212,6 +233,8 @@ impl PaperState {
             version_input,
             date_input,
             highlight_input,
+            cover_input,
+            cover_edit: None,
             props_of: None,
             link: None,
             broken: None,
@@ -897,6 +920,7 @@ impl Workspace {
                     );
                 }
             }
+            sheet = sheet.children(self.render_cover_fields(index, page.w, scale, tokens, cx));
             for mark in marks.iter().filter(|m| m.page == index) {
                 let caret = mark.w == 0.0;
                 let w = if caret { 1.5 } else { mark.w * scale };
@@ -1047,6 +1071,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if event.keystroke.key == "escape" && self.paper.cover_edit.is_some() {
+            self.paper_cover_cancel(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if event.keystroke.key == "escape" && self.paper.insert.take().is_some() {
             cx.stop_propagation();
             cx.notify();

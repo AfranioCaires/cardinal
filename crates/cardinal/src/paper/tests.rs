@@ -1353,3 +1353,77 @@ fn a_diagram_in_a_dark_document_is_drawn_in_the_dark_palette() {
     assert_eq!(super::diagram_svg(&project, &model, &crop).unwrap(), light);
     assert_ne!(light, dark);
 }
+
+/// The window point in the middle of the first cover text `key`.
+fn cover_point(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+    key: cardinal_paper::CoverKey,
+) -> gpui::Point<gpui::Pixels> {
+    workspace.read_with(cx, |this, _| {
+        let layout = this.current_layout().unwrap();
+        let field = layout.covers.iter().find(|f| f.key == key).unwrap();
+        let page = this.paper.page_bounds.borrow()[field.page];
+        let scale = this.paper_scale();
+        gpui::point(
+            page.origin.x + gpui::px((field.x + field.w / 2.0) * scale),
+            page.origin.y + gpui::px((field.y + field.h / 2.0) * scale),
+        )
+    })
+}
+
+fn paper_name(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> String {
+    workspace.read_with(cx, |this, _| {
+        this.doc()
+            .and_then(|d| d.paper())
+            .map(|p| p.name.clone())
+            .unwrap_or_default()
+    })
+}
+
+fn cover_editing(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+) -> Option<cardinal_paper::CoverKey> {
+    workspace.read_with(cx, |this, _| this.paper.cover_edit.as_ref().map(|e| e.key))
+}
+
+#[gpui::test]
+fn a_click_on_the_cover_title_opens_a_box_over_it_and_enter_renames_the_paper(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Hello");
+    let title = cover_point(cx, &workspace, cardinal_paper::CoverKey::Title);
+    click(cx, title, 1, gpui::Modifiers::default());
+    assert_eq!(
+        cover_editing(cx, &workspace),
+        Some(cardinal_paper::CoverKey::Title)
+    );
+    assert_eq!(
+        caret(cx, &workspace),
+        None,
+        "the click put no caret in the body"
+    );
+    cx.simulate_input("Faturamento");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(paper_name(cx, &workspace), "Faturamento");
+    assert_eq!(cover_editing(cx, &workspace), None);
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.undo(false, cx)));
+    settle(cx);
+    assert_eq!(paper_name(cx, &workspace), "Notes");
+}
+
+#[gpui::test]
+fn escape_closes_the_box_over_the_cover_and_keeps_the_text(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Hello");
+    let title = cover_point(cx, &workspace, cardinal_paper::CoverKey::Title);
+    click(cx, title, 1, gpui::Modifiers::default());
+    cx.simulate_input("Faturamento");
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(cover_editing(cx, &workspace), None);
+    assert_eq!(paper_name(cx, &workspace), "Notes");
+}

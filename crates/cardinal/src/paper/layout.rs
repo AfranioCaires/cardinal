@@ -12,7 +12,7 @@ use cardinal_core::paper::{BlockId, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Diagram;
-use cardinal_paper::{BlockMark, Date, Markup, Pages, Session, TextMap};
+use cardinal_paper::{BlockMark, CoverField, Date, Markup, Pages, Session, TextMap};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
 
 use crate::workspace::Workspace;
@@ -59,6 +59,8 @@ pub(crate) struct Layout {
     /// The paper as it was laid out, which an edit drawn ahead of the next layout is measured from.
     pub laid: Option<Arc<Paper>>,
     marks: Vec<BlockMark>,
+    /// The cover texts that can be changed in place, and where they are drawn.
+    pub covers: Vec<CoverField>,
     /// The laid-out document, which pages are drawn from as they come near the view.
     source: Option<Arc<Pages>>,
     /// Where the paper's text lies on the pages.
@@ -109,6 +111,11 @@ impl Layout {
             w: (page.w - right - mark.x).max(24.0),
             h: (end - mark.y).max(12.0),
         })
+    }
+
+    /// Where the text column of page `page` ends on the right, in points from the page's left edge.
+    pub fn text_right(&self, page: usize) -> Option<f32> {
+        Some(self.pages.get(page)?.w - self.margins.0)
     }
 
     /// The page block `block` starts on.
@@ -173,6 +180,7 @@ struct Laid {
     pages: Vec<Page>,
     source: Option<Arc<Pages>>,
     marks: Vec<BlockMark>,
+    covers: Vec<CoverField>,
     text: TextMap,
     /// Right and bottom margins of the paper's aesthetic, in points.
     margins: (f32, f32),
@@ -259,6 +267,7 @@ pub(crate) struct CachedLayout {
     source: Option<Arc<Pages>>,
     text: Arc<TextMap>,
     pub marks: Vec<BlockMark>,
+    pub covers: Vec<CoverField>,
     pub margins: (f32, f32),
     pub error: Option<String>,
 }
@@ -279,6 +288,7 @@ impl CachedLayout {
             source: laid.source.clone(),
             text,
             marks: laid.marks.clone(),
+            covers: laid.covers.clone(),
             margins: laid.margins,
             error: laid.error.clone(),
         }
@@ -509,6 +519,7 @@ fn lay_out(
                 pages: Vec::new(),
                 source: None,
                 marks: Vec::new(),
+                covers: Vec::new(),
                 text: TextMap::default(),
                 margins,
                 error: Some(error.to_string()),
@@ -539,6 +550,7 @@ fn lay_out(
     Some(Laid {
         pages: drawn,
         marks: pages.block_marks(),
+        covers: pages.cover_fields(),
         text: pages.text_map(),
         source: Some(Arc::new(pages)),
         margins,
@@ -708,6 +720,7 @@ impl Workspace {
                     pages: laid.pages,
                     laid: Some(snapshot),
                     marks: laid.marks,
+                    covers: laid.covers,
                     source: laid.source,
                     text,
                     margins: laid.margins,
@@ -768,6 +781,7 @@ impl Workspace {
                 pages,
                 laid: cached.laid,
                 marks: cached.marks,
+                covers: cached.covers,
                 source: cached.source,
                 text: cached.text,
                 margins: cached.margins,
@@ -799,6 +813,7 @@ impl Workspace {
                     pages,
                     laid: cached.laid,
                     marks: cached.marks,
+                    covers: cached.covers,
                     source: cached.source,
                     text: cached.text,
                     margins: cached.margins,

@@ -26,7 +26,7 @@
 
 #let cover(dark) = {
   v(6pt)
-  text(font: display-font, weight: "semibold", size: title-size, if doc-kind != "" { doc-kind } else { doc-title })
+  text(font: display-font, weight: "semibold", size: title-size, if doc-kind != "" { doc-kind } else { edit("title", doc-title) })
   v(10pt)
   let row(label, body) = (text(font: mono-font, size: small-size, fill: muted, label), body)
   grid(
@@ -36,8 +36,8 @@
     align: horizon,
     ..row(doc-labels.from, doc-project),
     ..row(doc-labels.to, box(width: 70%, height: 1em, stroke: (bottom: hairline + rule))),
-    ..row(doc-labels.date, doc-date),
-    ..row(doc-labels.subject, text(weight: "semibold", doc-title)),
+    ..row(doc-labels.date, edit("date", doc-date)),
+    ..row(doc-labels.subject, text(weight: "semibold", edit("title", doc-title))),
   )
   v(4pt)
   line(length: 100%, stroke: hairline + rule)

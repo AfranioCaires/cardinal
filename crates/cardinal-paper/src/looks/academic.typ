@@ -64,11 +64,11 @@
 #let cover(dark) = {
   place(top, float: true, scope: "parent", clearance: 14pt, {
     align(center, {
-      text(font: display-font, weight: "semibold", size: title-size, doc-title)
+      text(font: display-font, weight: "semibold", size: title-size, edit("title", doc-title))
       v(8pt)
       text(font: body-font, size: body-size + 1pt, style: "italic", doc-project)
       v(2pt)
-      text(font: mono-font, size: small-size, fill: muted, (doc-kind, doc-code, doc-date).filter(t => t != "").join("  ·  "))
+      text(font: mono-font, size: small-size, fill: muted, edit-join(((none, doc-kind), ("code", doc-code), ("date", doc-date)), "  ·  "))
     })
     v(10pt)
     line(length: 100%, stroke: hairline + ink)

@@ -116,6 +116,7 @@ fn preamble(presentation: &Presentation, aesthetic: &Aesthetic) -> String {
         ("doc-kind", string("")),
         ("doc-author", string("")),
         ("doc-tags", "()".to_string()),
+        ("doc-tag-keys", "()".to_string()),
         ("doc-numbered", "false".to_string()),
         ("doc-logo", "none".to_string()),
     ] {
