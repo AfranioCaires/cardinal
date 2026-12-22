@@ -3,7 +3,9 @@
 use cardinal_core::model::RichText;
 use cardinal_core::paper::{BlockKind, Cover, Paper, Status};
 use cardinal_core::project::{ModelId, Project};
-use cardinal_paper::{compile, to_typst, Aesthetic, CoverKey, Date, Labels, LookLabels, Pages};
+use cardinal_paper::{
+    compile, to_typst, Aesthetic, CoverGhost, CoverKey, Date, GhostShape, Labels, LookLabels, Pages,
+};
 
 const TODAY: Date = Date {
     year: 2026,
@@ -129,11 +131,18 @@ fn labels() -> Labels {
 }
 
 fn render(slug: &str) -> Pages {
-    let aesthetic = Aesthetic::builtin(slug).unwrap().unwrap();
+    render_paper(slug, &incident(), false)
+}
+
+fn render_paper(slug: &str, paper: &Paper, dark: bool) -> Pages {
+    let mut aesthetic = Aesthetic::builtin(slug).unwrap().unwrap();
+    if dark {
+        aesthetic = aesthetic.on_dark("#111111");
+    }
     let mut project = Project::new("Incidentes");
     project.author = "Santa Helena Distribuidora".into();
     let markup = to_typst(
-        &incident(),
+        paper,
         &project,
         &aesthetic,
         &labels(),
@@ -276,4 +285,204 @@ fn a_dither_document_embeds_one_bit_pictures() {
     let paths: Vec<_> = markup.files.iter().map(|(path, _)| path.as_str()).collect();
     assert!(paths.contains(&"/dither/figure.png"));
     assert!(paths.contains(&"/dither/strip.png"));
+}
+
+/// The incident report without its code and its version.
+fn unnumbered() -> Paper {
+    let mut paper = incident();
+    paper.props.code.clear();
+    paper.props.version.clear();
+    paper
+}
+
+/// The names the ghosts of `key` draw, and whether each is where the text goes.
+fn drawn(ghosts: &[CoverGhost], key: CoverKey) -> Vec<(&str, bool)> {
+    ghosts
+        .iter()
+        .filter(|ghost| ghost.field.key == key)
+        .filter_map(|ghost| match &ghost.shape {
+            GhostShape::Text { text, value, .. } => Some((text.as_str(), *value)),
+            GhostShape::Frame { .. } => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_cover_keeps_a_place_for_the_code_and_the_version_it_has_not_got() {
+    for (slug, code, version) in [
+        (
+            "academico",
+            vec![("  ·  ", false), ("Código", true)],
+            vec![],
+        ),
+        (
+            "caderno-tecnico",
+            vec![("Código", true)],
+            vec![("VERSÃO", false), ("+", true)],
+        ),
+        ("corporativo", vec![("+", true)], vec![("+", true)]),
+        (
+            "despojado",
+            vec![("código", true)],
+            vec![("+", true), ("versão", false)],
+        ),
+        ("dither", vec![("CÓDIGO", true), ("  ·  ", false)], vec![]),
+        ("especime", vec![("CÓDIGO", true)], vec![("VERSÃO", true)]),
+        (
+            "grade-suica",
+            vec![("Código", true)],
+            vec![("+", true), ("VERSÃO", false)],
+        ),
+        ("memorando", vec![("Código", true)], vec![]),
+    ] {
+        for dark in [false, true] {
+            let pages = render_paper(slug, &unnumbered(), dark);
+            let ghosts = pages.cover_ghosts();
+            assert_eq!(drawn(&ghosts, CoverKey::Code), code, "{slug}");
+            assert_eq!(drawn(&ghosts, CoverKey::Version), version, "{slug}");
+            let (w, h) = pages.page_size(0).unwrap();
+            for ghost in &ghosts {
+                let field = &ghost.field;
+                assert_eq!(field.page, 0, "{slug}: {ghost:?}");
+                assert!(field.w > 1.0 && field.h > 0.0, "{slug}: {ghost:?}");
+                assert!(
+                    field.x >= 0.0 && field.x + field.w <= w,
+                    "{slug}: {ghost:?}"
+                );
+                assert!(
+                    field.y >= 0.0 && field.y + field.h <= h,
+                    "{slug}: {ghost:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cover_with_its_code_and_version_has_no_ghosts() {
+    for slug in Aesthetic::builtin_slugs() {
+        assert_eq!(render(slug).cover_ghosts(), [], "{slug}");
+    }
+}
+
+#[test]
+fn an_empty_code_or_version_prints_nothing_but_the_labels_of_the_control_block() {
+    for slug in Aesthetic::builtin_slugs() {
+        let mut paper = Paper::new(ModelId("m1".into()), "Notas presas em emissão");
+        paper.props.cover = Cover::Light;
+        let text = render_paper(slug, &paper, false).text().to_lowercase();
+        assert!(!text.contains('+'), "{slug}");
+        assert_eq!(text.contains("versão"), slug == "corporativo", "{slug}");
+    }
+}
+
+#[test]
+fn the_version_note_of_the_caderno_sits_in_the_same_place_empty_and_filled() {
+    let mut paper = unnumbered();
+    let empty = render_paper("caderno-tecnico", &paper, false).cover_ghosts();
+    let place = empty
+        .iter()
+        .find(|g| {
+            matches!(g.shape, GhostShape::Text { value: true, .. })
+                && g.field.key == CoverKey::Version
+        })
+        .unwrap()
+        .field;
+    paper.props.version = "1.0".into();
+    let filled = render_paper("caderno-tecnico", &paper, false).cover_fields();
+    let filled = filled.iter().find(|f| f.key == CoverKey::Version).unwrap();
+    assert!(
+        (place.y + place.h - filled.y - filled.h).abs() < 0.1,
+        "{place:?} and {filled:?}"
+    );
+}
+
+#[test]
+fn ghosts_move_none_of_the_texts_the_cover_prints() {
+    let mut unlabelled = labels();
+    unlabelled.look.code.clear();
+    let mut project = Project::new("Incidentes");
+    project.author = "Santa Helena Distribuidora".into();
+    for slug in ["academico", "despojado", "dither", "memorando"] {
+        let aesthetic = Aesthetic::builtin(slug).unwrap().unwrap();
+        let markup = to_typst(
+            &unnumbered(),
+            &project,
+            &aesthetic,
+            &unlabelled,
+            &|_: &ModelId, _: &cardinal_core::presentation::DiagramCrop| None,
+        );
+        let bare = compile(&markup, TODAY).unwrap().cover_fields();
+        let fields = render_paper(slug, &unnumbered(), false).cover_fields();
+        for key in [CoverKey::Title, CoverKey::Date] {
+            let place = |fields: &[cardinal_paper::CoverField]| {
+                fields.iter().find(|f| f.key == key).map(|f| (f.x, f.y))
+            };
+            assert_eq!(place(&bare), place(&fields), "{slug} {key:?}");
+        }
+    }
+}
+
+#[test]
+fn the_code_in_the_letterhead_of_a_memorando_changes_in_place_on_its_first_page_only() {
+    let mut paper = incident();
+    for _ in 0..60 {
+        paper.push(BlockKind::paragraph("Aviso ao Fiscal."));
+    }
+    let pages = render_paper("memorando", &paper, false);
+    assert!(pages.len() > 1);
+    let codes: Vec<_> = pages
+        .cover_fields()
+        .into_iter()
+        .filter(|f| f.key == CoverKey::Code)
+        .map(|f| f.page)
+        .collect();
+    assert_eq!(codes, [0]);
+}
+
+#[test]
+fn the_figure_of_grade_suica_shrinks_to_stay_on_its_band() {
+    let mut paper = unnumbered();
+    paper.props.highlight = "1.284.930 notas presas".into();
+    let pages = render_paper("grade-suica", &paper, false);
+    let fields = pages.cover_fields();
+    let figure = fields
+        .iter()
+        .find(|f| f.key == CoverKey::Highlight)
+        .unwrap();
+    let (w, _) = pages.page_size(0).unwrap();
+    assert!(
+        figure.x + figure.w <= w - figure.x + 0.5,
+        "{figure:?} on {w}"
+    );
+    assert!(figure.w > w * 0.5, "{figure:?} on {w}");
+}
+
+#[test]
+fn a_grade_suica_without_a_figure_leads_with_its_title_once() {
+    let mut paper = unnumbered();
+    paper.props.highlight.clear();
+    paper.name = "Migração do faturamento para o PostgreSQL".into();
+    let pages = render_paper("grade-suica", &paper, false);
+    let fields = pages.cover_fields();
+    assert!(
+        !fields.iter().any(|f| f.key == CoverKey::Highlight),
+        "{fields:?}"
+    );
+    let long = "Arquitetura do faturamento eletrônico de notas fiscais do ERP da distribuidora ";
+    paper.name = long.repeat(2);
+    let tall = render_paper("grade-suica", &paper, false);
+    let tall = tall.cover_fields();
+    let tall = tall.iter().find(|f| f.key == CoverKey::Title).unwrap();
+    assert!(tall.y + tall.h < 842.0 * 0.7, "{tall:?} stays on the band");
+    let titles: Vec<_> = fields.iter().filter(|f| f.key == CoverKey::Title).collect();
+    let [title] = titles.as_slice() else {
+        panic!("{fields:?}")
+    };
+    let (w, h) = pages.page_size(0).unwrap();
+    assert!(title.x + title.w <= w - title.x + 0.5, "{title:?} on {w}");
+    assert!(
+        title.y > 0.0 && title.y + title.h < h * 0.7,
+        "{title:?} on {h}"
+    );
 }

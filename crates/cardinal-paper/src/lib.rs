@@ -37,12 +37,13 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use cardinal_core::paper::BlockId;
+use cardinal_core::Color;
 use typst::diag::{FileError, FileResult, SourceDiagnostic};
-use typst::foundations::{Bytes, Datetime, Duration, Label, Selector, Value};
+use typst::foundations::{Bytes, Datetime, Dict, Duration, Label, Selector, Value};
 use typst::introspection::{Introspector, MetadataElem};
 use typst::layout::{Frame, FrameItem};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
-use typst::text::{Font, FontBook};
+use typst::text::{Font, FontBook, FontWeight};
 use typst::utils::{LazyHash, PicoStr};
 use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
@@ -59,6 +60,12 @@ pub(crate) const BLOCK_LABEL: &str = "cardinal-block";
 /// carrying the slug.
 const FIELD_START_LABEL: &str = "cardinal-field-start";
 const FIELD_END_LABEL: &str = "cardinal-field-end";
+/// The same two corners of the room kept for a text the paper leaves empty, and of the outline around it, the first
+/// marker carrying how the editor draws it.
+const GHOST_START_LABEL: &str = "cardinal-ghost-start";
+const GHOST_END_LABEL: &str = "cardinal-ghost-end";
+const FRAME_START_LABEL: &str = "cardinal-frame-start";
+const FRAME_END_LABEL: &str = "cardinal-frame-end";
 
 /// A text of the cover that the reader can change in place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -112,6 +119,37 @@ pub struct CoverField {
     pub h: f32,
     /// The size of the text's type, in points.
     pub size: f32,
+}
+
+/// A piece of what the editor draws over the cover where a text the paper leaves empty would go. The page itself, and
+/// so the PDF, has nothing there. A text can have several pieces: its place, a name beside it, an outline around both.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoverGhost {
+    /// The place, in points; a text's baseline is its bottom edge.
+    pub field: CoverField,
+    pub shape: GhostShape,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GhostShape {
+    Text {
+        text: String,
+        /// The font's typographic family, such as `Fragment Mono`.
+        family: String,
+        /// The font's weight, 100 to 900.
+        weight: u16,
+        /// Extra room after each letter, in points.
+        tracking: f32,
+        /// The color it is read on.
+        ground: Color,
+        /// Whether the text goes here, rather than being only named here.
+        value: bool,
+    },
+    Frame {
+        color: Color,
+        width: f32,
+        radius: f32,
+    },
 }
 
 /// Where a block starts on the laid-out pages, in points from the page's top left corner.
@@ -367,6 +405,31 @@ impl Pages {
     /// The cover texts that can be changed in place, in reading order, each with the box it is drawn in. A text the
     /// cover shows twice, such as the status of some looks, has a field for each.
     pub fn cover_fields(&self) -> Vec<CoverField> {
+        self.marked(FIELD_START_LABEL, FIELD_END_LABEL)
+            .into_iter()
+            .map(|(field, _)| field)
+            .collect()
+    }
+
+    /// What the editor draws over the cover where the texts the paper leaves empty would go, outlines first.
+    pub fn cover_ghosts(&self) -> Vec<CoverGhost> {
+        let frames = self.marked(FRAME_START_LABEL, FRAME_END_LABEL);
+        let texts = self.marked(GHOST_START_LABEL, GHOST_END_LABEL);
+        let frames = frames
+            .into_iter()
+            .filter_map(|(field, fields)| Some((field, ghost_frame(&fields)?)));
+        let texts = texts
+            .into_iter()
+            .filter_map(|(field, fields)| Some((field, ghost_text(&fields)?)));
+        frames
+            .chain(texts)
+            .map(|(field, shape)| CoverGhost { field, shape })
+            .collect()
+    }
+
+    /// The boxes from each marker labelled `start` to the one labelled `end` that follows it, with the values the
+    /// first carries.
+    fn marked(&self, start: &str, end: &str) -> Vec<(CoverField, Dict)> {
         let introspector = self.document.introspector();
         let corners = |name: &str| {
             let Some(label) = Label::new(PicoStr::intern(name)) else {
@@ -376,18 +439,12 @@ impl Pages {
                 .query(&Selector::Label(label))
                 .iter()
                 .filter_map(|content| {
-                    let (slug, size) = match &content.to_packed::<MetadataElem>()?.value {
-                        Value::Str(slug) => (slug.clone(), 0.0),
-                        Value::Dict(fields) => {
-                            let Ok(Value::Str(slug)) = fields.get("key") else {
-                                return None;
-                            };
-                            let size = match fields.get("size") {
-                                Ok(Value::Float(size)) => *size as f32,
-                                _ => 0.0,
-                            };
-                            (slug.clone(), size)
-                        }
+                    let (slug, fields) = match &content.to_packed::<MetadataElem>()?.value {
+                        Value::Str(slug) => (slug.clone(), Dict::new()),
+                        Value::Dict(fields) => match fields.get("key") {
+                            Ok(Value::Str(slug)) => (slug.clone(), fields.clone()),
+                            _ => return None,
+                        },
                         _ => return None,
                     };
                     let key = CoverKey::from_slug(slug.as_str())?;
@@ -397,28 +454,27 @@ impl Pages {
                         position.page.get() - 1,
                         position.point.x.to_pt() as f32,
                         position.point.y.to_pt() as f32,
-                        size,
+                        fields,
                     ))
                 })
                 .collect::<Vec<_>>()
         };
-        let starts = corners(FIELD_START_LABEL);
-        let ends = corners(FIELD_END_LABEL);
-        starts
+        corners(start)
             .into_iter()
-            .zip(ends)
+            .zip(corners(end))
             .filter(|(start, end)| start.0 == end.0 && start.1 == end.1)
-            .map(
-                |((key, page, x, y, size), (_, _, right, bottom, _))| CoverField {
+            .map(|((key, page, x, y, fields), (_, _, right, bottom, _))| {
+                let field = CoverField {
                     key,
                     page,
                     x: x.min(right),
                     y: y.min(bottom),
                     w: (right - x).abs(),
                     h: (bottom - y).abs(),
-                    size,
-                },
-            )
+                    size: float(&fields, "size").unwrap_or_default(),
+                };
+                (field, fields)
+            })
             .collect()
     }
 
@@ -437,6 +493,53 @@ impl Pages {
         let page = self.document.pages().get(index)?;
         Some(typst_svg::svg(page, &SvgOptions::default()))
     }
+}
+
+fn float(fields: &Dict, name: &str) -> Option<f32> {
+    match fields.get(name) {
+        Ok(Value::Float(value)) => Some(*value as f32),
+        _ => None,
+    }
+}
+
+fn color(fields: &Dict, name: &str) -> Option<Color> {
+    let Ok(Value::Str(text)) = fields.get(name) else {
+        return None;
+    };
+    let (r, g, b) = aesthetic::hex(text.as_str())?;
+    Some(Color(r, g, b, 255))
+}
+
+fn ghost_frame(fields: &Dict) -> Option<GhostShape> {
+    Some(GhostShape::Frame {
+        color: color(fields, "paint")?,
+        width: float(fields, "width")?,
+        radius: float(fields, "radius")?,
+    })
+}
+
+fn ghost_text(fields: &Dict) -> Option<GhostShape> {
+    let string = |name: &str| match fields.get(name) {
+        Ok(Value::Str(text)) => Some(text.to_string()),
+        _ => None,
+    };
+    // Typst gives the family back in lowercase, and the editor asks its text system for the name the font declares.
+    let book = &shared().book;
+    let family = string("font")?.to_lowercase();
+    let family = book
+        .select_family(&family)
+        .next()
+        .and_then(|index| book.info(index))
+        .map(|info| info.family.clone())?;
+    let weight = fields.get("weight").ok()?.clone().cast::<FontWeight>();
+    Some(GhostShape::Text {
+        text: string("text")?,
+        family,
+        weight: weight.ok()?.to_number(),
+        tracking: float(fields, "tracking")?,
+        ground: color(fields, "ground")?,
+        value: matches!(fields.get("value"), Ok(Value::Bool(true))),
+    })
 }
 
 /// Compilations a memoized Typst result may go unused before it is freed: only what the last compilation used is kept,

@@ -13,6 +13,42 @@
   })
 }
 
+// Marks the corners of `body`, room kept for the empty cover text `key`, with labels named after `part`. `fields` say
+// what the editor draws there while the pointer is on the page; the document has nothing there. Read back by
+// `Pages::cover_ghosts`.
+#let ghost-mark(part, key, fields, body) = box({
+  place(top + left, [#metadata((key: key, ..fields))#label("cardinal-" + part + "-start")])
+  body
+  place(bottom + right, [#metadata(key)#label("cardinal-" + part + "-end")])
+})
+
+// `name` where cover text `key` goes, on `ground`. With `value` false it is only a name beside that place.
+#let ghost(key, name, ground: paper, value: true) = context ghost-mark(
+  "ghost",
+  key,
+  (
+    text: name,
+    font: if type(text.font) == array { text.font.first() } else { text.font },
+    weight: text.weight,
+    size: text.size.to-absolute().pt(),
+    tracking: text.tracking.to-absolute().pt(),
+    ground: ground.to-hex(),
+    value: value,
+  ),
+  hide(name),
+)
+
+// The outline around the ghosts of cover text `key`.
+#let ghost-frame(key, paint, inset, body, radius: 0pt) = ghost-mark(
+  "frame",
+  key,
+  (paint: paint.to-hex(), width: hairline.pt(), radius: radius.pt()),
+  box(inset: inset, body),
+)
+
+// Cover text `key`: its `value`, or the ghost of `label` while it is empty.
+#let slot(key, value, label, ground: paper) = if value == "" { ghost(key, label, ground: ground) } else { edit(key, value) }
+
 // `pairs` of a key and a text, the empty texts left out, each marked by `edit` and joined by `separator`.
 #let edit-join(pairs, separator) = pairs.filter(((key, value)) => value != "").map(((key, value)) => edit(key, value)).join(separator)
 

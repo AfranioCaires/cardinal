@@ -6,7 +6,7 @@
     grid(
       columns: (1fr, auto),
       text(weight: "semibold", size: body-size, doc-project),
-      text(font: mono-font, fill: muted, doc-code),
+      text(font: mono-font, fill: muted, if counter(page).get().first() == 1 { slot("code", doc-code, doc-labels.code) } else { doc-code }),
     )
     v(-4pt)
     line(length: 100%, stroke: hairline + ink)

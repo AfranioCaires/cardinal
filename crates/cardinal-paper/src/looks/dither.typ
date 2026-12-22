@@ -32,7 +32,10 @@
   grid(
     columns: (1fr, auto),
     text(font: mono-font, size: small-size, fill: muted, doc-project),
-    text(font: mono-font, size: small-size, fill: accent, upper(edit-tags.slice(0, calc.min(2, edit-tags.len())).join("  ·  "))),
+    text(font: mono-font, size: small-size, fill: accent, if doc-code == "" {
+      ghost("code", upper(doc-labels.code))
+      ghost("code", "  ·  ", value: false)
+    } + upper(edit-tags.slice(0, calc.min(2, edit-tags.len())).join("  ·  "))),
   )
   v(1fr)
   image("/dither/figure.png", width: 100%, scaling: "pixelated")

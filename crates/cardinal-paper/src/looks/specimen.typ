@@ -12,7 +12,14 @@
       place(top + left, text(font: mono-font, size: small-size, fill: if dark { dark-ink } else { muted }, upper(doc-project)))
     }
     if show-tags {
-      place(top + right, stack(dir: ttb, spacing: 5pt, ..edit-tags.map(t => align(right, tag(t, guide)))))
+      let empty = (("code", doc-code, doc-labels.code), ("version", doc-version, doc-labels.version)).filter(((key, value, label)) => value == "")
+      let ghosts = empty.map(((key, value, label)) => ghost-frame(
+        key,
+        guide,
+        (x: 6pt, y: 3.5pt),
+        text(font: mono-font, size: small-size, tracking: 0.04em, ghost(key, upper(label), ground: ground)),
+      ))
+      place(top + right, stack(dir: ttb, spacing: 5pt, ..(edit-tags.map(t => tag(t, guide)) + ghosts).map(t => align(right, t))))
     }
     v(1fr)
     for _ in range(guides) {

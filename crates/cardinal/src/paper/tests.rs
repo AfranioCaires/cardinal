@@ -1415,6 +1415,86 @@ fn a_click_on_the_cover_title_opens_a_box_over_it_and_enter_renames_the_paper(
     assert_eq!(paper_name(cx, &workspace), "Notes");
 }
 
+/// The window point in the middle of the place the cover keeps for the empty text `key`.
+fn ghost_point(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+    key: cardinal_paper::CoverKey,
+) -> Option<gpui::Point<gpui::Pixels>> {
+    workspace.read_with(cx, |this, _| {
+        let layout = this.current_layout().unwrap();
+        let field = layout.ghosts.iter().find(|g| g.field.key == key)?.field;
+        let page = this.paper.page_bounds.borrow()[field.page];
+        let scale = this.paper_scale();
+        Some(gpui::point(
+            page.origin.x + gpui::px((field.x + field.w / 2.0) * scale),
+            page.origin.y + gpui::px((field.y + field.h / 2.0) * scale),
+        ))
+    })
+}
+
+fn paper_code(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) -> String {
+    workspace.read_with(cx, |this, _| {
+        this.doc()
+            .and_then(|d| d.paper())
+            .map(|p| p.props.code.clone())
+            .unwrap_or_default()
+    })
+}
+
+#[gpui::test]
+fn a_click_where_the_empty_code_goes_types_it_there_and_clearing_it_brings_the_place_back(
+    cx: &mut TestAppContext,
+) {
+    let code = cardinal_paper::CoverKey::Code;
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Hello");
+    let place = ghost_point(cx, &workspace, code).unwrap();
+    cx.simulate_mouse_move(place, None, gpui::Modifiers::default());
+    assert_eq!(
+        workspace.read_with(cx, |this, _| this.paper.cover_hover),
+        Some(0),
+        "the pointer on the cover shows its empty places"
+    );
+    click(cx, place, 1, gpui::Modifiers::default());
+    assert_eq!(cover_editing(cx, &workspace), Some(code));
+    cx.simulate_input("ERP-014");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(paper_code(cx, &workspace), "ERP-014");
+    assert_eq!(ghost_point(cx, &workspace, code), None);
+
+    let filled = cover_point(cx, &workspace, code);
+    click(cx, filled, 1, gpui::Modifiers::default());
+    cx.simulate_keystrokes("backspace enter");
+    settle(cx);
+    assert_eq!(paper_code(cx, &workspace), "");
+    assert!(ghost_point(cx, &workspace, code).is_some());
+}
+
+#[gpui::test]
+fn the_keyboard_reaches_the_place_of_an_empty_code_and_enter_types_there(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "Hello");
+    let reached = (0..200).any(|_| {
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let [(_, code), _] = &workspace.read(cx).paper.cover_focus;
+            code.is_focused(window)
+        })
+    });
+    assert!(reached, "the place of the code is a tab stop");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    assert_eq!(
+        cover_editing(cx, &workspace),
+        Some(cardinal_paper::CoverKey::Code)
+    );
+}
+
 #[gpui::test]
 fn escape_closes_the_box_over_the_cover_and_keeps_the_text(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);

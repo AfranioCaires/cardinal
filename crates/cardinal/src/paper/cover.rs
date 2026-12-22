@@ -1,10 +1,15 @@
 //! The cover's texts changed right where the page draws them: a click on the title, the code, the version, the date
 //! or the figure opens a box over it, and a click on the status opens its choices there.
 
+use cardinal_core::palette::contrast_ratio;
 use cardinal_core::project::ModelId;
+use cardinal_core::Color;
 use cardinal_i18n::tr;
-use cardinal_paper::{CoverField, CoverKey};
-use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, SharedString, Styled, Window};
+use cardinal_paper::{CoverField, CoverGhost, CoverKey, GhostShape};
+use gpui::{
+    canvas, div, point, prelude::*, px, AnyElement, Context, Font, FontWeight, Hsla, MouseButton,
+    Rgba, SharedString, Styled, TextAlign, TextRun, Window,
+};
 use gpui_component::input::Escape;
 use gpui_component::menu::DropdownMenu as _;
 
@@ -22,12 +27,25 @@ const MIN_SIZE: f32 = 9.0;
 /// Line height of the typed text, as a fraction of its size: about what the looks set a wrapped title in.
 const LEADING: f32 = 1.2;
 
+/// The greys the place of an empty text is drawn in, the first that reads on the cover's ground being taken: the
+/// app's faintest text on light and on dark, and a darker one for a light grey ground.
+const GHOST_INKS: [Color; 3] = [
+    Color(0x76, 0x76, 0x76, 255),
+    Color(0x8A, 0x8A, 0x8A, 255),
+    Color(0x5C, 0x5C, 0x5C, 255),
+];
+/// The inks a place takes with the pointer on it, one for each kind of ground.
+const GHOST_INKS_OVER: [Color; 2] = [Color(0x0A, 0x0A, 0x0A, 255), Color(0xED, 0xED, 0xED, 255)];
+/// The least contrast a place is drawn with (WCAG AA for text).
+const GHOST_CONTRAST: f32 = 4.5;
+
 /// The cover text being typed over: which one, where the cover draws it, and in which paper.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CoverEdit {
     pub key: CoverKey,
-    /// The field's place among the layout's cover fields.
+    /// The field's place among the layout's cover fields, or among its ghosts for a text the cover leaves empty.
     pub at: usize,
+    pub empty: bool,
     doc: u64,
     paper: ModelId,
 }
@@ -56,6 +74,121 @@ fn label_of(key: CoverKey) -> SharedString {
     })
 }
 
+fn rgba(color: Color) -> Rgba {
+    let [r, g, b, a] = [color.0, color.1, color.2, color.3].map(|v| f32::from(v) / 255.0);
+    Rgba { r, g, b, a }
+}
+
+/// The grey a place is drawn in on `ground`, and its ink with the pointer on it.
+fn ghost_inks(ground: Color) -> (Rgba, Rgba) {
+    let [mut rest, ..] = GHOST_INKS;
+    for ink in GHOST_INKS {
+        if contrast_ratio(ink, ground) >= GHOST_CONTRAST {
+            rest = ink;
+            break;
+        }
+    }
+    let [dark, light] = GHOST_INKS_OVER;
+    let over = if contrast_ratio(dark, ground) >= contrast_ratio(light, ground) {
+        dark
+    } else {
+        light
+    };
+    (rgba(rest), rgba(over))
+}
+
+/// The box around `fields`, as left, top, width and height in points.
+fn around<'a>(fields: impl Iterator<Item = &'a CoverField>) -> Option<(f32, f32, f32, f32)> {
+    let (left, top, right, bottom) = fields
+        .map(|f| (f.x, f.y, f.x + f.w, f.y + f.h))
+        .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))?;
+    Some((left, top, right - left, bottom - top))
+}
+
+/// `ghost` drawn at `scale` inside a box whose corner is at `origin` in points, its text in the box's own color, on a
+/// screen of `density` device pixels per pixel.
+fn ghost_piece(ghost: &CoverGhost, origin: (f32, f32), scale: f32, density: f32) -> AnyElement {
+    let field = ghost.field;
+    let place = |element: gpui::Div| {
+        element
+            .absolute()
+            .left(px((field.x - origin.0) * scale))
+            .top(px((field.y - origin.1) * scale))
+            .w(px(field.w * scale))
+            .h(px(field.h * scale))
+    };
+    match &ghost.shape {
+        GhostShape::Frame {
+            color,
+            width,
+            radius,
+        } => {
+            // GPUI draws borders in whole device pixels, where the page's picture thins a finer line out by fading it.
+            let line = width * scale * density;
+            let whole = line.round().max(1.0);
+            place(div())
+                .border(px(whole / density))
+                .border_color(Rgba {
+                    a: (line / whole).min(1.0),
+                    ..rgba(*color)
+                })
+                .rounded(px(radius.min(field.h / 2.0) * scale))
+                .into_any_element()
+        }
+        GhostShape::Text {
+            text,
+            family,
+            weight,
+            tracking,
+            ..
+        } => {
+            let text = SharedString::from(text.clone());
+            let font = Font {
+                family: SharedString::from(family.clone()),
+                features: Default::default(),
+                fallbacks: None,
+                weight: FontWeight(f32::from(*weight)),
+                style: Default::default(),
+            };
+            let (size, tracking) = (px(field.size * scale), px(tracking * scale));
+            let paint = canvas(
+                |_, _, _| {},
+                move |bounds, _, window, cx| {
+                    let color = window.text_style().color;
+                    // Text with room between its letters is painted letter by letter, as GPUI has no such setting.
+                    let pieces: Vec<SharedString> = if tracking == px(0.0) {
+                        vec![text]
+                    } else {
+                        text.chars()
+                            .map(|letter| SharedString::from(letter.to_string()))
+                            .collect()
+                    };
+                    let mut x = bounds.origin.x;
+                    for piece in pieces {
+                        let run = TextRun {
+                            len: piece.len(),
+                            font: font.clone(),
+                            color,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        let line = window.text_system().shape_line(piece, size, &[run], None);
+                        let origin = point(x, bounds.bottom() - line.ascent);
+                        let height = line.ascent + line.descent;
+                        // A place that cannot be painted is still there to click.
+                        line.paint(origin, height, TextAlign::Left, None, window, cx)
+                            .ok();
+                        x += line.width + tracking;
+                    }
+                },
+            )
+            .size_full();
+            place(div()).child(paint).into_any_element()
+        }
+    }
+}
+
 impl Workspace {
     /// What cover text `key` shows now: the paper's own value, or what the cover prints in its place when it has none.
     fn cover_text(&self, key: CoverKey) -> String {
@@ -82,6 +215,16 @@ impl Workspace {
         }
     }
 
+    /// Shows the places of the empty texts on page `page` while the pointer is `over` it.
+    pub(super) fn paper_cover_hover(&mut self, page: usize, over: bool, cx: &mut Context<Self>) {
+        if over {
+            self.paper.cover_hover = Some(page);
+        } else if self.paper.cover_hover == Some(page) {
+            self.paper.cover_hover = None;
+        }
+        cx.notify();
+    }
+
     /// Opens the box over the cover's field `at`, holding what it shows, with the text selected.
     pub(crate) fn paper_cover_edit(
         &mut self,
@@ -89,13 +232,28 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(field) = self
-            .current_layout()
-            .and_then(|l| l.covers.get(at))
-            .copied()
-        else {
-            return;
-        };
+        let field = self.current_layout().and_then(|l| l.covers.get(at));
+        if let Some(field) = field.copied() {
+            self.open_cover_edit(field, at, false, window, cx);
+        }
+    }
+
+    /// Opens an empty box over the place the cover keeps for an empty text, the layout's ghost `at`.
+    fn paper_ghost_edit(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let ghost = self.current_layout().and_then(|l| l.ghosts.get(at));
+        if let Some(field) = ghost.map(|ghost| ghost.field) {
+            self.open_cover_edit(field, at, true, window, cx);
+        }
+    }
+
+    fn open_cover_edit(
+        &mut self,
+        field: CoverField,
+        at: usize,
+        empty: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.active_paper.clone() else {
             return;
@@ -106,6 +264,7 @@ impl Workspace {
         let edit = CoverEdit {
             key: field.key,
             at,
+            empty,
             doc: doc.id,
             paper,
         };
@@ -165,7 +324,8 @@ impl Workspace {
             .and_then(|d| d.paper())
             .map(|p| p.props.status)
             .unwrap_or_default();
-        let editing = self.paper.cover_edit.as_ref().map(|e| e.at);
+        let editing = self.paper.cover_edit.as_ref();
+        let editing = editing.filter(|e| !e.empty).map(|e| e.at);
         let right = layout.text_right(page).unwrap_or(page_w);
         layout
             .covers
@@ -210,8 +370,116 @@ impl Workspace {
             .collect()
     }
 
+    /// The places page `page` keeps for the texts the paper leaves empty, drawn in grey while the pointer is on the
+    /// page or the keyboard is on one of them, each taking its click over the whole of what is drawn for it.
+    pub(super) fn render_cover_ghosts(
+        &self,
+        page: usize,
+        page_w: f32,
+        scale: f32,
+        tokens: &Tokens,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let Some(layout) = self.current_layout() else {
+            return Vec::new();
+        };
+        let right = layout.text_right(page).unwrap_or(page_w);
+        let editing = self.paper.cover_edit.as_ref().filter(|e| e.empty);
+        let places = &self.paper.cover_focus;
+        let shown = self.paper.cover_hover == Some(page)
+            || places.iter().any(|(_, focus)| focus.is_focused(window));
+        let motion = ui::motion::tokens(cx);
+        let level = ui::motion::glide(
+            ("paper-ghosts", page),
+            0.0,
+            if shown { 1.0 } else { 0.0 },
+            motion.fast,
+            ui::motion::SOFT_ENTER,
+            window,
+            cx,
+        );
+        let density = window.scale_factor();
+        let mut drawn = Vec::new();
+        for &(key, ref focus) in places {
+            let pieces: Vec<(usize, &CoverGhost)> = layout
+                .ghosts
+                .iter()
+                .enumerate()
+                .filter(|(_, ghost)| ghost.field.key == key && ghost.field.page == page)
+                .collect();
+            let target = pieces.iter().find_map(|(at, ghost)| match ghost.shape {
+                GhostShape::Text {
+                    value: true,
+                    ground,
+                    ..
+                } => Some((*at, ground)),
+                _ => None,
+            });
+            let bounds = around(pieces.iter().map(|(_, ghost)| &ghost.field));
+            let Some(((target, ground), (x, y, w, h))) = target.zip(bounds) else {
+                continue;
+            };
+            let typing = editing.is_some_and(|e| e.at == target);
+            let (rest, over) = ghost_inks(ground);
+            let origin = (x - PAD / scale, y - PAD / scale);
+            let name = key.slug();
+            let place = div()
+                .id(SharedString::from(format!("paper-ghost-{name}-{page}")))
+                .absolute()
+                .left(px(origin.0 * scale))
+                .top(px(origin.1 * scale))
+                .w(px(w * scale + 2.0 * PAD))
+                .h(px(h * scale + 2.0 * PAD))
+                .opacity(if typing { 1.0 } else { level })
+                .text_color(rest)
+                .children(
+                    pieces
+                        .iter()
+                        .filter(|(at, _)| !(typing && *at == target))
+                        .map(|(_, ghost)| ghost_piece(ghost, origin, scale, density)),
+                );
+            if typing {
+                drawn.push(place.into_any_element());
+                if let Some((_, ghost)) = pieces.iter().find(|(at, _)| *at == target) {
+                    drawn.push(self.render_cover_editor(
+                        &ghost.field,
+                        (right, page_w),
+                        scale,
+                        tokens,
+                        cx,
+                    ));
+                }
+                continue;
+            }
+            let button = ui::card_button(
+                SharedString::from(format!("paper-ghost-button-{name}-{page}")),
+                tokens,
+                cx,
+            )
+            .absolute()
+            .inset_0()
+            .size_full()
+            .p_0()
+            .track_focus(focus)
+            .accessibility_label(label_of(key))
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.paper_ghost_edit(target, window, cx)),
+            );
+            drawn.push(
+                place
+                    .hover(|place| place.text_color(Hsla::from(over)))
+                    .hover_transition(ui::hover_fade())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(button)
+                    .into_any_element(),
+            );
+        }
+        drawn
+    }
+
     /// The box a cover text is typed in, over the text and in its size, reaching the right edge of the text column
-    /// (`right`, in points, on a page `page_w` wide) so it wraps where the page would, and kept on the page.
+    /// (`right`, in points, on a page `page_w` wide) so it wraps where the page would, and kept inside it.
     fn render_cover_editor(
         &self,
         field: &CoverField,
@@ -221,7 +489,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let w = (field.w.max(right - field.x) * scale + 2.0 * PAD).max(EDITOR_MIN_W);
-        let left = (field.x * scale - PAD).min(page_w * scale - w).max(0.0);
+        let edge = (right.max(field.x + field.w) * scale + PAD).min(page_w * scale);
+        let left = (field.x * scale - PAD).min(edge - w).max(0.0);
         let strong = matches!(field.key, CoverKey::Title | CoverKey::Highlight);
         let size = field.size.max(MIN_SIZE) * scale;
         div()

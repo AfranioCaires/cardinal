@@ -124,15 +124,15 @@ pub fn arrival(
     frame
 }
 
-/// The ease-out cubic a floating preview arrives on. The surfaces' enter curve is nearly done a sixth of the way in,
+/// The ease-out cubic a floating preview arrives on, and whatever only fades. The surfaces' enter curve is nearly done a sixth of the way in,
 /// which filmed at 30 ms a frame as one faint frame and then the whole preview: no visible arrival.
-const POPOVER_ENTER: Bezier = [0.215, 0.61, 0.355, 1.0];
+pub const SOFT_ENTER: Bezier = [0.215, 0.61, 0.355, 1.0];
 
 /// The frame at `now` of a floating preview's arrival or departure: an overlay's arrival on an ease-out cubic, a
 /// quick departure, and half a surface's travel, so the preview settles away from its anchor without flying in.
 pub fn popover_frame(presence: &Presence, now: Instant, motion: &Motion) -> Frame {
     let motion = Motion {
-        easing_enter: POPOVER_ENTER,
+        easing_enter: SOFT_ENTER,
         ..*motion
     };
     let mut frame = presence.sample(now, motion.normal, &motion);

@@ -68,7 +68,14 @@
       v(8pt)
       text(font: body-font, size: body-size + 1pt, style: "italic", doc-project)
       v(2pt)
-      text(font: mono-font, size: small-size, fill: muted, edit-join(((none, doc-kind), ("code", doc-code), ("date", doc-date)), "  ·  "))
+      text(font: mono-font, size: small-size, fill: muted, edit-join(((none, doc-kind), ("code", doc-code), ("date", doc-date)), "  ·  ") + if doc-code == "" {
+        // No width, so the line stays centred on what it prints.
+        box(width: 0pt, height: 0.7em, place(left + bottom, box(width: 200pt, {
+          set align(left)
+          ghost("code", "  ·  ", value: false)
+          ghost("code", doc-labels.code)
+        })))
+      })
     })
     v(10pt)
     line(length: 100%, stroke: hairline + ink)

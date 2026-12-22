@@ -39,9 +39,11 @@
 
 #let cover(dark) = page(fill: paper, header: none, footer: none, {
   let note(label, key, value) = {
-    text(font: mono-font, size: small-size, fill: faint, upper(label))
+    let empty = value == ""
+    set text(font: mono-font, size: small-size)
+    text(fill: faint, if empty { ghost(key, upper(label), value: false) } else { upper(label) })
     linebreak()
-    text(font: mono-font, size: small-size, fill: muted, edit(key, value))
+    text(fill: muted, slot(key, value, "+"))
     v(10pt)
   }
   place(dx: -(margins.left + 12mm), top + left, {
@@ -54,7 +56,7 @@
     note(doc-labels.version, "version", doc-version)
   })
   set text(font: mono-font, size: small-size, fill: muted)
-  grid(columns: (1fr, auto), doc-kind + " · " + doc-project, edit("code", doc-code))
+  grid(columns: (1fr, auto), doc-kind + " · " + doc-project, slot("code", doc-code, doc-labels.code))
   v(8pt)
   v(1fr)
   text(font: display-font, weight: "semibold", size: title-size, tracking: -0.02em, fill: ink, edit("title", doc-title))

@@ -118,6 +118,10 @@ pub struct PaperState {
     /// The box a cover text is typed in on the page, and which text it is.
     pub(crate) cover_input: Entity<TextareaState>,
     pub(crate) cover_edit: Option<cover::CoverEdit>,
+    /// The page the pointer is on, whose cover shows the places of its empty texts.
+    pub(crate) cover_hover: Option<usize>,
+    /// Keyboard focus of the places the cover keeps for an empty code and an empty version.
+    pub(crate) cover_focus: [(cardinal_paper::CoverKey, FocusHandle); 2],
     pub(crate) props_of: Option<(u64, ModelId, u64)>,
     /// The PDF being written or the reason the last one failed.
     /// The choice of a link's target, the card of a link that leads nowhere, and its search box.
@@ -236,6 +240,12 @@ impl PaperState {
             highlight_input,
             cover_input,
             cover_edit: None,
+            cover_hover: None,
+            cover_focus: [
+                cardinal_paper::CoverKey::Code,
+                cardinal_paper::CoverKey::Version,
+            ]
+            .map(|key| (key, cx.focus_handle())),
             props_of: None,
             link: None,
             broken: None,
@@ -922,6 +932,13 @@ impl Workspace {
                 }
             }
             sheet = sheet.children(self.render_cover_fields(index, page.w, scale, tokens, cx));
+            if layout.ghosts.iter().any(|ghost| ghost.field.page == index) {
+                sheet = sheet
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                        this.paper_cover_hover(index, *over, cx)
+                    }))
+                    .children(self.render_cover_ghosts(index, page.w, scale, tokens, window, cx));
+            }
             for mark in marks.iter().filter(|m| m.page == index) {
                 let caret = mark.w == 0.0;
                 let w = if caret { 1.5 } else { mark.w * scale };

@@ -13,7 +13,7 @@ use cardinal_core::paper::{BlockId, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Diagram;
-use cardinal_paper::{BlockMark, CoverField, Date, Markup, Pages, Session, TextMap};
+use cardinal_paper::{BlockMark, CoverField, CoverGhost, Date, Markup, Pages, Session, TextMap};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
 
 use super::cover_cache::CoverFile;
@@ -64,6 +64,8 @@ pub(crate) struct Layout {
     marks: Vec<BlockMark>,
     /// The cover texts that can be changed in place, and where they are drawn.
     pub covers: Vec<CoverField>,
+    /// What is drawn over the cover for the texts it leaves empty.
+    pub ghosts: Vec<CoverGhost>,
     /// The laid-out document, which pages are drawn from as they come near the view.
     source: Option<Arc<Pages>>,
     /// Where the paper's text lies on the pages.
@@ -184,6 +186,7 @@ struct Laid {
     source: Option<Arc<Pages>>,
     marks: Vec<BlockMark>,
     covers: Vec<CoverField>,
+    ghosts: Vec<CoverGhost>,
     text: TextMap,
     /// Right and bottom margins of the paper's aesthetic, in points.
     margins: (f32, f32),
@@ -271,6 +274,7 @@ pub(crate) struct CachedLayout {
     text: Arc<TextMap>,
     pub marks: Vec<BlockMark>,
     pub covers: Vec<CoverField>,
+    pub ghosts: Vec<CoverGhost>,
     pub margins: (f32, f32),
     pub error: Option<String>,
 }
@@ -292,6 +296,7 @@ impl CachedLayout {
             text,
             marks: laid.marks.clone(),
             covers: laid.covers.clone(),
+            ghosts: laid.ghosts.clone(),
             margins: laid.margins,
             error: laid.error.clone(),
         }
@@ -526,6 +531,7 @@ fn lay_out(
                 source: None,
                 marks: Vec::new(),
                 covers: Vec::new(),
+                ghosts: Vec::new(),
                 text: TextMap::default(),
                 margins,
                 error: Some(error.to_string()),
@@ -557,6 +563,7 @@ fn lay_out(
         pages: drawn,
         marks: pages.block_marks(),
         covers: pages.cover_fields(),
+        ghosts: pages.cover_ghosts(),
         text: pages.text_map(),
         source: Some(Arc::new(pages)),
         margins,
@@ -745,6 +752,7 @@ impl Workspace {
                     laid: Some(snapshot),
                     marks: laid.marks,
                     covers: laid.covers,
+                    ghosts: laid.ghosts,
                     source: laid.source,
                     text,
                     margins: laid.margins,
@@ -806,6 +814,7 @@ impl Workspace {
                 laid: cached.laid,
                 marks: cached.marks,
                 covers: cached.covers,
+                ghosts: cached.ghosts,
                 source: cached.source,
                 text: cached.text,
                 margins: cached.margins,
@@ -838,6 +847,7 @@ impl Workspace {
                     laid: cached.laid,
                     marks: cached.marks,
                     covers: cached.covers,
+                    ghosts: cached.ghosts,
                     source: cached.source,
                     text: cached.text,
                     margins: cached.margins,

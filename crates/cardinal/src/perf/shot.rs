@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 92] = [
+pub const NAMES: [&str; 94] = [
     "start",
     "onboarding",
     "crash",
@@ -246,6 +246,8 @@ pub const NAMES: [&str; 92] = [
     "notes",
     "film-notes",
     "film-buttons",
+    "doc-cover-empty",
+    "film-cover-empty",
 ];
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
@@ -625,6 +627,36 @@ fn write_printed_page(workspace: &Workspace, dark: bool) {
     }
 }
 
+/// The looks a cover is drawn in.
+const LOOKS: [&str; 8] = [
+    "academico",
+    "caderno-tecnico",
+    "corporativo",
+    "despojado",
+    "dither",
+    "especime",
+    "grade-suica",
+    "memorando",
+];
+
+/// Opens a document in look `slug` with `figure` on its cover and neither a code nor a version.
+fn open_unnumbered(
+    workspace: &mut Workspace,
+    slug: &str,
+    figure: &str,
+    cx: &mut Context<Workspace>,
+) {
+    new_paper(workspace, 0, cx);
+    workspace.set_paper_aesthetic(slug, cx);
+    workspace.paper_step("shot", |paper| {
+        paper.name = "Migração do faturamento para o PostgreSQL".into();
+        paper.props.code.clear();
+        paper.props.version.clear();
+        paper.props.highlight = figure.into();
+    });
+    cx.notify();
+}
+
 /// Makes bundled template `index` the template of the open document, as one undo step.
 fn switch_template(workspace: &mut Workspace, index: usize, cx: &mut Context<Workspace>) {
     let Some(slug) = paper_template(index) else {
@@ -675,7 +707,12 @@ fn caret_mid_line(workspace: &mut Workspace, window: &mut Window, cx: &mut Conte
 
 /// Presses Tab `times` as the platform delivers a key press, so the window reads the input as the keyboard's.
 fn tab(window: &mut Window, cx: &mut App, times: usize) {
-    let Ok(keystroke) = gpui::Keystroke::parse("tab") else {
+    strike(window, cx, "tab", times);
+}
+
+/// Presses and releases `key` as the platform delivers it, `times` in a row; a focused button answers the release.
+fn strike(window: &mut Window, cx: &mut App, key: &'static str, times: usize) {
+    let Ok(keystroke) = gpui::Keystroke::parse(key) else {
         return;
     };
     for _ in 0..times {
@@ -1914,6 +1951,58 @@ fn shots(name: &str) -> Vec<Shot> {
                     hover(window, cx, point(px(x), px(y)));
                 }
             }
+        })],
+        "doc-cover-empty" => {
+            let on_cover = |step: usize, window: &mut Window, cx: &mut App| {
+                if step == 60 {
+                    hover(window, cx, point(px(560.0), px(480.0)));
+                }
+            };
+            let mut shots: Vec<Shot> = LOOKS
+                .into_iter()
+                .map(|slug| {
+                    shot(format!("doc-cover-empty-{slug}"), move |ws, _, cx| {
+                        open_unnumbered(ws, slug, "4 TB", cx);
+                    })
+                    .then(on_cover)
+                })
+                .collect();
+            for (name, figure) in [("title", ""), ("long", "1.284.930 notas")] {
+                shots.push(shot(
+                    format!("doc-cover-empty-figure-{name}"),
+                    move |ws, _, cx| open_unnumbered(ws, "grade-suica", figure, cx),
+                ));
+            }
+            for slug in ["despojado", "academico"] {
+                shots.push(
+                    shot(
+                        format!("doc-cover-empty-typing-{slug}"),
+                        move |ws, _, cx| {
+                            open_unnumbered(ws, slug, "4 TB", cx);
+                        },
+                    )
+                    .at(60, |ws, window, cx| {
+                        let [(_, code), _] = &ws.paper.cover_focus;
+                        window.focus(code, cx);
+                    })
+                    .then(|step, window, cx| {
+                        if step == 70 {
+                            strike(window, cx, "enter", 1);
+                        }
+                    }),
+                );
+            }
+            shots
+        }
+        "film-cover-empty" => vec![shot("film-cover-empty", |ws, _, cx| {
+            open_unnumbered(ws, "despojado", "4 TB", cx);
+        })
+        .steps(120)
+        .then(|step, window, cx| match step {
+            0 => hover(window, cx, point(px(20.0), px(480.0))),
+            20 => hover(window, cx, point(px(560.0), px(480.0))),
+            70 => hover(window, cx, point(px(20.0), px(480.0))),
+            _ => {}
         })],
         "film-notes" => vec![shot("film-notes", |ws, _, cx| {
             open(ws, "Delivery", cx);
