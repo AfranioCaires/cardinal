@@ -1910,7 +1910,7 @@ fn shots(name: &str) -> Vec<Shot> {
                 (90.0, 21.0),
             ];
             if step % 25 == 0 {
-                if let Some(&(x, y)) = STOPS.get(step as usize / 25) {
+                if let Some(&(x, y)) = STOPS.get(step / 25) {
                     hover(window, cx, point(px(x), px(y)));
                 }
             }
