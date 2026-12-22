@@ -8,16 +8,14 @@ use super::*;
 ///
 /// Mimics ObjectInputStream: primitives come from block data (possibly split across blocks), objects from interleaved items.
 pub struct AnnotationReader<'s> {
-    stream: &'s Stream,
     items: &'s [Content],
     idx: usize,
     off: usize,
 }
 
 impl<'s> AnnotationReader<'s> {
-    pub(super) fn new(stream: &'s Stream, items: &'s [Content]) -> Self {
+    pub(super) fn new(items: &'s [Content]) -> Self {
         Self {
-            stream,
             items,
             idx: 0,
             off: 0,
@@ -59,9 +57,6 @@ impl<'s> AnnotationReader<'s> {
     pub fn read_f64(&mut self) -> Option<f64> {
         self.read_i64().map(|v| f64::from_bits(v as u64))
     }
-    pub fn read_bool(&mut self) -> Option<bool> {
-        self.read_bytes(1).map(|b| b[0] != 0)
-    }
 
     /// Reads the next object slot. Fails if unread block bytes remain, because those belong to a primitive read.
     pub fn read_value(&mut self) -> Option<Value> {
@@ -79,13 +74,5 @@ impl<'s> AnnotationReader<'s> {
             }
             Content::Block(_) => None,
         }
-    }
-
-    /// Reads the next item as an object reference and resolves it.
-    pub fn read_obj(&mut self) -> Option<Obj<'s>> {
-        let stream = self.stream;
-        self.read_value()
-            .and_then(|v| v.as_handle())
-            .map(|h| stream.obj(h))
     }
 }

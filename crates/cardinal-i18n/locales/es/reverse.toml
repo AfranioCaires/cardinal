@@ -1,8 +1,5 @@
 imported_model = "Modelo importado"
 
-[dialect]
-generic = "SQL genérico"
-
 [error]
 syntax = "Línea {line}: {message}"
 syntax_in = "{file}, línea {line}: {message}"
@@ -14,7 +11,6 @@ query = "Error al leer la estructura de la base de datos: {detail}"
 
 [live]
 native_only = "La conexión directa a la base de datos solo está disponible en la app instalada. En la versión web, importa el script SQL de la base de datos."
-sqlserver_unavailable = "La conexión directa a SQL Server aún no está disponible. Genera el script de la base de datos en SQL Server Management Studio (Generate Scripts) e impórtalo como SQL con el dialecto SQL Server."
 
 [ddl]
 unrecognized = "Línea {line}: sentencia \"{keyword}\" no reconocida ({msg}); se ignoró."

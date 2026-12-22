@@ -163,12 +163,6 @@ fn plain_identifier(name: &str, ascii: bool) -> bool {
         && chars.all(|c| letter(c) || digit(c) || c == '_')
 }
 
-/// Whether `word` (compared ignoring case) is reserved in every supported dialect, which makes it a poor name
-/// for anything that may become a table or column.
-pub fn reserved_everywhere(word: &str) -> bool {
-    COMMON.contains(&word.to_ascii_uppercase().as_str())
-}
-
 /// Whether `word` (compared ignoring case) is reserved in every supported dialect or is one of the type names, date
 /// parts and keywords several dialects reserve, which makes it a poor name for a table or column even where it works.
 ///

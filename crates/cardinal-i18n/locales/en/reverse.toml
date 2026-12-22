@@ -1,8 +1,5 @@
 imported_model = "Imported model"
 
-[dialect]
-generic = "Generic SQL"
-
 [error]
 syntax = "Line {line}: {message}"
 syntax_in = "{file}, line {line}: {message}"
@@ -14,7 +11,6 @@ query = "Error reading the database structure: {detail}"
 
 [live]
 native_only = "Direct database connection is only available in the installed app. In the web version, import the database's SQL script."
-sqlserver_unavailable = "Direct connection to SQL Server is not available yet. Generate the database script in SQL Server Management Studio (Generate Scripts) and import it as SQL using the SQL Server dialect."
 
 [ddl]
 unrecognized = "Line {line}: statement \"{keyword}\" not recognized ({msg}); ignored."

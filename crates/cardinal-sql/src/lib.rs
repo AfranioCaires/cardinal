@@ -17,7 +17,7 @@
 //! type that each [`Dialect`] spells its own way; [`fk_types_match`] is the type rule
 //! foreign keys follow. [`Dialect::Generic`] is the exception: it prints types and names
 //! exactly as typed, with no quoting or type mapping. The crate also owns the identifier
-//! rules ([`Dialect::is_reserved`], [`reserved_everywhere`], [`is_portable`]) and the
+//! rules ([`Dialect::is_reserved`], [`reserved_widely`], [`is_portable`]) and the
 //! names PostgreSQL gives unnamed keys ([`postgres_key_name`]), which the validation
 //! rules and the importers share.
 //!
@@ -36,7 +36,7 @@ mod migrate;
 mod render;
 mod types;
 
-pub use dialect::{is_portable, postgres_key_name, reserved_everywhere, reserved_widely, Dialect};
+pub use dialect::{is_portable, postgres_key_name, reserved_widely, Dialect};
 pub use generate::generate;
 pub use migrate::{diff, migration_script, Change, TablePair};
 

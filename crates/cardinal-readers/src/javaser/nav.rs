@@ -140,7 +140,7 @@ impl<'s> Obj<'s> {
         self.class_data()
             .iter()
             .find(|cd| cd.class_name == class || cd.class_name.rsplit('.').next() == Some(class))
-            .map(|cd| AnnotationReader::new(self.stream, &cd.annotation))
+            .map(|cd| AnnotationReader::new(&cd.annotation))
     }
 
     /// Elements of an array, `ArrayList`, `LinkedList`, `ArrayDeque`, `Vector`, `HashSet` or `LinkedHashSet`. Returns an empty list for any other class or an unreadable payload.

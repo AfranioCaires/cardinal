@@ -74,14 +74,6 @@ associative_relation = "Relazione"
 self_relationship = "Autorelazione"
 field = "campo"
 
-[sql]
-no_fields = "La tabella \"{table}\" non ha campi."
-no_type = "Il campo \"{table}.{field}\" non ha un tipo di dato."
-no_pk = "La tabella \"{table}\" non ha una chiave primaria."
-fk_no_source = "La chiave esterna in \"{table}\" non ha una tabella di origine."
-fk_count_mismatch = "La chiave esterna da \"{table}\" a \"{referenced}\" ha un numero di campi diverso."
-fk_type_mismatch = "\"{table}.{field}\" ({field_type}) e \"{referenced}.{referenced_field}\" ({referenced_type}) hanno tipi diversi."
-
 [uml_relation]
 association = "Associazione"
 directed_association = "Associazione diretta"

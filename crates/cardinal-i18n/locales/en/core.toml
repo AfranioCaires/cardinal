@@ -74,14 +74,6 @@ associative_relation = "Relation"
 self_relationship = "Self-relationship"
 field = "field"
 
-[sql]
-no_fields = "Table \"{table}\" has no fields."
-no_type = "Field \"{table}.{field}\" has no data type."
-no_pk = "Table \"{table}\" has no primary key."
-fk_no_source = "Foreign key in \"{table}\" has no source table."
-fk_count_mismatch = "The foreign key from \"{table}\" to \"{referenced}\" has different numbers of fields."
-fk_type_mismatch = "\"{table}.{field}\" ({field_type}) and \"{referenced}.{referenced_field}\" ({referenced_type}) have different types."
-
 [uml_relation]
 association = "Association"
 directed_association = "Directed association"

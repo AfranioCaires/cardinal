@@ -434,8 +434,6 @@ pub mod optical {
 pub const BORDER: f32 = 1.0;
 /// Width of the focus outline, drawn in the accent.
 pub const FOCUS_RING: f32 = 2.0;
-/// Gap between a focused control and its outline.
-pub const FOCUS_OFFSET: f32 = 2.0;
 
 /// How far a surface sits above the one under it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
