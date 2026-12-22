@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
@@ -15,6 +16,7 @@ use cardinal_core::Diagram;
 use cardinal_paper::{BlockMark, CoverField, Date, Markup, Pages, Session, TextMap};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
 
+use super::cover_cache::CoverFile;
 use crate::render::picture::free_textures;
 use crate::workspace::Workspace;
 
@@ -1143,8 +1145,8 @@ impl Workspace {
         self.paper.covers._aesthetics_task = Some(task);
     }
 
-    /// Draws the first page of every bundled template in the content language once, one after the other in the
-    /// background, so each card of the start screen shows its document.
+    /// Shows the first page of every bundled template in the content language on the cards of the start screen: the
+    /// ones kept by an earlier run at once, then the others, drawn one after the other in the background and kept.
     // Each template's layout is forgotten once its page is drawn: keeping them all held 131 MB (see `paper_cover`).
     // The pages themselves take about 0.5 MB each at the cover scale.
     pub(crate) fn paper_thumbs(&mut self, cx: &mut Context<Self>) {
@@ -1157,34 +1159,33 @@ impl Workspace {
         self.paper.covers.thumbs_language = Some(language.clone());
         let old = self.paper.covers.thumbs.drain().map(|(_, image)| image);
         free_textures(old, cx);
-        let jobs: Vec<(String, Markup)> = cardinal_paper::builtin_templates(&language)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|template| template.slug != super::BLANK_TEMPLATE)
-            .filter_map(|template| {
-                let project = cardinal_core::project::Project::new(template.name.clone());
-                let paper = template.paper(ModelId("m1".into()), template.name.clone());
-                Some((
-                    template.slug,
-                    super::markup_on_screen(&paper, &project, dark)?,
-                ))
-            })
-            .collect();
+        let dir = crate::store::cache_dir().map(|dir| dir.join("covers"));
         let task = cx.spawn(async move |this, cx| {
             let today = super::today();
-            for (slug, markup) in jobs {
+            let (kept, missing) = cx
+                .background_executor()
+                .spawn({
+                    let language = language.clone();
+                    async move { kept_thumbs(&language, dark, dir.as_deref()) }
+                })
+                .await;
+            let Some(entity) = this.upgrade() else { return };
+            entity.update(cx, |this, cx| {
+                let kept = kept
+                    .into_iter()
+                    .map(|(slug, image)| ((language.clone(), slug), image));
+                this.paper.covers.thumbs.extend(kept);
+                cx.notify();
+            });
+            drop(entity);
+            for thumb in missing {
+                let key = (language.clone(), thumb.slug.clone());
                 let drawn = cx
                     .background_executor()
-                    .spawn(async move {
-                        let pages = cardinal_paper::compile(&markup, today).ok();
-                        let image = pages.and_then(|pages| rasterize(&pages.svg(0)?, COVER_SCALE));
-                        cardinal_paper::forget_layouts();
-                        image
-                    })
+                    .spawn(async move { thumb.draw(today) })
                     .await;
                 let Some(image) = drawn else { continue };
                 let Some(entity) = this.upgrade() else { return };
-                let key = (language.clone(), slug);
                 entity.update(cx, |this, cx| {
                     this.paper.covers.thumbs.insert(key, image);
                     cx.notify();
@@ -1248,6 +1249,55 @@ impl Workspace {
         });
         self.paper.covers._task = Some(task);
     }
+}
+
+/// A template card's picture still to be drawn, and where to keep it.
+struct MissingThumb {
+    slug: String,
+    markup: Markup,
+    file: Option<CoverFile>,
+}
+
+impl MissingThumb {
+    fn draw(self, today: Date) -> Option<Arc<RenderImage>> {
+        let pages = cardinal_paper::compile(&self.markup, today).ok();
+        let image = pages.and_then(|pages| rasterize(&pages.svg(0)?, COVER_SCALE));
+        cardinal_paper::forget_layouts();
+        let image = image?;
+        if let Some(file) = &self.file {
+            file.write(&image);
+        }
+        Some(image)
+    }
+}
+
+/// The pictures of the bundled templates in `language` kept in `dir`, by slug, and the ones that are not there.
+fn kept_thumbs(
+    language: &str,
+    dark: bool,
+    dir: Option<&Path>,
+) -> (Vec<(String, Arc<RenderImage>)>, Vec<MissingThumb>) {
+    let mut kept = Vec::new();
+    let mut missing = Vec::new();
+    let templates = cardinal_paper::builtin_templates(language)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|template| template.slug != super::BLANK_TEMPLATE);
+    for template in templates {
+        let project = Project::new(template.name.clone());
+        let paper = template.paper(ModelId("m1".into()), template.name.clone());
+        let Some(markup) = super::markup_on_screen(&paper, &project, dark) else {
+            continue;
+        };
+        let slug = template.slug;
+        let file =
+            dir.map(|dir| CoverFile::new(dir, (language, &slug), dark, &markup, COVER_SCALE));
+        match file.as_ref().and_then(CoverFile::read) {
+            Some(image) => kept.push((slug, image)),
+            None => missing.push(MissingThumb { slug, markup, file }),
+        }
+    }
+    (kept, missing)
 }
 
 /// The cover of template `paper` laid out from `markup`, with what its large preview shows beside it.

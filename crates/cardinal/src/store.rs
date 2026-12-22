@@ -58,6 +58,23 @@ mod imp {
         path
     }
 
+    /// The folder of files that can be made again, such as the template covers. It is under the data directory when
+    /// that is not the user's own, so a portable copy or a test leaves nothing outside it.
+    pub fn cache_dir() -> Option<PathBuf> {
+        #[cfg(test)]
+        if in_test_dir() {
+            return Some(data_dir().join("cache"));
+        }
+        #[cfg(feature = "perf")]
+        if std::env::var_os("CARDINAL_DATA_DIR").is_some() {
+            return Some(data_dir().join("cache"));
+        }
+        if portable_dir().is_some() {
+            return Some(data_dir().join("cache"));
+        }
+        Some(dirs::cache_dir()?.join("Cardinal"))
+    }
+
     fn path(name: &str) -> PathBuf {
         let path = data_dir().join(name);
         if let Some(dir) = path.parent() {
@@ -113,6 +130,11 @@ mod imp {
 
     fn storage() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok()?
+    }
+
+    /// The web has no folder for files that can be made again.
+    pub fn cache_dir() -> Option<std::path::PathBuf> {
+        None
     }
 
     /// Returns the stored text, or `None` if the key is missing or unreadable.

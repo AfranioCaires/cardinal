@@ -408,7 +408,21 @@ pub(crate) fn gpui_image(img: image::RgbaImage) -> Arc<RenderImage> {
     Arc::new(RenderImage::new(vec![image::Frame::new(bgra(img))]))
 }
 
-/// `img` swapped to the BGRA order GPUI uploads.
+/// The first frame of GPUI image `image` as PNG bytes.
+pub(crate) fn png_of(image: &RenderImage) -> Option<Vec<u8>> {
+    let size = image.size(0);
+    let (w, h) = (
+        u32::try_from(size.width.0).ok()?,
+        u32::try_from(size.height.0).ok()?,
+    );
+    let rgba = bgra(RgbaImage::from_raw(w, h, image.as_bytes(0)?.to_vec())?);
+    let mut png = Vec::new();
+    rgba.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .ok()?;
+    Some(png)
+}
+
+/// `img` with red and blue swapped: from RGBA to the BGRA order GPUI uploads, or back.
 fn bgra(mut img: image::RgbaImage) -> image::RgbaImage {
     for px in img.pixels_mut() {
         px.0.swap(0, 2);

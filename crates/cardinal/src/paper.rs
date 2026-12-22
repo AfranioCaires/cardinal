@@ -14,6 +14,7 @@ mod autoscroll;
 mod clipboard;
 mod comments;
 mod cover;
+mod cover_cache;
 mod editor;
 mod insert;
 pub(crate) mod layout;
