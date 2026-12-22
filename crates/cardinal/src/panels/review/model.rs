@@ -111,15 +111,5 @@ pub(super) fn laid_out(source: &Diagram, opts: &Options) -> convert::Conversion 
 
 /// Zoom and offset that center `diagram` inside `bounds` with a 28 px margin, with the zoom clamped to 0.08..=1.1.
 pub(crate) fn fit_view(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) -> View {
-    let rect = scene::bounds(diagram);
-    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let pad = 28.0;
-    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
-        .min((h - pad * 2.0) / rect.h.max(1.0))
-        .clamp(0.08, 1.1);
-    View {
-        ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
-        oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
-        zoom,
-    }
+    View::fit(scene::bounds(diagram), bounds, 28.0, 0.08..=1.1)
 }

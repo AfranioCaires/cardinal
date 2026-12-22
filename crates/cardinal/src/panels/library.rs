@@ -1,7 +1,7 @@
 use crate::theme::tokens::{inset, space};
 use std::rc::Rc;
 
-use cardinal_core::{layout, Diagram, ElementKind};
+use cardinal_core::{layout, ElementKind};
 use cardinal_i18n::tr;
 use gpui::{
     canvas, div, list, prelude::*, px, AnyElement, Context, Entity, IntoElement, ParentElement,
@@ -27,21 +27,6 @@ pub struct LibraryRename {
     pub index: usize,
     pub input: Entity<InputState>,
     _sub: Subscription,
-}
-
-/// Scales diagram `diagram` to fit `bounds`, never past its real size.
-fn fit(diagram: &Diagram, bounds: gpui::Bounds<gpui::Pixels>) -> View {
-    let rect = scene::bounds(diagram);
-    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let pad = 5.0;
-    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
-        .min((h - pad * 2.0) / rect.h.max(1.0))
-        .min(1.0);
-    View {
-        ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
-        oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
-        zoom,
-    }
 }
 
 impl Workspace {
@@ -413,7 +398,8 @@ impl Workspace {
                         canvas(
                             |_, _, _| {},
                             move |bounds, _, window, cx| {
-                                let view = fit(&diagram, bounds);
+                                let rect = scene::bounds(&diagram);
+                                let view = View::fit(rect, bounds, 5.0, f32::MIN..=1.0);
                                 window.with_content_mask(
                                     Some(gpui::ContentMask { bounds }),
                                     |window| paint::paint(&prims, &view, window, cx),

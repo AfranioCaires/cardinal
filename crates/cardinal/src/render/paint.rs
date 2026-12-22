@@ -7,6 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use cardinal_core::{Point, Rect};
@@ -28,6 +29,25 @@ pub struct View {
 }
 
 impl View {
+    /// The view that centers diagram area `rect` in `bounds` with `margin` pixels around it, zoomed to fit within
+    /// `zoom_range`.
+    pub fn fit(
+        rect: Rect,
+        bounds: Bounds<Pixels>,
+        margin: f32,
+        zoom_range: RangeInclusive<f32>,
+    ) -> View {
+        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let zoom = ((w - margin * 2.0) / rect.w.max(1.0))
+            .min((h - margin * 2.0) / rect.h.max(1.0))
+            .clamp(*zoom_range.start(), *zoom_range.end());
+        View {
+            ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
+            oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
+            zoom,
+        }
+    }
+
     /// Converts a diagram point to window pixels.
     pub fn to_screen(self, at: Point) -> gpui::Point<Pixels> {
         point(

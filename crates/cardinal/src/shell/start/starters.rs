@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use cardinal_core::{Diagram, Rect};
-use gpui::{canvas, div, prelude::*, AnyElement, Bounds, Pixels};
+use gpui::{canvas, div, prelude::*, AnyElement};
 
 use crate::render::paint::{self, View};
 use crate::render::scene::{self, mono, Paint};
@@ -47,20 +47,6 @@ fn built() -> Rc<Vec<(Template, Diagram)>> {
         *ref_mut = Some((lang, all.clone()));
         all
     })
-}
-
-/// Scales and centers drawing area `rect` inside `bounds`, never past its real size.
-fn fit(rect: Rect, bounds: Bounds<Pixels>) -> View {
-    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-    let pad = 10.0;
-    let zoom = ((w - pad * 2.0) / rect.w.max(1.0))
-        .min((h - pad * 2.0) / rect.h.max(1.0))
-        .min(1.0);
-    View {
-        ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
-        oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
-        zoom,
-    }
 }
 
 /// The cover of template `template`: its diagram drawn small in the three tones of theme `tokens`, whatever its own
@@ -130,7 +116,7 @@ fn show(drawn: Rc<Drawn>) -> AnyElement {
             if !window.content_mask().bounds.intersects(&bounds) {
                 return;
             }
-            let view = fit(drawn.rect, bounds);
+            let view = View::fit(drawn.rect, bounds, 10.0, f32::MIN..=1.0);
             window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
                 paint::paint_with(&drawn.prims, &view, Some(&drawn.paths), window, cx)
             });
