@@ -3,7 +3,7 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::layout::{self};
+use cardinal_core::layout::{self, guides};
 use cardinal_core::{Point, Rect};
 use gpui::{Context, MouseMoveEvent, MouseUpEvent, Window};
 

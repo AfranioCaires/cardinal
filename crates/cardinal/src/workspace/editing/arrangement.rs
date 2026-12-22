@@ -43,8 +43,8 @@ impl Workspace {
     }
 
     /// Aligns or distributes the selected shapes as `how` says; reports how many shapes are needed when too few are selected.
-    pub fn arrange(&mut self, how: crate::canvas::guides::Arrange, cx: &mut Context<Self>) {
-        use crate::canvas::guides;
+    pub fn arrange(&mut self, how: cardinal_core::layout::guides::Arrange, cx: &mut Context<Self>) {
+        use cardinal_core::layout::guides;
         let Some(doc) = self.doc_mut() else { return };
         let shapes: Vec<(cardinal_core::ElementId, cardinal_core::Rect)> = doc
             .diagram

@@ -155,7 +155,7 @@ pub enum Cmd {
     NewView,
     View(Option<String>),
     RemoveView,
-    Arrange(crate::canvas::guides::Arrange),
+    Arrange(cardinal_core::layout::guides::Arrange),
     ZoomIn,
     ZoomOut,
     /// Back to 100%.

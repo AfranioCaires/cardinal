@@ -9,6 +9,8 @@
 //! through shared state, so the renderer and the exporters can call it freely.
 
 mod geometry;
+/// Snapping, alignment guides and the align and distribute commands.
+pub mod guides;
 mod hit;
 mod hit_index;
 /// Orthogonal routes, rounded and curved bends, and hops where lines cross.

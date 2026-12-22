@@ -136,7 +136,7 @@ impl Workspace {
             add!(tr!("palette.organize"), Cmd::Organize);
             add!(tr!("palette.tidy"), Cmd::Tidy);
             let picked = doc.map_or(0, |d| d.selection.len());
-            for arrange in crate::canvas::guides::Arrange::ALL
+            for arrange in cardinal_core::layout::guides::Arrange::ALL
                 .into_iter()
                 .filter(|a| picked >= a.needs())
             {

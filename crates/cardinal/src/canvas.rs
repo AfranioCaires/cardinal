@@ -4,8 +4,8 @@
 //! [`crate::render::scene::build`] and the selection outlines over them, which cached views (`layer`) paint through
 //! [`crate::render::paint`], and layers resize handles, link ports, the rubber band and snap guides on top as a
 //! third list of primitives in the same diagram coordinates (`overlay` builds the lists and
-//! picks the cursor). The sub-modules split the rest: `input` turns pointer and keyboard events into edits, `guides` computes snapping and
-//! alignment, `pins` draws the comment markers, `minimap` the overview, and `geometry` and
+//! picks the cursor). The sub-modules split the rest: `input` turns pointer and keyboard events into edits (snapping and alignment
+//! come from [`cardinal_core::layout::guides`]), `pins` draws the comment markers, `minimap` the overview, and `geometry` and
 //! `grid` hold the pure helpers for handles, ports and the background pattern.
 //!
 //! The scene is cached per document revision, so any code that changes a diagram without going through
@@ -24,7 +24,6 @@ mod empty;
 mod find;
 /// The quick formatting bar floating over the selection.
 pub(crate) mod format_bar;
-pub mod guides;
 pub mod input;
 pub(crate) mod insert;
 pub(crate) mod layer;

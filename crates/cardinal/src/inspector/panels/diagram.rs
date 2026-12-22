@@ -14,14 +14,14 @@ use crate::ui::{self, Kind};
 use crate::workspace::Workspace;
 
 impl Workspace {
-    /// Align and distribute buttons for `picked` selected shapes. Distribution is disabled below three shapes (see [`crate::canvas::guides::Arrange::needs`]).
+    /// Align and distribute buttons for `picked` selected shapes. Distribution is disabled below three shapes (see [`cardinal_core::layout::guides::Arrange::needs`]).
     pub(super) fn arrange_buttons(
         &self,
         tokens: &Tokens,
         picked: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        use crate::canvas::guides::Arrange;
+        use cardinal_core::layout::guides::Arrange;
         let groups: [(&str, [(Arrange, &str); 3]); 2] = [
             (
                 tr!("inspector.align"),

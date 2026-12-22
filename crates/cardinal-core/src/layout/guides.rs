@@ -8,8 +8,10 @@
 
 use std::collections::HashSet;
 
-use cardinal_core::{layout, Diagram, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
+
+use crate::layout;
+use crate::{Diagram, ElementId, ElementKind, Point, Rect};
 
 /// Result of a snap computation.
 #[derive(Debug, Default, PartialEq)]
