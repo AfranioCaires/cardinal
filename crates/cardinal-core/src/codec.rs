@@ -37,6 +37,18 @@ pub fn escape_html(text: &str) -> String {
     out
 }
 
+/// `text` safe in XML or HTML text and in double-quoted attributes: [`xml_entity`] alone, `'` left as it is.
+pub fn escape_xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match xml_entity(character) {
+            Some(entity) => out.push_str(entity),
+            None => out.push(character),
+        }
+    }
+    out
+}
+
 /// The CRC-32 of PNG chunks and ZIP entries (ISO 3309, reflected, polynomial `0xEDB88320`), computed bit by bit:
 /// what Cardinal checksums is a few kilobytes.
 pub fn crc32(bytes: &[u8]) -> u32 {
@@ -139,6 +151,14 @@ mod tests {
         assert_eq!(
             escape_html("a<b & \"c\" 'd'"),
             "a&lt;b &amp; &quot;c&quot; &#39;d&#39;"
+        );
+    }
+
+    #[test]
+    fn xml_escaping_leaves_the_apostrophe() {
+        assert_eq!(
+            escape_xml("a<b & \"c\" 'd'"),
+            "a&lt;b &amp; &quot;c&quot; 'd'"
         );
     }
 

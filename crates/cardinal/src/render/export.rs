@@ -8,6 +8,7 @@
 use cardinal_i18n::tr;
 use std::fmt::Write as _;
 
+use cardinal_core::codec::escape_xml;
 use cardinal_core::{layout, Diagram, ElementId, Rect};
 use gpui::Rgba;
 
@@ -22,13 +23,6 @@ pub(crate) fn col(color: Rgba) -> String {
         (color.g * 255.0).round() as u8,
         (color.b * 255.0).round() as u8
     )
-}
-
-fn esc(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 fn fill_attr(fill: &Option<Rgba>) -> String {
@@ -338,7 +332,7 @@ fn svg_framed(
                             } else {
                                 (UI_FONT, "Arial, sans-serif")
                             };
-                            format!(" font-family=\"{}, {fallback}\"", esc(name))
+                            format!(" font-family=\"{}, {fallback}\"", escape_xml(name))
                         } else {
                             String::new()
                         };
@@ -347,14 +341,14 @@ fn svg_framed(
                             own(piece.bold, tp.bold, &weight),
                             own(piece.italic, tp.italic, &slant),
                             col(piece.color),
-                            esc(piece.text)
+                            escape_xml(piece.text)
                         )
                     })
                     .collect();
                 writeln!(
                     svg,
                     "<text x=\"{x}\" y=\"{y}\" font-family=\"{}, Arial, sans-serif\" font-size=\"{}\" text-anchor=\"{anchor}\"{}{} fill=\"{}\" xml:space=\"preserve\">{body}</text>",
-                    esc(&fam),
+                    escape_xml(&fam),
                     tp.size,
                     own(tp.bold, false, &weight),
                     own(tp.italic, false, &slant),

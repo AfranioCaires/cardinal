@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 use std::ops::Range;
 
+use crate::codec::escape_xml;
 use crate::geom::Color;
 use crate::model::{RichText, Span};
 
@@ -80,7 +81,7 @@ pub fn to_html(list: &impl BlockList, selection: &Selection) -> String {
             out.push_str("<td>");
             match rich {
                 Some(rich) => inline(&mut out, rich, range),
-                None => out.push_str(&escape(text.get(range).unwrap_or_default())),
+                None => out.push_str(&escape_xml(text.get(range).unwrap_or_default())),
             }
             out.push_str("</td>");
             continue;
@@ -109,7 +110,7 @@ pub fn to_html(list: &impl BlockList, selection: &Selection) -> String {
             }
             BlockKind::Code { text, .. } => {
                 out.push_str("<pre><code>");
-                out.push_str(&escape(text.get(range).unwrap_or_default()));
+                out.push_str(&escape_xml(text.get(range).unwrap_or_default()));
                 out.push_str("</code></pre>");
             }
             _ => {}
@@ -167,7 +168,7 @@ fn inline(out: &mut String, rich: &RichText, range: Range<usize>) {
             if !(link.label.start <= *from && *to <= link.label.end) {
                 if *from == link.full.start {
                     out.push_str("<a href=\"");
-                    out.push_str(&escape(&link.target));
+                    out.push_str(&escape_xml(&link.target));
                     out.push_str("\">");
                 }
                 if *to == link.full.end {
@@ -181,7 +182,7 @@ fn inline(out: &mut String, rich: &RichText, range: Range<usize>) {
             .iter()
             .rev()
             .find(|s| s.start <= *from && *to <= s.end);
-        out.push_str(&styled(&escape(piece), span));
+        out.push_str(&styled(&escape_xml(piece), span));
     }
 }
 
@@ -220,20 +221,6 @@ fn styled(html: &str, span: Option<&Span>) -> String {
 
 fn hex(color: Color) -> String {
     format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2)
-}
-
-fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 /// A Markdown inline link written in a paper's text, `[label](target)`, as byte ranges.

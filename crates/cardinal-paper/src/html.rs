@@ -1,6 +1,7 @@
 //! A paper as one self-contained HTML page: the aesthetic's tokens as inline CSS, diagrams as inline SVG, headings
 //! with ids and the paper's links as anchors. A link to another document is only its text, as in the PDF.
 
+use cardinal_core::codec::escape_html;
 use cardinal_core::model::{RichText, Span};
 use cardinal_core::paper::{Align, Block, BlockKind, Cover, Paper};
 use cardinal_core::presentation::DiagramCrop;
@@ -53,7 +54,7 @@ pub fn to_html(
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <title>{}</title>\n<style>\n{}</style>\n</head>\n\
          <body><main class=\"paper{}\">\n{body}</main></body>\n</html>\n",
-        escape(&paper.name),
+        escape_html(&paper.name),
         css(aesthetic),
         if dark { " dark" } else { "" }
     )
@@ -72,11 +73,11 @@ impl Writer<'_> {
         let tags = cover_tags(self.paper, self.labels);
         let tags: String = tags
             .iter()
-            .map(|tag| format!("<span>{}</span>", escape(tag)))
+            .map(|tag| format!("<span>{}</span>", escape_html(tag)))
             .collect();
         format!(
             "<header class=\"cover\"><p class=\"tags\">{tags}</p><p class=\"title\">{}</p></header>\n",
-            escape(&self.paper.name)
+            escape_html(&self.paper.name)
         )
     }
 
@@ -95,8 +96,8 @@ impl Writer<'_> {
             BlockKind::Toc => self.toc(),
             BlockKind::Image { picture, caption } => format!(
                 "<figure><img src=\"{}\" alt=\"{}\">{}</figure>",
-                escape(picture.url()),
-                escape(caption),
+                escape_html(picture.url()),
+                escape_html(caption),
                 figcaption(caption)
             ),
             BlockKind::Diagram { model, width, crop } => self.diagram(block, model, *width, crop),
@@ -120,7 +121,7 @@ impl Writer<'_> {
         let id = self
             .index
             .slug_of(block.id)
-            .map(|slug| format!(" id=\"{}\"", escape(slug)))
+            .map(|slug| format!(" id=\"{}\"", escape_html(slug)))
             .unwrap_or_default();
         format!("<h{level}{id}>{}</h{level}>", self.inline(text))
     }
@@ -137,13 +138,13 @@ impl Writer<'_> {
             items.push_str(&format!(
                 "<li class=\"toc-{}\"><a href=\"#{}\">{}</a></li>",
                 (*level).clamp(1, 6),
-                escape(slug),
-                escape(links::plain_text(&text.text).trim())
+                escape_html(slug),
+                escape_html(links::plain_text(&text.text).trim())
             ));
         }
         format!(
             "<nav class=\"toc\"><p class=\"toc-title\">{}</p><ul>{items}</ul></nav>",
-            escape(&self.labels.contents)
+            escape_html(&self.labels.contents)
         )
     }
 
@@ -204,7 +205,7 @@ impl Writer<'_> {
         let caption = format!("{} {number} — {name}", self.labels.diagram);
         format!(
             "<figure id=\"{id}\">{drawing}<figcaption>{}</figcaption></figure>",
-            escape(&caption)
+            escape_html(&caption)
         )
     }
 
@@ -214,13 +215,15 @@ impl Writer<'_> {
             .iter()
             .map(|part| match part {
                 live::Part::Placeholder(label) => placeholder(label),
-                live::Part::Title(text) => format!("<h3 class=\"part\">{}</h3>", escape(text)),
-                live::Part::Text(text) => format!("<p>{}</p>", escape(text).replace('\n', "<br>")),
+                live::Part::Title(text) => format!("<h3 class=\"part\">{}</h3>", escape_html(text)),
+                live::Part::Text(text) => {
+                    format!("<p>{}</p>", escape_html(text).replace('\n', "<br>"))
+                }
                 live::Part::Table { header, rows } => {
                     let cells = |tag: &str, row: &[String]| -> String {
                         let cells: String = row
                             .iter()
-                            .map(|cell| format!("<{tag}>{}</{tag}>", escape(cell)))
+                            .map(|cell| format!("<{tag}>{}</{tag}>", escape_html(cell)))
                             .collect();
                         format!("<tr>{cells}</tr>")
                     };
@@ -266,13 +269,13 @@ impl Writer<'_> {
                 let Some((shown, resolved)) = self.index.display(piece, self.labels) else {
                     continue;
                 };
-                let mut html = escape(&shown).replace('\n', "<br>");
+                let mut html = escape_html(&shown).replace('\n', "<br>");
                 if let Some(span) = span {
                     html = styled(html, span);
                 }
                 match resolved.and_then(|r| self.anchor(r)) {
                     Some(anchor) => {
-                        out.push_str(&format!("<a href=\"#{}\">{html}</a>", escape(&anchor)));
+                        out.push_str(&format!("<a href=\"#{}\">{html}</a>", escape_html(&anchor)));
                     }
                     None => out.push_str(&html),
                 }
@@ -314,11 +317,11 @@ fn figcaption(caption: &str) -> String {
     if caption.is_empty() {
         return String::new();
     }
-    format!("<figcaption>{}</figcaption>", escape(caption))
+    format!("<figcaption>{}</figcaption>", escape_html(caption))
 }
 
 fn placeholder(label: &str) -> String {
-    format!("<p class=\"placeholder\">{}</p>", escape(label))
+    format!("<p class=\"placeholder\">{}</p>", escape_html(label))
 }
 
 fn code(lang: &str, text: &str) -> String {
@@ -328,7 +331,7 @@ fn code(lang: &str, text: &str) -> String {
     } else {
         String::new()
     };
-    format!("<pre><code{class}>{}</code></pre>", escape(text))
+    format!("<pre><code{class}>{}</code></pre>", escape_html(text))
 }
 
 /// The SVG document as markup that can sit inside a page: without its XML declaration.
@@ -374,22 +377,6 @@ fn rgba(color: Color) -> String {
         color.2,
         f32::from(color.3) / 255.0
     )
-}
-
-/// `text` safe inside an element or a quoted attribute.
-fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 /// `value` cut down to what a CSS font name or colour needs, so it cannot close the style element or a rule.
@@ -483,7 +470,7 @@ mod tests {
     #[test]
     fn escaping_covers_markup_and_quotes() {
         assert_eq!(
-            escape("<a href=\"x\">&'"),
+            escape_html("<a href=\"x\">&'"),
             "&lt;a href=&quot;x&quot;&gt;&amp;&#39;"
         );
     }
