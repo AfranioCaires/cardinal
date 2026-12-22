@@ -1,4 +1,4 @@
-use cardinal_core::codec::png_chunk;
+use cardinal_core::codec::{percent_decode, png_chunk};
 use cardinal_core::project::Project;
 use cardinal_core::Diagram;
 
@@ -73,27 +73,6 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
-/// Reverses [`percent_encode`]; malformed escapes are kept as they are.
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = (bytes[i] == b'%')
-            .then(|| text.get(i + 1..i + 3))
-            .flatten()
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        if let Some(byte) = hex {
-            out.push(byte);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// A PNG `tEXt` chunk holding `keyword` and `text`.
 fn text_chunk(keyword: &str, text: &str) -> Vec<u8> {
     let mut data = keyword.as_bytes().to_vec();
@@ -146,7 +125,10 @@ fn png_extract(png: &[u8]) -> Option<Embedded> {
         let Some(nul) = data.iter().position(|b| *b == 0) else {
             continue;
         };
-        let text = || percent_decode(&String::from_utf8_lossy(&data[nul + 1..]));
+        let text = || {
+            let encoded = String::from_utf8_lossy(&data[nul + 1..]);
+            String::from_utf8_lossy(&percent_decode(&encoded)).into_owned()
+        };
         match &data[..nul] {
             k if k == NATIVE_KEY.as_bytes() => return Some(Embedded::Native(text())),
             k if k == DRAWIO_KEY.as_bytes() => drawio = Some(Embedded::Drawio(text())),
@@ -244,7 +226,7 @@ mod tests {
     fn percent_encoding_round_trips_and_matches_encode_uri_component() {
         assert_eq!(percent_encode("a b<é>"), "a%20b%3C%C3%A9%3E");
         let text = "plain (ok) 100% \"quoted\" ção";
-        assert_eq!(percent_decode(&percent_encode(text)), text);
+        assert_eq!(percent_decode(&percent_encode(text)), text.as_bytes());
     }
 
     #[test]

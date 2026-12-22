@@ -49,6 +49,27 @@ pub fn escape_xml(text: &str) -> String {
     out
 }
 
+/// The bytes of URL-encoded `text`, where `%41` stands for `A`; malformed escapes are kept as they are.
+pub fn percent_decode(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(&byte) = bytes.get(i) {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        if let (b'%', Some(value)) = (byte, hex) {
+            out.push(value);
+            i += 3;
+        } else {
+            out.push(byte);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// The CRC-32 of PNG chunks and ZIP entries (ISO 3309, reflected, polynomial `0xEDB88320`), computed bit by bit:
 /// what Cardinal checksums is a few kilobytes.
 pub fn crc32(bytes: &[u8]) -> u32 {

@@ -11,6 +11,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use cardinal_core::codec::percent_decode;
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "instance.json";
@@ -90,9 +91,8 @@ pub fn paths_from_urls(urls: &[String]) -> Paths {
     urls.iter()
         .filter_map(|url| url.strip_prefix("file://"))
         .map(|rest| {
-            PathBuf::from(percent_decode(
-                rest.strip_prefix("localhost").unwrap_or(rest),
-            ))
+            let decoded = percent_decode(rest.strip_prefix("localhost").unwrap_or(rest));
+            PathBuf::from(String::from_utf8_lossy(&decoded).into_owned())
         })
         .collect()
 }
@@ -154,26 +154,6 @@ fn token() -> String {
         hasher.finish()
     };
     format!("{:016x}{:016x}", half(), half())
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while let Some(&byte) = bytes.get(i) {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        if let (b'%', Some(value)) = (byte, hex) {
-            out.push(value);
-            i += 3;
-        } else {
-            out.push(byte);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Lets the running instance take the foreground: Windows only lets the process the user just launched do that.
