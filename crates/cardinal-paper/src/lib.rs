@@ -500,6 +500,22 @@ impl Session {
     /// Lays out `markup`, a later version of the markup this session started from.
     pub fn compile(&mut self, markup: &Markup) -> Result<Pages, PaperError> {
         let _compiling = compiling();
+        self.compile_alone(markup)
+    }
+
+    /// Lays out `markup` like [`Session::compile`], unless `wanted` says no once the compilations before it are done;
+    /// `None` then.
+    pub fn compile_if(
+        &mut self,
+        markup: &Markup,
+        wanted: impl Fn() -> bool,
+    ) -> Option<Result<Pages, PaperError>> {
+        let _compiling = compiling();
+        wanted().then(|| self.compile_alone(markup))
+    }
+
+    /// Compiles while [`COMPILING`] is held.
+    fn compile_alone(&mut self, markup: &Markup) -> Result<Pages, PaperError> {
         if self.world.source.text() != markup.source {
             self.world.source.replace(&markup.source);
         }

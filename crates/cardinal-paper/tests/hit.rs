@@ -349,6 +349,22 @@ fn a_session_lays_out_an_edit_like_a_fresh_compile() {
     assert_eq!(incremental.text_map(), fresh.text_map());
 }
 
+#[test]
+fn a_session_does_not_compile_a_layout_no_longer_wanted() {
+    let paper = paper(vec![BlockKind::paragraph("Antes")]);
+    let aesthetic = Aesthetic::builtin("especime").unwrap().unwrap();
+    let markup = to_typst(
+        &paper,
+        &Project::new("p"),
+        &aesthetic,
+        &Labels::default(),
+        &svg,
+    );
+    let mut session = Session::new(&markup, TODAY).unwrap();
+    assert!(session.compile_if(&markup, || false).is_none());
+    assert!(session.compile_if(&markup, || true).unwrap().is_ok());
+}
+
 /// Widths of a monospaced font of 5 points, for edits drawn ahead of Typst.
 fn five_points(text: &str, _: &cardinal_paper::Ink) -> Vec<(usize, f32)> {
     let mut stops = vec![(0, 0.0)];

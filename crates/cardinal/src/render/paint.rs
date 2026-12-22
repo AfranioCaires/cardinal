@@ -603,9 +603,40 @@ fn greek(text_prim: &crate::render::scene::TextPrim, view: &View, window: &mut W
 }
 
 thread_local! {
-    /// Icon pictures already handed to GPUI, by icon and side in pixels; `None` for an icon that failed to draw.
-    static ICON_IMAGES: RefCell<HashMap<(&'static str, u32), Option<Arc<RenderImage>>>> =
-        RefCell::default();
+    /// Icon pictures already handed to GPUI, by icon and side in pixels.
+    static ICON_IMAGES: RefCell<HashMap<(&'static str, u32), IconPicture>> = RefCell::default();
+    /// Counts the sheets painted, to tell the icons on screen from those of a zoom gone by.
+    static ICON_SHEET: Cell<u64> = const { Cell::new(0) };
+    /// The bytes of icon pictures at which [`free_old_icons`] acts next.
+    static ICON_LIMIT: Cell<u64> = const { Cell::new(ICON_BYTES) };
+}
+
+/// Icon pictures kept before those off screen are freed.
+const ICON_BYTES: u64 = 64 * 1024 * 1024;
+
+struct IconPicture {
+    /// `None` for an icon that failed to draw.
+    image: Option<Arc<RenderImage>>,
+    /// The sheet that asked for it last.
+    sheet: u64,
+}
+
+/// Frees the icon pictures the sheet just painted did not use once all of them pass the limit: a zoom leaves one of
+/// every icon at every size on its way. The limit follows what is on screen, so a sheet larger than it is not drawn
+/// again and again.
+pub(crate) fn free_old_icons(cx: &mut App) {
+    let sheet = ICON_SHEET.replace(ICON_SHEET.get() + 1);
+    if icon_bytes() <= ICON_LIMIT.get() {
+        return;
+    }
+    let freed = ICON_IMAGES.with_borrow_mut(|cache| {
+        cache
+            .extract_if(|_, icon| icon.sheet != sheet)
+            .filter_map(|(_, icon)| icon.image)
+            .collect()
+    });
+    ICON_LIMIT.set(ICON_BYTES.max(2 * icon_bytes()));
+    crate::render::picture::drop_images(freed, cx);
 }
 
 /// Paints service icon `id` in the largest square centered in `rect`, from a picture drawn at its on-screen size
@@ -634,24 +665,22 @@ fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
 pub(crate) fn icon_picture(id: &'static str, side: u32) -> Option<Arc<RenderImage>> {
     ICON_IMAGES.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.len() > 768 {
-            cache.clear();
-        }
-        cache
-            .entry((id, side))
-            .or_insert_with(|| icon_image(id, side))
-            .clone()
+        let icon = cache.entry((id, side)).or_insert_with(|| IconPicture {
+            image: icon_image(id, side),
+            sheet: 0,
+        });
+        icon.sheet = ICON_SHEET.get();
+        icon.image.clone()
     })
 }
 
 /// Bytes of the icon pictures [`icon_picture`] keeps.
-#[cfg(feature = "perf")]
 pub(crate) fn icon_bytes() -> u64 {
     ICON_IMAGES.with(|cache| {
         cache
             .borrow()
             .values()
-            .flatten()
+            .filter_map(|icon| icon.image.as_ref())
             .map(|image| crate::render::picture::bytes_of(image))
             .sum()
     })

@@ -610,7 +610,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.paper_relayout(window, cx);
-        self.paper_draw_pages(window, cx);
+        self.paper_draw_pages(cx);
         self.paper_update_ahead(window);
         let toolbar = self.render_paper_toolbar(tokens, window, cx);
         // The pages scroll on their own element with the paper's handle, so the caret, the page count and the

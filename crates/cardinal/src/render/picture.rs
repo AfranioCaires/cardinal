@@ -7,6 +7,8 @@ use cardinal_core::Picture;
 use gpui::{App, RenderImage, Rgba};
 use image::RgbaImage;
 
+use crate::workspace::tabs::Windows;
+
 /// Longest side in pixels a picture is kept at on screen; larger images are shrunk once when first drawn.
 const SCREEN_MAX: u32 = 2048;
 
@@ -83,6 +85,9 @@ fn svg_rgba(bytes: &[u8], max: u32) -> Option<RgbaImage> {
     RgbaImage::from_raw(w, h, data)
 }
 
+/// Decoded pictures past this many bytes are kept only for the documents on screen.
+const KEPT_BYTES: u64 = 256 * 1024 * 1024;
+
 /// How many times a picture is halved for [`image_for`]: down to 1/64 of its decoded size.
 const LEVELS: usize = 6;
 
@@ -127,11 +132,6 @@ impl From<Option<Arc<RenderImage>>> for Decoded {
 pub(crate) fn decoded(pic: &Picture, smaller: bool, cx: &mut App) -> Decoded {
     if let Some(found) = SCREEN.with_borrow(|cache| cache.get(&pic.id()).cloned()) {
         return found.into();
-    }
-    if SCREEN.with_borrow(HashMap::len) > 256 {
-        SCREEN.with_borrow_mut(HashMap::clear);
-        HALVES.with_borrow_mut(HashMap::clear);
-        COLOR.with_borrow_mut(HashMap::clear);
     }
     decode(pic, smaller, cx)
 }
@@ -182,8 +182,76 @@ fn decode(pic: &Picture, smaller: bool, cx: &mut App) -> Decoded {
     Decoded::Pending
 }
 
+/// Frees the decoded pictures that no document open in any window holds or, while they pass [`KEPT_BYTES`], that no
+/// document on screen holds.
+pub(crate) fn release_unused(cx: &mut App) {
+    if SCREEN.with_borrow(HashMap::is_empty) {
+        return;
+    }
+    let mut open = HashSet::new();
+    let mut on_screen = HashSet::new();
+    for (_, workspace) in &cx.default_global::<Windows>().0.clone() {
+        let Some(workspace) = workspace.upgrade() else {
+            continue;
+        };
+        let workspace = workspace.read(cx);
+        for (i, doc) in workspace.docs.iter().enumerate() {
+            let models = doc.project_ref().models.iter().map(|m| &m.diagram);
+            let pictures = models
+                .chain([&doc.diagram])
+                .flat_map(|diagram| &diagram.elements)
+                .filter_map(|element| element.picture.as_ref())
+                .map(Picture::id);
+            let held: HashSet<u64> = pictures.collect();
+            if workspace.active == Some(i) {
+                on_screen.extend(&held);
+            }
+            open.extend(held);
+        }
+    }
+    release_except(&open, cx);
+    if held_bytes() > KEPT_BYTES {
+        release_except(&on_screen, cx);
+    }
+}
+
+fn release_except(used: &HashSet<u64>, cx: &mut App) {
+    let mut freed: Vec<Arc<RenderImage>> = Vec::new();
+    SCREEN.with_borrow_mut(|cache| {
+        let gone = cache.extract_if(|id, _| !used.contains(id));
+        freed.extend(gone.filter_map(|(_, image)| image));
+    });
+    HALVES.with_borrow_mut(|halves| {
+        let gone = halves.extract_if(|(id, _), _| !used.contains(id));
+        freed.extend(gone.map(|(_, image)| image));
+    });
+    COLOR.with_borrow_mut(|colors| colors.retain(|id, _| used.contains(id)));
+    drop_images(freed, cx);
+}
+
+/// Frees pictures of the canvas with [`free_textures`], and has it paint its cached layers again without them.
+pub(crate) fn drop_images(images: Vec<Arc<RenderImage>>, cx: &mut App) {
+    if images.is_empty() {
+        return;
+    }
+    GENERATION.set(GENERATION.get() + 1);
+    free_textures(images, cx);
+    cx.defer(App::refresh_windows);
+}
+
+/// Takes `images` off the graphics card, where each stays from its first paint until it is dropped.
+pub(crate) fn free_textures(images: impl IntoIterator<Item = Arc<RenderImage>>, cx: &mut App) {
+    let images: Vec<_> = images.into_iter().collect();
+    // Deferred because `drop_image` misses the window being updated, which is out of the app's windows meanwhile:
+    // switching between documents kept a page of about 9 MB on every switch.
+    cx.defer(move |cx| {
+        for image in images {
+            cx.drop_image(image, None);
+        }
+    });
+}
+
 /// Bytes of the pictures [`decoded`] and [`image_for`] keep.
-#[cfg(feature = "perf")]
 pub(crate) fn held_bytes() -> u64 {
     let screen: u64 = SCREEN.with(|cache| {
         cache
@@ -331,7 +399,6 @@ fn average_bgra(bytes: &[u8]) -> Rgba {
 }
 
 /// Bytes of the first frame of `image`.
-#[cfg(feature = "perf")]
 pub(crate) fn bytes_of(image: &RenderImage) -> u64 {
     image.as_bytes(0).map_or(0, |bytes| bytes.len() as u64)
 }
@@ -405,6 +472,24 @@ mod tests {
             cx.update(|cx| decoded(&broken, false, cx)),
             Decoded::Unreadable
         ));
+    }
+
+    #[gpui::test]
+    fn pictures_no_open_document_holds_are_freed(cx: &mut gpui::TestAppContext) {
+        let kept = Picture::from_bytes("image/png", &tiny_png());
+        let closed = Picture::from_url(&format!("{}#closed", kept.url())).unwrap();
+        for pic in [&kept, &closed] {
+            SCREEN.with_borrow_mut(|cache| {
+                cache.insert(pic.id(), Some(gpui_image(RgbaImage::new(4, 4))));
+            });
+            keep_halvings(pic.id(), halvings(&[0; 64], 4, 4, 2));
+        }
+        let (before, painted) = (held_bytes(), generation());
+        cx.update(|cx| release_except(&HashSet::from([kept.id()]), cx));
+        assert!(shown(&kept) && color(&kept).is_some());
+        assert!(!shown(&closed) && color(&closed).is_none());
+        assert_eq!(held_bytes(), before / 2);
+        assert!(generation() > painted, "a cached layer is painted again");
     }
 
     #[gpui::test]

@@ -116,6 +116,7 @@ impl Render for SceneLayer {
                     }
                     paint::paint_with(&sheet.prims, &view, sheet.paths.as_deref(), window, cx);
                 });
+                paint::free_old_icons(cx);
             },
         )
         .size_full()

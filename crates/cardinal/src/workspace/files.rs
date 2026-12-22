@@ -68,6 +68,7 @@ impl Workspace {
         self.focus_canvas_pending = true;
         self.inspector.invalidate();
         self.paper_release_hidden(cx);
+        cx.defer(crate::render::picture::release_unused);
         self.paper.scroll.set_offset(gpui::Point::default());
         #[cfg(not(target_family = "wasm"))]
         self.react_to_stale(false, cx);

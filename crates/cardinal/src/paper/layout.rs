@@ -15,6 +15,7 @@ use cardinal_core::Diagram;
 use cardinal_paper::{BlockMark, CoverField, Date, Markup, Pages, Session, TextMap};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task, Window};
 
+use crate::render::picture::free_textures;
 use crate::workspace::Workspace;
 
 /// Most device pixels per point a page is drawn at; finer adds memory and no sharpness on screen.
@@ -504,14 +505,17 @@ fn lay_out(
     let paper = job.project.paper(&job.paper)?;
     let markup = super::markup_cached(paper, &job.project, &job.svgs, job.dark)?;
     let margins = aesthetic_margins(paper);
-    if wanted.strong_count() == 0 {
+    let still_wanted = || wanted.strong_count() > 0;
+    if !still_wanted() {
         return None;
     }
     let mut session = job.session.or_else(|| Session::new(&markup, today).ok());
+    // Asked again once the compilation before this one is done: switching papers quickly queued a layout of every
+    // paper passed by, each compiled in full while the queue held about 9 MB per switch.
     let compiled = match session.as_mut() {
-        Some(session) => session.compile(&markup),
-        None => cardinal_paper::compile(&markup, today),
-    };
+        Some(session) => session.compile_if(&markup, still_wanted),
+        None => cardinal_paper::compile_if(&markup, today, still_wanted),
+    }?;
     let pages = match compiled {
         Ok(pages) => pages,
         Err(error) => {
@@ -587,6 +591,24 @@ pub(crate) struct Covers {
     /// The language whose thumbnails are drawn or being drawn.
     thumbs_language: Option<String>,
     _thumbs_task: Option<Task<()>>,
+}
+
+impl Covers {
+    /// Takes the pictures of the last large preview out.
+    fn take_preview(&mut self) -> Vec<Arc<RenderImage>> {
+        let pages = self.previews.drain().flat_map(|(_, preview)| preview.pages);
+        let mut images: Vec<_> = pages.map(|(_, image)| image).collect();
+        images.extend(self.images.drain().map(|(_, image)| image));
+        images
+    }
+
+    /// Takes every picture out.
+    fn take_all(&mut self) -> Vec<Arc<RenderImage>> {
+        let mut images = self.take_preview();
+        images.extend(self.thumbs.drain().map(|(_, image)| image));
+        images.extend(self.aesthetics.drain().map(|(_, image)| image));
+        images
+    }
 }
 
 impl Workspace {
@@ -846,7 +868,8 @@ impl Workspace {
         // A fresh cache rather than a cleared one: a layout still running keeps the old one and cannot write
         // pictures of the old tone into the new.
         self.paper.diagram_svgs = DiagramSvgCache::default();
-        self.paper.covers = Covers::default();
+        let covers = std::mem::take(&mut self.paper.covers).take_all();
+        free_textures(covers, cx);
         let mut images: Vec<_> = self
             .paper
             .layout
@@ -860,11 +883,7 @@ impl Workspace {
                 images.push(cached);
             }
         }
-        cx.defer(move |cx| {
-            for image in images {
-                cx.drop_image(image, None);
-            }
-        });
+        free_textures(images, cx);
         cx.notify();
     }
 
@@ -899,12 +918,7 @@ impl Workspace {
                 images.push(cached);
             }
         }
-        // Deferred so the window being updated is back among the app's windows, where drop_image finds its atlas.
-        cx.defer(move |cx| {
-            for image in images {
-                cx.drop_image(image, None);
-            }
-        });
+        free_textures(images, cx);
         cx.background_spawn(async { cardinal_paper::forget_layouts() })
             .detach();
     }
@@ -937,7 +951,7 @@ impl Workspace {
         if let Some(old) = self.paper.layout.take() {
             for image in old.pages.into_iter().filter_map(|p| p.image) {
                 if !kept.contains(&image.id) && !self.paper.image_cache.contains(image.id) {
-                    cx.drop_image(image, None);
+                    free_textures([image], cx);
                 }
             }
         }
@@ -982,14 +996,14 @@ impl Workspace {
                     .any(|p| p.image.as_ref().is_some_and(|img| img.id == pushed_out.id))
             });
             if !still_shown {
-                cx.drop_image(pushed_out, None);
+                free_textures([pushed_out], cx);
             }
         }
     }
 
     /// Frees the pictures of pages far from the view and starts drawing, in the background, the nearest page the
     /// view wants that has none yet.
-    pub(crate) fn paper_draw_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn paper_draw_pages(&mut self, cx: &mut Context<Self>) {
         let current = self.paper_current_page();
         let grid = self.paper_grid();
         let Some(doc) = self.doc() else { return };
@@ -1008,7 +1022,7 @@ impl Workspace {
             }
             if let Some(image) = page.image.take() {
                 if !self.paper.image_cache.contains(image.id) {
-                    cx.drop_image(image, Some(window));
+                    free_textures([image], cx);
                 }
             }
         }
@@ -1141,7 +1155,8 @@ impl Workspace {
             return;
         }
         self.paper.covers.thumbs_language = Some(language.clone());
-        self.paper.covers.thumbs.clear();
+        let old = self.paper.covers.thumbs.drain().map(|(_, image)| image);
+        free_textures(old, cx);
         let jobs: Vec<(String, Markup)> = cardinal_paper::builtin_templates(&language)
             .into_iter()
             .filter_map(Result::ok)
@@ -1225,8 +1240,7 @@ impl Workspace {
                 let Some((image, preview)) = drawn else {
                     return;
                 };
-                covers.images.clear();
-                covers.previews.clear();
+                free_textures(covers.take_preview(), cx);
                 covers.previews.insert(key.clone(), preview);
                 covers.images.insert(key, image);
                 cx.notify();
