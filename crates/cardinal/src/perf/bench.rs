@@ -41,6 +41,8 @@ pub enum Scenario {
     ListsSql,
     ListsComments,
     BigLoad,
+    /// The project opened and closed over and over, then left closed, to see its memory come back.
+    Reopen,
     /// The mouse wheel over the examples of the start screen.
     HomeWheel,
     /// The mouse wheel over a document from a bundled template.
@@ -67,7 +69,7 @@ const SOAK_SLICE: f64 = 20.0;
 const DRAG_FRAMES: u64 = 180;
 
 impl Scenario {
-    pub const NAMES: [(&'static str, Scenario); 23] = [
+    pub const NAMES: [(&'static str, Scenario); 24] = [
         ("idle", Scenario::Idle),
         ("pan-zoom", Scenario::PanZoom),
         ("pan-zoom-board", Scenario::PanZoomBoard),
@@ -87,6 +89,7 @@ impl Scenario {
         ("lists-sql", Scenario::ListsSql),
         ("lists-comments", Scenario::ListsComments),
         ("big-load", Scenario::BigLoad),
+        ("reopen", Scenario::Reopen),
         ("home-wheel", Scenario::HomeWheel),
         ("paper-wheel", Scenario::PaperWheel),
         ("example-wheel", Scenario::ExampleWheel),
@@ -112,6 +115,7 @@ impl Scenario {
         match self {
             Scenario::Idle => 60.0,
             Scenario::BigLoad => 20.0,
+            Scenario::Reopen => REOPEN_CYCLE * REOPEN_TIMES + 6.0,
             Scenario::ListsLayers
             | Scenario::ListsCheck
             | Scenario::ListsSql
@@ -353,7 +357,25 @@ pub fn step(
         Scenario::HomeWheel | Scenario::PaperWheel | Scenario::ExampleWheel => {
             turn_wheel(run, window, cx)
         }
+        Scenario::Reopen => reopen(elapsed, workspace, cx),
         Scenario::Idle | Scenario::BigLoad | Scenario::Soak => {}
+    }
+}
+
+/// Seconds from one opening of the project to the next, the last third of them closed.
+const REOPEN_CYCLE: f64 = 2.4;
+const REOPEN_TIMES: f64 = 10.0;
+
+fn reopen(elapsed: f64, workspace: &mut Workspace, cx: &mut Context<Workspace>) {
+    let open =
+        elapsed < REOPEN_CYCLE * REOPEN_TIMES && elapsed % REOPEN_CYCLE < REOPEN_CYCLE * 2.0 / 3.0;
+    if open == workspace.doc().is_some() {
+        return;
+    }
+    if !open {
+        workspace.force_close(0, cx);
+    } else if let Some(path) = std::env::var_os("CARDINAL_BENCH_PROJECT") {
+        workspace.open_path(std::path::Path::new(&path), cx);
     }
 }
 
@@ -726,6 +748,14 @@ fn switch_tabs(
             .into_iter()
             .map(|(id, _)| (Some(Kind::Presentation), id)),
     );
+    // CARDINAL_BENCH_TABS names the tabs to switch between, to tell which of them holds the memory.
+    let only = std::env::var("CARDINAL_BENCH_TABS").unwrap_or_default();
+    items.retain(|(kind, _)| match only.trim() {
+        "diagrams" => kind.is_none(),
+        "papers" => matches!(kind, Some(Kind::Paper)),
+        "slides" => matches!(kind, Some(Kind::Presentation)),
+        _ => true,
+    });
     let turn = (run.frame / 20) as usize;
     let Some((kind, id)) = items.get(turn % items.len().max(1)).cloned() else {
         return;

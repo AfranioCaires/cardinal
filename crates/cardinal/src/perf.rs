@@ -247,7 +247,8 @@ fn probes(workspace: &Workspace, drawing: bool) -> Vec<(&'static str, u64)> {
     let mut probes = Vec::new();
     // HeapSummary walks the heap holding its lock, on any thread, so every allocation waits: with a 200-500 MB heap
     // each reading stalled a frame by 30-280 ms, the tab-switch and paper-open spikes of earlier rounds.
-    let heap = if drawing {
+    // CARDINAL_BENCH_HEAP reads it anyway, for a run after a leak rather than after frame times.
+    let heap = if drawing && std::env::var_os("CARDINAL_BENCH_HEAP").is_none() {
         None
     } else {
         cardinal_perf::process::heap_bytes()
