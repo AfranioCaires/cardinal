@@ -5,6 +5,7 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
 use gpui_component::popover::Popover;
 
+use crate::render::scene::mix;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
@@ -22,15 +23,6 @@ fn name(preset: StylePreset) -> &'static str {
         StylePreset::Outline => tr!("tools.appearance_outline"),
         StylePreset::Shadow => tr!("tools.appearance_shadow"),
         StylePreset::Watercolor => tr!("tools.appearance_watercolor"),
-    }
-}
-
-fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
-    Rgba {
-        r: from.r + (to.r - from.r) * amount,
-        g: from.g + (to.g - from.g) * amount,
-        b: from.b + (to.b - from.b) * amount,
-        a: from.a + (to.a - from.a) * amount,
     }
 }
 

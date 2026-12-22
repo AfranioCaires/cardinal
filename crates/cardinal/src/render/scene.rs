@@ -236,7 +236,7 @@ impl<'a> Paint<'a> {
     }
 }
 
-fn rgba(color: Color) -> Rgba {
+pub(crate) fn rgba(color: Color) -> Rgba {
     Rgba {
         r: color.0 as f32 / 255.0,
         g: color.1 as f32 / 255.0,
@@ -249,7 +249,7 @@ fn lum(color: Rgba) -> f32 {
     0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 }
 
-fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
+pub(crate) fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
     Rgba {
         r: from.r + (to.r - from.r) * amount,
         g: from.g + (to.g - from.g) * amount,

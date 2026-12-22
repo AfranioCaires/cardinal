@@ -3,7 +3,7 @@
 //! The safe colours come from Okabe and Ito, "Color Universal Design" (2008). Under protanopia and deuteranopia the
 //! palette has no green, and success is drawn with the text colour and a check icon instead of a colour.
 
-use crate::geom::Color;
+use crate::geom::{rgb, Color};
 use serde::{Deserialize, Serialize};
 
 /// The kind of colour vision the interface and the diagrams are tuned for.
@@ -30,10 +30,6 @@ impl ColorVision {
     pub fn is_standard(self) -> bool {
         self == ColorVision::Standard
     }
-}
-
-const fn rgb(hex: u32) -> Color {
-    Color((hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255)
 }
 
 const BLUE: Color = rgb(0x0072B2);

@@ -1,26 +1,22 @@
 use crate::theme::tokens::optical;
 use crate::ui;
-use cardinal_core::{Color, Style};
+use cardinal_core::{rgb, Color, Style};
 use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Styled};
 use gpui_component::button::Button;
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-const fn hex(v: u32) -> Color {
-    Color((v >> 16) as u8, (v >> 8) as u8, v as u8, 255)
-}
-
 /// Ready-made looks as fill, border and text, the same pairs draw.io offers.
 pub(crate) const LOOKS: [(Color, Color, Color); 8] = [
-    (hex(0xdae8fc), hex(0x6c8ebf), hex(0x1a1a1a)),
-    (hex(0xd5e8d4), hex(0x82b366), hex(0x1a1a1a)),
-    (hex(0xffe6cc), hex(0xd79b00), hex(0x1a1a1a)),
-    (hex(0xfff2cc), hex(0xd6b656), hex(0x1a1a1a)),
-    (hex(0xf8cecc), hex(0xb85450), hex(0x1a1a1a)),
-    (hex(0xe1d5e7), hex(0x9673a6), hex(0x1a1a1a)),
-    (hex(0xf5f5f5), hex(0x666666), hex(0x333333)),
-    (hex(0x232f3e), hex(0x232f3e), hex(0xffffff)),
+    (rgb(0xdae8fc), rgb(0x6c8ebf), rgb(0x1a1a1a)),
+    (rgb(0xd5e8d4), rgb(0x82b366), rgb(0x1a1a1a)),
+    (rgb(0xffe6cc), rgb(0xd79b00), rgb(0x1a1a1a)),
+    (rgb(0xfff2cc), rgb(0xd6b656), rgb(0x1a1a1a)),
+    (rgb(0xf8cecc), rgb(0xb85450), rgb(0x1a1a1a)),
+    (rgb(0xe1d5e7), rgb(0x9673a6), rgb(0x1a1a1a)),
+    (rgb(0xf5f5f5), rgb(0x666666), rgb(0x333333)),
+    (rgb(0x232f3e), rgb(0x232f3e), rgb(0xffffff)),
 ];
 
 const FILLS: [Color; 8] = [
@@ -28,14 +24,14 @@ const FILLS: [Color; 8] = [
 ];
 
 const INKS: [Color; 8] = [
-    hex(0x1a1a1a),
-    hex(0x6c8ebf),
-    hex(0x82b366),
-    hex(0xd79b00),
-    hex(0xb85450),
-    hex(0x9673a6),
-    hex(0x666666),
-    hex(0xffffff),
+    rgb(0x1a1a1a),
+    rgb(0x6c8ebf),
+    rgb(0x82b366),
+    rgb(0xd79b00),
+    rgb(0xb85450),
+    rgb(0x9673a6),
+    rgb(0x666666),
+    rgb(0xffffff),
 ];
 
 /// One color of an element's style.
@@ -102,11 +98,6 @@ impl Slot {
     }
 }
 
-/// `color` as `#RRGGBB`.
-pub(crate) fn to_hex(color: Color) -> String {
-    format!("#{:02X}{:02X}{:02X}", color.0, color.1, color.2)
-}
-
 /// `color` as the kit's color type.
 pub(crate) fn hsla(color: Color) -> gpui::Hsla {
     rgba(color).into()
@@ -157,7 +148,7 @@ pub(crate) fn swatch(
         });
     let name = fill.or(edge).map_or_else(
         || cardinal_i18n::tr!("inspector.color_default").to_string(),
-        to_hex,
+        Color::to_hex,
     );
     let name = SharedString::from(name);
     ui::plain_button(id)

@@ -13,6 +13,7 @@ use gpui_component::{Disableable, Icon};
 use gpui_kit_assets::IconName;
 
 use super::editor::SlashItem;
+use crate::render::scene::rgba;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
@@ -106,15 +107,6 @@ fn highlights() -> [(&'static str, Option<Color>); 6] {
         (tr!("paper.color.pink"), Some(Color(0xFB, 0xCF, 0xE8, 255))),
         (tr!("paper.color.gray"), Some(Color(0xE5, 0xE5, 0xE5, 255))),
     ]
-}
-
-fn rgba(color: Color) -> Rgba {
-    Rgba {
-        r: f32::from(color.0) / 255.0,
-        g: f32::from(color.1) / 255.0,
-        b: f32::from(color.2) / 255.0,
-        a: f32::from(color.3) / 255.0,
-    }
 }
 
 /// A square button of the toolbar showing `icon`; `on` washes it, with no border.

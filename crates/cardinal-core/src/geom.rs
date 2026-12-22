@@ -141,6 +141,11 @@ impl Rect {
     }
 }
 
+/// The opaque color `0xRRGGBB`.
+pub const fn rgb(hex: u32) -> Color {
+    Color((hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255)
+}
+
 /// Straight (non-premultiplied) RGBA color, one byte per channel in that order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Color(pub u8, pub u8, pub u8, pub u8);

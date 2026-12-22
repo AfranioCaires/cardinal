@@ -1,6 +1,6 @@
 use crate::theme::tokens::space;
 use cardinal_core::extra::{FillStyle, StrokeStyle};
-use cardinal_core::{extra, Bends, Color, Element, ElementKind, Font, LinePath};
+use cardinal_core::{extra, rgb, Bends, Color, Element, ElementKind, Font, LinePath};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
 
@@ -10,26 +10,22 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-const fn hex(v: u32) -> Color {
-    Color((v >> 16) as u8, (v >> 8) as u8, v as u8, 255)
-}
-
 /// Excalidraw's quick stroke colors; the first is its default ink, stored as the theme's own.
 pub(super) const STROKES: [Color; 5] = [
-    hex(0x1e1e1e),
-    hex(0xe03131),
-    hex(0x2f9e44),
-    hex(0x1971c2),
-    hex(0xf08c00),
+    rgb(0x1e1e1e),
+    rgb(0xe03131),
+    rgb(0x2f9e44),
+    rgb(0x1971c2),
+    rgb(0xf08c00),
 ];
 
 /// Excalidraw's quick background colors; the first is see-through.
 const BACKGROUNDS: [Color; 5] = [
     Color(0, 0, 0, 0),
-    hex(0xffc9c9),
-    hex(0xb2f2bb),
-    hex(0xa5d8ff),
-    hex(0xffec99),
+    rgb(0xffc9c9),
+    rgb(0xb2f2bb),
+    rgb(0xa5d8ff),
+    rgb(0xffec99),
 ];
 
 /// Thin, bold and extra bold, in diagram units; Excalidraw's 1, 2 and 4 pixel pens.

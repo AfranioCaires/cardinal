@@ -93,6 +93,6 @@ pub mod uml;
 /// Copying the neighbors of an element into the diagram one level below it.
 pub mod zoom;
 
-pub use geom::{Color, Point, Rect};
+pub use geom::{rgb, Color, Point, Rect};
 pub use icon_search::IconQuery;
 pub use model::*;
