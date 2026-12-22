@@ -1,6 +1,6 @@
 //! Switching, creating, renaming and removing workspaces from the title bar menu, and the name dialog they share.
 //!
-//! The workspace folders and what they remember live in `cardinal_core::space` and `io::Settings`; this file only
+//! The workspace folders and what they remember live in `cardinal_core::space` and `settings::Settings`; this file only
 //! wires them to the window. Sending projects between workspaces and searching one are in `spaces/transfer.rs` and
 //! `spaces/search.rs`.
 use cardinal_i18n::tr;

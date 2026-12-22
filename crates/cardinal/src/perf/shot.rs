@@ -326,12 +326,12 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
     }
     workspace.drawer = None;
     workspace.hover = None;
-    workspace.settings.tool_rail = crate::io::RailMode::Compact;
+    workspace.settings.tool_rail = crate::settings::RailMode::Compact;
     workspace.settings.side_hidden = true;
     workspace.side = Side::Inspector;
     workspace.home_tab = false;
     workspace.find = None;
-    workspace.settings.project_panel = crate::io::ProjectPanel::Closed;
+    workspace.settings.project_panel = crate::settings::ProjectPanel::Closed;
     workspace.onboarding = None;
     workspace.close_peek(cx);
     workspace.status = None;
@@ -348,7 +348,7 @@ fn close_all(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
 /// Opens `id` as the only tab.
 /// Puts the release notes notice in the status bar, as the first launch after an update does.
 fn offer_notes(workspace: &mut Workspace) {
-    workspace.settings.notes_seen = Some(crate::io::Seen {
+    workspace.settings.notes_seen = Some(crate::settings::Seen {
         version: crate::panels::about::VERSION.to_string(),
         since: crate::panels::about::notes::unix_now(),
         opened: false,
@@ -980,12 +980,12 @@ fn shots(name: &str) -> Vec<Shot> {
         "rail-wide" => vec![
             shot("rail-wide", |ws, _, cx| {
                 ws.settings.floating_tools = false;
-                ws.settings.tool_rail = crate::io::RailMode::Wide;
+                ws.settings.tool_rail = crate::settings::RailMode::Wide;
                 open(ws, "Architecture", cx);
             }),
             shot("rail-wide-appearance", |ws, _, cx| {
                 ws.settings.floating_tools = false;
-                ws.settings.tool_rail = crate::io::RailMode::Wide;
+                ws.settings.tool_rail = crate::settings::RailMode::Wide;
                 open(ws, "Flowchart", cx);
                 ws.appearance_open = true;
                 ws.rail_scroll.set_offset(point(px(0.0), px(-10_000.0)));
@@ -1836,7 +1836,7 @@ fn shots(name: &str) -> Vec<Shot> {
             }),
             shot("project-panel", |ws, _, cx| {
                 open(ws, "Delivery", cx);
-                ws.settings.project_panel = crate::io::ProjectPanel::Open;
+                ws.settings.project_panel = crate::settings::ProjectPanel::Open;
             }),
         ],
         "dialogs" => vec![
@@ -1939,7 +1939,7 @@ fn shots(name: &str) -> Vec<Shot> {
             }),
         ],
         "wide-names" => vec![shot("wide-names", |ws, _, cx| {
-            ws.settings.tool_rail = crate::io::RailMode::Wide;
+            ws.settings.tool_rail = crate::settings::RailMode::Wide;
             open(ws, "Logical", cx);
             select_first(ws);
             show_side(ws, Side::Inspector, cx);

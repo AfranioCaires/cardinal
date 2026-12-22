@@ -49,9 +49,10 @@ use gpui::{
 
 use crate::doc::Document;
 use crate::inspector::Inspector;
-use crate::io::{self, Settings};
+use crate::io;
 use crate::panels::palette::PaletteState;
 use crate::panels::review::Review;
+use crate::settings::Settings;
 use crate::theme::{self, Tokens, UI_FONT};
 use crate::tools::Tool;
 use crate::ui;
@@ -959,7 +960,7 @@ impl Workspace {
             presentation: doc.and_then(|d| d.active_presentation.clone()),
             side_open: !self.settings.side_hidden,
             drawer: self.drawer,
-            project_open: self.settings.project_panel != crate::io::ProjectPanel::Closed,
+            project_open: self.settings.project_panel != crate::settings::ProjectPanel::Closed,
         }
     }
 

@@ -66,6 +66,7 @@ mod paper;
 #[cfg(feature = "perf")]
 mod perf;
 mod render;
+mod settings;
 mod shell;
 /// The editor of presentations: the filmstrip, the slide written in place, its inspector and the show.
 mod slides;

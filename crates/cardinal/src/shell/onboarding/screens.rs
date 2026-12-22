@@ -10,7 +10,7 @@ use gpui_kit_assets::IconName;
 use super::art::{picture, Art};
 use super::{cap, kind_groups, preview, Path};
 use crate::commands::Cmd;
-use crate::io::Background;
+use crate::settings::Background;
 use crate::shell::start::catalog;
 use crate::shell::start::thumb::thumbnail;
 use crate::theme::{Tokens, DISPLAY_FONT};

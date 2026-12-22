@@ -275,7 +275,7 @@ impl Workspace {
             Cmd::Snap,
         );
         let current = self.settings.background();
-        for background in crate::io::Background::ALL
+        for background in crate::settings::Background::ALL
             .into_iter()
             .filter(|b| *b != current)
         {
@@ -326,7 +326,7 @@ impl Workspace {
             Cmd::FloatingTools,
         );
         add!(
-            if self.settings.tool_rail == crate::io::RailMode::Wide {
+            if self.settings.tool_rail == crate::settings::RailMode::Wide {
                 tr!("palette.hide_tool_names")
             } else {
                 tr!("palette.show_tool_names")
@@ -341,7 +341,7 @@ impl Workspace {
             },
             Cmd::FrameMeter,
         );
-        for mode in crate::io::RailMode::ALL {
+        for mode in crate::settings::RailMode::ALL {
             add!(
                 &tr!("palette.rail_mode", name = mode.label()),
                 Cmd::Rail(mode),

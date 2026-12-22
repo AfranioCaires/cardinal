@@ -565,7 +565,7 @@ mod tests {
     use gpui::{Entity, TestAppContext, VisualTestContext};
 
     use super::*;
-    use crate::io::Settings;
+    use crate::settings::Settings;
     use crate::shell::modal::tests::{settle, window};
 
     fn start(cx: &mut VisualTestContext, workspace: &Entity<Workspace>) {

@@ -81,7 +81,7 @@ impl Workspace {
     /// Applies `change` to the accessibility settings, saves them and recolors the interface.
     pub fn update_accessibility(
         &mut self,
-        change: impl FnOnce(&mut crate::io::Accessibility),
+        change: impl FnOnce(&mut crate::settings::Accessibility),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

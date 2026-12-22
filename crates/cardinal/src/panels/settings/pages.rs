@@ -12,7 +12,7 @@ use gpui_kit_assets::IconName;
 
 use super::Runner;
 use crate::commands::Cmd;
-use crate::io::{Accessibility, MotionPreference};
+use crate::settings::{Accessibility, MotionPreference};
 use crate::theme::Tokens;
 use crate::themes::{Family, Mode, FAMILIES};
 use crate::ui::{self, Kind};
@@ -143,7 +143,7 @@ fn settings_switch(
     id: &'static str,
     label: &'static str,
     on: bool,
-    change: fn(&mut crate::io::Settings),
+    change: fn(&mut crate::settings::Settings),
 ) -> AnyElement {
     let workspace = cx.entity().downgrade();
     ui::switch(tokens, id, label, on, move |_, _, cx| {
@@ -758,7 +758,7 @@ impl Workspace {
     pub(super) fn settings_export(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let prefs = self.settings.export;
         let workspace = cx.entity().downgrade();
-        let update = move |change: fn(&mut crate::io::ExportPrefs), cx: &mut App| {
+        let update = move |change: fn(&mut crate::settings::ExportPrefs), cx: &mut App| {
             if let Some(workspace) = workspace.upgrade() {
                 workspace.update(cx, |this, cx| {
                     change(&mut this.settings.export);
@@ -799,7 +799,7 @@ impl Workspace {
             &["1×", "2×", "3×"],
             usize::from(prefs.scale.clamp(1, 3) - 1),
             move |i, _, cx| {
-                const SET: [fn(&mut crate::io::ExportPrefs); 3] =
+                const SET: [fn(&mut crate::settings::ExportPrefs); 3] =
                     [|p| p.scale = 1, |p| p.scale = 2, |p| p.scale = 3];
                 if let Some(set) = SET.get(i) {
                     pick_scale(*set, cx);
@@ -842,10 +842,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        use crate::io::{Camera, PresenterScreen};
+        use crate::settings::{Camera, PresenterScreen};
         let prefs = self.settings.presenter;
         let workspace = cx.entity().downgrade();
-        let update = move |change: &dyn Fn(&mut crate::io::PresenterPrefs), cx: &mut App| {
+        let update = move |change: &dyn Fn(&mut crate::settings::PresenterPrefs), cx: &mut App| {
             if let Some(workspace) = workspace.upgrade() {
                 workspace.update(cx, |this, cx| {
                     change(&mut this.settings.presenter);

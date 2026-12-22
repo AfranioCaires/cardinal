@@ -319,7 +319,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use crate::commands::Cmd;
-    use crate::io::MotionPreference;
+    use crate::settings::MotionPreference;
     use crate::shell::modal::tests::{settle, window};
     use cardinal_core::DiagramKind;
     use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase};

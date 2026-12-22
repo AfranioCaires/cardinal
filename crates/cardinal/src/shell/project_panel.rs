@@ -22,7 +22,7 @@ use gpui_component::resizable::{resize_handle, HandleEdge};
 use gpui_component::tree::{tree, TreeEvent, TreeItem, TreeState};
 use gpui_kit_assets::IconName;
 
-use crate::io::ProjectPanel;
+use crate::settings::ProjectPanel;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::Workspace;

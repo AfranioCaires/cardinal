@@ -11,8 +11,8 @@ use gpui_component::scroll::Scrollbar;
 use cardinal_core::DiagramKind;
 use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
 
-use crate::io::RailMode;
 use crate::panels::drawer::Drawer;
+use crate::settings::RailMode;
 use crate::theme::{Tokens, RAIL_W};
 use crate::tools::Tool;
 
@@ -498,7 +498,7 @@ impl Workspace {
             .child(Scrollbar::new(&self.rail_scroll))
             .when(scrolled > 0.5, |d| d.child(fade(true)))
             .when(room - scrolled > 0.5, |d| d.child(fade(false)));
-        let open = self.settings.project_panel != crate::io::ProjectPanel::Closed;
+        let open = self.settings.project_panel != crate::settings::ProjectPanel::Closed;
         let project = div()
             .w_full()
             .flex()
@@ -592,7 +592,7 @@ impl Workspace {
             .overflow_x_scroll()
             .child(self.project_button(
                 tokens,
-                self.settings.project_panel != crate::io::ProjectPanel::Closed,
+                self.settings.project_panel != crate::settings::ProjectPanel::Closed,
                 Look::Icon,
                 cx,
             ))
@@ -620,7 +620,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use crate::commands::Cmd;
-    use crate::io::RailMode;
+    use crate::settings::RailMode;
     use crate::shell::modal::tests::{settle, window};
     use cardinal_core::DiagramKind;
     use gpui::TestAppContext;

@@ -387,7 +387,7 @@ mod tests {
             workspace.read_with(cx, |this, _| this.settings.author.clone()),
             "Ana Beatriz"
         );
-        assert_eq!(crate::io::Settings::load().author, "Ana Beatriz");
+        assert_eq!(crate::settings::Settings::load().author, "Ana Beatriz");
     }
 
     #[gpui::test]
@@ -398,7 +398,7 @@ mod tests {
             this.settings.export.transparent = true;
             this.settings.save();
         });
-        let saved = crate::io::Settings::load().export;
+        let saved = crate::settings::Settings::load().export;
         assert_eq!(saved.scale, 3);
         assert!(saved.transparent);
     }

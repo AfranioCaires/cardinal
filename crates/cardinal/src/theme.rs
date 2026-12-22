@@ -20,7 +20,7 @@ use gpui_base::{set_reduce_motion_preference, Easing, ReduceMotionPreference, To
 use gpui_component::scroll::ScrollbarMode;
 use gpui_component::{MotionTokens, Theme, ThemeConfig, ThemeMode};
 
-use crate::io::{Accessibility, MotionPreference};
+use crate::settings::{Accessibility, MotionPreference};
 use tokens::{Component, Motion, TextRole};
 
 /// The complete palette of one theme variant.

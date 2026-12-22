@@ -20,7 +20,7 @@ pub(crate) struct Sheet {
     pub ox: f32,
     pub oy: f32,
     pub zoom: f32,
-    pub background: Option<(crate::io::Background, Rgba)>,
+    pub background: Option<(crate::settings::Background, Rgba)>,
     /// The paths of `prims` binned once, for a sheet that is painted again shifted on every frame.
     pub paths: Option<Rc<paint::PathCache>>,
 }
@@ -126,7 +126,7 @@ impl Render for SceneLayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::Background;
+    use crate::settings::Background;
 
     fn sheet(prims: &Rc<Vec<Prim>>) -> Sheet {
         Sheet {

@@ -145,7 +145,7 @@ impl Workspace {
     pub(crate) fn travel_layers(
         &mut self,
         tokens: &Tokens,
-        background: Option<(crate::io::Background, gpui::Rgba)>,
+        background: Option<(crate::settings::Background, gpui::Rgba)>,
         cx: &mut App,
     ) -> Option<Vec<Entity<SceneLayer>>> {
         let Drag::Move { moved, .. } = self.drag else {

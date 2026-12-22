@@ -103,7 +103,7 @@ pub enum Cmd {
     Family(&'static str),
     Mode(crate::themes::Mode),
     Accent(&'static str),
-    Background(crate::io::Background),
+    Background(crate::settings::Background),
     Minimap,
     /// Switches the active diagram between hand-drawn and precise strokes.
     Sketch,
@@ -117,7 +117,7 @@ pub enum Cmd {
     /// Shows or hides the frame rate and memory in a corner of the window.
     FrameMeter,
     /// Switches how the tool rail shows the tools.
-    Rail(crate::io::RailMode),
+    Rail(crate::settings::RailMode),
     /// Runs the first-run setup again.
     Onboarding,
     Tool(Tool),

@@ -1,7 +1,7 @@
 //! The "Connect to database" dialog, which reverse-engineers a live PostgreSQL or MySQL/MariaDB schema.
 //!
 //! [`ConnectForm`] holds the input fields; the connection runs on a background task through [`cardinal_reverse::live::import_live`] and the result opens as a new document.
-//! Everything except the password is remembered in the settings as a [`crate::io::SavedConnection`]; the password is never written to disk.
+//! Everything except the password is remembered in the settings as a [`crate::settings::SavedConnection`]; the password is never written to disk.
 use cardinal_i18n::tr;
 use cardinal_reverse::live::{Backend, ConnectParams};
 use gpui::{
@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_component::input::InputState;
 
-use crate::io::SavedConnection;
+use crate::settings::SavedConnection;
 use crate::shell::modal::Modal;
 use crate::theme::tokens::space;
 use crate::theme::Tokens;

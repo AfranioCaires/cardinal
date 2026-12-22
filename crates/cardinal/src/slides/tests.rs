@@ -9,7 +9,7 @@ use gpui::{
 
 use super::text::Target;
 use super::SlidesFormat;
-use crate::io::{Camera, MotionPreference, PresenterScreen};
+use crate::settings::{Camera, MotionPreference, PresenterScreen};
 use crate::shell::modal::tests::{settle, window};
 use crate::workspace::Workspace;
 

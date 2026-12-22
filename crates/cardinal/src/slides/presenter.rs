@@ -21,7 +21,7 @@ use gpui_kit_assets::IconName;
 use web_time::Instant;
 
 use super::stage::Mode;
-use crate::io::PresenterScreen;
+use crate::settings::PresenterScreen;
 use crate::theme::{DISPLAY_FONT, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};

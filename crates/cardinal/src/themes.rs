@@ -354,7 +354,7 @@ impl Appearance {
     /// Before theme families existed settings stored `theme` (a Solarized id) and a `dark`
     /// flag; these are used when the newer `family` and `mode` are absent. Unknown ids
     /// fall back to the defaults.
-    pub fn from_settings(settings: &crate::io::Settings) -> Self {
+    pub fn from_settings(settings: &crate::settings::Settings) -> Self {
         let old = settings.theme.as_deref().unwrap_or("");
         let fam = family(settings.family.as_deref().unwrap_or_else(|| {
             if old.starts_with("solarized") {
@@ -384,7 +384,7 @@ impl Appearance {
     }
 
     /// Writes the appearance into `settings` and clears the obsolete `theme` and `dark` fields. The caller still has to call `Settings::save`.
-    pub fn save(&self, settings: &mut crate::io::Settings) {
+    pub fn save(&self, settings: &mut crate::settings::Settings) {
         settings.family = Some(self.family.to_string());
         settings.mode = Some(self.mode.id().to_string());
         settings.accent = Some(self.accent.to_string());
@@ -427,7 +427,7 @@ impl Appearance {
     }
 
     /// [`Appearance::resolve`], then adjusted for the colour vision and contrast of `access`.
-    pub fn resolve_with(&self, os_dark: bool, access: &crate::io::Accessibility) -> Tokens {
+    pub fn resolve_with(&self, os_dark: bool, access: &crate::settings::Accessibility) -> Tokens {
         self.resolve(os_dark).with_accessibility(access)
     }
 
@@ -482,7 +482,7 @@ fn compose(mut tokens: Tokens, accent: Accent, wash: f32) -> Tokens {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::Settings;
+    use crate::settings::Settings;
 
     #[test]
     fn old_settings_carry_over() {

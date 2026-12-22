@@ -6,8 +6,9 @@ use gpui::{
     IntoElement, ObjectFit, ParentElement, Pixels, SharedString, Styled, Window,
 };
 
-use crate::io::{self, ExportPrefs};
+use crate::io;
 use crate::render::export::{self, ImageOptions};
+use crate::settings::ExportPrefs;
 use crate::shell::modal::Modal;
 use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;

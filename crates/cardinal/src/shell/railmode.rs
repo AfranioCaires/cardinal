@@ -3,7 +3,7 @@ use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, SharedString, Styled,
 };
 
-use crate::io::RailMode;
+use crate::settings::RailMode;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;

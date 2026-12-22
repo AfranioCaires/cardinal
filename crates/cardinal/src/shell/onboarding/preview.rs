@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use crate::commands::Cmd;
-use crate::io::Background;
+use crate::settings::Background;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 

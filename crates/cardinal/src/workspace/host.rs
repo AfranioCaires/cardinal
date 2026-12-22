@@ -17,7 +17,7 @@ use cardinal_core::project::{ModelId, Project};
 use cardinal_core::save_sync::{External, SaveSync};
 use cardinal_i18n::tr;
 
-use crate::io::Settings;
+use crate::settings::Settings;
 use crate::store;
 use crate::theme;
 

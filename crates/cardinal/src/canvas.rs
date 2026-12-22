@@ -199,7 +199,7 @@ impl Workspace {
     fn scene_layers(
         &mut self,
         tokens: &Tokens,
-        background: Option<(crate::io::Background, gpui::Rgba)>,
+        background: Option<(crate::settings::Background, gpui::Rgba)>,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::Entity<layer::SceneLayer>> {
         let Some(doc) = self.doc() else {
@@ -271,16 +271,16 @@ impl Workspace {
 
 /// Paints the sheet's background pattern for `background` over `bounds`.
 fn paint_background(
-    background: crate::io::Background,
+    background: crate::settings::Background,
     view: &View,
     bounds: gpui::Bounds<gpui::Pixels>,
     color: gpui::Rgba,
     window: &mut Window,
 ) {
     match background {
-        crate::io::Background::Dots => paint_grid(view, bounds, color, window),
-        crate::io::Background::Grid => paint_lines(view, bounds, color, window),
-        crate::io::Background::Plain => {}
+        crate::settings::Background::Dots => paint_grid(view, bounds, color, window),
+        crate::settings::Background::Grid => paint_lines(view, bounds, color, window),
+        crate::settings::Background::Plain => {}
     }
 }
 
@@ -376,7 +376,7 @@ fn scene_key(
     doc: &crate::doc::Document,
     tokens: &Tokens,
     view: Option<&HashSet<cardinal_core::ElementId>>,
-    access: &crate::io::Accessibility,
+    access: &crate::settings::Accessibility,
 ) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut default_hasher = std::collections::hash_map::DefaultHasher::new();

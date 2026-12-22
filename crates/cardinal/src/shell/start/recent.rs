@@ -15,10 +15,10 @@ use gpui_kit_assets::IconName;
 use std::path::PathBuf;
 
 use super::parts;
-use crate::io::Recent;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
+use cardinal_core::space::Recent;
 
 /// Width of the tag column; longer kind names are cut with an ellipsis.
 const TAG_W: f32 = 132.0;

@@ -12,7 +12,7 @@ use gpui::{
 };
 use gpui_kit_assets::IconName;
 
-use crate::io::Seen;
+use crate::settings::Seen;
 use crate::theme::tokens::{inset, space};
 use crate::theme::{Tokens, MONO_FONT, STATUS_H};
 use crate::ui::motion::{self, Presence};
