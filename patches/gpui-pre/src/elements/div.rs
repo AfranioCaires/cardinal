@@ -18,8 +18,8 @@
 use crate::{
     Action, AnyDrag, AnyElement, AnyTooltip, AnyView, App, BackGestureEvent, Bounds, ClickEvent,
     DispatchPhase, Display, Element, ElementId, Entity, EntityId, ExternalDragPayload,
-    ExternalDragPayloadSource, FileDropEvent, FocusHandle, Global, GlobalElementId, Hitbox,
-    HitboxBehavior, HitboxId, InspectorElementId, IsZero, KeyContext, KeyDownEvent, KeyUpEvent,
+    ExternalDragPayloadSource, FileDropEvent, Fill, FocusHandle, Global, GlobalElementId,
+    Hitbox, HitboxBehavior, HitboxId, Hsla, InspectorElementId, IsZero, KeyContext, KeyDownEvent, KeyUpEvent,
     KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
@@ -29,6 +29,7 @@ use crate::{
 use collections::HashMap;
 use gpui_util::ResultExt;
 use refineable::Refineable;
+use scheduler::Instant;
 use smallvec::SmallVec;
 use std::{
     any::{Any, TypeId},
@@ -869,6 +870,14 @@ pub trait InteractiveElement: Sized {
             "hover style already set"
         );
         self.interactivity().hover_style = Some(Box::new(f(StyleRefinement::default())));
+        self
+    }
+
+    /// Fade the background, border and text colors of this element's [`hover`](Self::hover) style in and out over
+    /// `duration` instead of switching them at once. The element needs an id; anything but a solid color, a pressed
+    /// style and [`App::reduce_motion`] still switch at once.
+    fn hover_transition(mut self, duration: Duration) -> Self {
+        self.interactivity().hover_transition = Some(duration);
         self
     }
 
@@ -2245,6 +2254,7 @@ pub struct Interactivity {
     pub(crate) in_focus_style: Option<Box<StyleRefinement>>,
     pub(crate) focus_visible_style: Option<Box<StyleRefinement>>,
     pub(crate) hover_style: Option<Box<StyleRefinement>>,
+    pub(crate) hover_transition: Option<Duration>,
     pub(crate) group_hover_style: Option<GroupStyle>,
     pub(crate) active_style: Option<Box<StyleRefinement>>,
     pub(crate) group_active_style: Option<GroupStyle>,
@@ -3574,7 +3584,7 @@ impl Interactivity {
     fn compute_style_internal(
         &self,
         hitbox: Option<&Hitbox>,
-        element_state: Option<&mut InteractiveElementState>,
+        mut element_state: Option<&mut InteractiveElementState>,
         window: &mut Window,
         cx: &mut App,
     ) -> Style {
@@ -3622,9 +3632,11 @@ impl Interactivity {
                     style.refine(&group_hover.style);
                 }
             }
+        }
 
-            if let Some(hover_style) = self.hover_style.as_ref() {
-                let is_hovered = if let Some(hitbox) = hitbox {
+        if let Some(hover_style) = self.hover_style.as_ref() {
+            let is_hovered = !cx.has_active_drag()
+                && if let Some(hitbox) = hitbox {
                     !window.last_input_was_touch() && hitbox.is_hovered(window)
                 } else if let Some(element_state) = element_state.as_ref() {
                     !window.last_input_was_touch()
@@ -3637,9 +3649,34 @@ impl Interactivity {
                     false
                 };
 
-                if is_hovered {
-                    style.refine(hover_style);
+            let level = match (self.hover_transition, element_state.as_deref_mut()) {
+                (Some(duration), Some(state)) if !cx.reduce_motion() => {
+                    let now = cx.background_executor().now();
+                    // Only painting knows the pointer's target, so layout reads the fade without turning it.
+                    if hitbox.is_some() {
+                        HoverFade::turn(&mut state.hover_fade, is_hovered, now, duration);
+                    }
+                    let fade = state.hover_fade;
+                    // The level itself cannot tell: on the frame the pointer enters or leaves it is still 0 or 1.
+                    if hitbox.is_some() && fade.is_some_and(|fade| fade.is_running(now, duration)) {
+                        window.request_animation_frame();
+                    }
+                    Some(fade.map_or(0.0, |fade| fade.level(now, duration)))
                 }
+                _ => None,
+            };
+            let rest = level.map(|_| {
+                (
+                    style.background.clone(),
+                    style.border_color,
+                    style.text.color,
+                )
+            });
+            if is_hovered {
+                style.refine(hover_style);
+            }
+            if let Some((level, (background, border, text))) = level.zip(rest) {
+                fade_hover_colors(&mut style, hover_style, background, border, text, level);
             }
         }
 
@@ -3778,6 +3815,7 @@ pub struct InteractiveElementState {
     pub(crate) focus_handle: Option<FocusHandle>,
     pub(crate) clicked_state: Option<Rc<RefCell<ElementClickedState>>>,
     pub(crate) hover_state: Option<Rc<RefCell<ElementHoverState>>>,
+    hover_fade: Option<HoverFade>,
     pub(crate) hover_listener_state: Option<Rc<RefCell<bool>>>,
     pub(crate) pending_mouse_down: Option<Rc<RefCell<Option<MouseDownEvent>>>>,
     /// Set to the window's [`focus_generation`](crate::Window::focus_generation)
@@ -3792,6 +3830,98 @@ pub struct InteractiveElementState {
     ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
     pub(crate) active_tooltip: Option<Rc<RefCell<Option<ActiveTooltip>>>>,
     long_press_tooltip_active: Option<Rc<Cell<bool>>>,
+}
+
+/// How far an element with a [`InteractiveElement::hover_transition`] has faded into its hover colors.
+#[derive(Clone, Copy)]
+struct HoverFade {
+    from: f32,
+    hovered: bool,
+    since: Instant,
+}
+
+impl HoverFade {
+    /// Heads for `hovered` from wherever the fade is now, so a pointer that leaves midway fades back without a jump.
+    fn turn(fade: &mut Option<Self>, hovered: bool, now: Instant, duration: Duration) {
+        if fade.map_or(false, |fade| fade.hovered) != hovered {
+            *fade = Some(Self {
+                from: fade.map_or(0.0, |fade| fade.level(now, duration)),
+                hovered,
+                since: now,
+            });
+        } else if fade.is_some_and(|fade| !hovered && !fade.is_running(now, duration)) {
+            *fade = None;
+        }
+    }
+
+    fn is_running(&self, now: Instant, duration: Duration) -> bool {
+        now.saturating_duration_since(self.since) < duration
+    }
+
+    /// From 0 at rest to 1 in the full hover colors, easing out.
+    fn level(&self, now: Instant, duration: Duration) -> f32 {
+        let elapsed = now.saturating_duration_since(self.since).as_secs_f32();
+        let time = if duration.is_zero() {
+            1.0
+        } else {
+            (elapsed / duration.as_secs_f32()).min(1.0)
+        };
+        let eased = 1.0 - (1.0 - time).powi(3);
+        let to = if self.hovered { 1.0 } else { 0.0 };
+        self.from + (to - self.from) * eased
+    }
+}
+
+/// Mixes two colors with their alpha premultiplied, so a fade from transparent keeps the other color's hue.
+fn mix_colors(from: Hsla, to: Hsla, level: f32) -> Hsla {
+    if level <= 0.0 {
+        return from;
+    }
+    if level >= 1.0 {
+        return to;
+    }
+    let (from, to) = (from.to_rgb(), to.to_rgb());
+    let a = from.a + (to.a - from.a) * level;
+    if a <= 0.0 {
+        return Hsla::transparent_black();
+    }
+    let channel = |from_channel: f32, to_channel: f32| {
+        (from_channel * from.a * (1.0 - level) + to_channel * to.a * level) / a
+    };
+    crate::Rgba {
+        r: channel(from.r, to.r),
+        g: channel(from.g, to.g),
+        b: channel(from.b, to.b),
+        a,
+    }
+    .into()
+}
+
+/// Sets on `style` the colors `level` of the way from its resting ones to those of `hover`.
+fn fade_hover_colors(
+    style: &mut Style,
+    hover: &StyleRefinement,
+    background: Option<Fill>,
+    border: Option<Hsla>,
+    text: Option<Hsla>,
+    level: f32,
+) {
+    let clear = Hsla::transparent_black();
+    if let Some(Fill::Color(to)) = hover.background.as_ref() {
+        let rest = match background.as_ref() {
+            Some(Fill::Color(from)) => from.as_solid(),
+            None => Some(clear),
+        };
+        if let Some((from, to)) = rest.zip(to.as_solid()) {
+            style.background = Some(mix_colors(from, to, level).into());
+        }
+    }
+    if let Some(to) = hover.border_color {
+        style.border_color = Some(mix_colors(border.unwrap_or(clear), to, level));
+    }
+    if let Some((from, to)) = text.zip(hover.text.color) {
+        style.text.color = Some(mix_colors(from, to, level));
+    }
 }
 
 /// Whether or not the element or a group that contains it is clicked by the mouse.

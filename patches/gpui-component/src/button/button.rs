@@ -771,6 +771,7 @@ impl RenderOnce for Button {
                         })
                     })
             })
+            .hover_transition(cx.theme().motion.duration_fast)
             .hover(|this| {
                 // Always register the hover style: GPUI only refreshes the cached
                 // hover state while one is present. If a selected button skipped it,

@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 91] = [
+pub const NAMES: [&str; 92] = [
     "start",
     "onboarding",
     "crash",
@@ -245,6 +245,7 @@ pub const NAMES: [&str; 91] = [
     "paste-mermaid",
     "notes",
     "film-notes",
+    "film-buttons",
 ];
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
@@ -1893,6 +1894,27 @@ fn shots(name: &str) -> Vec<Shot> {
             }),
             shot("notes-about", |ws, window, cx| ws.open_about(window, cx)),
         ],
+        "film-buttons" => vec![shot("film-buttons", |ws, _, cx| {
+            ws.settings.floating_tools = false;
+            open(ws, "Delivery", cx);
+        })
+        .steps(150)
+        .then(|step, window, cx| {
+            // Rests off and on the Export button, a rail tool and a tab, long enough to see each fade whole.
+            const STOPS: [(f32, f32); 6] = [
+                (700.0, 500.0),
+                (1098.0, 21.0),
+                (700.0, 500.0),
+                (30.0, 190.0),
+                (700.0, 500.0),
+                (90.0, 21.0),
+            ];
+            if step % 25 == 0 {
+                if let Some(&(x, y)) = STOPS.get(step as usize / 25) {
+                    hover(window, cx, point(px(x), px(y)));
+                }
+            }
+        })],
         "film-notes" => vec![shot("film-notes", |ws, _, cx| {
             open(ws, "Delivery", cx);
             offer_notes(ws);

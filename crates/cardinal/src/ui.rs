@@ -561,14 +561,21 @@ pub fn face_button(
         .tooltip(name)
 }
 
-/// The one look of a borderless item the pointer can pick (a row, a tile, an option): the hover fill under the
-/// pointer and the selected fill when `on`. Both show at once; nothing moves or fades.
+/// How long a control's colors take to fade under the pointer; the kit's buttons fade over the same token.
+pub fn hover_fade() -> std::time::Duration {
+    crate::theme::tokens::Motion::new(false).fast
+}
+
+/// The one look of a borderless item the pointer can pick (a row, a tile, an option): the hover fill fading in under
+/// the pointer, and the selected fill, at once, when `on`. Nothing moves.
 pub fn pick_fill<E: gpui::InteractiveElement + Styled>(element: E, tokens: &Tokens, on: bool) -> E {
     let hover = tokens.hover;
     if on {
         element.bg(tokens.selected)
     } else {
-        element.hover(move |style| style.bg(hover))
+        element
+            .hover_transition(hover_fade())
+            .hover(move |style| style.bg(hover))
     }
 }
 
@@ -936,6 +943,47 @@ pub fn select(
 mod tests {
     use super::*;
     use gpui::{Context, Render, TestAppContext, VisualTestContext};
+
+    struct OneButton;
+
+    impl Render for OneButton {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(control("one", ButtonVariant::Ghost, ButtonSize::Default).label("One"))
+        }
+    }
+
+    /// Runs the frames `cx`'s window asked for, `after` later, and says how many callbacks they were.
+    fn frame(cx: &mut VisualTestContext, after: std::time::Duration) -> usize {
+        cx.executor().advance_clock(after);
+        let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        ran
+    }
+
+    #[gpui::test]
+    fn a_button_fades_under_the_pointer_and_then_asks_for_no_more_frames(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| OneButton);
+        cx.run_until_parked();
+        // The pointer starts at the origin, over the button.
+        let away = gpui::point(px(400.0), px(400.0));
+        cx.simulate_mouse_move(away, None, gpui::Modifiers::default());
+        let tick = std::time::Duration::from_millis(16);
+        while frame(cx, tick) > 0 {}
+        for at in [gpui::point(px(10.0), px(10.0)), away] {
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+            assert!(frame(cx, tick) > 0, "the colors jumped at {at:?}");
+            assert!(
+                frame(cx, tick) > 0,
+                "the fade ended after one frame at {at:?}"
+            );
+            frame(cx, hover_fade());
+            frame(cx, tick);
+            assert_eq!(frame(cx, tick), 0, "the fade never ended at {at:?}");
+        }
+    }
 
     /// Every source file of the crate, as its path under `src/` with `/` separators, and its text.
     fn sources() -> Vec<(String, String)> {

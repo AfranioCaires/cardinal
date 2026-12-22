@@ -382,7 +382,10 @@ impl Workspace {
             .cursor_pointer()
             .occlude()
             .when(shown, |s| s.bg(tokens.selected))
-            .when(!shown, |s| s.hover(move |s| s.bg(hov)))
+            .when(!shown, |s| {
+                s.hover_transition(ui::hover_fade())
+                    .hover(move |s| s.bg(hov))
+            })
             .on_click(cx.listener(|this, _, _, cx| this.show_home(cx)))
             .on_mouse_up(
                 gpui::MouseButton::Middle,
@@ -526,7 +529,10 @@ impl Workspace {
                     .cursor_pointer()
                     .occlude()
                     .when(active, |s| s.bg(tokens.selected))
-                    .when(!active, |s| s.hover(move |s| s.bg(hov)))
+                    .when(!active, |s| {
+                        s.hover_transition(ui::hover_fade())
+                            .hover(move |s| s.bg(hov))
+                    })
                     .tooltip({
                         let title = document.title();
                         move |w, cx| {
@@ -888,16 +894,19 @@ fn frame(tokens: &Tokens, window: &Window, content: Vec<AnyElement>) -> AnyEleme
         )
         .child(
             button("caption-minimize", WindowControlArea::Min, MINIMIZE)
+                .hover_transition(ui::hover_fade())
                 .hover(|style| style.bg(tokens.hover))
                 .active(|style| style.bg(tokens.pressed)),
         )
         .child(
             button("caption-maximize", WindowControlArea::Max, maximize)
+                .hover_transition(ui::hover_fade())
                 .hover(|style| style.bg(tokens.hover))
                 .active(|style| style.bg(tokens.pressed)),
         )
         .child(
             button("caption-close", WindowControlArea::Close, CLOSE)
+                .hover_transition(ui::hover_fade())
                 .hover(|style| style.bg(close_red).text_color(gpui::white()))
                 .active(|style| style.bg(close_red.opacity(0.9)).text_color(gpui::white())),
         )

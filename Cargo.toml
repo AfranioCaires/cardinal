@@ -100,6 +100,8 @@ opt-level = 2
 # takes a scroll event and stops it, where every hovered area scrolled.
 # An element's own tooltip (`.tooltip()` on a div) shows beside the element, above it or below it when there is no
 # room above, instead of at the pointer over the element (Window::set_anchored_tooltip in src/window.rs).
+# An element can fade its hover colors in and out in place (InteractiveElement::hover_transition in
+# src/elements/div.rs), which the kit's buttons use (src/button/button.rs in patches/gpui-component).
 # Drop this once upstream can paint a cached path or scene at an offset.
 [patch.crates-io]
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }
