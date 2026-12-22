@@ -348,7 +348,7 @@ fn close_all(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
 /// Opens `id` as the only tab.
 /// Puts the release notes notice in the status bar, as the first launch after an update does.
 fn offer_notes(workspace: &mut Workspace) {
-    workspace.settings.notes_seen = Some(crate::panels::about::notes::Seen {
+    workspace.settings.notes_seen = Some(crate::io::Seen {
         version: crate::panels::about::VERSION.to_string(),
         since: crate::panels::about::notes::unix_now(),
         opened: false,

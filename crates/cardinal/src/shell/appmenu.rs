@@ -19,7 +19,8 @@ use gpui_component::Side;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
-use crate::shell::start::catalog::{self, Category};
+use crate::kinds::Category;
+use crate::shell::start::catalog;
 use crate::shell::start::thumb::thumbnail;
 use crate::tools::Tool;
 use crate::workspace::Workspace;

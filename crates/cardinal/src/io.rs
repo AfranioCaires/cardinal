@@ -349,7 +349,7 @@ pub struct Settings {
     pub accessibility: Accessibility,
     /// What the export dialog starts with.
     #[serde(default)]
-    pub export: crate::panels::export::ExportPrefs,
+    pub export: ExportPrefs,
     #[serde(default)]
     pub presenter: PresenterPrefs,
     /// Ids of the icons placed last, newest first.
@@ -357,7 +357,38 @@ pub struct Settings {
     pub recent_icons: Vec<String>,
     /// The version whose release notes were last offered, and whether they were looked at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes_seen: Option<crate::panels::about::notes::Seen>,
+    pub notes_seen: Option<Seen>,
+}
+
+/// Export choices kept from one opening of the dialog to the next, and between sessions.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ExportPrefs {
+    pub png: bool,
+    pub transparent: bool,
+    /// PNG pixels per diagram unit: 1, 2 or 3.
+    pub scale: u8,
+    pub embed: bool,
+}
+
+impl Default for ExportPrefs {
+    fn default() -> Self {
+        Self {
+            png: true,
+            transparent: false,
+            scale: 2,
+            embed: true,
+        }
+    }
+}
+
+/// The release notes offered last: for which version, since when, and whether they were opened.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    pub version: String,
+    /// Seconds since the Unix epoch when this version first ran.
+    pub since: u64,
+    pub opened: bool,
 }
 
 /// How many recent icons the icon browser keeps.

@@ -6,7 +6,7 @@ use gpui::{
     IntoElement, ObjectFit, ParentElement, Pixels, SharedString, Styled, Window,
 };
 
-use crate::io;
+use crate::io::{self, ExportPrefs};
 use crate::render::export::{self, ImageOptions};
 use crate::shell::modal::Modal;
 use crate::theme::tokens::{inset, space};
@@ -19,28 +19,6 @@ const LABEL_WIDTH: f32 = 96.0;
 
 /// Room the preview may take in the dialog, in pixels.
 const PREVIEW: (f32, f32) = (512.0, 260.0);
-
-/// Export choices kept from one opening of the dialog to the next, and between sessions.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct ExportPrefs {
-    pub png: bool,
-    pub transparent: bool,
-    /// PNG pixels per diagram unit: 1, 2 or 3.
-    pub scale: u8,
-    pub embed: bool,
-}
-
-impl Default for ExportPrefs {
-    fn default() -> Self {
-        Self {
-            png: true,
-            transparent: false,
-            scale: 2,
-            embed: true,
-        }
-    }
-}
 
 /// The open export dialog.
 pub struct ExportDialog {

@@ -11,8 +11,8 @@ use gpui::{
     IntoElement, SharedString, Window,
 };
 use gpui_kit_assets::IconName;
-use serde::{Deserialize, Serialize};
 
+use crate::io::Seen;
 use crate::theme::tokens::{inset, space};
 use crate::theme::{Tokens, MONO_FONT, STATUS_H};
 use crate::ui::motion::{self, Presence};
@@ -35,15 +35,6 @@ const POPOVER_W: f32 = 380.0;
 const POPOVER_MAX: f32 = 0.6;
 /// Side of the accent dot of the notice.
 const DOT: f32 = 6.0;
-
-/// The release notes offered last: for which version, since when, and whether they were opened.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Seen {
-    pub version: String,
-    /// Seconds since the Unix epoch when this version first ran.
-    pub since: u64,
-    pub opened: bool,
-}
 
 /// What to remember on a launch of `version` at `now`, given what was remembered before. A first run has nothing to
 /// announce; a build from before the notes existed, known by a finished setup, counts as an update.

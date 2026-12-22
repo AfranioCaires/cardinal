@@ -1,6 +1,8 @@
 use cardinal_core::{text::fold, DiagramKind};
 use cardinal_i18n::tr;
 
+use crate::kinds::Category;
+
 /// What the main area of the start screen lists; one per destination of its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum StartTab {
@@ -17,47 +19,7 @@ pub enum StartTab {
     Documents,
 }
 
-/// A group of diagram kinds and examples.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Category {
-    Data,
-    Uml,
-    Architecture,
-    /// Screen sketches.
-    Screens,
-    /// Hierarchies and ideas: org charts, trees and mind maps.
-    Structure,
-    Process,
-    Planning,
-    Free,
-}
-
 impl Category {
-    /// Every category, in the order the chips list them.
-    pub const ALL: [Category; 8] = [
-        Category::Data,
-        Category::Uml,
-        Category::Architecture,
-        Category::Screens,
-        Category::Structure,
-        Category::Process,
-        Category::Planning,
-        Category::Free,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Category::Data => tr!("start.category.data"),
-            Category::Uml => tr!("start.category.uml"),
-            Category::Architecture => tr!("start.category.architecture"),
-            Category::Screens => tr!("start.category.screens"),
-            Category::Structure => tr!("start.category.structure"),
-            Category::Process => tr!("start.category.process"),
-            Category::Planning => tr!("start.category.planning"),
-            Category::Free => tr!("start.category.free"),
-        }
-    }
-
     /// Number of blank kinds in the category.
     pub fn kind_count(self) -> usize {
         kinds(Some(self)).count()

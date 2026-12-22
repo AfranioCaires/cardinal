@@ -758,7 +758,7 @@ impl Workspace {
     pub(super) fn settings_export(&self, tokens: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let prefs = self.settings.export;
         let workspace = cx.entity().downgrade();
-        let update = move |change: fn(&mut crate::panels::export::ExportPrefs), cx: &mut App| {
+        let update = move |change: fn(&mut crate::io::ExportPrefs), cx: &mut App| {
             if let Some(workspace) = workspace.upgrade() {
                 workspace.update(cx, |this, cx| {
                     change(&mut this.settings.export);
@@ -799,7 +799,7 @@ impl Workspace {
             &["1×", "2×", "3×"],
             usize::from(prefs.scale.clamp(1, 3) - 1),
             move |i, _, cx| {
-                const SET: [fn(&mut crate::panels::export::ExportPrefs); 3] =
+                const SET: [fn(&mut crate::io::ExportPrefs); 3] =
                     [|p| p.scale = 1, |p| p.scale = 2, |p| p.scale = 3];
                 if let Some(set) = SET.get(i) {
                     pick_scale(*set, cx);

@@ -10,6 +10,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
 use crate::commands::Cmd;
+use crate::kinds::Category;
 use crate::shell::start::catalog;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::themes::Mode;
@@ -93,9 +94,9 @@ impl Default for Setup {
 const WIDE_W: f32 = 1180.0;
 
 /// The kinds the filter leaves, grouped by category in the order of the list.
-fn kind_groups(query: &str) -> Vec<(catalog::Category, Vec<DiagramKind>)> {
+fn kind_groups(query: &str) -> Vec<(Category, Vec<DiagramKind>)> {
     let found = catalog::kinds_matching(query);
-    catalog::Category::ALL
+    Category::ALL
         .into_iter()
         .map(|category| {
             let kinds = found

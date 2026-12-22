@@ -11,6 +11,7 @@ use gpui_component::popover::Popover;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
+use crate::kinds::Category;
 use crate::theme::{Tokens, DISPLAY_FONT};
 use crate::ui;
 use crate::workspace::Workspace;
@@ -34,7 +35,7 @@ mod status;
 /// Small sketches of each diagram kind for the blank tiles.
 pub(crate) mod thumb;
 
-pub use catalog::{Category, StartTab};
+pub use catalog::StartTab;
 pub use peek::{Peek, PeekPointer};
 pub use recent::RecentDelegate;
 
