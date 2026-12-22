@@ -189,11 +189,6 @@ fn every_xml_part_of_both_packages_parses() {
 }
 
 #[test]
-fn the_crc_of_an_entry_matches_the_zip_standard() {
-    assert_eq!(crate::zip::crc32(b"123456789"), 0xCBF4_3926);
-}
-
-#[test]
 fn a_pptx_shape_converts_its_pixel_position_to_emu() {
     let slide = part(&write_pptx(&two_boxes("A", "B")), "ppt/slides/slide1.xml");
     let offsets = elements(&slide, "a:off");

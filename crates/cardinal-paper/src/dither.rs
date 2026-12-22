@@ -3,6 +3,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use cardinal_core::codec::png_chunk;
 use ttf_parser::{Face, OutlineBuilder};
 
 const BAYER_SIDE: usize = 8;
@@ -324,9 +325,9 @@ fn png(width: usize, height: usize, field: &[f32]) -> Vec<u8> {
     header.extend((height as u32).to_be_bytes());
     header.extend([1, 0, 0, 0, 0]);
     let mut out = vec![137, 80, 78, 71, 13, 10, 26, 10];
-    chunk(&mut out, b"IHDR", &header);
-    chunk(&mut out, b"IDAT", &zlib_stored(&raw));
-    chunk(&mut out, b"IEND", &[]);
+    png_chunk(&mut out, b"IHDR", &header);
+    png_chunk(&mut out, b"IDAT", &zlib_stored(&raw));
+    png_chunk(&mut out, b"IEND", &[]);
     out
 }
 
@@ -342,38 +343,14 @@ pub(crate) fn tinted(png: &[u8], ink: (u8, u8, u8), paper: (u8, u8, u8)) -> Vec<
         *color_type = 3;
     }
     let mut out = vec![137, 80, 78, 71, 13, 10, 26, 10];
-    chunk(&mut out, b"IHDR", &header);
-    chunk(
+    png_chunk(&mut out, b"IHDR", &header);
+    png_chunk(
         &mut out,
         b"PLTE",
         &[ink.0, ink.1, ink.2, paper.0, paper.1, paper.2],
     );
     out.extend_from_slice(rest);
     out
-}
-
-fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    out.extend((data.len() as u32).to_be_bytes());
-    let start = out.len();
-    out.extend(kind);
-    out.extend(data);
-    let crc = crc32(out.get(start..).unwrap_or_default());
-    out.extend(crc.to_be_bytes());
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                0xEDB8_8320 ^ (crc >> 1)
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
 }
 
 /// A zlib stream of uncompressed blocks: the pictures are a few kilobytes.

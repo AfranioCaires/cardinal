@@ -1,5 +1,6 @@
 //! A ZIP writer for in-memory packages: deflated entries, no encryption, no ZIP64.
 
+use cardinal_core::codec::crc32;
 use miniz_oxide::deflate::compress_to_vec;
 
 const LOCAL: u32 = 0x0403_4b50;
@@ -77,16 +78,4 @@ fn header(out: &mut Vec<u8>, entry: &Written) {
     out.extend(entry.crc.to_le_bytes());
     out.extend(entry.compressed.to_le_bytes());
     out.extend(entry.size.to_le_bytes());
-}
-
-/// The CRC-32 ZIP uses (polynomial 0xEDB88320), computed bit by bit: packages are a few kilobytes.
-pub(crate) fn crc32(data: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for byte in data {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg());
-        }
-    }
-    !crc
 }

@@ -37,6 +37,29 @@ pub fn escape_html(text: &str) -> String {
     out
 }
 
+/// The CRC-32 of PNG chunks and ZIP entries (ISO 3309, reflected, polynomial `0xEDB88320`), computed bit by bit:
+/// what Cardinal checksums is a few kilobytes.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg());
+        }
+    }
+    !crc
+}
+
+/// Appends to `out` the PNG chunk of type `kind` holding `data`, with its length and checksum.
+pub fn png_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend((data.len() as u32).to_be_bytes());
+    let start = out.len();
+    out.extend(kind);
+    out.extend(data);
+    let crc = crc32(out.get(start..).unwrap_or_default());
+    out.extend(crc.to_be_bytes());
+}
+
 /// `value` rounded to `decimals` places, without a trailing `.0` and never as `-0`.
 ///
 /// ```
@@ -117,6 +140,12 @@ mod tests {
             escape_html("a<b & \"c\" 'd'"),
             "a&lt;b &amp; &quot;c&quot; &#39;d&#39;"
         );
+    }
+
+    #[test]
+    fn crc_matches_the_png_and_zip_reference_values() {
+        assert_eq!(crc32(b"IEND"), 0xAE42_6082);
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
     }
 
     #[test]

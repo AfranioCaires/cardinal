@@ -1,3 +1,4 @@
+use cardinal_core::codec::png_chunk;
 use cardinal_core::project::Project;
 use cardinal_core::Diagram;
 
@@ -93,28 +94,13 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// CRC-32 as PNG chunks use it (ISO 3309, reflected, polynomial `0xEDB88320`).
-fn crc32(parts: &[&[u8]]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for byte in parts.iter().flat_map(|p| p.iter()) {
-        crc ^= *byte as u32;
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
-    }
-    !crc
-}
-
 /// A PNG `tEXt` chunk holding `keyword` and `text`.
 fn text_chunk(keyword: &str, text: &str) -> Vec<u8> {
     let mut data = keyword.as_bytes().to_vec();
     data.push(0);
     data.extend_from_slice(text.as_bytes());
-    let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
-    chunk.extend_from_slice(b"tEXt");
-    chunk.extend_from_slice(&data);
-    chunk.extend_from_slice(&crc32(&[b"tEXt", &data]).to_be_bytes());
+    let mut chunk = Vec::new();
+    png_chunk(&mut chunk, b"tEXt", &data);
     chunk
 }
 
@@ -301,21 +287,10 @@ mod tests {
     }
 
     #[test]
-    fn crc_matches_the_png_reference_value() {
-        assert_eq!(crc32(&[b"IEND"]), 0xAE42_6082);
-    }
-
-    #[test]
     fn png_payload_comes_back_and_the_native_form_wins() {
         let mut png = PNG_SIGNATURE.to_vec();
-        let ihdr = [0u8; 13];
-        png.extend((13u32).to_be_bytes());
-        png.extend(b"IHDR");
-        png.extend(ihdr);
-        png.extend(crc32(&[b"IHDR", &ihdr]).to_be_bytes());
-        png.extend(0u32.to_be_bytes());
-        png.extend(b"IEND");
-        png.extend(crc32(&[b"IEND"]).to_be_bytes());
+        png_chunk(&mut png, b"IHDR", &[0u8; 13]);
+        png_chunk(&mut png, b"IEND", &[]);
         let sample = payload();
         let out = png_embed(&png, &sample);
         assert_eq!(extract(&out), Some(Embedded::Native(sample.native)));

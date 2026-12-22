@@ -4,6 +4,7 @@
 //! `int[]` `imagePixels`, row by row from the top. They are encoded here as a PNG so the image shape can show
 //! them.
 
+use cardinal_core::codec::png_chunk;
 use cardinal_core::Picture;
 use cardinal_readers::javaser::Obj;
 
@@ -44,38 +45,14 @@ fn png(w: u32, h: u32, argb: &[u32]) -> Vec<u8> {
     ihdr.extend_from_slice(&w.to_be_bytes());
     ihdr.extend_from_slice(&h.to_be_bytes());
     ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &ihdr);
-    chunk(
+    png_chunk(&mut out, b"IHDR", &ihdr);
+    png_chunk(
         &mut out,
         b"IDAT",
         &miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6),
     );
-    chunk(&mut out, b"IEND", &[]);
+    png_chunk(&mut out, b"IEND", &[]);
     out
-}
-
-fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-    let start = out.len();
-    out.extend_from_slice(kind);
-    out.extend_from_slice(data);
-    let crc = crc32(&out[start..]);
-    out.extend_from_slice(&crc.to_be_bytes());
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for byte in bytes {
-        crc ^= *byte as u32;
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                0xEDB8_8320 ^ (crc >> 1)
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
 }
 
 #[cfg(test)]
@@ -84,7 +61,6 @@ mod tests {
 
     #[test]
     fn png_has_valid_checksums() {
-        assert_eq!(crc32(b"IEND"), 0xAE42_6082);
         let image = png(2, 1, &[0xFF00_00FF, 0x8000_FF00]);
         assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
         assert!(image.ends_with(&[0xAE, 0x42, 0x60, 0x82]));
