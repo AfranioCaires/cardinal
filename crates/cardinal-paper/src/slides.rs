@@ -6,7 +6,7 @@
 //! and diagram blocks inside the text are left out, and a table becomes one line per row. A linked diagram is the
 //! PNG the caller draws, or, without one, the diagram's own shapes and connectors, editable.
 
-use cardinal_core::model::{RichText, Span};
+use cardinal_core::model::RichText;
 use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
 use cardinal_core::presentation::place::{fit, place, DiagramSlot, Placed};
 use cardinal_core::presentation::{DiagramCrop, Presentation, Transition};
@@ -17,6 +17,7 @@ use cardinal_office::pptx::{self, Anchor, Bullet, Deck, DeckSlide, Item, Paragra
 use cardinal_office::Scene;
 
 use crate::aesthetic::hex;
+use crate::docx::styled;
 use crate::links::{self, Index};
 use crate::markup::{runs_at, string, Writer};
 use crate::{live, Aesthetic, Labels, Markup};
@@ -515,17 +516,5 @@ impl Builder<'_> {
             }
         }
         out
-    }
-}
-
-fn styled(span: &Span) -> Run {
-    Run {
-        bold: span.bold == Some(true),
-        italic: span.italic == Some(true),
-        underline: span.underline == Some(true),
-        strike: span.strike == Some(true),
-        color: span.color,
-        highlight: span.highlight,
-        ..Run::default()
     }
 }

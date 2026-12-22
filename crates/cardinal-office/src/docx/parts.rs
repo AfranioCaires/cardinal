@@ -3,13 +3,10 @@
 use cardinal_core::Color;
 
 use super::{Image, Theme};
-use crate::xml::Xml;
+use crate::xml::{Xml, NS_PACKAGE_RELATIONSHIPS, RELATIONSHIP};
 
 pub(super) const NS_MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const NS_PACKAGE_RELATIONSHIPS: &str =
-    "http://schemas.openxmlformats.org/package/2006/relationships";
 const NS_CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
-const RELATIONSHIP: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const WORD_ML: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 
 /// The relationship id of the first picture; `rId1` to `rId3` are the styles, numbering and settings parts.
@@ -76,36 +73,6 @@ pub(super) fn content_types(images: &[(String, Image)]) -> Vec<u8> {
     ];
     for (part, kind) in &fixed {
         xml.empty("Override", &[("PartName", part), ("ContentType", kind)]);
-    }
-    xml.finish()
-}
-
-pub(super) fn package_relationships() -> Vec<u8> {
-    let mut xml = Xml::new();
-    xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
-    let parts = [
-        (
-            "rId1",
-            format!("{RELATIONSHIP}/officeDocument"),
-            "word/document.xml",
-        ),
-        (
-            "rId2",
-            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
-                .to_string(),
-            "docProps/core.xml",
-        ),
-        (
-            "rId3",
-            format!("{RELATIONSHIP}/extended-properties"),
-            "docProps/app.xml",
-        ),
-    ];
-    for (id, kind, target) in &parts {
-        xml.empty(
-            "Relationship",
-            &[("Id", id), ("Type", kind), ("Target", target)],
-        );
     }
     xml.finish()
 }

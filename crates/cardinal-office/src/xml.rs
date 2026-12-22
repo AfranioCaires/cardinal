@@ -1,5 +1,36 @@
 //! A small XML writer that escapes every value, so the packages are well formed whatever the labels hold.
 
+pub(crate) const RELATIONSHIP: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const NS_PACKAGE_RELATIONSHIPS: &str =
+    "http://schemas.openxmlformats.org/package/2006/relationships";
+
+/// The `_rels/.rels` of a package: its main part `target`, of relationship type `kind`, and both property parts.
+pub(crate) fn package_relationships(kind: &str, target: &str) -> Vec<u8> {
+    let mut xml = Xml::new();
+    xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
+    let parts = [
+        ("rId1", kind, target),
+        (
+            "rId2",
+            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
+            "docProps/core.xml",
+        ),
+        (
+            "rId3",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties",
+            "docProps/app.xml",
+        ),
+    ];
+    for (id, kind, target) in parts {
+        xml.empty(
+            "Relationship",
+            &[("Id", id), ("Type", kind), ("Target", target)],
+        );
+    }
+    xml.finish()
+}
+
 /// Builds one XML part. Elements are opened with [`Xml::start`] and must be closed with [`Xml::end`].
 pub struct Xml {
     out: String,

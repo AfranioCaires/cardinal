@@ -242,13 +242,7 @@ pub fn folder_name(name: &str) -> String {
 
 /// The first of `base`, `base 2`, `base 3`… that `taken` does not claim.
 pub fn unique_folder_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
-    if !taken(base) {
-        return base.to_string();
-    }
-    (2..)
-        .map(|n| format!("{base} {n}"))
-        .find(|candidate| !taken(candidate))
-        .unwrap_or_else(|| base.to_string())
+    crate::codec::unique_name(base, " ", taken)
 }
 
 /// Adds `root` at the end of `spaces`, which keeps the order they were first opened in, unless it is already there.

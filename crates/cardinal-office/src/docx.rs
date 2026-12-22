@@ -10,6 +10,7 @@ mod parts;
 use cardinal_core::paper::Align;
 use cardinal_core::Color;
 
+use crate::xml::{package_relationships, RELATIONSHIP};
 use crate::zip;
 
 /// The fonts, sizes and colours the styles of a document use.
@@ -232,7 +233,13 @@ pub fn write(document: &Document) -> Vec<u8> {
     let body = body::write(document);
     let mut entries: Vec<(&str, Vec<u8>)> = vec![
         ("[Content_Types].xml", parts::content_types(&body.images)),
-        ("_rels/.rels", parts::package_relationships()),
+        (
+            "_rels/.rels",
+            package_relationships(
+                &format!("{RELATIONSHIP}/officeDocument"),
+                "word/document.xml",
+            ),
+        ),
         ("docProps/core.xml", crate::core_properties(&document.title)),
         (
             "docProps/app.xml",

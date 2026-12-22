@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cardinal_core::extra::mermaid as keys;
-use cardinal_core::uml::Relation;
+use cardinal_core::uml::{mermaid_message_relation, Relation};
 use cardinal_core::Diagram;
 
 use super::*;
@@ -42,17 +42,6 @@ enum Step {
     Activate(String),
     Deactivate(String),
     Close,
-}
-
-/// The relation a Mermaid message arrow stands for: dotted ones are replies, `)` ones asynchronous, the rest calls.
-fn relation_of(arrow: &str) -> Relation {
-    if arrow.contains(')') {
-        Relation::AsyncMessage
-    } else if arrow.contains("--") {
-        Relation::Reply
-    } else {
-        Relation::SyncMessage
-    }
 }
 
 /// Identifiers for the lifelines: the Mermaid id kept in each when it is unique, else one derived from the label.
@@ -190,7 +179,7 @@ fn read(diagram: &Diagram) -> (Vec<Participant>, Vec<Step>) {
             .line
             .extra
             .get(keys::ARROW)
-            .filter(|a| relation == Some(relation_of(a)))
+            .filter(|a| relation == Some(mermaid_message_relation(a)))
             .cloned();
         steps.push((
             y,

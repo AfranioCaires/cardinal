@@ -9,7 +9,7 @@ use cardinal_core::{Color, Diagram, Font, Point};
 
 use crate::pptx::label_node;
 use crate::scene::{corners, Align, Arrow, Connector, Form, Node, Scene};
-use crate::xml::{num, Xml};
+use crate::xml::{num, package_relationships, Xml, NS_PACKAGE_RELATIONSHIPS};
 use crate::zip;
 
 const PIXELS_PER_INCH: f32 = 96.0;
@@ -22,8 +22,6 @@ const STAR_INNER: f32 = 0.382;
 const NS_VISIO: &str = "http://schemas.microsoft.com/office/visio/2012/main";
 const NS_RELATIONSHIPS: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const NS_PACKAGE_RELATIONSHIPS: &str =
-    "http://schemas.openxmlformats.org/package/2006/relationships";
 const NS_CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 const VISIO_RELATIONSHIP: &str = "http://schemas.microsoft.com/visio/2010/relationships";
 
@@ -36,7 +34,13 @@ pub fn write(diagram: &Diagram) -> Vec<u8> {
 pub fn write_page(scene: &Scene) -> Vec<u8> {
     zip::pack(&[
         ("[Content_Types].xml", content_types()),
-        ("_rels/.rels", package_relationships()),
+        (
+            "_rels/.rels",
+            package_relationships(
+                &format!("{VISIO_RELATIONSHIP}/document"),
+                "visio/document.xml",
+            ),
+        ),
         ("docProps/core.xml", crate::core_properties("")),
         ("docProps/app.xml", crate::app_properties("Microsoft Visio")),
         ("visio/document.xml", document()),
@@ -94,36 +98,6 @@ fn content_types() -> Vec<u8> {
     ];
     for (part, kind) in parts {
         xml.empty("Override", &[("PartName", part), ("ContentType", kind)]);
-    }
-    xml.finish()
-}
-
-fn package_relationships() -> Vec<u8> {
-    let mut xml = Xml::new();
-    xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
-    let parts = [
-        (
-            "rId1",
-            format!("{VISIO_RELATIONSHIP}/document"),
-            "visio/document.xml",
-        ),
-        (
-            "rId2",
-            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
-                .to_string(),
-            "docProps/core.xml",
-        ),
-        (
-            "rId3",
-            format!("{NS_RELATIONSHIPS}/extended-properties"),
-            "docProps/app.xml",
-        ),
-    ];
-    for (id, kind, target) in &parts {
-        xml.empty(
-            "Relationship",
-            &[("Id", id), ("Type", kind), ("Target", target)],
-        );
     }
     xml.finish()
 }

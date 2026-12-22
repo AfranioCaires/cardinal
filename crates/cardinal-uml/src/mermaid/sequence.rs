@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cardinal_core::extra::mermaid as keys;
-use cardinal_core::uml::{self, Relation};
+use cardinal_core::uml::{self, mermaid_message_relation, Relation};
 use cardinal_core::{Color, Diagram, DiagramKind, ElementId, ElementKind, Line, LineEnd, Rect};
 
 /// Left edge of the first lifeline.
@@ -38,17 +38,6 @@ const FRAGMENTS: &[(&str, Option<&str>)] = &[
 const ARROWS: &[&str] = &[
     "<<-->>", "<<->>", "-->>", "->>", "--x", "-x", "--)", "-)", "-->", "->",
 ];
-
-/// The relation a message arrow stands for: dotted ones are replies, `)` ones asynchronous, the rest calls.
-fn relation_of(arrow: &str) -> Relation {
-    if arrow.contains(')') {
-        Relation::AsyncMessage
-    } else if arrow.contains("--") {
-        Relation::Reply
-    } else {
-        Relation::SyncMessage
-    }
-}
 
 struct Participant {
     id: String,
@@ -528,7 +517,7 @@ impl Reader {
             let Some(element) = diagram.get_mut(id) else {
                 continue;
             };
-            let relation = relation_of(&message.arrow);
+            let relation = mermaid_message_relation(&message.arrow);
             relation.apply(element);
             if message.arrow != canonical(relation) {
                 element

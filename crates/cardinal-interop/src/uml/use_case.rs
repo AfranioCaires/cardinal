@@ -1,4 +1,5 @@
 use cardinal_core::extra::mermaid as keys;
+use cardinal_core::uml::mermaid_use_case_relation;
 use cardinal_core::Diagram;
 
 use super::*;
@@ -47,16 +48,6 @@ pub(super) fn plantuml(diagram: &Diagram) -> String {
     }
     out.push_str(Dialect::PlantUml.footer());
     out
-}
-
-/// The relation a Mermaid use case operator draws.
-fn relation_of(operator: &str) -> Relation {
-    match operator {
-        "..> : include" => Relation::Include,
-        "..> : extend" => Relation::Extend,
-        "--|>" => Relation::Generalization,
-        _ => Relation::Association,
-    }
 }
 
 /// The operator a line is written with when the text it came from said nothing more: include, extend and
@@ -183,7 +174,7 @@ pub(super) fn mermaid(diagram: &Diagram) -> String {
             )
         };
         let kept = link.line.extra.get(keys::ARROW).filter(|op| {
-            let read = Some(relation_of(op));
+            let read = Some(mermaid_use_case_relation(op));
             read == relation || !special(read) && !special(relation)
         });
         let operator = kept.map_or(plain_operator(relation, link.line), String::as_str);

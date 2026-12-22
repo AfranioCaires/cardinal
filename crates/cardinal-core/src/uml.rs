@@ -208,6 +208,27 @@ pub enum Relation {
     Transition,
 }
 
+/// The relation a Mermaid use case operator draws: include, extend and generalization; an association otherwise.
+pub fn mermaid_use_case_relation(operator: &str) -> Relation {
+    match operator {
+        "..> : include" => Relation::Include,
+        "..> : extend" => Relation::Extend,
+        "--|>" => Relation::Generalization,
+        _ => Relation::Association,
+    }
+}
+
+/// The relation a Mermaid message arrow stands for: dotted ones are replies, `)` ones asynchronous, the rest calls.
+pub fn mermaid_message_relation(arrow: &str) -> Relation {
+    if arrow.contains(')') {
+        Relation::AsyncMessage
+    } else if arrow.contains("--") {
+        Relation::Reply
+    } else {
+        Relation::SyncMessage
+    }
+}
+
 /// The line fields a relation decides, compared to recognize the relation of an existing line.
 #[derive(Clone, Copy, PartialEq)]
 struct Signature {

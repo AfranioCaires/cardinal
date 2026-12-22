@@ -241,7 +241,7 @@ impl Writer<'_> {
     }
 }
 
-fn styled(span: &Span) -> Run {
+pub(crate) fn styled(span: &Span) -> Run {
     Run {
         bold: span.bold == Some(true),
         italic: span.italic == Some(true),

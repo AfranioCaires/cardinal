@@ -8,7 +8,7 @@ pub use deck::{write_deck, Anchor, Bullet, Deck, DeckSlide, Item, Paragraph, Tex
 use cardinal_core::{Color, Diagram, Point, Rect};
 
 use crate::scene::{Align, Arrow, Connector, Form, Node, Scene};
-use crate::xml::{num, Xml};
+use crate::xml::{num, Xml, NS_PACKAGE_RELATIONSHIPS, RELATIONSHIP};
 use crate::zip;
 
 const EMU_PER_PIXEL: f32 = 9525.0;
@@ -23,9 +23,6 @@ const NS_DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006/main"
 const NS_RELATIONSHIPS: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const NS_PRESENTATION: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
-const RELATIONSHIP: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const NS_PACKAGE_RELATIONSHIPS: &str =
-    "http://schemas.openxmlformats.org/package/2006/relationships";
 const NS_CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 const PRESENTATION_ML: &str = "application/vnd.openxmlformats-officedocument.presentationml";
 
@@ -162,33 +159,8 @@ fn content_types(slides: usize) -> Vec<u8> {
 }
 
 fn package_relationships() -> Vec<u8> {
-    let mut xml = Xml::new();
-    xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
-    let parts = [
-        (
-            "rId1",
-            format!("{RELATIONSHIP}/officeDocument"),
-            "ppt/presentation.xml",
-        ),
-        (
-            "rId2",
-            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
-                .into(),
-            "docProps/core.xml",
-        ),
-        (
-            "rId3",
-            format!("{RELATIONSHIP}/extended-properties"),
-            "docProps/app.xml",
-        ),
-    ];
-    for (id, kind, target) in &parts {
-        xml.empty(
-            "Relationship",
-            &[("Id", id), ("Type", kind), ("Target", target)],
-        );
-    }
-    xml.finish()
+    let kind = format!("{RELATIONSHIP}/officeDocument");
+    crate::xml::package_relationships(&kind, "ppt/presentation.xml")
 }
 
 /// A relationships part holding `(type name, target)` pairs, numbered `rId1`, `rId2`...

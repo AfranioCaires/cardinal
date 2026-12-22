@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use cardinal_core::edit::create_shape;
 use cardinal_core::extra::mermaid as keys;
-use cardinal_core::uml::Relation;
+use cardinal_core::uml::{mermaid_use_case_relation, Relation};
 use cardinal_core::{shapes, Diagram, DiagramKind, ElementId, ElementKind, Line, Point, Rect};
 
 /// Left edge of the actor column.
@@ -203,16 +203,6 @@ fn link(statement: &str) -> Option<Link> {
         edge,
         text: label(&middle).0,
     })
-}
-
-/// The relation an operator draws: include, extend and generalization; an association otherwise.
-fn relation_of(operator: &str) -> Relation {
-    match operator {
-        "..> : include" => Relation::Include,
-        "..> : extend" => Relation::Extend,
-        "--|>" => Relation::Generalization,
-        _ => Relation::Association,
-    }
 }
 
 /// Which ends of an association an operator draws an arrowhead at: `<--` the source, `-->` the target.
@@ -419,7 +409,7 @@ pub(super) fn read(name: &str, lines: &[&str]) -> (Diagram, usize) {
             continue;
         };
         let id = connect(&mut diagram, from, to, &found.text);
-        let relation = relation_of(&found.operator);
+        let relation = mermaid_use_case_relation(&found.operator);
         if let Some(element) = diagram.get_mut(id) {
             relation.apply(element);
             let mut drawn = (false, false);
