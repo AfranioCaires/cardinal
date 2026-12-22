@@ -16,7 +16,7 @@ use cardinal_core::atomic;
 use cardinal_core::format;
 use cardinal_core::model::Diagram;
 use cardinal_core::project::Project;
-use cardinal_core::space::{self, Recent, SpaceError, SpaceManifest, SpacePrefs};
+use cardinal_core::space::{self, SpaceError, SpaceManifest, SpacePrefs};
 #[cfg(not(target_family = "wasm"))]
 use cardinal_core::space::{SpaceFiles, Transfer};
 use serde::{Deserialize, Serialize};
@@ -830,7 +830,7 @@ impl Settings {
         }
         let label = self.space_label(target);
         let (mut manifest, _) = space::open_or_create(&DiskFiles, target, &label)?;
-        manifest.remember(Recent {
+        manifest.remember(space::Recent {
             path: placed.clone(),
             imported: false,
             kind,
