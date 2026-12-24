@@ -46,6 +46,8 @@ const BUILTIN: &[(&str, &str, &str)] = builtin![
     "memorando",
     "fichas",
     "apresentacao",
+    "onboarding-tecnico",
+    "relatorio-de-entrega",
 ];
 
 /// The language whose templates stand in for a language that has none.

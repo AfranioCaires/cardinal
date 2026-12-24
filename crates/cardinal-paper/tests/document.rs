@@ -261,7 +261,7 @@ fn every_template_in_every_language_lays_out_its_sections_after_the_cover() {
     let project = Project::new("p");
     for language in ["en", "es", "it", "pt-BR"] {
         let templates = builtin_templates(language);
-        assert_eq!(templates.len(), 18, "{language}");
+        assert_eq!(templates.len(), 20, "{language}");
         for template in templates {
             let template = template.unwrap();
             let id = format!("{language}/{}", template.slug);
