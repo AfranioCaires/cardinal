@@ -171,6 +171,7 @@ pub(super) const TABLE: &[(&str, f32, f32, f32)] = &[
     ("icons/text-align-justify.svg", 0.988, 0.000, -0.021),
     ("icons/text-align-start.svg", 1.007, 0.029, -0.005),
     ("icons/text-quote.svg", 0.974, 0.003, 0.005),
+    ("icons/text-wrap.svg", 1.004, -0.013, -0.013),
     ("icons/thumbs-down.svg", 1.029, 0.020, -0.011),
     ("icons/thumbs-up.svg", 1.029, 0.020, 0.011),
     ("icons/trash.svg", 0.955, 0.000, -0.008),

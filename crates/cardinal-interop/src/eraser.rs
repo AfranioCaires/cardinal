@@ -491,6 +491,8 @@ struct Look {
     icon: Option<String>,
     /// A `link` to a web address; links to other Eraser diagrams or figures stay with the rest.
     link: Option<String>,
+    /// A `wrap` of `on` or `off`; other values stay with the rest.
+    wrap: Option<bool>,
     shape: Option<String>,
     /// A BPMN flow object's `type`.
     kind: Option<String>,
@@ -507,6 +509,7 @@ impl Look {
                 "color" => look.color = Some(value),
                 "icon" => look.icon = Some(value),
                 "link" if is_web_address(&value) => look.link = Some(value),
+                "wrap" if wrap_value(&value).is_some() => look.wrap = wrap_value(&value),
                 "shape" => look.shape = Some(value),
                 "type" => look.kind = Some(value),
                 _ => look.rest.push((key.clone(), value)),
@@ -532,6 +535,9 @@ impl Look {
         }
         if let Some(link) = &self.link {
             element.link = link.clone();
+        }
+        if let Some(wrap) = self.wrap {
+            element.style.wrap = (!wrap).then_some(false);
         }
         if self.rest.is_empty() {
             return;
@@ -601,12 +607,24 @@ fn props_of(
     if linked {
         first.push(("link".into(), element.link.clone()));
     }
-    first.extend(
-        kept_props(element)
-            .into_iter()
-            .filter(|(key, _)| !(linked && key.eq_ignore_ascii_case("link"))),
-    );
+    if element.style.wrap == Some(false) {
+        first.push(("wrap".into(), "off".into()));
+    }
+    first.extend(kept_props(element).into_iter().filter(|(key, value)| {
+        let stale_link = linked && key.eq_ignore_ascii_case("link");
+        let stale_wrap = key.eq_ignore_ascii_case("wrap") && wrap_value(value).is_some();
+        !(stale_link || stale_wrap)
+    }));
     first
+}
+
+/// Whether an Eraser `wrap` value turns wrapping on or off, or `None` when it is neither.
+fn wrap_value(text: &str) -> Option<bool> {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" => Some(true),
+        "off" | "false" => Some(false),
+        _ => None,
+    }
 }
 
 /// Whether `text` is a web address, the only kind of Eraser `link` an element's link badge can follow.

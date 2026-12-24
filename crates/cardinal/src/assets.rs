@@ -273,6 +273,7 @@ ui_icons! {
     "text-align-justify" => "align-justify",
     "text-align-start" => "align-left",
     "text-quote" => "text-quote",
+    "text-wrap" => "wrap-text",
     "thumbs-down" => "thumbs-down",
     "thumbs-up" => "thumbs-up",
     "trash" => "trash",

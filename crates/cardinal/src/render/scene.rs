@@ -586,8 +586,8 @@ impl Ctx<'_> {
         })
     }
 
-    /// Writes the text of `element` wrapped to the width of `rect` at `size`, one line every `line_h`, the block
-    /// centered in `rect`.
+    /// Writes the text of `element` wrapped to the width of `rect` at `size` (unless it turns wrapping off), one line
+    /// every `line_h`, the block centered in `rect`.
     fn centered_lines(
         &mut self,
         element: &Element,
@@ -599,7 +599,7 @@ impl Ctx<'_> {
         let lines: Vec<String> = element
             .text
             .lines()
-            .flat_map(|l| wrap(l.trim(), rect.w, size))
+            .flat_map(|l| label_lines(element, l.trim(), rect.w, size))
             .collect();
         let mut y = rect.center().y - lines.len() as f32 * line_h / 2.0;
         for line in lines {
@@ -974,12 +974,56 @@ pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
     out
 }
 
+/// The lines of `text`, a label of `element`: wrapped like [`wrap`], or split only at its own line breaks when the
+/// element turns wrapping off.
+pub(crate) fn label_lines(element: &Element, text: &str, width: f32, size: f32) -> Vec<String> {
+    if element.style.wrap == Some(false) {
+        return text.lines().map(str::to_string).collect();
+    }
+    wrap(text, width, size)
+}
+
 #[cfg(test)]
 mod wrap_tests {
+    use cardinal_core::{Diagram, DiagramKind, ElementKind, Rect};
+
     #[test]
     fn breaks_between_words_and_keeps_newlines() {
         let lines = super::wrap("one two three\nfour", super::CHAR_EM * 10.0 * 9.0, 10.0);
         assert_eq!(lines, vec!["one two", "three", "four"]);
+    }
+
+    fn label_texts(wrap: Option<bool>) -> Vec<String> {
+        let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+        let id = diagram.add(
+            ElementKind::Shape {
+                shape: "flow_process".into(),
+            },
+            Rect::new(0.0, 0.0, 80.0, 40.0),
+            "a label far longer than the shape is wide",
+        );
+        diagram.get_mut(id).unwrap().style.wrap = wrap;
+        let tokens = crate::theme::Tokens::light();
+        super::build(&diagram, &super::Paint::plain(&tokens))
+            .into_iter()
+            .filter_map(|prim| match prim {
+                super::Prim::Text(text) => Some(text.text),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_long_label_wraps_to_the_shape_by_default() {
+        assert!(label_texts(None).len() > 1);
+    }
+
+    #[test]
+    fn a_label_with_wrapping_off_stays_on_one_line() {
+        assert_eq!(
+            label_texts(Some(false)),
+            vec!["a label far longer than the shape is wide"]
+        );
     }
 }
 

@@ -311,7 +311,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
     };
     let size = element.style.font.as_ref().map_or(12.0, |f| f.size);
     let step = LABEL_LINE * size / 12.0;
-    for (i, line) in super::wrap(&element.text, rect.w - 8.0, size)
+    for (i, line) in super::label_lines(element, &element.text, rect.w - 8.0, size)
         .iter()
         .enumerate()
     {
@@ -320,7 +320,8 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
     }
 }
 
-/// Draws every line of the element's text, wrapped to the width of `rect`, stacked and centered vertically on it.
+/// Draws every line of the element's text, wrapped to the width of `rect` unless it turns wrapping off, stacked
+/// and centered vertically on it.
 pub(super) fn stacked(
     cx: &mut Ctx,
     element: &Element,
@@ -332,7 +333,7 @@ pub(super) fn stacked(
     let align = element.style.align.map_or(align, Align::from);
     let size = element.style.font.as_ref().map_or(12.0, |f| f.size);
     let step = LABEL_LINE * size / 12.0;
-    let lines = super::wrap(&element.text, rect.w - 8.0, size);
+    let lines = super::label_lines(element, &element.text, rect.w - 8.0, size);
     let top = rect.center().y - lines.len() as f32 * step / 2.0;
     for (i, line) in lines.iter().enumerate() {
         let lr = Rect::new(rect.x, top + i as f32 * step, rect.w, step);

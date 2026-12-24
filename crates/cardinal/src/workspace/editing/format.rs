@@ -22,6 +22,8 @@ pub(crate) struct TextLook {
     pub color: Option<Color>,
     pub size: f32,
     pub align: Option<TextAlign>,
+    /// Whether every shape and text box targeted wraps its label to its width.
+    pub wrap: bool,
     /// Whether the controls act on a stretch picked in the name box rather than on whole texts.
     pub stretch: bool,
     /// Whether the alignment buttons apply, see [`alignable`].
@@ -93,7 +95,13 @@ impl Workspace {
     pub(crate) fn text_look(&self, cx: &App) -> Option<TextLook> {
         let targets = self.format_targets(cx);
         let (id, range) = targets.first()?.clone();
-        let element = self.doc()?.diagram.get(id)?;
+        let diagram = &self.doc()?.diagram;
+        let element = diagram.get(id)?;
+        let wrap = targets
+            .iter()
+            .filter_map(|(id, _)| diagram.get(*id))
+            .filter(|e| alignable(e))
+            .all(|e| e.style.wrap != Some(false));
         let color = match &element.rich {
             Some(rich) if rich.text == element.text && !range.is_empty() => {
                 rich.color(range.clone())
@@ -108,6 +116,7 @@ impl Workspace {
             color: color.or(element.style.text_color),
             size: size_of(element),
             align: element.style.align,
+            wrap,
             stretch: targets.len() == 1 && range.len() < element.text.len(),
             alignable: alignable(element),
         })
@@ -191,6 +200,15 @@ impl Workspace {
         self.format_with(cx, |element, _| {
             if alignable(element) {
                 element.style.align = Some(text_align);
+            }
+        });
+    }
+
+    /// Turns wrapping of the labels of the selected shapes and text boxes on or off.
+    pub(crate) fn set_text_wrap(&mut self, wrap: bool, cx: &mut Context<Self>) {
+        self.format_with(cx, |element, _| {
+            if alignable(element) {
+                element.style.wrap = (!wrap).then_some(false);
             }
         });
     }

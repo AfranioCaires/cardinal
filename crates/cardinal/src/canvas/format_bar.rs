@@ -189,7 +189,7 @@ pub(crate) fn size_buttons(
     ]
 }
 
-/// The left, center and right buttons, with the current alignment of `look` raised.
+/// The left, center and right buttons, with the current alignment of `look` raised, then the wrap toggle.
 pub(crate) fn align_buttons(
     tokens: &Tokens,
     prefix: &str,
@@ -213,6 +213,16 @@ pub(crate) fn align_buttons(
             tr!("canvas.format.align_right"),
         ),
     ];
+    let wrap = look.wrap;
+    let wrap_button = ui::icon_button(
+        tokens,
+        SharedString::from(format!("{prefix}-wrap")),
+        IconName::TextWrap,
+        wrap,
+    )
+    .tooltip(tr!("canvas.format.wrap"))
+    .on_click(cx.listener(move |this, _, _, cx| this.set_text_wrap(!wrap, cx)))
+    .into_any_element();
     options
         .into_iter()
         .map(|(align, icon, tip)| {
@@ -226,6 +236,7 @@ pub(crate) fn align_buttons(
             .on_click(cx.listener(move |this, _, _, cx| this.set_text_align(align, cx)))
             .into_any_element()
         })
+        .chain([wrap_button])
         .collect()
 }
 
@@ -290,7 +301,7 @@ impl Workspace {
         }
         let text_w = look
             .as_ref()
-            .map_or(0.0, |l| [330.0, 425.0][l.alignable as usize]);
+            .map_or(0.0, |l| [330.0, 455.0][l.alignable as usize]);
         let measured = self.format_bar_width.get();
         let width = if measured > 0.0 {
             measured

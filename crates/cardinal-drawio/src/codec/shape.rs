@@ -385,6 +385,7 @@ pub(crate) fn element_style(style_map: &StyleMap, bounds: Rect, rounded_glyph: b
             Some("right") => Some(cardinal_core::TextAlign::Right),
             _ => None,
         },
+        wrap: None,
     }
 }
 

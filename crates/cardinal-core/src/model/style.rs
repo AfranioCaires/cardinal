@@ -77,6 +77,9 @@ pub struct Style {
     /// How the lines of a shape's or text box's label sit across it; `None` is the kind's own alignment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub align: Option<TextAlign>,
+    /// `Some(false)` breaks a shape's or text box's label only at its own line breaks; `None` wraps it to the width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<bool>,
 }
 
 /// Horizontal placement of label lines.

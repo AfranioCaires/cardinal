@@ -317,6 +317,54 @@ fn a_web_link_becomes_the_element_link_and_other_links_are_kept() {
 }
 
 #[test]
+fn wrap_off_turns_wrapping_off_on_the_element() {
+    let text = "Notes [wrap: OFF]\nMore [wrap: false]\nNotes > More\n";
+    let diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    for name in ["Notes", "More"] {
+        let element = named(&diagram, name);
+        assert_eq!(element.style.wrap, Some(false));
+        assert!(!element.extra.contains_key(keys::PROPS));
+    }
+}
+
+#[test]
+fn wrap_on_leaves_the_element_wrapping() {
+    let text = "Notes [wrap: on]\nMore [wrap: True]\nNotes > More\n";
+    let diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    for name in ["Notes", "More"] {
+        let element = named(&diagram, name);
+        assert_eq!(element.style.wrap, None);
+        assert!(!element.extra.contains_key(keys::PROPS));
+    }
+}
+
+#[test]
+fn wrap_off_is_written_back_and_a_stale_kept_wrap_is_dropped() {
+    let text = "Notes [wrap: off]\nMore\nNotes > More\n";
+    let mut diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    let written = eraser(&diagram);
+    assert!(written.contains("Notes [wrap: off]\n"), "{written}");
+    let again = parse_eraser(&written).unwrap().diagram;
+    assert_eq!(named(&again, "Notes").style.wrap, Some(false));
+    assert_eq!(eraser(&again), written);
+    let more = diagram
+        .elements
+        .iter_mut()
+        .find(|e| e.text == "More")
+        .unwrap();
+    more.extra.insert(keys::PROPS.into(), "wrap: off".into());
+    let written = eraser(&diagram);
+    assert!(written.contains("More\n"), "{written}");
+    assert!(!written.contains("More [wrap"), "{written}");
+}
+
+#[test]
 fn a_connection_style_is_kept_on_its_line() {
     let diagram = read("styling-connector.eraser", EraserKind::Flowchart);
     let line = diagram
