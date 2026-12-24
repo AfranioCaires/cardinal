@@ -194,8 +194,15 @@ impl Tool {
             Tool::Line => "L",
             Tool::Shape(i) => cardinal_core::shapes::SHAPES
                 .get(i as usize)
-                .and_then(|d| rail_shapes(d.kind).position(|o| o == i))
-                .and_then(|n| DIGITS.get(n).copied())
+                .and_then(|d| {
+                    // F draws a frame, the letter Eraser and Excalidraw give it.
+                    if d.glyph == cardinal_core::shapes::Glyph::Frame {
+                        return Some("F");
+                    }
+                    rail_shapes(d.kind)
+                        .position(|o| o == i)
+                        .and_then(|n| DIGITS.get(n).copied())
+                })
                 .unwrap_or(""),
         }
     }
@@ -555,5 +562,17 @@ mod tests {
         }
         let flow = Tool::for_kind(DiagramKind::Flowchart);
         assert!(flow.contains(&Tool::Link) && !flow.contains(&Tool::Arrow));
+    }
+
+    #[test]
+    fn f_picks_the_frame_on_the_board_that_has_one() {
+        let frame = Tool::from_key(DiagramKind::Excalidraw, "f").and_then(Tool::shape);
+        assert_eq!(frame.map(|shape| shape.id), Some("sketch_frame"));
+        let keys: Vec<&str> = Tool::for_kind(DiagramKind::Excalidraw)
+            .into_iter()
+            .map(Tool::key)
+            .filter(|key| key.eq_ignore_ascii_case("f"))
+            .collect();
+        assert_eq!(keys.len(), 1);
     }
 }
