@@ -39,6 +39,9 @@ scalar_list = "Riga {line}: la lista scalare \"{model}.{field}\" esiste solo in 
 enum_as_varchar = "L'enum \"{name}\" è diventato VARCHAR con un vincolo CHECK sulle colonne che lo usano."
 implicit_needs_id = "La relazione N:N implicita \"{name}\" richiede un campo @id semplice in entrambi i modelli; ignorata."
 implicit_join = "La relazione N:N implicita tra \"{a}\" e \"{b}\" ha prodotto la tabella di collegamento \"{name}\" (colonne A e B), come fa Prisma."
+expected_block_next = "atteso \"model\", \"enum\", \"native_enum\" o \"namespace\", trovato \"{found}\"."
+unbalanced = "virgolette non chiuse o parentesi sbilanciate in \"{text}\"."
+namespace_ignored = "Riga {line}: il namespace \"{name}\" non viene conservato; i suoi modelli sono stati importati come tabelle."
 
 [schema]
 what_pk = "la chiave primaria"

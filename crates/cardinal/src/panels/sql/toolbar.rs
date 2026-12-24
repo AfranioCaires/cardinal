@@ -74,14 +74,14 @@ impl Workspace {
                     gpui_kit_assets::IconName::Download,
                     false,
                 )
-                .tooltip(if target == Target::Prisma {
-                    tr!("sql_panel.save_prisma")
-                } else {
+                .tooltip(if matches!(target, Target::Sql(_)) {
                     tr!("sql_panel.save_sql")
+                } else {
+                    tr!("sql_panel.save_prisma")
                 })
                 .on_click(cx.listener(|this, _, _, cx| this.save_sql(cx))),
             )
-            .when(target != Target::Prisma, |d| {
+            .when(matches!(target, Target::Sql(_)), |d| {
                 d.child(
                     ui::icon_button(
                         tokens,

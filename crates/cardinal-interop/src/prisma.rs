@@ -9,6 +9,7 @@ use cardinal_core::Diagram;
 
 mod models;
 mod naming;
+mod next;
 mod relations;
 mod render;
 mod schema;
@@ -70,6 +71,11 @@ pub enum PrismaVersion {
     V7,
 }
 
+/// Exports the logical tables of `diagram` as a Prisma 8 schema, which names no database: types are PostgreSQL's.
+pub fn prisma8(diagram: &Diagram) -> String {
+    next::render(diagram)
+}
+
 /// Exports the logical tables of `diagram` as a Prisma schema for `provider`, targeting the current Prisma version ([`PrismaVersion::V7`]).
 pub fn prisma(diagram: &Diagram, provider: PrismaProvider) -> String {
     prisma_for(diagram, provider, PrismaVersion::V7)
@@ -86,7 +92,7 @@ pub fn prisma_for(diagram: &Diagram, provider: PrismaProvider, version: PrismaVe
         provider,
         PrismaProvider::Postgresql | PrismaProvider::Sqlserver
     );
-    let (mut models, skipped, index_of) = models::build_models(diagram, provider);
+    let (mut models, skipped, index_of) = models::build_models(diagram, provider, &[]);
     models::add_keys_and_defaults(&mut models, native_names);
     let mut rels = relations::collect(&models, &index_of, provider);
     relations::require_unique_parents(&mut models, &rels);

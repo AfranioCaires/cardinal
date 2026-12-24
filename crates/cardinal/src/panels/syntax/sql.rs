@@ -192,8 +192,17 @@ pub(super) fn sql_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
     out
 }
 
-pub(super) const PRISMA_KEYWORDS: &[&str] =
-    &["model", "enum", "datasource", "generator", "type", "view"];
+pub(super) const PRISMA_KEYWORDS: &[&str] = &[
+    "model",
+    "enum",
+    "datasource",
+    "generator",
+    "type",
+    "view",
+    "native_enum",
+    "namespace",
+    "extension",
+];
 
 pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
     let bytes = text.as_bytes();
@@ -217,8 +226,8 @@ pub(super) fn prisma_spans(text: &str) -> Vec<(Range<usize>, Kind)> {
             i = end;
             continue;
         }
-        if character == '"' {
-            let end = quoted_end(text, i, b'"');
+        if character == '"' || character == '`' {
+            let end = quoted_end(text, i, character as u8);
             out.push((i..end, Kind::Str));
             i = end;
             continue;

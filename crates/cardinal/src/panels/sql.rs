@@ -34,7 +34,7 @@ impl Workspace {
         let target = target_of(doc);
         let snapshot = last_snapshot(doc)
             .map(|s| s.label.clone())
-            .filter(|_| target != Target::Prisma);
+            .filter(|_| matches!(target, Target::Sql(_)));
         let migration = self.sql_migration && snapshot.is_some();
         let ddl = cached_script(doc, migration);
         let fixable = doc.diagram.kind == DiagramKind::Logical;

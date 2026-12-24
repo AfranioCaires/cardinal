@@ -128,7 +128,9 @@ impl Workspace {
             migration: false,
             dialect: match crate::panels::sql::target_of(doc) {
                 crate::panels::sql::Target::Sql(d) => d,
-                crate::panels::sql::Target::Prisma => cardinal_sql::Dialect::PostgreSql,
+                crate::panels::sql::Target::Prisma | crate::panels::sql::Target::Prisma8 => {
+                    cardinal_sql::Dialect::PostgreSql
+                }
             },
             script: None,
             lview: Rc::new(Cell::new(None)),

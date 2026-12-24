@@ -64,6 +64,7 @@ pub fn as_logical(diagram: &Diagram) -> Cow<'_, Diagram> {
 pub enum Target {
     Sql(Dialect),
     Prisma,
+    Prisma8,
 }
 
 impl Target {
@@ -71,20 +72,22 @@ impl Target {
         Dialect::ALL
             .into_iter()
             .map(Target::Sql)
-            .chain([Target::Prisma])
+            .chain([Target::Prisma, Target::Prisma8])
     }
 
     pub(super) fn name(self) -> &'static str {
         match self {
             Target::Sql(dialect) => dialect.name(),
             Target::Prisma => "prisma",
+            Target::Prisma8 => "prisma8",
         }
     }
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Target::Sql(dialect) => dialect.label(),
-            Target::Prisma => "Prisma",
+            Target::Prisma => "Prisma 7",
+            Target::Prisma8 => "Prisma 8",
         }
     }
 
@@ -100,14 +103,14 @@ impl Target {
             Target::Sql(Dialect::SqlServer) => "icons/server.svg",
             Target::Sql(Dialect::Sqlite) => "brands/sqlite.svg",
             Target::Sql(Dialect::Oracle) => "icons/cylinder.svg",
-            Target::Prisma => "brands/prisma.svg",
+            Target::Prisma | Target::Prisma8 => "brands/prisma.svg",
         }
     }
 
     pub(super) fn ext(self) -> &'static str {
         match self {
             Target::Sql(_) => "sql",
-            Target::Prisma => "prisma",
+            Target::Prisma | Target::Prisma8 => "prisma",
         }
     }
 }
@@ -162,6 +165,12 @@ pub(super) fn script(doc: &Document, migration: bool) -> cardinal_sql::Ddl {
     let new = as_logical(&doc.diagram);
     let dialect = match target_of(doc) {
         Target::Sql(dialect) => dialect,
+        Target::Prisma8 => {
+            return cardinal_sql::Ddl {
+                text: cardinal_interop::prisma8(&new),
+                problems: Vec::new(),
+            };
+        }
         Target::Prisma => {
             let (provider, version) = prisma_options(doc);
             let text = cardinal_interop::prisma_for(&new, provider, version);

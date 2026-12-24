@@ -1,7 +1,7 @@
 //! Read-only code view of the SQL panel.
 //!
 //! [`code_view`] lists the generated text one row per line, highlighted by `crate::panels::syntax` in the language of
-//! the target: Prisma for [`Target::Prisma`], SQL for every dialect. Only the rows in view are built, and the
+//! the target: Prisma for the Prisma targets, SQL for every dialect. Only the rows in view are built, and the
 //! highlighting of the whole text is kept until the script, the target or the theme changes.
 
 use super::*;
@@ -34,10 +34,10 @@ thread_local! {
 }
 
 fn split(text: &str, target: Target, palette: &Palette) -> CodeLines {
-    let lang = if target == Target::Prisma {
-        Lang::Prisma
-    } else {
+    let lang = if matches!(target, Target::Sql(_)) {
         Lang::Sql
+    } else {
+        Lang::Prisma
     };
     let marks = highlights(text, lang, palette);
     let mut lines = Vec::new();

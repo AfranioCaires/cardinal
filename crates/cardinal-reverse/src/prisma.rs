@@ -7,10 +7,13 @@
 //! adds the hidden join tables of implicit many-to-many relations, and `native` holds the
 //! type and action tables. Constructs without an SQL equivalent (enums, scalar lists on
 //! databases that lack them, MongoDB) are approximated and reported as warnings.
+//!
+//! A file whose first line is `// use prisma-8` or `// use prisma-next` is Prisma 8, which `next` parses instead.
 
 mod columns;
 mod joins;
 mod native;
+mod next;
 mod parse;
 mod relations;
 mod syntax;
@@ -28,8 +31,40 @@ use syntax::located;
 pub fn import_prisma(text: &str) -> Result<Imported, ReverseError> {
     let mut warnings = Vec::new();
     let mut parsed = parse::Parsed::new();
-    parse::parse(text, "", &mut parsed, &mut warnings)?;
+    parse_any(text, "", &mut parsed, &mut warnings)?;
     build(parsed, warnings)
+}
+
+/// Imports `text` as Prisma 8 syntax, whether or not it starts with the `// use prisma-8` line.
+pub fn import_prisma8(text: &str) -> Result<Imported, ReverseError> {
+    let mut warnings = Vec::new();
+    let mut parsed = parse::Parsed::new();
+    next::parse(text, "", &mut parsed, &mut warnings)?;
+    build(parsed, warnings)
+}
+
+/// Whether `text` says it is Prisma 8 on its first line.
+pub fn is_prisma8(text: &str) -> bool {
+    let first = text.trim_start_matches('\u{feff}').lines().next();
+    let marker = first.and_then(|line| line.trim().strip_prefix("//"));
+    matches!(
+        marker.map(str::trim),
+        Some("use prisma-8" | "use prisma-next")
+    )
+}
+
+fn parse_any(
+    text: &str,
+    file: &str,
+    parsed: &mut parse::Parsed,
+    warnings: &mut Vec<String>,
+) -> Result<(), ReverseError> {
+    let text = text.trim_start_matches('\u{feff}');
+    if is_prisma8(text) {
+        next::parse(text, file, parsed, warnings)
+    } else {
+        parse::parse(text, file, parsed, warnings)
+    }
 }
 
 /// Imports a schema split across several files, given as `(name, text)` pairs, as one logical diagram.
@@ -42,7 +77,7 @@ pub fn import_prisma_files(files: &[(String, String)]) -> Result<Imported, Rever
     let mut warnings = Vec::new();
     let mut parsed = parse::Parsed::new();
     for (name, text) in files {
-        parse::parse(text, name, &mut parsed, &mut warnings).map_err(|error| match error {
+        parse_any(text, name, &mut parsed, &mut warnings).map_err(|error| match error {
             ReverseError::Syntax { line, message } => ReverseError::SyntaxIn {
                 file: name.clone(),
                 line,

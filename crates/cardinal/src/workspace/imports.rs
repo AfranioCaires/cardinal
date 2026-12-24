@@ -151,8 +151,11 @@ const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
     (SqlDialect::Sqlite, &["AUTOINCREMENT"]),
 ];
 
-/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, DBML by a `Table ... {` line, Prisma by `model` with `@id`, Eraser by its properties and statements; `None` for anything else.
+/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, DBML by a `Table ... {` line, Prisma by its `// use prisma-8` line or `model` with `@id`, Eraser by its properties and statements; `None` for anything else.
 pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
+    if cardinal_reverse::is_prisma8(text) {
+        return Some(ImportKind::Prisma);
+    }
     let up = text.to_uppercase();
     if cardinal_interop::mermaid_header(text).is_some()
         || !cardinal_interop::mermaid_blocks(text).is_empty()
@@ -698,6 +701,10 @@ erDiagram
   id Int @id
 }"
             ),
+            Some(ImportKind::Prisma)
+        );
+        assert_eq!(
+            sniff_schema("// use prisma-8\nmodel User {\n  name String\n}"),
             Some(ImportKind::Prisma)
         );
         assert_eq!(

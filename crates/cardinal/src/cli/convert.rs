@@ -16,7 +16,9 @@ use super::output::{write_line, ErrorCode, Failure, Located, Output};
 use crate::workspace::imports::sniff_dialect;
 
 /// The input languages `--from` names, besides `auto`.
-const SOURCES: [&str; 6] = ["text", "mermaid", "prisma", "dbml", "sql", "nosql"];
+const SOURCES: [&str; 7] = [
+    "text", "mermaid", "prisma", "prisma8", "dbml", "sql", "nosql",
+];
 
 /// `--to`: write code from a data model instead of a `.cardinal` file.
 pub struct Code {
@@ -179,7 +181,7 @@ fn convert(source: &str, input: &str, arrange: bool, json: bool) -> Result<Conve
     } else {
         stem(input)
     };
-    if source == "prisma" && path.is_dir() {
+    if matches!(source, "prisma" | "prisma8") && path.is_dir() {
         let imported =
             cardinal_reverse::import_prisma_dir(path).map_err(|e| reverse_failure(&e, json))?;
         return Ok(finish(imported.diagram, imported.warnings, &name, true));
@@ -193,6 +195,7 @@ fn convert(source: &str, input: &str, arrange: bool, json: bool) -> Result<Conve
         }
         "mermaid" => mermaid(&text, json)?,
         "prisma" => imported(cardinal_reverse::import_prisma(&text), json)?,
+        "prisma8" => imported(cardinal_reverse::import_prisma8(&text), json)?,
         "dbml" => imported(cardinal_reverse::import_dbml(&text), json)?,
         "sql" => imported(
             cardinal_reverse::import_sql(&text, sniff_dialect(&text)),
@@ -403,6 +406,13 @@ mod tests {
             .err()
             .expect("fails");
         assert_eq!(failure.code, ErrorCode::Parse);
+    }
+
+    #[test]
+    fn prisma8_is_read_with_or_without_its_first_line() {
+        let input = sample("contract.prisma", "model User {\n  id Uuid @id\n}\n");
+        let converted = convert("prisma8", &input, false, true).expect("converts");
+        assert!(elements(&converted) >= 1);
     }
 
     #[test]

@@ -17,12 +17,13 @@ use crate::util::Namer;
 ///
 /// Returns the models, the names of skipped tables (separators only) and a map from table element to model index.
 /// Model and field names are made unique and Prisma-safe; a field is optional unless it is not-null or a key.
-pub(super) fn build_models(
-    diagram: &Diagram,
+pub(super) fn build_models<'a>(
+    diagram: &'a Diagram,
     provider: PrismaProvider,
-) -> (Vec<Model<'_>>, Vec<String>, HashMap<ElementId, usize>) {
+    reserved_too: &[&str],
+) -> (Vec<Model<'a>>, Vec<String>, HashMap<ElementId, usize>) {
     let mut model_namer = Namer::folding();
-    for reserved in RESERVED_MODELS {
+    for reserved in RESERVED_MODELS.iter().chain(reserved_too) {
         model_namer.reserve(reserved);
     }
     let mut models: Vec<Model> = Vec::new();

@@ -36,7 +36,9 @@ use cardinal_i18n::tr;
 
 pub use dbml::{dbml_dialect, import_dbml};
 pub use ddl::import_sql;
-pub use prisma::{import_prisma, import_prisma_dir, import_prisma_files};
+pub use prisma::{
+    import_prisma, import_prisma8, import_prisma_dir, import_prisma_files, is_prisma8,
+};
 pub use schema::{schema_to_imported, ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
 pub use suggest::{suggest_conceptual, Suggestion};
 

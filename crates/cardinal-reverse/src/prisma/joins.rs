@@ -21,7 +21,8 @@ pub(super) fn add_implicit_joins(parsed: &Parsed, schema: &mut Schema, warnings:
             .map(unquote)
     };
     let mut joins: BTreeMap<String, (String, String)> = BTreeMap::new();
-    for p_model in &parsed.models {
+    // Prisma 8 has no implicit many-to-many relations.
+    for p_model in parsed.models.iter().filter(|m| !m.next) {
         for p_field in p_model.fields.iter().filter(|p_field| {
             p_field.list
                 && p_field

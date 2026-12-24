@@ -1,7 +1,8 @@
 //! Block-level parser for `.prisma` files.
 
 use super::syntax::{
-    located, parse_attr, split_top, strip_comment, unquote, PEnum, PField, PModel,
+    located, open_brackets, parse_attr, split_top, strip_comment, unquote, Attr, PEnum, PField,
+    PModel,
 };
 use crate::ReverseError;
 use cardinal_i18n::tr;
@@ -158,20 +159,10 @@ pub(super) fn parse(
                     name = name
                 ),
             )),
-            "enum" | "model" | "view" if declared_before(parsed, &name).is_some() => {
-                let (other_file, other_line) = declared_before(parsed, &name).unwrap_or_default();
-                return Err(syntax(
-                    ln,
-                    tr!(
-                        "reverse.prisma.duplicate_name",
-                        name = name,
-                        place = place(&other_file, other_line)
-                    ),
-                ));
-            }
             "enum" => {
-                parsed.declared.push((name.clone(), file.to_string(), ln));
+                declare(parsed, &name, file, ln)?;
                 let mut values = Vec::new();
+                let mut members = Vec::new();
                 for (_, raw) in &body {
                     let text = strip_comment(raw).trim();
                     if text.is_empty() || text.starts_with("@@") {
@@ -184,96 +175,130 @@ pub(super) fn parse(
                         .map(|t| parse_attr(t))
                         .find(|a| a.name == "map")
                         .and_then(|a| a.arg("name", Some(0)).map(unquote));
-                    values.push(mapped.unwrap_or_else(|| toks[0].clone()));
+                    let Some(member) = toks.first() else {
+                        continue;
+                    };
+                    values.push(mapped.unwrap_or_else(|| member.clone()));
+                    members.push(member.clone());
                 }
                 parsed.enums.push(PEnum {
                     name,
                     values,
+                    members,
                     file: file.to_owned(),
                 });
             }
             _ => {
-                parsed.declared.push((name.clone(), file.to_string(), ln));
+                declare(parsed, &name, file, ln)?;
                 if kw == "view" {
                     warnings.push(located(
                         file,
                         tr!("reverse.prisma.view_as_table", line = ln, name = name),
                     ));
                 }
-                let mut fields = Vec::new();
-                let mut block = Vec::new();
-                let mut fdoc: Vec<String> = Vec::new();
-                let mut j = 0;
-                while j < body.len() {
-                    let (line_number, raw) = (body[j].0, body[j].1.clone());
-                    j += 1;
-                    if raw.starts_with("///") {
-                        fdoc.push(raw.trim_start_matches('/').trim().to_string());
-                        continue;
-                    }
-                    let mut code = strip_comment(&raw).trim().to_string();
-                    let depth = |s: &str| {
-                        s.chars().filter(|c| matches!(c, '(' | '[')).count() as i64
-                            - s.chars().filter(|c| matches!(c, ')' | ']')).count() as i64
-                    };
-                    while depth(&code) > 0 && j < body.len() {
-                        code.push(' ');
-                        code.push_str(strip_comment(&body[j].1).trim());
-                        j += 1;
-                    }
-                    if code.is_empty() {
-                        continue;
-                    }
-                    if code.starts_with("@@") {
-                        for token in split_top(&code, char::is_whitespace) {
-                            block.push(parse_attr(&token));
-                        }
-                        fdoc.clear();
-                        continue;
-                    }
-                    let toks = split_top(&code, char::is_whitespace);
-                    if toks.len() < 2 {
-                        return Err(syntax(
-                            line_number,
-                            tr!("reverse.prisma.field_no_type", field = toks[0], name = name),
-                        ));
-                    }
-                    let mut ty = toks[1].clone();
-                    let mut optional = false;
-                    let mut list = false;
-                    if let Some(stripped) = ty.strip_suffix('?') {
-                        ty = stripped.to_string();
-                        optional = true;
-                    }
-                    if let Some(text) = ty.strip_suffix("[]") {
-                        ty = text.to_string();
-                        list = true;
-                    }
-                    let attrs = toks[2..]
-                        .iter()
-                        .filter(|t| t.starts_with('@'))
-                        .map(|t| parse_attr(t))
-                        .collect();
-                    fields.push(PField {
-                        name: toks[0].clone(),
-                        ty,
-                        optional,
-                        list,
-                        attrs,
-                        doc: std::mem::take(&mut fdoc).join("\n"),
-                        line: line_number,
-                    });
-                }
+                let (fields, block) = model_body(&name, &body)?;
                 parsed.models.push(PModel {
                     name,
                     fields,
                     block,
                     doc: block_doc,
                     file: file.to_string(),
+                    next: false,
                 });
             }
         }
     }
+    Ok(())
+}
+
+/// The fields and `@@` attributes of the numbered lines inside the braces of the model called `name`.
+pub(super) fn model_body(
+    name: &str,
+    body: &[(usize, String)],
+) -> Result<(Vec<PField>, Vec<Attr>), ReverseError> {
+    let mut fields = Vec::new();
+    let mut block = Vec::new();
+    let mut fdoc: Vec<String> = Vec::new();
+    let mut lines = body.iter();
+    while let Some((line_number, raw)) = lines.next() {
+        if raw.starts_with("///") {
+            fdoc.push(raw.trim_start_matches('/').trim().to_string());
+            continue;
+        }
+        let mut code = strip_comment(raw).trim().to_string();
+        while open_brackets(&code) > 0 {
+            let Some((_, more)) = lines.next() else {
+                break;
+            };
+            code.push(' ');
+            code.push_str(strip_comment(more).trim());
+        }
+        if code.is_empty() {
+            continue;
+        }
+        if code.starts_with("@@") {
+            for token in split_top(&code, char::is_whitespace) {
+                block.push(parse_attr(&token));
+            }
+            fdoc.clear();
+            continue;
+        }
+        let toks = split_top(&code, char::is_whitespace);
+        let (Some(field), Some(written)) = (toks.first(), toks.get(1)) else {
+            return Err(syntax(
+                *line_number,
+                tr!("reverse.prisma.field_no_type", field = code, name = name),
+            ));
+        };
+        let mut ty = written.clone();
+        let mut optional = false;
+        let mut list = false;
+        if let Some(stripped) = ty.strip_suffix('?') {
+            ty = stripped.to_string();
+            optional = true;
+        }
+        if let Some(text) = ty.strip_suffix("[]") {
+            ty = text.to_string();
+            list = true;
+        }
+        let attrs = toks
+            .iter()
+            .skip(2)
+            .filter(|t| t.starts_with('@'))
+            .map(|t| parse_attr(t))
+            .collect();
+        fields.push(PField {
+            name: field.clone(),
+            ty,
+            optional,
+            list,
+            attrs,
+            doc: std::mem::take(&mut fdoc).join("\n"),
+            line: *line_number,
+        });
+    }
+    Ok((fields, block))
+}
+
+pub(super) fn declare(
+    parsed: &mut Parsed,
+    name: &str,
+    file: &str,
+    line: usize,
+) -> Result<(), ReverseError> {
+    if let Some((other_file, other_line)) = declared_before(parsed, name) {
+        return Err(syntax(
+            line,
+            tr!(
+                "reverse.prisma.duplicate_name",
+                name = name,
+                place = place(&other_file, other_line)
+            ),
+        ));
+    }
+    parsed
+        .declared
+        .push((name.to_string(), file.to_string(), line));
     Ok(())
 }
 

@@ -459,3 +459,236 @@ fn a_symlink_cycle_in_the_directory_does_not_fail_the_import() {
     std::fs::remove_dir_all(&root).unwrap();
     assert!(imported.is_ok(), "{:?}", imported.err());
 }
+
+const NEXT: &str = r#"// use prisma-8
+generator client {
+  provider = "prisma-client"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+extension citext {}
+
+enum Role { ADMIN USER }
+
+enum Level {
+  LOW = "low"
+  HIGH = "high"
+}
+
+native_enum Mood {
+  HAPPY = "HAPPY"
+  @@map("mood")
+}
+
+/// Registered people
+model User {
+  id        Uuid                                  @id @default(sql`gen_random_uuid()`)
+  serial    Int(storage: int2)                    @default(autoincrement())
+  email     citext.Citext                         @unique
+  name      String(storage: varchar, length: 255)
+  short     VarChar(191)?
+  bio       String?
+  ratio     Float(storage: float4)                @default(1.50)
+  score     Float
+  price     Decimal(precision: 10, scale: 2)
+  extra     Jsonb                                 @default(json`{"a": "b // c"}`)
+  raw       Json
+  at        DateTime                              @default(now())
+  local     DateTime(storage: timestamp)
+  micro     DateTime(precision: 6)                @default(timestamptz`2024-01-01T00:00:00Z`)
+  blob      Bytes                                 @default(bytea`\x68`)
+  doc       Xml
+  cost      Money
+  key       String                                @onCreate(uuid(7))
+  slug      String                                @onCreate(nanoid()) @map("url_slug")
+  changed   temporal.UpdatedAt
+  made      temporal.CreatedAt
+  touched   DateTime(storage: timestamp)          @onUpdate(now())
+  role      Role                                  @default(ADMIN)
+  level     Level                                 @default(HIGH)
+  mood      pg.enum(Mood)
+  tags      String[]
+  posts     billing.Post[]
+
+  @@index(expression: "lower(email)", name: "users_email_lower", type: "btree")
+  @@fullTextIndex([name], name: "users_name")
+}
+
+namespace billing {
+  model Post {
+    id       BigInt @id @default(autoincrement())
+    author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+    authorId Uuid
+
+    @@map("posts")
+  }
+}
+"#;
+
+#[test]
+fn prisma8_constructs() {
+    assert!(is_prisma8(NEXT));
+    assert!(is_prisma8("\u{feff}// use prisma-next\n"));
+    assert!(!is_prisma8(SCHEMA));
+    let imp = import_prisma(NEXT).unwrap();
+    let (element, users) = table(&imp.diagram, "User");
+    assert_eq!(element.dictionary, "Registered people");
+    for (name, data_type) in [
+        ("id", "UUID"),
+        ("serial", "SMALLSERIAL"),
+        ("email", "CITEXT"),
+        ("name", "VARCHAR(255)"),
+        ("short", "VARCHAR(191)"),
+        ("bio", "TEXT"),
+        ("ratio", "REAL"),
+        ("score", "DOUBLE PRECISION"),
+        ("price", "DECIMAL(10,2)"),
+        ("extra", "JSONB"),
+        ("raw", "JSON"),
+        ("at", "TIMESTAMPTZ(3)"),
+        ("local", "TIMESTAMP(3)"),
+        ("micro", "TIMESTAMPTZ(6)"),
+        ("blob", "BYTEA"),
+        ("doc", "XML"),
+        ("cost", "MONEY"),
+        ("changed", "TIMESTAMPTZ(3)"),
+        ("made", "TIMESTAMPTZ(3)"),
+        ("role", "VARCHAR(5)"),
+        ("level", "VARCHAR(4)"),
+        ("mood", "VARCHAR(5)"),
+        ("tags", "TEXT[]"),
+    ] {
+        assert_eq!(column(users, name).data_type, data_type, "{name}");
+    }
+    for (name, default) in [
+        ("id", "gen_random_uuid()"),
+        ("ratio", "1.50"),
+        ("extra", "'{\"a\": \"b // c\"}'"),
+        ("at", "CURRENT_TIMESTAMP"),
+        ("micro", "'2024-01-01T00:00:00Z'"),
+        ("blob", "'\\x68'"),
+        ("made", "CURRENT_TIMESTAMP"),
+        ("role", "'ADMIN'"),
+        ("level", "'high'"),
+    ] {
+        let complement = column(users, name).complement;
+        assert_eq!(
+            Complement::parse(&complement).default.as_deref(),
+            Some(default),
+            "{name}"
+        );
+    }
+    assert!(column(users, "key").dictionary.contains("uuid(7)"));
+    assert!(column(users, "url_slug").dictionary.contains("nanoid()"));
+    assert!(column(users, "changed").dictionary.contains("@updatedAt"));
+    assert!(column(users, "touched").dictionary.contains("@updatedAt"));
+
+    let (_, post) = table(&imp.diagram, "posts");
+    let fk = fk_to(&imp.diagram, post, "User");
+    assert_eq!(fk.len(), 1);
+    assert_eq!(fk[0].on_delete, "CASCADE");
+    assert_eq!(column(post, "id").data_type, "BIGSERIAL");
+    assert!(
+        imp.warnings.iter().any(|w| w.contains("billing")),
+        "{:?}",
+        imp.warnings
+    );
+    assert!(
+        !imp.warnings.iter().any(|w| w.contains("_PostTo")),
+        "{:?}",
+        imp.warnings
+    );
+}
+
+#[test]
+fn prisma8_errors_have_lines() {
+    for (body, line) in [
+        ("model A {\n  id Int @id\n", 2),
+        ("model A\nid Int\n", 2),
+        ("bogus thing", 2),
+        ("model A {\n  id\n}", 3),
+        ("model A {\n  id Int(storage: int2 @id\n}", 3),
+        ("model A {\n  id Int @id\n  x String @default(sql`a)\n}", 4),
+        ("model A {\n  id Int @id\n} x", 4),
+        ("namespace n {\n  model {\n  }\n}", 3),
+    ] {
+        let text = format!("// use prisma-8\n{body}");
+        let error = import_prisma(&text).unwrap_err();
+        assert!(
+            matches!(error, ReverseError::Syntax { line: at, .. } if at == line),
+            "{body:?}: {error:?}"
+        );
+    }
+    assert!(matches!(
+        import_prisma("// use prisma-8\n").unwrap_err(),
+        ReverseError::NoTables
+    ));
+}
+
+/// Writing what was read from a Prisma 8 export gives the same export.
+fn assert_stable(diagram: &Diagram) {
+    let first = cardinal_interop::prisma8(diagram);
+    let read = import_prisma(&first).unwrap_or_else(|e| panic!("{e}\n{first}"));
+    let second = cardinal_interop::prisma8(&read.diagram);
+    assert_eq!(first, second);
+}
+
+#[test]
+fn prisma8_export_round_trips() {
+    for text in [SCHEMA, NEXT] {
+        assert_stable(&import_prisma(text).unwrap().diagram);
+    }
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../cardinal-brmodelo/fixtures");
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let diagram = cardinal_brmodelo::open(&std::fs::read(&path).unwrap(), &name)
+            .unwrap()
+            .diagram;
+        let logical = match diagram.kind {
+            DiagramKind::Conceptual => {
+                cardinal_core::convert::convert(&diagram, &Default::default()).logical
+            }
+            DiagramKind::Logical => diagram,
+            _ => continue,
+        };
+        if logical.elements.iter().any(|e| e.table().is_some()) {
+            assert_stable(&logical);
+        }
+    }
+}
+
+#[test]
+fn prisma8_export_follows_the_new_syntax() {
+    let text = cardinal_interop::prisma8(&import_prisma(SCHEMA).unwrap().diagram);
+    assert!(text.starts_with("// use prisma-8\n"), "{text}");
+    for gone in ["datasource", "generator", "@db.", "@ignore", "@updatedAt"] {
+        assert!(!text.contains(gone), "{gone} in\n{text}");
+    }
+    for want in [
+        "@@map(\"users\")",
+        "@@id([A, B]",
+        "String(storage: varchar, length: 120)",
+        "@onCreate(uuid())",
+    ] {
+        assert!(text.contains(want), "missing {want:?} in\n{text}");
+    }
+    let next = cardinal_interop::prisma8(&import_prisma(NEXT).unwrap().diagram);
+    for want in [
+        "extension citext {}",
+        "temporal.UpdatedAt",
+        "@default(sql`gen_random_uuid()`)",
+        "@default(bytea`\\x68`)",
+        "@default(timestamptz`2024-01-01T00:00:00Z`)",
+        "@onUpdate(now())",
+    ] {
+        assert!(next.contains(want), "missing {want:?} in\n{next}");
+    }
+    println!("{next}");
+}

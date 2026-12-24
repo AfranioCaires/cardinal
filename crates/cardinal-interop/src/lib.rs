@@ -1,7 +1,7 @@
 //! Text interchange for Cardinal diagrams: exporters, a Mermaid importer and the model-as-code DSL.
 //!
 //! Every exporter is a pure function from a [`cardinal_core::Diagram`] to a `String`:
-//! [`mermaid`], [`dbml`], [`plantuml`], [`prisma`] / [`prisma_for`], [`tikz`] /
+//! [`mermaid`], [`dbml`], [`plantuml`], [`prisma`] / [`prisma_for`] / [`prisma8`], [`tikz`] /
 //! [`tikz_standalone`], and the data dictionary in
 //! [`dictionary_markdown`] and [`dictionary_html`]. They read the logical model
 //! (tables, keys, foreign keys) or the conceptual model (entities, attributes,
@@ -86,5 +86,5 @@ pub use mermaid_read::{
     apply_mermaid, mermaid_blocks, mermaid_header, mermaid_reads, parse_mermaid, MERMAID_HEADERS,
 };
 pub use plantuml::plantuml;
-pub use prisma::{prisma, prisma_for, PrismaProvider, PrismaVersion};
+pub use prisma::{prisma, prisma8, prisma_for, PrismaProvider, PrismaVersion};
 pub use tikz::{tikz, tikz_standalone};

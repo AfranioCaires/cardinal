@@ -68,6 +68,8 @@ pub(super) struct PModel {
     pub(super) doc: String,
     /// Source file name; empty for text imported without a name.
     pub(super) file: String,
+    /// Declared in Prisma 8 syntax.
+    pub(super) next: bool,
 }
 
 impl PModel {
@@ -90,6 +92,8 @@ impl PModel {
 pub(super) struct PEnum {
     pub(super) name: String,
     pub(super) values: Vec<String>,
+    /// Member names, parallel to `values`, which `@default` refers to.
+    pub(super) members: Vec<String>,
     /// Source file name; empty for text imported without a name.
     pub(super) file: String,
 }
@@ -114,24 +118,44 @@ pub(super) fn unquote(raw: &str) -> String {
     }
 }
 
+/// Tracks the `"..."` strings and Prisma 8 backtick literals of a line, fed one character at a time.
+#[derive(Default)]
+pub(super) struct Quotes {
+    open: Option<char>,
+    escaped: bool,
+}
+
+impl Quotes {
+    /// Whether `character` belongs to a literal, delimiters included.
+    pub(super) fn covers(&mut self, character: char) -> bool {
+        let Some(open) = self.open else {
+            if matches!(character, '"' | '`') {
+                self.open = Some(character);
+            }
+            return self.open.is_some();
+        };
+        if !self.escaped && character == open {
+            self.open = None;
+        }
+        self.escaped = !self.escaped && character == '\\';
+        true
+    }
+
+    /// Whether a literal is still open.
+    pub(super) fn open(&self) -> bool {
+        self.open.is_some()
+    }
+}
+
 /// Splits `text` where `sep` matches at nesting depth zero, outside string literals; parts are trimmed and empty ones dropped.
 pub(super) fn split_top(text: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
-    let (mut depth, mut quote) = (0i32, false);
-    let mut prev = '\0';
+    let mut depth = 0i32;
+    let mut quotes = Quotes::default();
     for character in text.chars() {
         match character {
-            _ if quote => {
-                cur.push(character);
-                if character == '"' && prev != '\\' {
-                    quote = false;
-                }
-            }
-            '"' => {
-                quote = true;
-                cur.push(character);
-            }
+            _ if quotes.covers(character) => cur.push(character),
             '(' | '[' | '{' => {
                 depth += 1;
                 cur.push(character);
@@ -148,7 +172,6 @@ pub(super) fn split_top(text: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
             }
             _ => cur.push(character),
         }
-        prev = character;
     }
     if !cur.trim().is_empty() {
         out.push(cur.trim().to_string());
@@ -156,18 +179,29 @@ pub(super) fn split_top(text: &str, sep: impl Fn(char) -> bool) -> Vec<String> {
     out
 }
 
-/// Cuts a trailing `//` comment, ignoring `//` inside double quotes.
+/// Cuts a trailing `//` comment, ignoring `//` inside literals.
 pub(super) fn strip_comment(line: &str) -> &str {
-    let mut quote = false;
-    let bytes = line.as_bytes();
-    for i in 0..bytes.len() {
-        match bytes[i] {
-            b'"' => quote = !quote,
-            b'/' if !quote && bytes.get(i + 1) == Some(&b'/') => return &line[..i],
-            _ => {}
+    let mut quotes = Quotes::default();
+    let mut chars = line.char_indices().peekable();
+    while let Some((i, character)) = chars.next() {
+        if !quotes.covers(character) && character == '/' && matches!(chars.peek(), Some((_, '/'))) {
+            return line.get(..i).unwrap_or(line);
         }
     }
     line
+}
+
+/// How many `(` and `[` of `code` are still open, not counting those inside literals.
+pub(super) fn open_brackets(code: &str) -> i64 {
+    let mut quotes = Quotes::default();
+    code.chars()
+        .filter(|c| !quotes.covers(*c))
+        .map(|c| match c {
+            '(' | '[' => 1,
+            ')' | ']' => -1,
+            _ => 0,
+        })
+        .sum()
 }
 
 /// Parses `@name(args)`; an argument is named only when it has the shape `ident: value`.

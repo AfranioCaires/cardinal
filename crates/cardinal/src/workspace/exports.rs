@@ -17,6 +17,7 @@ pub enum TextExport {
     /// ORM models, an OpenAPI skeleton or sample rows, see [`CodeTarget`].
     Code(CodeTarget),
     Prisma,
+    Prisma8,
     Dbml,
     Mermaid,
     PlantUml,
@@ -57,6 +58,7 @@ impl TextExport {
         let rest: &[TextExport] = match kind {
             K::Conceptual | K::Logical => &[
                 T::Prisma,
+                T::Prisma8,
                 T::Dbml,
                 T::Mermaid,
                 T::Eraser,
@@ -106,6 +108,7 @@ impl TextExport {
             }
             .into(),
             TextExport::Prisma => tr!("workspace.export_prisma").into(),
+            TextExport::Prisma8 => tr!("workspace.export_prisma8").into(),
             TextExport::Dbml => tr!("workspace.export_dbml").into(),
             TextExport::Mermaid => tr!("workspace.export_mermaid").into(),
             TextExport::PlantUml => tr!("workspace.export_plantuml").into(),
@@ -127,7 +130,7 @@ impl TextExport {
         match self {
             TextExport::Sql(_) => "sql",
             TextExport::Code(target) => target.extension(),
-            TextExport::Prisma => "prisma",
+            TextExport::Prisma | TextExport::Prisma8 => "prisma",
             TextExport::Dbml => "dbml",
             TextExport::Mermaid => "mmd",
             TextExport::PlantUml => "puml",
@@ -151,6 +154,7 @@ impl TextExport {
             TextExport::Sql(_)
                 | TextExport::Code(_)
                 | TextExport::Prisma
+                | TextExport::Prisma8
                 | TextExport::Dbml
                 | TextExport::PlantUml
                 | TextExport::Eraser
@@ -180,6 +184,7 @@ impl TextExport {
                 },
             ),
             TextExport::Prisma => cardinal_interop::prisma(diagram, PrismaProvider::Postgresql),
+            TextExport::Prisma8 => cardinal_interop::prisma8(diagram),
             TextExport::Dbml => cardinal_interop::dbml(diagram),
             TextExport::Mermaid => cardinal_interop::mermaid(diagram),
             TextExport::PlantUml => cardinal_interop::plantuml(diagram),

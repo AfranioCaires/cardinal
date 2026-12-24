@@ -39,6 +39,9 @@ scalar_list = "Línea {line}: la lista escalar \"{model}.{field}\" solo existe e
 enum_as_varchar = "El enum \"{name}\" pasó a VARCHAR con una restricción CHECK en las columnas que lo usan."
 implicit_needs_id = "La relación N:N implícita \"{name}\" necesita un campo @id simple en ambos modelos; se ignoró."
 implicit_join = "La relación N:N implícita entre \"{a}\" y \"{b}\" generó la tabla de unión \"{name}\" (columnas A y B), como hace Prisma."
+expected_block_next = "se esperaba \"model\", \"enum\", \"native_enum\" o \"namespace\", se encontró \"{found}\"."
+unbalanced = "comillas sin cerrar o paréntesis desbalanceados en \"{text}\"."
+namespace_ignored = "Línea {line}: el namespace \"{name}\" no se conserva; sus modelos se importaron como tablas."
 
 [schema]
 what_pk = "la clave primaria"

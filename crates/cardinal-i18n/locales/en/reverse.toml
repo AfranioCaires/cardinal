@@ -39,6 +39,9 @@ scalar_list = "Line {line}: scalar list \"{model}.{field}\" only exists in Postg
 enum_as_varchar = "The enum \"{name}\" became VARCHAR with a CHECK constraint on the columns that use it."
 implicit_needs_id = "The implicit N:N relation \"{name}\" needs a simple @id field in both models; ignored."
 implicit_join = "The implicit N:N relation between \"{a}\" and \"{b}\" produced the join table \"{name}\" (columns A and B), as Prisma does."
+expected_block_next = "expected \"model\", \"enum\", \"native_enum\" or \"namespace\", found \"{found}\"."
+unbalanced = "unclosed quote or unbalanced brackets in \"{text}\"."
+namespace_ignored = "Line {line}: namespace \"{name}\" is not kept; its models were imported as tables."
 
 [schema]
 what_pk = "the primary key"
