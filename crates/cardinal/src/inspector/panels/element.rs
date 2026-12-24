@@ -9,7 +9,7 @@ use crate::theme::tokens::space;
 use cardinal_i18n::tr;
 
 use cardinal_core::{Diagram, Element, ElementKind};
-use gpui::{div, px, AnyElement, Context, IntoElement, Styled};
+use gpui::{div, px, AnyElement, Context, IntoElement, Styled, Window};
 
 use crate::doc::Document;
 use crate::theme::Tokens;
@@ -23,6 +23,7 @@ impl Workspace {
         tokens: &Tokens,
         doc: &Document,
         element: &Element,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let diagram = &doc.diagram;
@@ -34,7 +35,7 @@ impl Workspace {
         if element.picture.is_some() {
             out.extend(self.section_frame(tokens, element, cx));
             if diagram.kind.spec().whiteboard {
-                out.extend(self.section_link(tokens, doc, element, cx));
+                out.extend(self.section_link(tokens, doc, element, window, cx));
             }
             return out;
         }
@@ -55,7 +56,7 @@ impl Workspace {
             if let ElementKind::Line(line) = &element.kind {
                 out.extend(self.section_line(tokens, diagram, element.id, line, cx));
             }
-            out.extend(self.section_link(tokens, doc, element, cx));
+            out.extend(self.section_link(tokens, doc, element, window, cx));
             return out;
         }
         out.extend(self.section_format(tokens, cx));
@@ -126,7 +127,7 @@ impl Workspace {
             out.extend(self.section_links(tokens, diagram, element, cx));
         }
         out.extend(self.section_container(tokens, element, cx));
-        out.extend(self.section_link(tokens, doc, element, cx));
+        out.extend(self.section_link(tokens, doc, element, window, cx));
         if !matches!(element.kind, ElementKind::Cardinality(_)) {
             out.extend(self.section_colors(tokens, &element.style, element.line().is_some(), cx));
         }

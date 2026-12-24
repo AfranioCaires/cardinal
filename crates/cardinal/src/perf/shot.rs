@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 103] = [
+pub const NAMES: [&str; 104] = [
     "start",
     "onboarding",
     "crash",
@@ -257,6 +257,7 @@ pub const NAMES: [&str; 103] = [
     "version-history",
     "custom-icons",
     "status-failure",
+    "where-used",
 ];
 
 const ICON_CIRCLE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#e5484d\"/></svg>";
@@ -1655,6 +1656,26 @@ fn shots(name: &str) -> Vec<Shot> {
                 wheel(window, cx, at, -60.0);
                 hover(window, cx, point(px(600.0), px(300.0)));
             }
+        })],
+        "where-used" => vec![shot("where-used", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            let Some(target) = ws.doc().map(|doc| doc.active_model.clone()) else {
+                return;
+            };
+            ws.run_cmd(Cmd::AddPresentation, window, cx);
+            ws.add_slide(cardinal_core::presentation::SlideLayout::DiagramTitle, cx);
+            ws.slides_set_diagram(Some(target.clone()), cx);
+            ws.add_model(DiagramKind::Flowchart, cx);
+            let linking = ws.doc_mut().map(|doc| {
+                let bounds = cardinal_core::Rect::new(0.0, 0.0, 160.0, 60.0);
+                doc.diagram.add(ElementKind::Text, bounds, "Entregas")
+            });
+            if let Some(id) = linking {
+                let link = cardinal_core::refs::LinkTarget::Model(target.clone());
+                ws.set_link(id, Some(link), cx);
+            }
+            ws.switch_model(&target, cx);
+            ws.open_where_used(None, window, cx);
         })],
         "slides" => vec![shot("slides", |ws, window, cx| {
             open(ws, "Delivery", cx);

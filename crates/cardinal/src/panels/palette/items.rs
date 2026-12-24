@@ -178,6 +178,24 @@ impl Workspace {
                 }
             }
         }
+        if let Some(doc) =
+            doc.filter(|d| d.active_paper.is_none() && d.active_presentation.is_none())
+        {
+            add!(tr!("palette.where_used_diagram"), Cmd::WhereUsed(None));
+            let picked = match doc.selection[..] {
+                [id] => doc.diagram.get(id).filter(|e| !e.kind.is_line()),
+                _ => None,
+            };
+            if let Some(element) = picked {
+                add!(
+                    &tr!(
+                        "palette.where_used_element",
+                        name = crate::workspace::links::element_name(element)
+                    ),
+                    Cmd::WhereUsed(Some(element.id)),
+                );
+            }
+        }
         if let Some(doc) = doc {
             for (id, kind, name) in doc.models() {
                 if &id != doc.open_item() {
@@ -390,8 +408,20 @@ impl Workspace {
             .unwrap_or_default();
         let query = cardinal_core::text::fold(&query);
         let words: Vec<&str> = query.split_whitespace().collect();
-        let mut items = self.palette_items();
-        if query.trim().chars().count() > 1 {
+        let uses = self.palette.as_ref().and_then(|p| p.uses.as_ref());
+        let mut items = match uses {
+            Some(uses) => uses
+                .places
+                .iter()
+                .map(|(label, kind, place)| Item {
+                    label: label.clone(),
+                    hint: (*kind).to_string(),
+                    cmd: Cmd::ShowUse(place.clone()),
+                })
+                .collect(),
+            None => self.palette_items(),
+        };
+        if uses.is_none() && query.trim().chars().count() > 1 {
             items.extend(self.element_items());
         }
         items

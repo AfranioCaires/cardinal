@@ -531,7 +531,10 @@ impl Inspector {
             }
             Some(element) => {
                 self.set(Key::Name, &element.text, window, cx);
-                self.set(Key::Link, &element.link, window, cx);
+                // A link into the project is picked from the list, so its spelling stays out of the address box.
+                let address = Some(element.link.as_str())
+                    .filter(|link| !cardinal_core::refs::is_project_link(link));
+                self.set(Key::Link, address.unwrap_or_default(), window, cx);
                 let area = element.extra.get(cardinal_core::extra::AREA);
                 self.set(Key::Area, area.map_or("", String::as_str), window, cx);
                 let ip = element.extra.get(cardinal_core::extra::IP);

@@ -434,6 +434,7 @@ impl Workspace {
                 tr!("menu.connect"),
                 Cmd::LinkFrom(picked[0].id),
             ));
+            v.extend(link_entries(doc, picked[0]));
         }
         v.push(Entry::Rule);
         v.push(Entry::item(tr!("menu.cut"), Cmd::Cut));
@@ -480,4 +481,30 @@ impl Workspace {
         v.push(Entry::item(tr!("menu.delete"), Cmd::Delete));
         v
     }
+}
+
+/// The submenu that links `element` to a diagram, document or heading, and what follows from a link it has.
+fn link_entries(doc: &crate::doc::Document, element: &cardinal_core::Element) -> Vec<Entry> {
+    use cardinal_core::refs::LinkTarget;
+    let id = element.id;
+    let targets: Vec<(String, Cmd)> = doc
+        .models()
+        .into_iter()
+        .filter(|(model, _, _)| *model != doc.active_model)
+        .map(|(model, _, name)| (name, LinkTarget::Model(model)))
+        .chain(crate::workspace::links::paper_targets(doc))
+        .map(|(label, target)| (label, Cmd::SetLink(id, Some(target))))
+        .collect();
+    let mut entries = Vec::new();
+    if !targets.is_empty() {
+        entries.push(Entry::Sub {
+            label: tr!("menu.link"),
+            items: targets,
+        });
+    }
+    if !element.link.is_empty() {
+        entries.push(Entry::item(tr!("menu.open_link"), Cmd::FollowLink(id)));
+        entries.push(Entry::item(tr!("menu.remove_link"), Cmd::SetLink(id, None)));
+    }
+    entries
 }

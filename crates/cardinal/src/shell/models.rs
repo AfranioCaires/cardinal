@@ -4,7 +4,7 @@
 //! at a time (`Document::open_item`).
 use cardinal_core::project::ModelId;
 use cardinal_core::{Diagram, DiagramKind};
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use gpui::{Context, Window};
 
 use crate::ui;
@@ -72,11 +72,15 @@ impl Workspace {
         let id = doc.active_model.clone();
         let name = doc.diagram.name.clone();
         let derived = doc.project_ref().derived_from(&id).count();
-        let detail = if derived > 0 {
+        let mut detail = if derived > 0 {
             tr!("shell.model_remove_derived").to_string()
         } else {
             tr!("shell.model_remove_plain").to_string()
         };
+        let uses = doc.refs().uses_of_model(&id).len();
+        if uses > 0 {
+            detail = format!("{detail} {}", tr_n!("shell.model_remove_uses", uses));
+        }
         let confirm = crate::panels::confirm::Confirm::new(
             tr!("shell.model_remove_title", name = name),
             detail,

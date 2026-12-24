@@ -229,6 +229,10 @@ impl Workspace {
         // A locked element is shown but not selected, so keyboard edits cannot reach it.
         doc.select(if locked { Vec::new() } else { vec![id] });
         doc.zoom = doc.zoom.max(0.9);
+        // A diagram opened for the first time would otherwise fit itself over this view.
+        if w > 10.0 {
+            doc.needs_fit = false;
+        }
         doc.ox = w / 2.0 - (rect.x + rect.w / 2.0) * doc.zoom;
         doc.oy = h / 2.0 - (rect.y + rect.h / 2.0) * doc.zoom;
         self.inspector.invalidate();

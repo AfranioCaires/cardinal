@@ -302,6 +302,11 @@ impl Workspace {
     /// Scrolls to block `target` and marks it for a moment, remembering `origin` to come back to.
     fn jump_to(&mut self, origin: BlockId, target: BlockId, cx: &mut Context<Self>) {
         self.paper.back = Some(origin);
+        self.paper_mark_block(target, cx);
+    }
+
+    /// Scrolls to block `target` and marks it for a moment.
+    pub(crate) fn paper_mark_block(&mut self, target: BlockId, cx: &mut Context<Self>) {
         self.paper.selected = Some(target);
         self.paper.scroll_block = Some(target);
         let since = Instant::now();

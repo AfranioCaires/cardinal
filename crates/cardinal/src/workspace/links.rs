@@ -1,7 +1,10 @@
-use cardinal_core::extra::{linked_page, page_link, PAGE_ID};
+use cardinal_core::extra::{page_link, PAGE_ID};
 use cardinal_core::layout::drawn_bounds;
+use cardinal_core::paper::{BlockId, BlockKind, Paper};
+use cardinal_core::presentation::SlideId;
 use cardinal_core::project::ModelId;
-use cardinal_core::{DiagramKind, ElementId, ElementKind, Point, Rect};
+use cardinal_core::refs::{is_project_link, LinkTarget, Refs, Use};
+use cardinal_core::{DiagramKind, Element, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 use gpui::Context;
 
@@ -20,24 +23,9 @@ pub fn badge_rect(bounds: Rect, zoom: f32) -> Rect {
     )
 }
 
-/// The page id that links to model `id` use: the one it was read with, else its model id.
-fn page_of(doc: &Document, id: &ModelId) -> String {
-    doc.model_diagram(id)
-        .and_then(|d| d.extra.get(PAGE_ID).cloned())
-        .unwrap_or_else(|| id.0.clone())
-}
-
-/// The model a page link leads to.
-fn model_for(doc: &Document, page: &str) -> Option<ModelId> {
-    doc.models()
-        .into_iter()
-        .map(|(id, _, _)| id)
-        .find(|id| page_of(doc, id) == page)
-}
-
 /// The page id of model `id`, given to it now if it has none, so links to it survive a draw.io round trip.
 fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
-    let page = page_of(doc, id);
+    let page = doc.refs().page_of(id);
     if *id == doc.active_model {
         doc.diagram
             .extra
@@ -55,6 +43,103 @@ fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
         });
     }
     page
+}
+
+impl Document {
+    /// The project as its element links see it, with the diagram being edited.
+    pub(crate) fn refs(&self) -> Refs<'_> {
+        Refs {
+            project: self.project_ref(),
+            live: Some((&self.active_model, &self.diagram)),
+        }
+    }
+}
+
+/// The first line of the element's text, else the name of its kind.
+pub(crate) fn element_name(element: &Element) -> String {
+    let line = element.text.lines().next().unwrap_or_default().trim();
+    if line.is_empty() {
+        element.kind.label().to_string()
+    } else {
+        line.to_string()
+    }
+}
+
+/// The documents and headings of the project an element can link to, in order, headings indented under their
+/// document.
+pub(crate) fn paper_targets(doc: &Document) -> Vec<(String, LinkTarget)> {
+    let mut targets = Vec::new();
+    for paper in &doc.project_ref().papers {
+        targets.push((paper.name.clone(), LinkTarget::Paper(paper.id.clone())));
+        for block in &paper.blocks {
+            let BlockKind::Heading { level, text } = &block.kind else {
+                continue;
+            };
+            let title = text.without_notes();
+            if title.trim().is_empty() {
+                continue;
+            }
+            let indent = "  ".repeat(usize::from((*level).clamp(1, 6)));
+            targets.push((
+                format!("{indent}{}", title.trim()),
+                LinkTarget::Heading(paper.id.clone(), block.id),
+            ));
+        }
+    }
+    targets
+}
+
+/// The heading `block` falls under, else its position in the paper.
+fn block_place(paper: &Paper, block: BlockId) -> String {
+    let at = paper.blocks.iter().position(|b| b.id == block).unwrap_or(0);
+    paper
+        .blocks
+        .iter()
+        .take(at + 1)
+        .rev()
+        .find_map(|b| match &b.kind {
+            BlockKind::Heading { text, .. } => Some(text.without_notes().trim().to_string()),
+            _ => None,
+        })
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| format!("#{}", at + 1))
+}
+
+/// What a place that uses something reads in a list: its path in the project, and the kind of its tab.
+pub(crate) fn use_label(doc: &Document, place: &Use) -> Option<(String, &'static str)> {
+    let project = doc.project_ref();
+    Some(match place {
+        Use::Element { model, element } => {
+            let diagram = doc.model_diagram(model)?;
+            (
+                format!(
+                    "{} › {}",
+                    diagram.name,
+                    element_name(diagram.get(*element)?)
+                ),
+                (crate::kinds::ui(diagram.kind).chip)(),
+            )
+        }
+        Use::Block { paper, block } => {
+            let paper = project.paper(paper)?;
+            (
+                format!("{} › {}", paper.name, block_place(paper, *block)),
+                tr!("shell.chip.paper"),
+            )
+        }
+        Use::Slide {
+            presentation,
+            slide,
+        } => {
+            let presentation = project.presentation(presentation)?;
+            let at = presentation.index_of(*slide)?;
+            let title = presentation.slide(*slide)?.title.without_notes();
+            (
+                format!("{} › {}. {}", presentation.name, at + 1, title.trim()),
+                tr!("shell.chip.presentation"),
+            )
+        }
+    })
 }
 
 impl Workspace {
@@ -88,11 +173,11 @@ impl Workspace {
         if link.is_empty() {
             return;
         }
-        if let Some(page) = linked_page(&link) {
-            match model_for(doc, page) {
-                Some(model) => self.switch_model(&model, cx),
+        if is_project_link(&link) {
+            match doc.refs().resolve(&link) {
+                Some(target) => self.follow(target, cx),
                 None => self.say(
-                    crate::workspace::said!(tr!("canvas.link_missing_diagram")),
+                    crate::workspace::said!(tr!("canvas.link_missing_target")),
                     Tone::Error,
                 ),
             }
@@ -107,14 +192,71 @@ impl Workspace {
         cx.open_url(&url);
     }
 
-    /// Links the selected element to model `target`, as one undo step. A model without a page id gets its model id as one, so the link survives a draw.io round trip.
-    pub fn link_to_model(&mut self, target: ModelId, cx: &mut Context<Self>) {
+    /// Opens what a project link leads to.
+    pub(crate) fn follow(&mut self, target: LinkTarget, cx: &mut Context<Self>) {
+        match target {
+            LinkTarget::Model(id) | LinkTarget::Paper(id) => self.switch_model(&id, cx),
+            LinkTarget::Element(model, element) => self.show_element(&model, element, cx),
+            LinkTarget::Heading(paper, block) => self.show_block(&paper, block, cx),
+        }
+    }
+
+    /// Opens what a place of the where-used list names, and shows the place itself.
+    pub(crate) fn show_use(&mut self, place: Use, cx: &mut Context<Self>) {
+        match place {
+            Use::Element { model, element } => self.show_element(&model, element, cx),
+            Use::Block { paper, block } => self.show_block(&paper, block, cx),
+            Use::Slide {
+                presentation,
+                slide,
+            } => self.show_slide(&presentation, slide, cx),
+        }
+    }
+
+    fn show_element(&mut self, model: &ModelId, element: ElementId, cx: &mut Context<Self>) {
+        self.switch_model(model, cx);
+        let found = self
+            .doc()
+            .is_some_and(|d| d.active_model == *model && d.diagram.get(element).is_some());
+        if !found {
+            self.say(
+                crate::workspace::said!(tr!("canvas.link_missing_target")),
+                Tone::Error,
+            );
+            return;
+        }
+        self.reveal(element, cx);
+    }
+
+    fn show_block(&mut self, paper: &ModelId, block: BlockId, cx: &mut Context<Self>) {
+        self.switch_model(paper, cx);
+        if self
+            .doc()
+            .and_then(|d| d.paper())
+            .is_some_and(|p| p.id == *paper)
+        {
+            self.paper_mark_block(block, cx);
+        }
+    }
+
+    fn show_slide(&mut self, presentation: &ModelId, slide: SlideId, cx: &mut Context<Self>) {
+        self.switch_model(presentation, cx);
+        if self.presentation().is_some_and(|p| p.id == *presentation) {
+            self.select_slide(slide, cx);
+        }
+    }
+
+    /// Links element `id` to `target`, or removes its link, as one undo step. A diagram without a page id gets its
+    /// model id as one, so the link survives a draw.io round trip.
+    pub fn set_link(&mut self, id: ElementId, target: Option<LinkTarget>, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let [id] = doc.selection[..] else { return };
-        let page = ensure_page(doc, &target);
+        if let Some(LinkTarget::Model(model) | LinkTarget::Element(model, _)) = &target {
+            ensure_page(doc, model);
+        }
+        let link = target.map_or_else(String::new, |t| doc.refs().link_to(&t));
         doc.edit(tr!("inspector.link"), |diagram| {
             if let Some(element) = diagram.get_mut(id) {
-                element.link = page_link(&page);
+                element.link = link;
             }
         });
         self.inspector.invalidate();
@@ -153,8 +295,70 @@ impl Workspace {
         doc.edit_project(|p| target = Some(p.add_model(below)));
         let Some(target) = target else { return false };
         doc.select(vec![id]);
-        self.link_to_model(target.clone(), cx);
+        self.set_link(id, Some(LinkTarget::Model(target.clone())), cx);
         self.switch_model(&target, cx);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cardinal_core::refs::LinkTarget;
+    use cardinal_core::{DiagramKind, ElementKind, Rect};
+    use gpui::TestAppContext;
+
+    use crate::commands::Cmd;
+    use crate::shell::modal::tests::{settle, window};
+
+    #[gpui::test]
+    fn a_where_used_row_opens_the_linking_element_and_following_it_selects_the_target(
+        cx: &mut TestAppContext,
+    ) {
+        let (cx, workspace) = window(cx);
+        let (sales, client, flow, pointer) = workspace.update(cx, |this, cx| {
+            this.open_blank(DiagramKind::Conceptual, cx);
+            let doc = this.doc_mut().unwrap();
+            let sales = doc.active_model.clone();
+            let client = doc.diagram.add(
+                ElementKind::Entity,
+                Rect::new(0.0, 0.0, 100.0, 50.0),
+                "Client",
+            );
+            this.add_model(DiagramKind::Flowchart, cx);
+            let doc = this.doc_mut().unwrap();
+            let flow = doc.active_model.clone();
+            let pointer =
+                doc.diagram
+                    .add(ElementKind::Text, Rect::new(0.0, 0.0, 100.0, 50.0), "Go");
+            this.set_link(
+                pointer,
+                Some(LinkTarget::Element(sales.clone(), client)),
+                cx,
+            );
+            this.switch_model(&sales, cx);
+            (sales, client, flow, pointer)
+        });
+        settle(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.open_palette(window, cx));
+        });
+        settle(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.run_cmd(Cmd::WhereUsed(None), window, cx)
+            })
+        });
+        settle(cx);
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        workspace.update(cx, |this, cx| {
+            let doc = this.doc().unwrap();
+            assert_eq!(doc.active_model, flow);
+            assert_eq!(doc.selection, vec![pointer]);
+            this.open_link(pointer, cx);
+            let doc = this.doc().unwrap();
+            assert_eq!(doc.active_model, sales);
+            assert_eq!(doc.selection, vec![client]);
+        });
     }
 }

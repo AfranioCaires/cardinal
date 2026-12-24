@@ -67,7 +67,7 @@ fn field_row(tokens: &Tokens, label: &'static str, control: impl IntoElement) ->
 
 impl Workspace {
     /// Runs `change` on the workspace from a control's handler, which only gets the window and the app.
-    fn on_workspace(
+    pub(crate) fn on_workspace(
         &self,
         cx: &mut Context<Self>,
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,

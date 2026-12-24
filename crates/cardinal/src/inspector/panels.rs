@@ -163,7 +163,7 @@ impl Workspace {
     pub fn render_inspector(
         &mut self,
         tokens: &Tokens,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let Some(doc) = self.doc() else {
@@ -229,7 +229,7 @@ impl Workspace {
                     .child(SharedString::from(title)),
             );
         let body = match one {
-            Some(element) => body.children(self.panel_element(tokens, doc, element, cx)),
+            Some(element) => body.children(self.panel_element(tokens, doc, element, window, cx)),
             None if sel.len() > 1 => body
                 .children(
                     diagram

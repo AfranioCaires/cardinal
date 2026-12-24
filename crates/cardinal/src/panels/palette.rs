@@ -11,8 +11,10 @@ use crate::theme::tokens::{inset, space};
 use crate::theme::Tokens;
 use crate::tools::Tool;
 use crate::ui::{self, Component, TextRole};
+use crate::workspace::links::{element_name, use_label};
 use crate::workspace::Workspace;
-use cardinal_core::DiagramKind;
+use cardinal_core::refs::Use;
+use cardinal_core::{DiagramKind, ElementId};
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window,
@@ -31,6 +33,13 @@ const LIST_HEIGHT: f32 =
 /// State of the open palette.
 pub struct PaletteState {
     pub command: Entity<CommandState>,
+    /// What the palette lists instead of the commands: where something is used.
+    uses: Option<Uses>,
+}
+
+struct Uses {
+    of: String,
+    places: Vec<(String, &'static str, Use)>,
 }
 
 impl Workspace {
@@ -44,9 +53,50 @@ impl Workspace {
         let command = cx.new(|cx| CommandState::new(window, cx));
         self.palette = Some(PaletteState {
             command: command.clone(),
+            uses: None,
         });
         self.open_modal(Modal::Palette, window, cx);
         command.update(cx, |state, cx| state.focus(window, cx));
+        cx.notify();
+    }
+
+    /// Opens the palette over the places that use element `element` of the active diagram, or the diagram itself.
+    pub(crate) fn open_where_used(
+        &mut self,
+        element: Option<ElementId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc() else { return };
+        let refs = doc.refs();
+        let (of, places) = match element {
+            Some(id) => {
+                let Some(found) = doc.diagram.get(id) else {
+                    return;
+                };
+                (
+                    element_name(found),
+                    refs.uses_of_element(&doc.active_model, id),
+                )
+            }
+            None => (
+                doc.diagram.name.clone(),
+                refs.uses_of_model(&doc.active_model),
+            ),
+        };
+        let places = places
+            .into_iter()
+            .filter_map(|place| {
+                let (label, kind) = use_label(doc, &place)?;
+                Some((label, kind, place))
+            })
+            .collect();
+        if !self.modal_shown(Modal::Palette) {
+            self.open_palette(window, cx);
+        }
+        if let Some(palette) = self.palette.as_mut() {
+            palette.uses = Some(Uses { of, places });
+        }
         cx.notify();
     }
 
@@ -67,6 +117,17 @@ impl Workspace {
     ) -> impl IntoElement {
         let Some(command) = self.palette.as_ref().map(|p| p.command.clone()) else {
             return div().into_any_element();
+        };
+        let uses = self.palette.as_ref().and_then(|p| p.uses.as_ref());
+        let (placeholder, empty) = match uses {
+            Some(uses) => (
+                SharedString::from(tr!("palette.uses_search", name = uses.of)),
+                tr!("palette.uses_none"),
+            ),
+            None => (
+                SharedString::from(tr!("palette.placeholder")),
+                tr!("palette.no_match"),
+            ),
         };
         let items = self.filtered(cx).into_iter().map(|item| {
             let tokens = *tokens;
@@ -92,7 +153,7 @@ impl Workspace {
             .bordered(false)
             .rounded(ui::radius(Component::Dialog))
             .max_h(px(LIST_HEIGHT))
-            .placeholder(tr!("palette.placeholder"))
+            .placeholder(placeholder)
             .empty({
                 let muted = tokens.text_muted;
                 move |_, _, _| {
@@ -103,7 +164,7 @@ impl Workspace {
                         .items_center()
                         .text_size(ui::text_size(TextRole::Control))
                         .text_color(muted)
-                        .child(tr!("palette.no_match"))
+                        .child(empty)
                 }
             })
             .on_query(move |_, _, cx| on_query.update(cx, |_, cx| cx.notify()))

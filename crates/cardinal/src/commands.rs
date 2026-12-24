@@ -158,6 +158,15 @@ pub enum Cmd {
     Connect,
     /// Starts a link from an element; the next click on another shape ends it.
     LinkFrom(cardinal_core::ElementId),
+    /// Links an element to another part of the project, or removes its link.
+    SetLink(
+        cardinal_core::ElementId,
+        Option<cardinal_core::refs::LinkTarget>,
+    ),
+    FollowLink(cardinal_core::ElementId),
+    /// Lists where the active diagram, or one of its elements, is used.
+    WhereUsed(Option<cardinal_core::ElementId>),
+    ShowUse(cardinal_core::refs::Use),
     SidePanel,
     NewView,
     View(Option<String>),
@@ -315,6 +324,10 @@ impl Workspace {
             Cmd::Reveal(id) => self.reveal(id, cx),
             Cmd::Connect => self.open_connect(window, cx),
             Cmd::LinkFrom(id) => self.link_from(id, cx),
+            Cmd::SetLink(id, target) => self.set_link(id, target, cx),
+            Cmd::FollowLink(id) => self.open_link(id, cx),
+            Cmd::WhereUsed(element) => self.open_where_used(element, window, cx),
+            Cmd::ShowUse(place) => self.show_use(place, cx),
             Cmd::SidePanel => self.toggle_side_panel(cx),
             Cmd::NewView => self.add_view_from_selection(cx),
             Cmd::View(id) => self.set_view(id, cx),

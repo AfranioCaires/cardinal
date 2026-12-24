@@ -231,10 +231,10 @@ fn hex(color: Color) -> String {
 }
 
 /// A Markdown inline link written in a paper's text, `[label](target)`, as byte ranges.
-struct MarkdownLink {
-    full: Range<usize>,
+pub(crate) struct MarkdownLink {
+    pub(crate) full: Range<usize>,
     label: Range<usize>,
-    target: String,
+    pub(crate) target: String,
 }
 
 impl MarkdownLink {
@@ -248,7 +248,7 @@ impl MarkdownLink {
 }
 
 /// The Markdown links of `text` whose target the paper can follow: a figure, a heading or a document.
-fn markdown_links(text: &str) -> Vec<MarkdownLink> {
+pub(crate) fn markdown_links(text: &str) -> Vec<MarkdownLink> {
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(open) = text

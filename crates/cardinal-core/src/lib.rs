@@ -69,6 +69,8 @@ pub mod paper;
 /// Presentations: slides with text blocks and live diagrams, where each goes on the page, and the presenter's walk.
 pub mod presentation;
 pub mod project;
+/// Element links to other parts of the project, and where a diagram or an element is used.
+pub mod refs;
 /// Release notes: a short Markdown dialect per language, read into releases of grouped items.
 pub mod release_notes;
 pub mod route;

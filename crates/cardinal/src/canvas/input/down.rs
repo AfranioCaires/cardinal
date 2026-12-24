@@ -125,6 +125,18 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                let follows = hit
+                    .as_ref()
+                    .filter(|_| ev.modifiers.secondary(cx) && !shift);
+                if let Some(id) = follows.map(|target| target.id()).filter(|id| {
+                    self.doc()
+                        .and_then(|d| d.diagram.get(*id))
+                        .is_some_and(|e| !e.link.trim().is_empty())
+                }) {
+                    self.open_link(id, cx);
+                    cx.notify();
+                    return;
+                }
                 if let Some((id, bend)) = self.bend_at(point) {
                     let split = matches!(bend, crate::canvas::bends::Bend::Split(_));
                     if ev.click_count >= 2 && split && self.edit_text_of(id, window, cx) {
