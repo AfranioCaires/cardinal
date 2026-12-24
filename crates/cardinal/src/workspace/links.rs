@@ -134,8 +134,12 @@ pub(crate) fn use_label(doc: &Document, place: &Use) -> Option<(String, &'static
             let presentation = project.presentation(presentation)?;
             let at = presentation.index_of(*slide)?;
             let title = presentation.slide(*slide)?.title.without_notes();
+            let title = match title.trim() {
+                "" => tr!("slides.slide_n", n = at + 1),
+                title => format!("{}. {title}", at + 1),
+            };
             (
-                format!("{} › {}. {}", presentation.name, at + 1, title.trim()),
+                format!("{} › {title}", presentation.name),
                 tr!("shell.chip.presentation"),
             )
         }
