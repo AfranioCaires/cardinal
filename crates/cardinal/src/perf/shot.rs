@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 99] = [
+pub const NAMES: [&str; 100] = [
     "start",
     "onboarding",
     "crash",
@@ -186,6 +186,7 @@ pub const NAMES: [&str; 99] = [
     "move",
     "lod",
     "slides",
+    "slides-tour",
     "paper",
     "paper-start",
     "templates",
@@ -1653,6 +1654,20 @@ fn shots(name: &str) -> Vec<Shot> {
         "slides" => vec![shot("slides", |ws, window, cx| {
             open(ws, "Delivery", cx);
             ws.run_cmd(Cmd::AddPresentation, window, cx);
+        })],
+        "slides-tour" => vec![shot("slides-tour", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            ws.run_cmd(Cmd::AddPresentation, window, cx);
+            ws.add_slide(cardinal_core::presentation::SlideLayout::DiagramTitle, cx);
+            let model = ws.doc().and_then(|doc| {
+                doc.models().into_iter().map(|(id, _, _)| id).find(|id| {
+                    doc.model_diagram(id).is_some_and(|diagram| {
+                        !cardinal_core::presentation::edit::tour_stops(diagram).is_empty()
+                    })
+                })
+            });
+            ws.slides_set_diagram(model, cx);
+            show_side(ws, Side::Inspector, cx);
         })],
         "paper" => vec![shot("paper", |ws, cx_window, cx| {
             close_all(ws, cx);

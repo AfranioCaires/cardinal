@@ -176,7 +176,7 @@ impl Workspace {
     }
 
     /// Links the slide shown to model `model`, whole, or unlinks it.
-    fn slides_set_diagram(&mut self, model: Option<ModelId>, cx: &mut Context<Self>) {
+    pub(crate) fn slides_set_diagram(&mut self, model: Option<ModelId>, cx: &mut Context<Self>) {
         let Some(slide) = self.slide_id() else { return };
         let diagram = model.map(|model| SlideDiagram {
             model,
