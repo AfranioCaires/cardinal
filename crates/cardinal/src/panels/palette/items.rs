@@ -53,6 +53,8 @@ impl Workspace {
             add!(tr!("palette.edit_as_text"), Cmd::Side(Side::Text));
             add!(tr!("palette.edit_as_mermaid"), Cmd::SideMermaid);
             add!(tr!("palette.comments"), Cmd::Side(Side::Comments));
+        } else if kind.is_some_and(DiagramKind::is_checked) {
+            add!(tr!("palette.check_diagram"), Cmd::Side(Side::Check));
         }
         for diagram_kind in DiagramKind::ALL {
             add!(

@@ -170,7 +170,12 @@ impl Workspace {
         if !open {
             return out;
         }
-        for (i, rule_id) in RuleId::all().iter().copied().enumerate() {
+        let kind = doc.diagram.kind;
+        let rules = RuleId::all()
+            .iter()
+            .copied()
+            .filter(|rule| rule.scope().applies_to(kind));
+        for (i, rule_id) in rules.enumerate() {
             out.push(ui::toggle(
                 tokens,
                 SharedString::from(format!("rule-{i}")),

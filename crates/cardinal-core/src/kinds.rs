@@ -286,11 +286,22 @@ impl DiagramKind {
         matches!(self, DiagramKind::Conceptual | DiagramKind::Logical)
     }
 
+    /// Whether the model check has rules for this kind.
+    pub fn is_checked(self) -> bool {
+        self.is_relational()
+            || matches!(
+                self,
+                DiagramKind::Flowchart | DiagramKind::Bpmn | DiagramKind::Dfd | DiagramKind::State
+            )
+    }
+
     /// The side panels that apply to this kind, in the order the panel rail lists them.
     pub fn side_panels(self) -> impl Iterator<Item = SidePanel> {
-        SidePanel::ALL
-            .into_iter()
-            .filter(move |panel| self.is_relational() || !panel.is_analysis())
+        SidePanel::ALL.into_iter().filter(move |panel| match panel {
+            SidePanel::Sql => self.is_relational(),
+            SidePanel::Check => self.is_checked(),
+            _ => true,
+        })
     }
 
     /// Whether this kind holds a data model (entities or tables) rather than shapes.
@@ -342,11 +353,6 @@ impl SidePanel {
 
     /// The panels a paper offers, in rail order: its properties, comments and markup.
     pub const PAPER: [SidePanel; 2] = [SidePanel::Inspector, SidePanel::Comments];
-
-    /// Whether the panel only applies to conceptual and logical models.
-    fn is_analysis(self) -> bool {
-        matches!(self, SidePanel::Sql | SidePanel::Check)
-    }
 }
 
 #[cfg(test)]
@@ -354,7 +360,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sql_is_hidden_for_a_flowchart() {
+    fn sql_is_hidden_for_a_flowchart_and_check_is_not() {
         let panels: Vec<_> = DiagramKind::Flowchart.side_panels().collect();
         assert_eq!(
             panels,
@@ -362,6 +368,7 @@ mod tests {
                 SidePanel::Inspector,
                 SidePanel::Layers,
                 SidePanel::Comments,
+                SidePanel::Check,
                 SidePanel::Text
             ]
         );
@@ -379,7 +386,6 @@ mod tests {
             SidePanel::PAPER,
             [SidePanel::Inspector, SidePanel::Comments]
         );
-        assert!(!SidePanel::PAPER.iter().any(|panel| panel.is_analysis()));
     }
 
     #[test]

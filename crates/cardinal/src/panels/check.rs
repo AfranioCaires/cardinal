@@ -135,7 +135,9 @@ impl Workspace {
                 number += 1;
             }
         }
-        rows.push(CheckRow::Normalize);
+        if doc.diagram.kind.is_relational() {
+            rows.push(CheckRow::Normalize);
+        }
         rows.push(CheckRow::Rules);
         let state = self.panes.check_list.clone();
         let old = state.item_count();

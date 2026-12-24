@@ -1,12 +1,14 @@
 //! Rule-based validation of diagrams.
 //!
-//! [`validate`] runs the conceptual rules (`conceptual`) and the logical rules (`logical`) and returns one [`Finding`] per problem, ordered by rule. Each rule is a [`RuleId`] declared once in the `rules!` table below, with its default severity and scope; titles, descriptions and explanations come from the i18n catalog under `analysis.rules.<id>`. A rule listed in [`Config::disabled`] never produces findings.
+//! [`validate`] runs the conceptual rules (`conceptual`), the logical rules (`logical`) and the flow diagram rules (`flow`) and returns one [`Finding`] per problem, ordered by rule. Each rule is a [`RuleId`] declared once in the `rules!` table below, with its default severity and scope; titles, descriptions and explanations come from the i18n catalog under `analysis.rules.<id>`. A rule listed in [`Config::disabled`] never produces findings.
 //!
 //! `Ctx` carries the diagram and configuration through the rule functions, and `helpers` holds the graph queries they share (attribute owners, duplicate detection). To add a rule, add a line to `rules!`, add its catalog strings, and push findings with `Ctx::push`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cardinal_core::{Card, ConstraintKind, Diagram, Element, ElementId, ElementKind, Table};
+use cardinal_core::{
+    Card, ConstraintKind, Diagram, DiagramKind, Element, ElementId, ElementKind, Table,
+};
 use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
@@ -38,7 +40,27 @@ impl Severity {
 pub enum RuleScope {
     Conceptual,
     Logical,
+    /// Conceptual and logical models.
     Both,
+    Flowchart,
+    Bpmn,
+    Dfd,
+    State,
+}
+
+impl RuleScope {
+    /// Whether rules of this scope check diagrams of `kind`.
+    pub fn applies_to(self, kind: DiagramKind) -> bool {
+        match self {
+            RuleScope::Conceptual => kind == DiagramKind::Conceptual,
+            RuleScope::Logical => kind == DiagramKind::Logical,
+            RuleScope::Both => kind.is_relational(),
+            RuleScope::Flowchart => kind == DiagramKind::Flowchart,
+            RuleScope::Bpmn => kind == DiagramKind::Bpmn,
+            RuleScope::Dfd => kind == DiagramKind::Dfd,
+            RuleScope::State => kind == DiagramKind::State,
+        }
+    }
 }
 
 macro_rules! rules {
@@ -72,7 +94,7 @@ macro_rules! rules {
             /// Default severity of findings from this rule.
             pub fn severity(self) -> Severity { match self { $(RuleId::$v => Severity::$sev,)* } }
 
-            /// Whether the rule checks conceptual diagrams, logical diagrams, or both.
+            /// Which diagrams the rule checks.
             pub fn scope(self) -> RuleScope { match self { $(RuleId::$v => RuleScope::$scope,)* } }
         }
     };
@@ -105,6 +127,22 @@ rules! {
     NonPortableName = "non_portable_name", Logical, Warning;
     NotNullForeignKeyCycle = "not_null_foreign_key_cycle", Logical, Warning;
     ForeignKeyWithoutIndex = "foreign_key_without_index", Logical, Hint;
+    FlowchartNoStart = "flowchart_no_start", Flowchart, Warning;
+    FlowchartNoEnd = "flowchart_no_end", Flowchart, Warning;
+    FlowchartDeadEnd = "flowchart_dead_end", Flowchart, Warning;
+    FlowchartDecisionOneWay = "flowchart_decision_one_way", Flowchart, Error;
+    FlowchartUnreachable = "flowchart_unreachable", Flowchart, Warning;
+    BpmnNoStart = "bpmn_no_start", Bpmn, Warning;
+    BpmnNoEnd = "bpmn_no_end", Bpmn, Warning;
+    BpmnSequenceAcrossPools = "bpmn_sequence_across_pools", Bpmn, Error;
+    BpmnGatewaySplitsAndJoins = "bpmn_gateway_splits_and_joins", Bpmn, Hint;
+    BpmnDisconnectedActivity = "bpmn_disconnected_activity", Bpmn, Warning;
+    DfdNoOutput = "dfd_no_output", Dfd, Error;
+    DfdNoInput = "dfd_no_input", Dfd, Error;
+    DfdFlowWithoutProcess = "dfd_flow_without_process", Dfd, Error;
+    StateNoInitial = "state_no_initial", State, Warning;
+    StateUnreachable = "state_unreachable", State, Warning;
+    StateFinalWithExit = "state_final_with_exit", State, Error;
 }
 
 /// Display data for one rule, for settings screens. Built by [`catalog`].
@@ -201,6 +239,7 @@ pub fn validate(diagram: &Diagram, cfg: &Config) -> Vec<Finding> {
     };
     conceptual(&mut cx);
     logical(&mut cx);
+    flow(&mut cx);
     cx.out
         .sort_by_key(|f| RuleId::all().iter().position(|r| *r == f.rule));
     cx.out
@@ -240,10 +279,12 @@ impl Ctx<'_> {
 }
 
 mod conceptual;
+mod flow;
 mod helpers;
 mod logical;
 #[cfg(test)]
 mod tests;
 
 use conceptual::conceptual;
+use flow::flow;
 use logical::logical;

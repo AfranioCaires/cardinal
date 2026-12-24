@@ -8,6 +8,27 @@ already_3nf = "The table is already in 3NF: there is nothing to decompose."
 unknown_column = "The column “{column}” does not exist in the table {table}. Use the column names."
 
 [findings]
+flowchart_no_start = "The flowchart has no start terminator."
+flowchart_no_end = "The flowchart has no end terminator."
+flowchart_decision_one_way = "The decision {name} has fewer than two ways out."
+flowchart_dead_end = "The step {name} has no way out."
+flowchart_unreachable = "The step {name} cannot be reached from the start."
+bpmn_no_start = "The process has no start event."
+bpmn_no_start_pool = "The process in the pool {name} has no start event."
+bpmn_no_end = "The process has no end event."
+bpmn_no_end_pool = "The process in the pool {name} has no end event."
+bpmn_sequence_across_pools = "The sequence flow from {from} to {to} crosses pools."
+bpmn_gateway_splits_and_joins = "The gateway {name} joins and splits the flow at once."
+bpmn_activity_no_flow = "The activity {name} has no incoming and no outgoing sequence flow."
+bpmn_activity_no_incoming = "The activity {name} has no incoming sequence flow."
+bpmn_activity_no_outgoing = "The activity {name} has no outgoing sequence flow."
+dfd_no_output = "The process {name} receives data but sends none out."
+dfd_no_input = "The process {name} sends data out but receives none."
+dfd_store_to_store = "A data flow links the data stores {from} and {to} directly."
+dfd_entity_to_entity = "A data flow links the external entities {from} and {to} directly."
+state_no_initial = "The state machine has no initial state."
+state_unreachable = "{name} cannot be reached from the initial state."
+state_final_with_exit = "The final state {name} has a transition leaving it."
 kind_entity = "entity"
 kind_associative = "associative entity"
 empty_name_entity = "There is an unnamed {what}."
@@ -221,3 +242,83 @@ why = "An entity no relationship reaches becomes a table nothing references and 
 title = "Foreign key without index"
 description = "Foreign key columns should be indexed unless a primary or unique key starts with them."
 why = "Joins and the checks the database runs when a referenced row is deleted look rows up by the foreign key. Without an index, each of those lookups reads the whole table."
+
+[rules.flowchart_no_start]
+title = "Flowchart without a start"
+description = "A flowchart needs a start terminator."
+why = "The reader has to know where to begin. A start is a terminator that no line enters and one leaves."
+
+[rules.flowchart_no_end]
+title = "Flowchart without an end"
+description = "A flowchart needs an end terminator."
+why = "Without an end nobody can tell when the procedure is over. An end is a terminator that a line enters and none leaves."
+
+[rules.flowchart_dead_end]
+title = "Step with no way out"
+description = "Every step other than an end needs an outgoing line."
+why = "Whoever follows the flow stops there without knowing what to do next."
+
+[rules.flowchart_decision_one_way]
+title = "Decision with one way out"
+description = "A decision needs at least two outgoing lines."
+why = "A decision chooses between paths; with a single one there is nothing to decide, or an answer is missing."
+
+[rules.flowchart_unreachable]
+title = "Unreachable step"
+description = "Every step should be reachable from a start."
+why = "A step no path leads to is never carried out: usually a line is missing."
+
+[rules.bpmn_no_start]
+title = "Process without a start event"
+description = "Each BPMN process needs a start event."
+why = "The start event says what sets the process off; without it the reader cannot tell when or why it begins."
+
+[rules.bpmn_no_end]
+title = "Process without an end event"
+description = "Each BPMN process needs an end event."
+why = "The end event says in what state the process finishes; without it its paths just stop."
+
+[rules.bpmn_sequence_across_pools]
+title = "Sequence flow across pools"
+description = "A sequence flow must stay inside one pool."
+why = "Each pool is a separate participant with its own process. They only communicate by messages, drawn as a dashed message flow."
+
+[rules.bpmn_gateway_splits_and_joins]
+title = "Gateway that joins and splits"
+description = "A gateway should either split the flow or join it."
+why = "With several ways in and several out, the reader cannot tell what is awaited before which path is taken. Use one gateway for each."
+
+[rules.bpmn_disconnected_activity]
+title = "Disconnected activity"
+description = "An activity needs an incoming and an outgoing sequence flow."
+why = "An activity without them never starts, or leaves the process stuck once it is done."
+
+[rules.dfd_no_output]
+title = "Process with no output"
+description = "A process that receives data must send some out."
+why = "This is a black hole: the data goes in and nothing comes of it, so a flow is missing or the process does nothing."
+
+[rules.dfd_no_input]
+title = "Process with no input"
+description = "A process that sends data out must receive some."
+why = "This is a miracle: a process cannot produce data from nothing, so an input flow is missing."
+
+[rules.dfd_flow_without_process]
+title = "Data flow without a process"
+description = "Data between two stores or two external entities must pass through a process."
+why = "Stores and external entities do not move data by themselves: something has to read it, transform it and write it."
+
+[rules.state_no_initial]
+title = "State machine without an initial state"
+description = "A state machine needs an initial state."
+why = "The initial state says where the object begins; without it its life cycle has no entry point."
+
+[rules.state_unreachable]
+title = "Unreachable state"
+description = "Every state should be reachable from the initial state."
+why = "The object can never be in a state no transition path leads to: usually a transition is missing."
+
+[rules.state_final_with_exit]
+title = "Final state with a transition out"
+description = "No transition should leave a final state."
+why = "A final state ends the life cycle; if something happens afterwards, it is not final."

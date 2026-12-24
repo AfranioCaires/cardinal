@@ -1,3 +1,4 @@
+check_diagram = "Check the diagram (errors and hints)"
 check_model = "Check the model (errors, hints and normalization)"
 edit_as_text = "Edit the model as text"
 edit_as_mermaid = "Edit the model as Mermaid (erDiagram)"

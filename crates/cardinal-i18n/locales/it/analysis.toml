@@ -8,6 +8,27 @@ already_3nf = "La tabella è già in 3NF: non c'è nulla da scomporre."
 unknown_column = "La colonna “{column}” non esiste nella tabella {table}. Usa i nomi delle colonne."
 
 [findings]
+flowchart_no_start = "Il diagramma di flusso non ha un terminatore di inizio."
+flowchart_no_end = "Il diagramma di flusso non ha un terminatore di fine."
+flowchart_decision_one_way = "La decisione {name} ha meno di due uscite."
+flowchart_dead_end = "Il passo {name} non ha uscite."
+flowchart_unreachable = "Il passo {name} non è raggiungibile dall'inizio."
+bpmn_no_start = "Il processo non ha un evento di inizio."
+bpmn_no_start_pool = "Il processo nel pool {name} non ha un evento di inizio."
+bpmn_no_end = "Il processo non ha un evento di fine."
+bpmn_no_end_pool = "Il processo nel pool {name} non ha un evento di fine."
+bpmn_sequence_across_pools = "Il flusso di sequenza da {from} a {to} attraversa i pool."
+bpmn_gateway_splits_and_joins = "Il gateway {name} unisce e divide il flusso allo stesso tempo."
+bpmn_activity_no_flow = "L'attività {name} non ha flussi di sequenza né in entrata né in uscita."
+bpmn_activity_no_incoming = "L'attività {name} non ha flussi di sequenza in entrata."
+bpmn_activity_no_outgoing = "L'attività {name} non ha flussi di sequenza in uscita."
+dfd_no_output = "Il processo {name} riceve dati ma non ne invia."
+dfd_no_input = "Il processo {name} invia dati ma non ne riceve."
+dfd_store_to_store = "Un flusso di dati collega direttamente gli archivi {from} e {to}."
+dfd_entity_to_entity = "Un flusso di dati collega direttamente le entità esterne {from} e {to}."
+state_no_initial = "La macchina a stati non ha uno stato iniziale."
+state_unreachable = "{name} non è raggiungibile dallo stato iniziale."
+state_final_with_exit = "Dallo stato finale {name} esce una transizione."
 kind_entity = "entità"
 kind_associative = "entità associativa"
 empty_name_entity = "C'è un'{what} senza nome."
@@ -221,3 +242,83 @@ why = "Un'entità che nessuna relazione raggiunge diventa una tabella a cui null
 title = "Chiave esterna senza indice"
 description = "Le colonne delle chiavi esterne dovrebbero essere indicizzate, a meno che una chiave primaria o univoca non inizi con esse."
 why = "I join e i controlli che il database esegue quando viene eliminata una riga referenziata cercano le righe tramite la chiave esterna. Senza un indice, ognuna di quelle ricerche legge l'intera tabella."
+
+[rules.flowchart_no_start]
+title = "Diagramma di flusso senza inizio"
+description = "Un diagramma di flusso ha bisogno di un terminatore di inizio."
+why = "Chi legge deve sapere da dove cominciare. L'inizio è un terminatore in cui non entra nessuna linea e da cui ne esce una."
+
+[rules.flowchart_no_end]
+title = "Diagramma di flusso senza fine"
+description = "Un diagramma di flusso ha bisogno di un terminatore di fine."
+why = "Senza una fine non si capisce quando la procedura è conclusa. La fine è un terminatore in cui entra una linea e da cui non ne esce nessuna."
+
+[rules.flowchart_dead_end]
+title = "Passo senza uscita"
+description = "Ogni passo che non è una fine ha bisogno di una linea in uscita."
+why = "Chi segue il flusso si ferma lì senza sapere cosa fare dopo."
+
+[rules.flowchart_decision_one_way]
+title = "Decisione con una sola uscita"
+description = "Una decisione ha bisogno di almeno due linee in uscita."
+why = "Una decisione sceglie tra percorsi; con uno solo non c'è nulla da decidere, oppure manca una risposta."
+
+[rules.flowchart_unreachable]
+title = "Passo irraggiungibile"
+description = "Ogni passo dovrebbe essere raggiungibile da un inizio."
+why = "Un passo a cui nessun percorso conduce non viene mai eseguito: di solito manca una linea."
+
+[rules.bpmn_no_start]
+title = "Processo senza evento di inizio"
+description = "Ogni processo BPMN ha bisogno di un evento di inizio."
+why = "L'evento di inizio dice che cosa avvia il processo; senza non si sa quando né perché comincia."
+
+[rules.bpmn_no_end]
+title = "Processo senza evento di fine"
+description = "Ogni processo BPMN ha bisogno di un evento di fine."
+why = "L'evento di fine dice in quale stato il processo si conclude; senza i percorsi si interrompono e basta."
+
+[rules.bpmn_sequence_across_pools]
+title = "Flusso di sequenza tra pool"
+description = "Un flusso di sequenza deve restare dentro un pool."
+why = "Ogni pool è un partecipante distinto, con il proprio processo. Comunicano solo tramite messaggi, disegnati come un flusso di messaggi tratteggiato."
+
+[rules.bpmn_gateway_splits_and_joins]
+title = "Gateway che unisce e divide"
+description = "Un gateway dovrebbe dividere il flusso oppure unirlo, non entrambe le cose."
+why = "Con più entrate e più uscite non si capisce che cosa si attende prima di scegliere il percorso. Usa un gateway per ciascuna cosa."
+
+[rules.bpmn_disconnected_activity]
+title = "Attività scollegata"
+description = "Un'attività ha bisogno di un flusso di sequenza in entrata e di uno in uscita."
+why = "Senza, l'attività non parte mai oppure il processo resta bloccato quando è terminata."
+
+[rules.dfd_no_output]
+title = "Processo senza uscita"
+description = "Un processo che riceve dati deve inviarne."
+why = "È un buco nero: i dati entrano e non ne esce nulla, quindi manca un flusso oppure il processo non fa niente."
+
+[rules.dfd_no_input]
+title = "Processo senza entrata"
+description = "Un processo che invia dati deve riceverne."
+why = "È un miracolo: un processo non può produrre dati dal nulla, quindi manca un flusso in entrata."
+
+[rules.dfd_flow_without_process]
+title = "Flusso di dati senza processo"
+description = "I dati tra due archivi o due entità esterne devono passare da un processo."
+why = "Archivi ed entità esterne non spostano dati da soli: qualcosa deve leggerli, trasformarli e scriverli."
+
+[rules.state_no_initial]
+title = "Macchina a stati senza stato iniziale"
+description = "Una macchina a stati ha bisogno di uno stato iniziale."
+why = "Lo stato iniziale dice da dove parte l'oggetto; senza, il suo ciclo di vita non ha un punto di ingresso."
+
+[rules.state_unreachable]
+title = "Stato irraggiungibile"
+description = "Ogni stato dovrebbe essere raggiungibile dallo stato iniziale."
+why = "L'oggetto non si trova mai in uno stato a cui nessun percorso di transizioni conduce: di solito manca una transizione."
+
+[rules.state_final_with_exit]
+title = "Stato finale con transizione in uscita"
+description = "Da uno stato finale non dovrebbe uscire nessuna transizione."
+why = "Uno stato finale chiude il ciclo di vita; se dopo succede qualcosa, non è finale."

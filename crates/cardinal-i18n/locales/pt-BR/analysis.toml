@@ -8,6 +8,27 @@ already_3nf = "A tabela já está na 3FN: não há o que decompor."
 unknown_column = "A coluna “{column}” não existe na tabela {table}. Use os nomes das colunas."
 
 [findings]
+flowchart_no_start = "O fluxograma não tem um terminador de início."
+flowchart_no_end = "O fluxograma não tem um terminador de fim."
+flowchart_decision_one_way = "A decisão {name} tem menos de duas saídas."
+flowchart_dead_end = "O passo {name} não tem saída."
+flowchart_unreachable = "Não há como chegar ao passo {name} a partir do início."
+bpmn_no_start = "O processo não tem evento de início."
+bpmn_no_start_pool = "O processo da piscina {name} não tem evento de início."
+bpmn_no_end = "O processo não tem evento de fim."
+bpmn_no_end_pool = "O processo da piscina {name} não tem evento de fim."
+bpmn_sequence_across_pools = "O fluxo de sequência de {from} para {to} atravessa piscinas."
+bpmn_gateway_splits_and_joins = "O gateway {name} une e divide o fluxo ao mesmo tempo."
+bpmn_activity_no_flow = "A atividade {name} não tem fluxo de sequência de entrada nem de saída."
+bpmn_activity_no_incoming = "A atividade {name} não tem fluxo de sequência de entrada."
+bpmn_activity_no_outgoing = "A atividade {name} não tem fluxo de sequência de saída."
+dfd_no_output = "O processo {name} recebe dados, mas não envia nenhum."
+dfd_no_input = "O processo {name} envia dados, mas não recebe nenhum."
+dfd_store_to_store = "Um fluxo de dados liga diretamente os depósitos {from} e {to}."
+dfd_entity_to_entity = "Um fluxo de dados liga diretamente as entidades externas {from} e {to}."
+state_no_initial = "A máquina de estados não tem estado inicial."
+state_unreachable = "Não há como chegar a {name} a partir do estado inicial."
+state_final_with_exit = "Há uma transição saindo do estado final {name}."
 kind_entity = "entidade"
 kind_associative = "entidade associativa"
 empty_name_entity = "Há uma {what} sem nome."
@@ -221,3 +242,83 @@ why = "Uma entidade que nenhum relacionamento alcança vira uma tabela que ningu
 title = "Chave estrangeira sem índice"
 description = "As colunas de uma chave estrangeira deveriam ter índice, a não ser que uma chave primária ou única comece por elas."
 why = "Junções e as verificações que o banco faz ao excluir uma linha referenciada procuram linhas pela chave estrangeira. Sem índice, cada uma dessas buscas lê a tabela inteira."
+
+[rules.flowchart_no_start]
+title = "Fluxograma sem início"
+description = "Um fluxograma precisa de um terminador de início."
+why = "Quem lê precisa saber por onde começar. O início é um terminador no qual nenhuma linha entra e do qual sai uma."
+
+[rules.flowchart_no_end]
+title = "Fluxograma sem fim"
+description = "Um fluxograma precisa de um terminador de fim."
+why = "Sem um fim, não dá para saber quando o procedimento termina. O fim é um terminador no qual entra uma linha e do qual não sai nenhuma."
+
+[rules.flowchart_dead_end]
+title = "Passo sem saída"
+description = "Todo passo que não é um fim precisa de uma linha de saída."
+why = "Quem segue o fluxo para ali sem saber o que fazer em seguida."
+
+[rules.flowchart_decision_one_way]
+title = "Decisão com uma única saída"
+description = "Uma decisão precisa de pelo menos duas linhas de saída."
+why = "Uma decisão escolhe entre caminhos; com um só não há o que decidir, ou está faltando uma resposta."
+
+[rules.flowchart_unreachable]
+title = "Passo inalcançável"
+description = "Todo passo deveria ser alcançável a partir de um início."
+why = "Um passo ao qual nenhum caminho leva nunca é executado: normalmente falta uma linha."
+
+[rules.bpmn_no_start]
+title = "Processo sem evento de início"
+description = "Todo processo BPMN precisa de um evento de início."
+why = "O evento de início diz o que dispara o processo; sem ele não se sabe quando nem por que começa."
+
+[rules.bpmn_no_end]
+title = "Processo sem evento de fim"
+description = "Todo processo BPMN precisa de um evento de fim."
+why = "O evento de fim diz em que situação o processo termina; sem ele os caminhos simplesmente param."
+
+[rules.bpmn_sequence_across_pools]
+title = "Fluxo de sequência entre piscinas"
+description = "Um fluxo de sequência não pode sair da piscina."
+why = "Cada piscina é um participante separado, com o seu próprio processo. Eles só se comunicam por mensagens, desenhadas como um fluxo de mensagem tracejado."
+
+[rules.bpmn_gateway_splits_and_joins]
+title = "Gateway que une e divide"
+description = "Um gateway deveria dividir o fluxo ou uni-lo, não os dois."
+why = "Com várias entradas e várias saídas, não se sabe o que é esperado antes de qual caminho ser seguido. Use um gateway para cada coisa."
+
+[rules.bpmn_disconnected_activity]
+title = "Atividade desconectada"
+description = "Uma atividade precisa de um fluxo de sequência de entrada e um de saída."
+why = "Sem eles, a atividade nunca começa ou o processo fica parado quando ela termina."
+
+[rules.dfd_no_output]
+title = "Processo sem saída"
+description = "Um processo que recebe dados precisa enviar algum."
+why = "É um buraco negro: os dados entram e nada resulta deles, então falta um fluxo ou o processo não faz nada."
+
+[rules.dfd_no_input]
+title = "Processo sem entrada"
+description = "Um processo que envia dados precisa receber algum."
+why = "É um milagre: um processo não produz dados do nada, então falta um fluxo de entrada."
+
+[rules.dfd_flow_without_process]
+title = "Fluxo de dados sem processo"
+description = "Dados entre dois depósitos ou duas entidades externas precisam passar por um processo."
+why = "Depósitos e entidades externas não movem dados sozinhos: algo precisa lê-los, transformá-los e gravá-los."
+
+[rules.state_no_initial]
+title = "Máquina de estados sem estado inicial"
+description = "Uma máquina de estados precisa de um estado inicial."
+why = "O estado inicial diz onde o objeto começa; sem ele o ciclo de vida não tem ponto de entrada."
+
+[rules.state_unreachable]
+title = "Estado inalcançável"
+description = "Todo estado deveria ser alcançável a partir do estado inicial."
+why = "O objeto nunca fica em um estado ao qual nenhum caminho de transições leva: normalmente falta uma transição."
+
+[rules.state_final_with_exit]
+title = "Estado final com transição de saída"
+description = "Nenhuma transição deveria sair de um estado final."
+why = "Um estado final encerra o ciclo de vida; se algo acontece depois, ele não é final."
