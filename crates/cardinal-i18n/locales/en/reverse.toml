@@ -97,3 +97,17 @@ ref_unknown_column = "Line {line}: the reference names column \"{table}.{column}
 ref_column_count = "Line {line}: the two sides of the reference have different numbers of columns; ignored."
 many_to_many = "Line {line}: the many-to-many reference produced the junction table \"{name}\"."
 group_unknown_table = "Line {line}: group \"{group}\" names table \"{table}\", which was not found."
+
+[repository]
+too_deep = "{path}: folder nested too deeply; skipped."
+read_failed = "Could not read {path}: {error}"
+too_many = "Only the first {count} files and folders were looked at."
+too_large = "{path}: file too large; skipped."
+total_too_large = "{path}: size limit reached; this and the following files were skipped."
+nothing_found = "No migrations, models or schema files were found in the folder."
+more_warnings = "{file}: {count} more warnings not listed."
+duplicate_table = "{file}: table \"{name}\" is declared twice; the second one was ignored."
+unknown_type = "{file}: column \"{column}\" has the unknown type \"{name}\"."
+no_type = "{file}: the type of column \"{column}\" could not be read."
+openapi_choice = "{file}: \"{name}\" allows several schemas; only its own type was read."
+openapi_missing = "{file}: the schema \"{name}\" is referenced but not defined."

@@ -4,8 +4,10 @@
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
+pub(crate) use cardinal_reverse::sniff_dialect;
 use cardinal_reverse::Imported;
-use cardinal_sql::Dialect as SqlDialect;
+#[cfg(not(target_family = "wasm"))]
+use gpui::AppContext as _;
 use gpui::Context;
 
 use super::{Tone, Workspace};
@@ -135,21 +137,20 @@ pub(crate) fn import_commands() -> Vec<(String, crate::commands::Cmd)> {
             (format!("{n} (.{})", shown.join(", .")), Cmd::OpenFormat(n))
         });
     #[cfg(not(target_family = "wasm"))]
-    let folder = Some((
-        tr!("palette.import_prisma_folder").to_string(),
-        Cmd::ImportPrismaFolder,
-    ));
+    let folders = [
+        (
+            tr!("palette.import_prisma_folder").to_string(),
+            Cmd::ImportPrismaFolder,
+        ),
+        (
+            tr!("palette.import_repository").to_string(),
+            Cmd::ImportRepository,
+        ),
+    ];
     #[cfg(target_family = "wasm")]
-    let folder: Option<(String, Cmd)> = None;
-    schemas.chain(folder).chain(tools).collect()
+    let folders: [(String, Cmd); 0] = [];
+    schemas.chain(folders).chain(tools).collect()
 }
-
-const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
-    (SqlDialect::MySql, &["AUTO_INCREMENT", "ENGINE=", "`"]),
-    (SqlDialect::SqlServer, &["IDENTITY(", "\nGO", "["]),
-    (SqlDialect::PostgreSql, &["SERIAL", "::", "COMMENT ON"]),
-    (SqlDialect::Sqlite, &["AUTOINCREMENT"]),
-];
 
 /// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, DBML by a `Table ... {` line, Prisma by its `// use prisma-8` line or `model` with `@id`, Eraser by its properties and statements; `None` for anything else.
 pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
@@ -259,19 +260,24 @@ fn eraser_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError>
         })
 }
 
+/// The repository under `folder` with every model laid out.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn read_repository(
+    folder: &std::path::Path,
+) -> Result<cardinal_reverse::RepositoryImport, cardinal_reverse::ReverseError> {
+    let mut import = cardinal_reverse::import_repository(folder)?;
+    for model in &mut import.project.models {
+        cardinal_layout::arrange(&mut model.diagram, &Default::default());
+        model.diagram.refit_groups();
+    }
+    Ok(import)
+}
+
 /// `imp` with its diagram laid out; importers leave that to the caller.
 fn arranged(mut imp: Imported) -> Imported {
     cardinal_layout::arrange(&mut imp.diagram, &Default::default());
     imp.diagram.refit_groups();
     imp
-}
-
-pub(crate) fn sniff_dialect(text: &str) -> SqlDialect {
-    let up = text.to_uppercase();
-    DIALECT_HINTS
-        .iter()
-        .find(|(_, hints)| hints.iter().any(|h| up.contains(h)))
-        .map_or(SqlDialect::Generic, |(d, _)| *d)
 }
 
 /// What an import's status line counts: the tables of a logical or document model, the entities of a conceptual one,
@@ -412,6 +418,67 @@ impl Workspace {
             }
         })
         .detach();
+    }
+
+    /// Asks for a folder and opens every data model found in it as one new project.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn import_repository_dialog(&mut self, cx: &mut Context<Self>) {
+        let dlg = rfd::AsyncFileDialog::new().set_title(tr!("workspace.import_repository_title"));
+        cx.spawn(async move |this, cx| {
+            let Some(handle) = dlg.pick_folder().await else {
+                return;
+            };
+            let folder = handle.path().to_path_buf();
+            // Walking a large repository takes long enough to freeze the window.
+            let result = cx
+                .background_spawn({
+                    let folder = folder.clone();
+                    async move { read_repository(&folder) }
+                })
+                .await;
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    this.reading(folder, cx, |this, cx| this.open_repository(result, cx));
+                });
+            }
+        })
+        .detach();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn open_repository(
+        &mut self,
+        result: Result<cardinal_reverse::RepositoryImport, cardinal_reverse::ReverseError>,
+        cx: &mut Context<Self>,
+    ) {
+        let import = match result {
+            Ok(import) => import,
+            Err(error) => {
+                self.fail(
+                    crate::workspace::said!(tr!("workspace.import_failed", error = error)),
+                    None,
+                );
+                cx.notify();
+                return;
+            }
+        };
+        let n = import.project.models.len();
+        let w = import.warnings.len();
+        let id = self.new_doc_id();
+        let mut doc = Document::from_project(id, import.project);
+        self.seed_defaults(&mut doc);
+        doc.needs_fit = true;
+        doc.dirty = true;
+        self.add_doc(doc, cx);
+        let line = if w == 0 {
+            tr_n!("workspace.imported_models", n)
+        } else {
+            tr_n!("workspace.imported_models_warn", n)
+        };
+        self.say(
+            line.replace("{w}", &w.to_string()),
+            if w == 0 { Tone::Ok } else { Tone::Info },
+        );
     }
 
     /// Opens a finished import, or reports why it failed in the status bar.

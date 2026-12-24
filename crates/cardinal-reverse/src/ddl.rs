@@ -7,6 +7,7 @@
 //! becomes a warning and the rest of the script is still read. The first parse error is
 //! kept so that a script with no usable tables can report why.
 
+mod changes;
 mod split;
 mod statements;
 
@@ -60,12 +61,24 @@ pub(crate) fn parse_schema(
     text: &str,
     dialect: Dialect,
 ) -> (Schema, Vec<String>, Option<ReverseError>) {
-    let dia = parser(dialect);
     let mut schema = Schema {
         name: tr!("reverse.imported_model").into(),
         tables: Vec::new(),
     };
     let mut warnings = Vec::new();
+    let first_error = read_script(&mut schema, text, dialect, &mut warnings);
+    (schema, warnings, first_error)
+}
+
+/// Folds the statements of `text` into `schema`, which may already hold the tables of earlier scripts, and returns the
+/// first parse error.
+pub(crate) fn read_script(
+    schema: &mut Schema,
+    text: &str,
+    dialect: Dialect,
+    warnings: &mut Vec<String>,
+) -> Option<ReverseError> {
+    let dia = parser(dialect);
     let mut first_error = None;
     for chunk in split(text) {
         let code: String = chunk
@@ -109,10 +122,10 @@ pub(crate) fn parse_schema(
             }
         };
         for st in stmts {
-            apply(&mut schema, st, chunk.line, &mut warnings);
+            apply(schema, st, chunk.line, warnings);
         }
     }
-    (schema, warnings, first_error)
+    first_error
 }
 
 #[cfg(test)]

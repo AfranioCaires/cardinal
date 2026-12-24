@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Shop
+  version: "1"
+paths:
+  /orders:
+    get:
+      responses:
+        200:
+          description: ok
+components:
+  schemas:
+    Status:
+      type: string
+      enum: [open, paid]
+    Customer:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+    Order:
+      allOf:
+        - type: object
+          properties:
+            id: { type: integer, format: int64 }
+        - type: object
+          properties:
+            customer: { $ref: "#/components/schemas/Customer" }
+            status: { $ref: "#/components/schemas/Status" }
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  quantity: { type: integer }
+            watchers:
+              type: array
+              items: { $ref: "#/components/schemas/Customer" }

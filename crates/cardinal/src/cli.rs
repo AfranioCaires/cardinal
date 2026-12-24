@@ -48,6 +48,7 @@ fn execute(command: Command, json: bool) -> Result<Output, Failure> {
             text: "ok".into(),
             json: json!({ "ok": true }),
         }),
+        Command::ImportRepo { folder, output } => convert::import_repo(&folder, &output, json),
         Command::Describe {
             input,
             from,

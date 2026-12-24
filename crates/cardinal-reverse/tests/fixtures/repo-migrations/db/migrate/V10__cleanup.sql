@@ -1,0 +1,7 @@
+ALTER TABLE users DROP COLUMN nickname;
+ALTER TABLE posts RENAME COLUMN titel TO title;
+ALTER TABLE posts ALTER COLUMN title SET NOT NULL;
+ALTER TABLE users ADD COLUMN email VARCHAR(120);
+CREATE UNIQUE INDEX users_email ON users (email);
+DROP TABLE scratch;
+ALTER TABLE users RENAME TO accounts;

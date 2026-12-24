@@ -10,6 +10,8 @@
 //!   across several;
 //! - [`live::import_live`] connects to a running PostgreSQL or MySQL server and reads
 //!   its catalogue (needs the default `native` feature);
+//! - `import_repository` (not on the web) walks a folder and reads its SQL migrations, ORM models, schema files and
+//!   OpenAPI documents into a project with one model per source;
 //! - [`schema_to_imported`] converts a hand-built [`Schema`], which is the common
 //!   intermediate form of all of them.
 //!
@@ -27,8 +29,11 @@ mod dbml;
 mod ddl;
 pub mod live;
 mod prisma;
+#[cfg(not(target_family = "wasm"))]
+mod repository;
 pub mod rows;
 mod schema;
+mod sniff;
 mod suggest;
 
 use cardinal_core::model::Diagram;
@@ -39,7 +44,10 @@ pub use ddl::import_sql;
 pub use prisma::{
     import_prisma, import_prisma8, import_prisma_dir, import_prisma_files, is_prisma8,
 };
+#[cfg(not(target_family = "wasm"))]
+pub use repository::{import_repository, RepositoryImport};
 pub use schema::{schema_to_imported, ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
+pub use sniff::sniff_dialect;
 pub use suggest::{suggest_conceptual, Suggestion};
 
 /// Result of an import: the diagram and everything the importer had to skip or guess.

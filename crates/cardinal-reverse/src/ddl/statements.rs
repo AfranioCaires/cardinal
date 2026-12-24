@@ -2,7 +2,7 @@
 //!
 //! Handles `CREATE TABLE` (columns, inline and table constraints, table comment),
 //! `ALTER TABLE ADD CONSTRAINT` and `ADD COLUMN`, `CREATE UNIQUE INDEX` and
-//! `COMMENT ON TABLE/COLUMN`. Everything else is reported as ignored. Names are
+//! `COMMENT ON TABLE/COLUMN`, plus the drops, renames and column changes of migrations (`changes`). Everything else is reported as ignored. Names are
 //! reduced to their last part, so `public.users` and `users` are the same table.
 
 use sqlparser::ast::{
@@ -10,12 +10,13 @@ use sqlparser::ast::{
     ObjectName, ReferentialAction, Statement, TableConstraint,
 };
 
+use super::changes;
 use super::split::keyword_of;
 use crate::schema::{ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};
 use cardinal_i18n::tr;
 
 /// Last component of a possibly schema-qualified name, without quotes.
-fn ident_of(name: &ObjectName) -> String {
+pub(super) fn ident_of(name: &ObjectName) -> String {
     name.0
         .last()
         .and_then(|p| p.as_ident())
@@ -61,16 +62,26 @@ pub(super) fn apply(schema: &mut Schema, st: Statement, line: usize, warnings: &
                     AlterTableOperation::AddConstraint { constraint, .. } => {
                         table_constraint(&mut schema.tables[ti], constraint, line, warnings)
                     }
-                    AlterTableOperation::AddColumn { column_def, .. } => {
+                    AlterTableOperation::AddColumn {
+                        column_def,
+                        if_not_exists,
+                        ..
+                    } => {
                         let table = &mut schema.tables[ti];
-                        column(table, column_def);
+                        if !(if_not_exists && table.column(&column_def.name.value).is_some()) {
+                            column(table, column_def);
+                        }
                     }
-                    other => warnings.push(tr!(
-                        "reverse.ddl.alter_ignored",
-                        line = line,
-                        operation = short(&other.to_string()),
-                        name = name
-                    )),
+                    other => {
+                        if let Some(other) = changes::alter(schema, ti, other) {
+                            warnings.push(tr!(
+                                "reverse.ddl.alter_ignored",
+                                line = line,
+                                operation = short(&other.to_string()),
+                                name = name
+                            ));
+                        }
+                    }
                 }
             }
         }
@@ -122,6 +133,9 @@ pub(super) fn apply(schema: &mut Schema, st: Statement, line: usize, warnings: &
             }
         }
         other => {
+            let Some(other) = changes::statement(schema, other) else {
+                return;
+            };
             let text = other.to_string();
             warnings.push(tr!(
                 "reverse.ddl.statement_ignored",
@@ -143,8 +157,12 @@ fn create_table(schema: &mut Schema, ct: CreateTable, line: usize, warnings: &mu
     let name = ident_of(&ct.name);
     if schema
         .find(&name)
-        .is_some_and(|i| schema.tables[i].name.eq_ignore_ascii_case(&name))
+        .and_then(|i| schema.tables.get(i))
+        .is_some_and(|table| table.name.eq_ignore_ascii_case(&name))
     {
+        if ct.if_not_exists {
+            return;
+        }
         warnings.push(tr!("reverse.ddl.duplicate_table", line = line, name = name));
         return;
     }
@@ -165,7 +183,7 @@ fn create_table(schema: &mut Schema, ct: CreateTable, line: usize, warnings: &mu
 }
 
 /// Adds a column, translating its options: `NOT NULL`, `DEFAULT`, inline primary key, unique and references, and comment. Options without a model counterpart are kept as text in `extra`.
-fn column(schema_table: &mut SchemaTable, column_def: sqlparser::ast::ColumnDef) {
+pub(super) fn column(schema_table: &mut SchemaTable, column_def: sqlparser::ast::ColumnDef) {
     let mut col = SchemaColumn::new(
         column_def.name.value.clone(),
         column_def.data_type.to_string(),

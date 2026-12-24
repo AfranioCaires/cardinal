@@ -97,3 +97,17 @@ ref_unknown_column = "Línea {line}: la referencia nombra la columna \"{table}.{
 ref_column_count = "Línea {line}: los dos lados de la referencia tienen distinto número de columnas; ignorada."
 many_to_many = "Línea {line}: la referencia de muchos a muchos generó la tabla intermedia \"{name}\"."
 group_unknown_table = "Línea {line}: el grupo \"{group}\" nombra la tabla \"{table}\", que no se encontró."
+
+[repository]
+too_deep = "{path}: carpeta demasiado anidada; se omitió."
+read_failed = "No se pudo leer {path}: {error}"
+too_many = "Solo se revisaron los primeros {count} archivos y carpetas."
+too_large = "{path}: archivo demasiado grande; se omitió."
+total_too_large = "{path}: se alcanzó el límite de tamaño; se omitieron este y los siguientes archivos."
+nothing_found = "No se encontraron migraciones, modelos ni archivos de esquema en la carpeta."
+more_warnings = "{file}: {count} avisos más sin listar."
+duplicate_table = "{file}: la tabla \"{name}\" está declarada dos veces; se ignoró la segunda."
+unknown_type = "{file}: la columna \"{column}\" tiene el tipo desconocido \"{name}\"."
+no_type = "{file}: no se pudo leer el tipo de la columna \"{column}\"."
+openapi_choice = "{file}: \"{name}\" admite varios esquemas; solo se leyó su propio tipo."
+openapi_missing = "{file}: se hace referencia al esquema \"{name}\", que no está definido."

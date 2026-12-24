@@ -105,6 +105,42 @@ pub fn run(
     })
 }
 
+/// `cardinal import-repo`: every data model found under `folder`, as one project.
+pub fn import_repo(folder: &str, output: &str, json: bool) -> Result<Output, Failure> {
+    let fail = |code, message: String| Failure::new(code, message, json);
+    if output == "-" && json {
+        return Err(fail(
+            ErrorCode::Usage,
+            tr!("cli.usage.convert_json_stdout").to_string(),
+        ));
+    }
+    let import = crate::workspace::imports::read_repository(Path::new(folder))
+        .map_err(|e| reverse_failure(&e, json))?;
+    if !json {
+        let mut stderr = std::io::stderr().lock();
+        for warning in &import.warnings {
+            write_line(&mut stderr, warning);
+        }
+    }
+    let text = format::write(&import.project).map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))?;
+    if output == "-" {
+        std::io::stdout()
+            .write_all(text.as_bytes())
+            .map_err(|e| fail(ErrorCode::Io, e.to_string()))?;
+    } else {
+        crate::io::write_file(Path::new(output), text.as_bytes())
+            .map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))?;
+    }
+    Ok(Output {
+        text: String::new(),
+        json: json!({
+            "output": output,
+            "diagrams": import.project.models.len(),
+            "warnings": import.warnings,
+        }),
+    })
+}
+
 /// The code `--to` asks for, from one data model of `project` and in the project's SQL dialect.
 fn generated(
     project: &Project,

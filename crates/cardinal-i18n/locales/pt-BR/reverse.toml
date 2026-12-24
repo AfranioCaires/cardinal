@@ -97,3 +97,17 @@ ref_unknown_column = "Linha {line}: a referência cita a coluna \"{table}.{colum
 ref_column_count = "Linha {line}: os dois lados da referência têm números diferentes de colunas; ignorada."
 many_to_many = "Linha {line}: a referência muitos-para-muitos criou a tabela associativa \"{name}\"."
 group_unknown_table = "Linha {line}: o grupo \"{group}\" cita a tabela \"{table}\", que não foi encontrada."
+
+[repository]
+too_deep = "{path}: pasta aninhada demais; ignorada."
+read_failed = "Não foi possível ler {path}: {error}"
+too_many = "Só os primeiros {count} arquivos e pastas foram examinados."
+too_large = "{path}: arquivo grande demais; ignorado."
+total_too_large = "{path}: limite de tamanho atingido; este e os arquivos seguintes foram ignorados."
+nothing_found = "Nenhuma migração, modelo ou arquivo de esquema foi encontrado na pasta."
+more_warnings = "{file}: mais {count} avisos não listados."
+duplicate_table = "{file}: a tabela \"{name}\" foi declarada duas vezes; a segunda foi ignorada."
+unknown_type = "{file}: a coluna \"{column}\" tem o tipo desconhecido \"{name}\"."
+no_type = "{file}: não foi possível ler o tipo da coluna \"{column}\"."
+openapi_choice = "{file}: \"{name}\" admite vários esquemas; só o seu próprio tipo foi lido."
+openapi_missing = "{file}: o esquema \"{name}\" é referenciado, mas não está definido."

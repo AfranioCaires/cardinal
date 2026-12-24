@@ -97,3 +97,17 @@ ref_unknown_column = "Riga {line}: il riferimento nomina la colonna \"{table}.{c
 ref_column_count = "Riga {line}: i due lati del riferimento hanno un numero diverso di colonne; ignorato."
 many_to_many = "Riga {line}: il riferimento molti a molti ha creato la tabella di collegamento \"{name}\"."
 group_unknown_table = "Riga {line}: il gruppo \"{group}\" nomina la tabella \"{table}\", non trovata."
+
+[repository]
+too_deep = "{path}: cartella troppo annidata; ignorata."
+read_failed = "Impossibile leggere {path}: {error}"
+too_many = "Sono stati esaminati solo i primi {count} file e cartelle."
+too_large = "{path}: file troppo grande; ignorato."
+total_too_large = "{path}: limite di dimensione raggiunto; questo file e i successivi sono stati ignorati."
+nothing_found = "Nella cartella non sono stati trovati migrazioni, modelli o file di schema."
+more_warnings = "{file}: altri {count} avvisi non elencati."
+duplicate_table = "{file}: la tabella \"{name}\" è dichiarata due volte; la seconda è stata ignorata."
+unknown_type = "{file}: la colonna \"{column}\" ha il tipo sconosciuto \"{name}\"."
+no_type = "{file}: impossibile leggere il tipo della colonna \"{column}\"."
+openapi_choice = "{file}: \"{name}\" ammette più schemi; è stato letto solo il suo tipo."
+openapi_missing = "{file}: lo schema \"{name}\" è referenziato ma non definito."

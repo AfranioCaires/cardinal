@@ -1,0 +1,4 @@
+Table item {
+  id int [pk]
+  name varchar(20)
+}

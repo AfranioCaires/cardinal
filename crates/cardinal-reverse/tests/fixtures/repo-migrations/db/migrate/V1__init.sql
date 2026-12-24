@@ -1,0 +1,7 @@
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  nickname VARCHAR(40),
+  tags TEXT[]
+);
+CREATE TABLE scratch (id INT PRIMARY KEY);

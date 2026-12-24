@@ -30,6 +30,10 @@ pub enum Command {
         output: String,
         diagram: Option<usize>,
     },
+    ImportRepo {
+        folder: String,
+        output: String,
+    },
     Describe {
         input: String,
         from: Option<String>,
@@ -241,6 +245,13 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
         (Some(Mode::Export(_)), _) => {
             return Err(usage(cardinal_i18n::tr!("cli.usage.export_files"), json))
         }
+        (None, [name, rest @ ..]) if name.as_str() == "import-repo" => match (rest, output) {
+            ([folder], Some(output)) => Command::ImportRepo {
+                folder: (*folder).clone(),
+                output,
+            },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.import_repo"), json)),
+        },
         (None, [name, rest @ ..]) if name.as_str() == "describe" => match rest {
             [input] => Command::Describe {
                 input: (*input).clone(),
@@ -484,6 +495,21 @@ mod tests {
                 json: false,
             })
         );
+    }
+
+    #[test]
+    fn import_repo_takes_a_folder_and_an_output() {
+        assert_eq!(
+            parsed(&["import-repo", "src", "-o", "p.cardinal"]),
+            Ok(Parsed::Run {
+                command: Command::ImportRepo {
+                    folder: "src".into(),
+                    output: "p.cardinal".into(),
+                },
+                json: false,
+            })
+        );
+        assert!(parsed(&["import-repo", "src"]).is_err());
     }
 
     #[test]

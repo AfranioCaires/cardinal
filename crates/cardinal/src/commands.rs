@@ -154,6 +154,7 @@ pub enum Cmd {
     Import(crate::workspace::imports::ImportKind),
     /// Imports the `.prisma` files of a chosen folder as one schema; not offered on the web build.
     ImportPrismaFolder,
+    ImportRepository,
     SuggestConceptual,
     Side(crate::panels::side::Side),
     Reveal(cardinal_core::ElementId),
@@ -366,8 +367,10 @@ impl Workspace {
             Cmd::Import(kind) => self.import_dialog(kind, cx),
             #[cfg(not(target_family = "wasm"))]
             Cmd::ImportPrismaFolder => self.import_prisma_folder_dialog(cx),
+            #[cfg(not(target_family = "wasm"))]
+            Cmd::ImportRepository => self.import_repository_dialog(cx),
             #[cfg(target_family = "wasm")]
-            Cmd::ImportPrismaFolder => {}
+            Cmd::ImportPrismaFolder | Cmd::ImportRepository => {}
             Cmd::SuggestConceptual => self.suggest_conceptual(cx),
             Cmd::Tidy => self.tidy(cx),
             Cmd::Arrange(arrange) => self.arrange(arrange, cx),

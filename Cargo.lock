@@ -1144,6 +1144,7 @@ dependencies = [
  "cardinal-sql",
  "mysql",
  "postgres",
+ "serde_yaml",
  "sqlparser",
 ]
 
