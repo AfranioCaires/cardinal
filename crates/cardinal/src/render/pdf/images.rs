@@ -6,8 +6,8 @@ const SIDE: u32 = 128;
 /// Something drawn as a picture on a PDF page.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Source {
-    /// A bundled service icon.
-    Icon(&'static str),
+    /// A service icon.
+    Icon(services::Icon),
     /// An image embedded in the diagram.
     Picture(cardinal_core::Picture),
 }
@@ -19,24 +19,22 @@ const PICTURE_MAX: u32 = 1600;
 /// fails to draw.
 fn pixels(source: &Source) -> (u32, u32, Vec<u8>) {
     let drawn = match source {
-        Source::Icon(id) => services::find(id)
-            .and_then(|icon| icon.raster(SIDE, SIDE))
-            .map(|p| {
-                let data = p
-                    .pixels()
-                    .iter()
-                    .flat_map(|px| {
-                        let color_u8 = px.demultiply();
-                        [
-                            color_u8.red(),
-                            color_u8.green(),
-                            color_u8.blue(),
-                            color_u8.alpha(),
-                        ]
-                    })
-                    .collect();
-                (SIDE, SIDE, data)
-            }),
+        Source::Icon(icon) => icon.raster(SIDE, SIDE).map(|p| {
+            let data = p
+                .pixels()
+                .iter()
+                .flat_map(|px| {
+                    let color_u8 = px.demultiply();
+                    [
+                        color_u8.red(),
+                        color_u8.green(),
+                        color_u8.blue(),
+                        color_u8.alpha(),
+                    ]
+                })
+                .collect();
+            (SIDE, SIDE, data)
+        }),
         Source::Picture(pic) => crate::render::picture::rgba(pic, PICTURE_MAX).map(|img| {
             let (w, h) = img.dimensions();
             (w, h, img.into_raw())

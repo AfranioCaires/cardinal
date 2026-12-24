@@ -1,6 +1,7 @@
 use crate::theme::tokens::{inset, space};
 use std::sync::Arc;
 
+use cardinal_core::project::IconProblem;
 use cardinal_core::{edit, extra, shapes, IconQuery, Point};
 use cardinal_i18n::tr;
 use gpui::{
@@ -12,7 +13,7 @@ use gpui_component::IndexPath;
 use gpui_kit_assets::IconName;
 
 use crate::render::paint::icon_picture;
-use crate::render::services::{self, ServiceIcon, ICONS};
+use crate::render::services::{self, Icon, ServiceIcon, ICONS};
 use crate::shell::start::parts::{empty, Illustration};
 use crate::theme::Tokens;
 use crate::ui;
@@ -31,8 +32,8 @@ const PICTURE: f32 = 30.0;
 const GHOST: f32 = 44.0;
 
 /// The icon being dragged from the panel to the canvas.
-#[derive(Clone, Copy)]
-pub struct IconDrag(pub &'static ServiceIcon);
+#[derive(Clone)]
+pub struct IconDrag(pub Icon);
 
 /// What follows the pointer while an icon is dragged.
 struct IconGhost {
@@ -75,6 +76,31 @@ pub fn found(query: &IconQuery, set: usize) -> Vec<&'static ServiceIcon> {
         .collect()
 }
 
+/// The open project's own icons whose name answers `query`, in the order they were added.
+pub fn found_in_project(query: &IconQuery) -> Vec<Icon> {
+    services::project_icons()
+        .into_iter()
+        .filter(|icon| query.matches(icon.label(), "", icon.id()))
+        .collect()
+}
+
+/// The name and SVG text of the icon file `file` holding `bytes`: the file's stem and its text, when that is an SVG
+/// document Cardinal draws and no larger than [`cardinal_core::project::MAX_ICON_BYTES`].
+pub fn read_custom_icon(file: &str, bytes: Vec<u8>) -> Result<(String, String), IconProblem> {
+    if bytes.len() > cardinal_core::project::MAX_ICON_BYTES {
+        return Err(IconProblem::TooLarge);
+    }
+    let svg = String::from_utf8(bytes).map_err(|_| IconProblem::NotSvg)?;
+    cardinal_core::project::check_icon(&svg)?;
+    if !services::readable(&svg) {
+        return Err(IconProblem::NotSvg);
+    }
+    let name = std::path::Path::new(file)
+        .file_stem()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+    Ok((name, svg))
+}
+
 /// Feeds the kit's list with the icons in rows. The workspace refreshes `rows` on every render.
 pub struct IconsDelegate {
     workspace: WeakEntity<Workspace>,
@@ -91,19 +117,16 @@ impl IconsDelegate {
 }
 
 /// One cell of the grid: the icon's picture, which a click inserts and a drag carries to the canvas.
-fn cell(
-    icon: &'static ServiceIcon,
-    prefix: &str,
-    workspace: &WeakEntity<Workspace>,
-) -> impl IntoElement {
-    let fitted = crate::assets::optics(&format!("services/{}", icon.id)).fit(PICTURE);
-    let picture = icon_picture(icon.id, (fitted.side * 2.0) as u32);
+fn cell(icon: Icon, prefix: &str, workspace: &WeakEntity<Workspace>) -> impl IntoElement {
+    let fitted = crate::assets::optics(&format!("services/{}", icon.id())).fit(PICTURE);
+    let picture = icon_picture(&icon, (fitted.side * 2.0) as u32);
     let workspace = workspace.clone();
-    let id = SharedString::from(format!("{prefix}-{}", icon.id));
+    let id = SharedString::from(format!("{prefix}-{}", icon.id()));
+    let label = SharedString::from(icon.label().to_string());
     div()
         .id(SharedString::from(format!("{id}-drag")))
-        .on_drag(IconDrag(icon), |drag, _, _, cx| {
-            let picture = icon_picture(drag.0.id, (GHOST * 2.0) as u32);
+        .on_drag(IconDrag(icon.clone()), |drag, _, _, cx| {
+            let picture = icon_picture(&drag.0, (GHOST * 2.0) as u32);
             cx.new(|_| IconGhost { picture })
         })
         .child(
@@ -113,9 +136,10 @@ fn cell(
                 .items_center()
                 .justify_center()
                 .rounded(ui::radius(ui::Component::ListRow))
-                .tooltip(icon.label)
+                .tooltip(label)
                 .on_click(move |_, window, cx| {
                     if let Some(workspace) = workspace.upgrade() {
+                        let icon = icon.clone();
                         workspace.update(cx, |this, cx| this.insert_icon(icon, window, cx));
                     }
                 })
@@ -149,10 +173,10 @@ impl ListDelegate for IconsDelegate {
                 .h(px(CELL + 2.0))
                 .px_0()
                 .child(
-                    div()
-                        .flex()
-                        .gap(px(space::TIGHT))
-                        .children(row.iter().map(|icon| cell(icon, "icon", &self.workspace))),
+                    div().flex().gap(px(space::TIGHT)).children(
+                        row.iter()
+                            .map(|icon| cell(Icon::Bundled(icon), "icon", &self.workspace)),
+                    ),
                 ),
         )
     }
@@ -179,7 +203,7 @@ impl Workspace {
     /// elsewhere as its bare icon.
     pub fn place_icon(
         &mut self,
-        icon: &'static ServiceIcon,
+        icon: Icon,
         at: Point,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -196,15 +220,15 @@ impl Workspace {
         doc.edit(tr!("side.edit.insert_icon"), |diagram| {
             let id = edit::create_shape(diagram, def, at);
             if let Some(element) = diagram.get_mut(id) {
-                element.text = icon.label.to_string();
-                element.extra.insert(extra::ICON.into(), icon.id.into());
+                element.text = icon.label().to_string();
+                element.extra.insert(extra::ICON.into(), icon.id().into());
                 element.layer = layer;
             }
             diagram.adopt(&[id]);
             made = Some(id);
         });
         doc.select(made.into_iter().collect());
-        self.settings.push_recent_icon(icon.id);
+        self.settings.push_recent_icon(icon.id());
         self.inspector.invalidate();
         if let Some(id) = made {
             self.edit_text_of(id, window, cx);
@@ -213,12 +237,7 @@ impl Workspace {
     }
 
     /// Adds `icon` to the middle of the canvas; while the panel picks a service for a shape, binds that shape instead.
-    pub fn insert_icon(
-        &mut self,
-        icon: &'static ServiceIcon,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn insert_icon(&mut self, icon: Icon, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.panes.icon_target.take() {
             self.bind_service(id, icon, cx);
             return;
@@ -232,12 +251,7 @@ impl Workspace {
     }
 
     /// Drops a dragged icon where the pointer is.
-    pub fn drop_icon(
-        &mut self,
-        icon: &'static ServiceIcon,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn drop_icon(&mut self, icon: Icon, window: &mut Window, cx: &mut Context<Self>) {
         let at = self.to_diagram(window.mouse_position());
         self.place_icon(icon, at, window, cx);
     }
@@ -332,11 +346,11 @@ impl Workspace {
 
     /// The icons placed last, as a row of cells.
     fn recent_icons(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        let icons: Vec<&'static ServiceIcon> = self
+        let icons: Vec<Icon> = self
             .settings
             .recent_icons
             .iter()
-            .filter_map(|id| services::find(id))
+            .filter_map(|id| services::resolve(id))
             .collect();
         if icons.is_empty() {
             return None;
@@ -358,12 +372,110 @@ impl Workspace {
         )
     }
 
-    /// The icons panel: a search box, the set filter, the recent icons and a grid of the matching icons; a click
-    /// inserts one and a drag carries it to the canvas.
+    /// The open project's own icons that answer the search, under a title with the button that imports more; shown
+    /// while no set is picked, and while searching only when some answer.
+    fn project_icons(
+        &self,
+        tokens: &Tokens,
+        mine: Vec<Icon>,
+        browsing: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if self.panes.icon_set != 0 || (mine.is_empty() && !browsing) {
+            return None;
+        }
+        let workspace = cx.weak_entity();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .items_end()
+                        .justify_between()
+                        .child(ui::section_label(tokens, tr!("side.icons_project")))
+                        .child(
+                            ui::button(
+                                tokens,
+                                "icons-import",
+                                tr!("side.icons_import"),
+                                ui::Kind::Quiet,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.pick_custom_icons(cx))),
+                        ),
+                )
+                .child(
+                    div().flex().flex_wrap().gap(px(space::TIGHT)).children(
+                        mine.into_iter()
+                            .map(|icon| cell(icon, "project", &workspace)),
+                    ),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Asks for SVG files and adds each to the project's own icons, named after the file.
+    pub fn pick_custom_icons(&mut self, cx: &mut Context<Self>) {
+        let dlg = rfd::AsyncFileDialog::new()
+            .set_title(tr!("side.icons_import"))
+            .add_filter("SVG", &["svg"]);
+        cx.spawn(async move |this, cx| {
+            let Some(handles) = dlg.pick_files().await else {
+                return;
+            };
+            let mut files = Vec::new();
+            for handle in handles {
+                files.push((handle.file_name(), handle.read().await));
+            }
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| this.add_custom_icons(files, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Adds the SVG `files`, given as name and bytes, to the open project's own icons in one change, and says why
+    /// the first one that cannot be an icon was left out.
+    pub fn add_custom_icons(&mut self, files: Vec<(String, Vec<u8>)>, cx: &mut Context<Self>) {
+        let mut icons = Vec::new();
+        let mut refused = None;
+        for (file, bytes) in files {
+            match read_custom_icon(&file, bytes) {
+                Ok(icon) => icons.push(icon),
+                Err(problem) => {
+                    refused.get_or_insert((file, problem));
+                }
+            }
+        }
+        if let Some((file, problem)) = refused {
+            let said = match problem {
+                IconProblem::TooLarge => {
+                    crate::workspace::said!(tr!("side.icons_too_large", file = file))
+                }
+                IconProblem::NotSvg => {
+                    crate::workspace::said!(tr!("side.icons_not_svg", file = file))
+                }
+            };
+            self.say(said, crate::workspace::Tone::Error);
+        }
+        if let Some(doc) = self.doc_mut().filter(|_| !icons.is_empty()) {
+            doc.edit_project(|project| {
+                for (name, svg) in icons {
+                    project.add_icon(&name, svg);
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    /// The icons panel: a search box, the set filter, the project's own icons, the recent icons and a grid of the
+    /// matching icons; a click inserts one and a drag carries it to the canvas.
     pub fn render_icons(&mut self, tokens: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.icon_query(cx);
         let shown = found(&query, self.panes.icon_set);
-        let none = shown.is_empty();
+        let mine = found_in_project(&query);
+        let none = shown.is_empty() && (mine.is_empty() || self.panes.icon_set != 0);
         let rows: Vec<Vec<&'static ServiceIcon>> =
             shown.chunks(COLUMNS).map(<[_]>::to_vec).collect();
         let list: Entity<ListState<IconsDelegate>> = self.panes.icon_list.clone();
@@ -389,6 +501,7 @@ impl Workspace {
             )))
             .child(self.icon_chips(tokens, &query, cx))
             .children(self.picking_banner(tokens, cx))
+            .children(self.project_icons(tokens, mine, browsing, cx))
             .children(browsing.then(|| self.recent_icons(tokens, cx)).flatten())
             .child(if none {
                 empty(tokens, Illustration::NoResult, tr!("side.icons_none"), None)

@@ -624,7 +624,7 @@ fn greek(text_prim: &crate::render::scene::TextPrim, view: &View, window: &mut W
 
 thread_local! {
     /// Icon pictures already handed to GPUI, by icon and side in pixels.
-    static ICON_IMAGES: RefCell<HashMap<(&'static str, u32), IconPicture>> = RefCell::default();
+    static ICON_IMAGES: RefCell<HashMap<(crate::render::services::IconKey, u32), IconPicture>> = RefCell::default();
     /// Counts the sheets painted, to tell the icons on screen from those of a zoom gone by.
     static ICON_SHEET: Cell<u64> = const { Cell::new(0) };
     /// The bytes of icon pictures at which [`free_old_icons`] acts next.
@@ -659,9 +659,9 @@ pub(crate) fn free_old_icons(cx: &mut App) {
     crate::render::picture::drop_images(freed, cx);
 }
 
-/// Paints service icon `id` in the largest square centered in `rect`, from a picture drawn at its on-screen size
+/// Paints service icon `icon` in the largest square centered in `rect`, from a picture drawn at its on-screen size
 /// rounded up to 16 pixels so zooming reuses pictures.
-fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
+fn paint_icon(view: &View, rect: Rect, icon: &crate::render::services::Icon, window: &mut Window) {
     // A failed paint leaves the icon blank for one frame.
     let edge = rect.w.min(rect.h);
     let square = Rect::new(
@@ -672,7 +672,7 @@ fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
     );
     let side =
         ((edge * view.zoom * window.scale_factor() / 16.0).ceil() as u32 * 16).clamp(16, 1024);
-    if let Some(image) = icon_picture(id, side) {
+    if let Some(image) = icon_picture(icon, side) {
         let bounds = view.rect(square);
         // A frame that fails to paint is redrawn on the next one; there is nothing to report.
         window
@@ -681,16 +681,21 @@ fn paint_icon(view: &View, rect: Rect, id: &'static str, window: &mut Window) {
     }
 }
 
-/// Service icon `id` drawn `side` pixels square, kept for the next frame; `None` when it is not bundled or fails to draw.
-pub(crate) fn icon_picture(id: &'static str, side: u32) -> Option<Arc<RenderImage>> {
+/// Service icon `icon` drawn `side` pixels square, kept for the next frame; `None` when it fails to draw.
+pub(crate) fn icon_picture(
+    icon: &crate::render::services::Icon,
+    side: u32,
+) -> Option<Arc<RenderImage>> {
     ICON_IMAGES.with(|cache| {
         let mut cache = cache.borrow_mut();
-        let icon = cache.entry((id, side)).or_insert_with(|| IconPicture {
-            image: icon_image(id, side),
-            sheet: 0,
-        });
-        icon.sheet = ICON_SHEET.get();
-        icon.image.clone()
+        let picture = cache
+            .entry((icon.key(), side))
+            .or_insert_with(|| IconPicture {
+                image: icon_image(icon, side),
+                sheet: 0,
+            });
+        picture.sheet = ICON_SHEET.get();
+        picture.image.clone()
     })
 }
 
@@ -706,9 +711,9 @@ pub(crate) fn icon_bytes() -> u64 {
     })
 }
 
-/// Icon `id` drawn `side` pixels square, with straight alpha.
-fn icon_image(id: &str, side: u32) -> Option<Arc<RenderImage>> {
-    let pix = crate::render::services::find(id)?.raster(side, side)?;
+/// `icon` drawn `side` pixels square, with straight alpha.
+fn icon_image(icon: &crate::render::services::Icon, side: u32) -> Option<Arc<RenderImage>> {
+    let pix = icon.raster(side, side)?;
     let mut data = Vec::with_capacity(pix.data().len());
     for px in pix.pixels() {
         let color_u8 = px.demultiply();

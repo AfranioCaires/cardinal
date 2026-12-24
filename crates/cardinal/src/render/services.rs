@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::sync::Arc;
 
 use resvg::{tiny_skia, usvg};
 
@@ -27,12 +29,191 @@ pub fn find(id: &str) -> Option<&'static ServiceIcon> {
     ICONS.iter().find(|i| i.id == id)
 }
 
-/// The service `element` is bound to: the icon it shows, when bundled.
-pub fn bound(element: &cardinal_core::Element) -> Option<&'static ServiceIcon> {
+/// One of the open project's own icons ([`cardinal_core::project::CustomIcon`]), ready to draw.
+#[derive(Debug)]
+pub struct CustomPicture {
+    /// `custom/<name>`.
+    pub id: String,
+    pub name: String,
+    pub svg: String,
+    /// A hash of `svg`, which tells pictures of icons that share a name across projects apart in caches.
+    stamp: u64,
+}
+
+/// What an element can show as its service: a bundled icon or one of the open project's own.
+#[derive(Clone, Debug)]
+pub enum Icon {
+    Bundled(&'static ServiceIcon),
+    Custom(Arc<CustomPicture>),
+}
+
+/// What caches of drawn icons are keyed by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IconKey {
+    Bundled(&'static str),
+    Custom(u64),
+}
+
+impl From<&'static ServiceIcon> for Icon {
+    fn from(icon: &'static ServiceIcon) -> Self {
+        Icon::Bundled(icon)
+    }
+}
+
+impl PartialEq for Icon {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Icon {
+    /// What elements store in [`cardinal_core::extra::ICON`] to show it.
+    pub fn id(&self) -> &str {
+        match self {
+            Icon::Bundled(icon) => icon.id,
+            Icon::Custom(icon) => &icon.id,
+        }
+    }
+
+    /// The product name of a bundled icon, the name the user gave one of the project's own.
+    pub fn label(&self) -> &str {
+        match self {
+            Icon::Bundled(icon) => icon.label,
+            Icon::Custom(icon) => &icon.name,
+        }
+    }
+
+    /// See [`ServiceIcon::role`]; the project's own icons play no part, so they are shown bare.
+    pub fn role(&self) -> &'static str {
+        match self {
+            Icon::Bundled(icon) => icon.role(),
+            Icon::Custom(_) => cardinal_core::shapes::ICON_SHAPE,
+        }
+    }
+
+    /// See [`ServiceIcon::shape`].
+    pub fn shape(&self, as_card: bool) -> &'static str {
+        match self {
+            Icon::Bundled(icon) => icon.shape(as_card),
+            Icon::Custom(_) => cardinal_core::shapes::ICON_SHAPE,
+        }
+    }
+
+    pub fn key(&self) -> IconKey {
+        match self {
+            Icon::Bundled(icon) => IconKey::Bundled(icon.id),
+            Icon::Custom(icon) => IconKey::Custom(icon.stamp),
+        }
+    }
+
+    /// The SVG text it is drawn from.
+    pub fn source(&self) -> Cow<'_, str> {
+        match self {
+            Icon::Bundled(icon) => icon.source(),
+            Icon::Custom(icon) => Cow::Borrowed(&icon.svg),
+        }
+    }
+
+    /// The icon drawn into a `w` by `h` pixel picture, fitted and centered, with premultiplied alpha.
+    pub fn raster(&self, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+        raster(&self.source(), w, h)
+    }
+}
+
+/// The open project's own icons, which every drawing of a diagram resolves `custom/<name>` ids against, and the
+/// document and revision they were taken from. Diagrams are only drawn on the UI thread.
+#[derive(Default)]
+struct Custom {
+    from: Option<(u64, u64)>,
+    icons: Vec<Arc<CustomPicture>>,
+}
+
+thread_local! {
+    static CUSTOM: RefCell<Custom> = RefCell::default();
+}
+
+/// Makes `icons`, the own icons of document `doc` at revision `rev`, the ones `custom/<name>` ids are drawn from.
+/// Cheap when nothing changed since the last call.
+pub fn use_project_icons(doc: u64, rev: u64, icons: &[cardinal_core::project::CustomIcon]) {
+    CUSTOM.with_borrow_mut(|custom| {
+        if custom.from == Some((doc, rev)) {
+            return;
+        }
+        custom.from = Some((doc, rev));
+        let same = custom.icons.len() == icons.len()
+            && custom
+                .icons
+                .iter()
+                .zip(icons)
+                .all(|(held, icon)| held.name == icon.name && held.svg == icon.svg);
+        if same {
+            return;
+        }
+        custom.icons = icons
+            .iter()
+            .map(|icon| {
+                use std::hash::{Hash as _, Hasher as _};
+                let mut hasher = std::hash::DefaultHasher::new();
+                icon.svg.hash(&mut hasher);
+                Arc::new(CustomPicture {
+                    id: cardinal_core::extra::custom_icon_id(&icon.name),
+                    name: icon.name.clone(),
+                    svg: icon.svg.clone(),
+                    stamp: hasher.finish(),
+                })
+            })
+            .collect();
+    });
+}
+
+/// The open project's own icons, in the order they were added.
+pub fn project_icons() -> Vec<Icon> {
+    CUSTOM.with_borrow(|custom| custom.icons.iter().cloned().map(Icon::Custom).collect())
+}
+
+/// The icon stored as `id`: a bundled one, or one of the open project's own, found by name ignoring case.
+pub fn resolve(id: &str) -> Option<Icon> {
+    let Some(name) = cardinal_core::extra::custom_icon_name(id) else {
+        return find(id).map(Icon::Bundled);
+    };
+    let name = name.to_lowercase();
+    CUSTOM.with_borrow(|custom| {
+        custom
+            .icons
+            .iter()
+            .find(|icon| icon.name.to_lowercase() == name)
+            .cloned()
+            .map(Icon::Custom)
+    })
+}
+
+/// The service `element` is bound to: the icon it shows, when bundled or one of the open project's own.
+pub fn bound(element: &cardinal_core::Element) -> Option<Icon> {
     element
         .extra
         .get(cardinal_core::extra::ICON)
-        .and_then(|id| find(id))
+        .and_then(|id| resolve(id))
+}
+
+/// Whether `svg` is an SVG document the renderer can draw.
+pub fn readable(svg: &str) -> bool {
+    usvg::Tree::from_str(svg, &usvg::Options::default()).is_ok()
+}
+
+/// `svg` drawn into a `w` by `h` pixel picture, fitted and centered, with premultiplied alpha.
+fn raster(svg: &str, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).ok()?;
+    let mut pix = tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
+    let size = tree.size();
+    let k = (w as f32 / size.width()).min(h as f32 / size.height());
+    let dx = (w as f32 - size.width() * k) / 2.0;
+    let dy = (h as f32 - size.height() * k) / 2.0;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_row(k, 0.0, 0.0, k, dx, dy),
+        &mut pix.as_mut(),
+    );
+    Some(pix)
 }
 
 impl ServiceIcon {
@@ -72,22 +253,6 @@ impl ServiceIcon {
             None => Cow::Borrowed(text),
         }
     }
-
-    /// The icon drawn into a `w` by `h` pixel picture, fitted and centered, with premultiplied alpha.
-    pub fn raster(&self, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
-        let tree = usvg::Tree::from_str(&self.source(), &usvg::Options::default()).ok()?;
-        let mut pix = tiny_skia::Pixmap::new(w.max(1), h.max(1))?;
-        let size = tree.size();
-        let k = (w as f32 / size.width()).min(h as f32 / size.height());
-        let dx = (w as f32 - size.width() * k) / 2.0;
-        let dy = (h as f32 - size.height() * k) / 2.0;
-        resvg::render(
-            &tree,
-            tiny_skia::Transform::from_row(k, 0.0, 0.0, k, dx, dy),
-            &mut pix.as_mut(),
-        );
-        Some(pix)
-    }
 }
 
 /// A copy of `diagram` whose service icons carry a draw.io style showing the icon itself, so draw.io draws them and
@@ -107,7 +272,7 @@ pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram 
             cardinal_core::codec::SHAPE_KEY,
             cardinal_core::shapes::ICON_SHAPE,
             cardinal_drawio::keys::ICON,
-            icon.id
+            icon.id()
         );
         element
             .extra
@@ -125,7 +290,7 @@ mod tests {
         let mut ids = std::collections::HashSet::new();
         for icon in ICONS {
             assert!(ids.insert(icon.id), "{} is listed twice", icon.id);
-            let pix = icon
+            let pix = Icon::from(icon)
                 .raster(32, 32)
                 .unwrap_or_else(|| panic!("{} does not parse", icon.id));
             assert!(
@@ -135,6 +300,40 @@ mod tests {
             );
         }
         assert!(ICONS.len() > 250);
+    }
+
+    const HEXAGON: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><polygon points=\"5,0 10,3 10,7 5,10 0,7 0,3\"/></svg>";
+
+    #[test]
+    fn a_custom_icon_id_resolves_to_the_projects_icon_by_name_ignoring_case() {
+        let mut project = cardinal_core::project::Project::new("p");
+        project.add_icon("Hexagon", HEXAGON.into());
+        use_project_icons(1, 1, &project.icons);
+        let icon = resolve("custom/hexagon").unwrap();
+        assert_eq!(icon.label(), "Hexagon");
+        assert!(icon
+            .raster(16, 16)
+            .unwrap()
+            .pixels()
+            .iter()
+            .any(|p| p.alpha() > 0));
+        assert!(resolve("custom/unknown").is_none());
+    }
+
+    #[test]
+    fn another_projects_icons_replace_the_ones_drawn_before() {
+        let mut first = cardinal_core::project::Project::new("first");
+        first.add_icon("Logo", HEXAGON.into());
+        use_project_icons(10, 1, &first.icons);
+        assert!(resolve("custom/Logo").is_some());
+        use_project_icons(11, 1, &[]);
+        assert!(resolve("custom/Logo").is_none());
+    }
+
+    #[test]
+    fn only_svg_the_renderer_draws_is_readable() {
+        assert!(readable(HEXAGON));
+        assert!(!readable("<svg"));
     }
 
     #[test]
@@ -181,6 +380,9 @@ mod tests {
         assert!(
             matches!(&element.kind, cardinal_core::ElementKind::Shape { shape } if shape == "sys_bucket")
         );
-        assert_eq!(bound(element).map(|i| i.id), Some("aws/s3"));
+        assert_eq!(
+            bound(element).map(|i| i.id().to_string()).as_deref(),
+            Some("aws/s3")
+        );
     }
 }

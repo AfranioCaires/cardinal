@@ -3,15 +3,17 @@ use cardinal_i18n::tr;
 use gpui::Context;
 
 use crate::panels::drawer::Drawer;
-use crate::render::services::{self, ServiceIcon};
+use crate::render::services::{self, Icon};
 use crate::workspace::Workspace;
 
 /// Whether `text` is what a shape says before anyone names it: nothing, its default text or the product name of the
 /// service it was bound to.
 fn unnamed(element: &Element, shape: &str) -> bool {
     let default = shapes::def(shape).map_or("", |d| d.text());
-    let product = services::bound(element).map_or("", |i| i.label);
-    element.text.is_empty() || element.text == default || element.text == product
+    let product = services::bound(element);
+    element.text.is_empty()
+        || element.text == default
+        || product.is_some_and(|icon| element.text == icon.label())
 }
 
 /// The id of the shape `element` is, when it can stand for a service.
@@ -52,12 +54,7 @@ impl Workspace {
     }
 
     /// Binds the shape `id` to `icon`: it shows the service and, while unnamed, takes its product name.
-    pub fn bind_service(
-        &mut self,
-        id: ElementId,
-        icon: &'static ServiceIcon,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn bind_service(&mut self, id: ElementId, icon: Icon, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("side.edit.bind_service"), |diagram| {
             let Some(element) = diagram.get_mut(id) else {
@@ -67,9 +64,9 @@ impl Workspace {
                 return;
             };
             if unnamed(element, &shape) {
-                element.text = icon.label.to_string();
+                element.text = icon.label().to_string();
             }
-            element.extra.insert(extra::ICON.into(), icon.id.into());
+            element.extra.insert(extra::ICON.into(), icon.id().into());
         });
         doc.select(vec![id]);
         self.inspector.invalidate();

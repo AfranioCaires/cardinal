@@ -178,13 +178,7 @@ fn service_emblem(
             ),
         ),
     };
-    (
-        parts,
-        Some(Prim::Image {
-            r: rect,
-            icon: icon.id,
-        }),
-    )
+    (parts, Some(Prim::Image { r: rect, icon }))
 }
 
 /// How far above its top edge an Excalidraw frame writes its name.
@@ -262,10 +256,7 @@ const LABEL_LINE: f32 = 15.0;
 /// Draws the element's image or service icon filling `bounds`, or a dashed box when it has neither, with the label
 /// lines running down from just below it.
 fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
-    let icon = element
-        .extra
-        .get(cardinal_core::extra::ICON)
-        .and_then(|id| crate::render::services::find(id));
+    let icon = crate::render::services::bound(element);
     match (&element.picture, icon) {
         (Some(pic), _) => {
             let radius = picture_radius(element, bounds);
@@ -292,10 +283,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
                 });
             }
         }
-        (None, Some(icon)) => cx.out.push(Prim::Image {
-            r: bounds,
-            icon: icon.id,
-        }),
+        (None, Some(icon)) => cx.out.push(Prim::Image { r: bounds, icon }),
         (None, None) => cx.out.push(Prim::Rect {
             r: bounds,
             fill: None,

@@ -356,7 +356,12 @@ fn measure() -> Vec<(String, Optics)> {
     let services = measured(
         crate::render::services::ICONS
             .iter()
-            .map(|icon| (format!("services/{}", icon.id), icon.raster(SIDE, SIDE)))
+            .map(|icon| {
+                (
+                    format!("services/{}", icon.id),
+                    crate::render::services::Icon::from(icon).raster(SIDE, SIDE),
+                )
+            })
             .collect(),
     );
     let grid = Reference::of(services.iter().map(|(_, ink)| ink));

@@ -26,11 +26,12 @@ impl Workspace {
         let icon = services::bound(element);
         let id = element.id;
         let bare = shape == cardinal_core::shapes::ICON_SHAPE;
-        let name = icon.map_or_else(
+        let name = icon.as_ref().map_or_else(
             || tr!("inspector.service_none").to_string(),
-            |i| i.label.to_string(),
+            |i| i.label().to_string(),
         );
         let card = icon
+            .as_ref()
             .filter(|i| bare && i.role() != cardinal_core::shapes::ICON_SHAPE)
             .is_some();
         let buttons = div()

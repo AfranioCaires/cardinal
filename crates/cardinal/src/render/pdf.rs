@@ -127,7 +127,7 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
                 page.op("W n");
             }
             Prim::Clip(None) => page.op("Q"),
-            Prim::Image { r, icon } => page.image(r, images::Source::Icon(icon)),
+            Prim::Image { r, icon } => page.image(r, images::Source::Icon(icon.clone())),
             Prim::Picture {
                 r,
                 pic,

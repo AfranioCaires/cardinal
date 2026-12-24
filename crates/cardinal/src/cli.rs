@@ -93,7 +93,7 @@ fn version() -> Output {
     }
 }
 
-/// The diagram `export` draws: `diagram` of the input, or the first one.
+/// The diagram `export` draws, `diagram` of the input or the first one, and the own icons of its project.
 ///
 /// A Mermaid or JSON-sample file read by its extension (in any case) still goes through its importer, and holds one
 /// diagram.
@@ -102,7 +102,7 @@ fn exported_diagram(
     from: Option<&str>,
     diagram: Option<usize>,
     json: bool,
-) -> Result<Diagram, Failure> {
+) -> Result<(Diagram, Vec<cardinal_core::project::CustomIcon>), Failure> {
     let no_diagram = |index, count| {
         Failure::new(
             ErrorCode::Io,
@@ -117,6 +117,7 @@ fn exported_diagram(
             return Err(no_diagram(index, 1));
         }
         return sample_diagram(input, extension)
+            .map(|diagram| (diagram, Vec::new()))
             .map_err(|error| Failure::new(ErrorCode::Io, format!("{error:#}"), json));
     }
     let entries = load::diagrams(input, load::native_stdin(input, from), json)?;
@@ -125,7 +126,7 @@ fn exported_diagram(
     entries
         .into_iter()
         .find(|entry| entry.index == index)
-        .map(|entry| entry.diagram)
+        .map(|entry| (entry.diagram, entry.icons))
         .ok_or_else(|| no_diagram(index, count))
 }
 
@@ -177,7 +178,8 @@ fn export(
             json,
         ));
     }
-    let mut diagram = exported_diagram(input, from, diagram, json)?;
+    let (mut diagram, icons) = exported_diagram(input, from, diagram, json)?;
+    render::services::use_project_icons(0, 0, &icons);
     if arrange {
         cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
     }

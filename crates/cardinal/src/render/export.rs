@@ -241,12 +241,9 @@ fn svg_framed(
                 .ok();
             }
             Prim::Image { r, icon } => {
-                let Some(found) = crate::render::services::find(icon) else {
-                    continue;
-                };
                 let data = base64::Engine::encode(
                     &base64::engine::general_purpose::STANDARD,
-                    found.source().as_bytes(),
+                    icon.source().as_bytes(),
                 );
                 writeln!(
                     svg,

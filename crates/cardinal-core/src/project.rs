@@ -2,7 +2,7 @@
 //!
 //! A [`Project`] contains [`Model`]s (each wrapping one [`Diagram`]), the
 //! [`ModelLink`]s that record conceptual to logical derivations, plus comments,
-//! snapshots and app settings. Ids are small strings or integers allocated by the
+//! snapshots, custom icons and app settings. Ids are small strings or integers allocated by the
 //! `next_*` methods; removing a model also removes everything that referenced it.
 //! [`crate::format`] reads and writes this type.
 
@@ -107,6 +107,40 @@ pub struct Snapshot {
     pub diagram: Diagram,
 }
 
+/// An icon the user brought into the project, shown by the elements whose icon is [`crate::extra::custom_icon_id`]
+/// of its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomIcon {
+    /// Unique within the project, ignoring case.
+    pub name: String,
+    /// The SVG document, at most [`MAX_ICON_BYTES`] long.
+    pub svg: String,
+}
+
+/// Longest SVG text a custom icon may have, so a shared project stays small.
+pub const MAX_ICON_BYTES: usize = 256 * 1024;
+
+/// Why a text cannot become a custom icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconProblem {
+    /// It is longer than [`MAX_ICON_BYTES`].
+    TooLarge,
+    /// It holds no `<svg` element.
+    NotSvg,
+}
+
+/// Checks that `svg` may become a custom icon: an SVG document no longer than [`MAX_ICON_BYTES`]. Whether it draws is
+/// up to the renderer.
+pub fn check_icon(svg: &str) -> Result<(), IconProblem> {
+    if svg.len() > MAX_ICON_BYTES {
+        return Err(IconProblem::TooLarge);
+    }
+    if !svg.contains("<svg") {
+        return Err(IconProblem::NotSvg);
+    }
+    Ok(())
+}
+
 /// The whole saved document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -128,6 +162,8 @@ pub struct Project {
     pub comments: Vec<Comment>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snapshots: Vec<Snapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub icons: Vec<CustomIcon>,
     /// Free-form per-project settings owned by the app; unknown keys must be preserved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, serde_json::Value>,
@@ -145,6 +181,7 @@ impl Project {
             links: Vec::new(),
             comments: Vec::new(),
             snapshots: Vec::new(),
+            icons: Vec::new(),
             settings: BTreeMap::new(),
         }
     }
@@ -237,5 +274,82 @@ impl Project {
     /// One above the highest snapshot id in use, starting at 1.
     pub fn next_snapshot_id(&self) -> u32 {
         self.snapshots.iter().map(|c| c.id).max().unwrap_or(0) + 1
+    }
+
+    /// The custom icon named `name`, ignoring case.
+    pub fn icon(&self, name: &str) -> Option<&CustomIcon> {
+        self.icons
+            .iter()
+            .find(|i| i.name.to_lowercase() == name.to_lowercase())
+    }
+
+    /// Adds `svg` as a custom icon named `name`, or `name 2`, `name 3`... when the name is taken, and returns the name
+    /// it got. A blank name becomes `icon`.
+    pub fn add_icon(&mut self, name: &str, svg: String) -> String {
+        let name = match name.trim() {
+            "" => "icon",
+            trimmed => trimmed,
+        };
+        let free = std::iter::once(name.to_string())
+            .chain((2..).map(|n| format!("{name} {n}")))
+            .find(|candidate| self.icon(candidate).is_none())
+            .unwrap_or_else(|| name.to_string());
+        self.icons.push(CustomIcon {
+            name: free.clone(),
+            svg,
+        });
+        free
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CIRCLE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>";
+
+    #[test]
+    fn a_taken_icon_name_gets_the_next_free_number_ignoring_case() {
+        let mut project = Project::new("p");
+        assert_eq!(project.add_icon("Logo", CIRCLE.into()), "Logo");
+        assert_eq!(project.add_icon("logo", CIRCLE.into()), "logo 2");
+        assert_eq!(project.add_icon("LOGO", CIRCLE.into()), "LOGO 3");
+        assert_eq!(project.icons.len(), 3);
+    }
+
+    #[test]
+    fn icons_are_found_by_name_ignoring_case() {
+        let mut project = Project::new("p");
+        project.add_icon("Billing", CIRCLE.into());
+        assert_eq!(
+            project.icon("billing").map(|i| i.name.as_str()),
+            Some("Billing")
+        );
+        assert!(project.icon("payments").is_none());
+    }
+
+    #[test]
+    fn a_blank_icon_name_becomes_icon() {
+        let mut project = Project::new("p");
+        assert_eq!(project.add_icon("  ", CIRCLE.into()), "icon");
+    }
+
+    #[test]
+    fn an_icon_must_be_svg_text_no_larger_than_the_limit() {
+        assert_eq!(check_icon(CIRCLE), Ok(()));
+        assert_eq!(check_icon("hello"), Err(IconProblem::NotSvg));
+        let huge = format!("<svg>{}</svg>", " ".repeat(MAX_ICON_BYTES));
+        assert_eq!(check_icon(&huge), Err(IconProblem::TooLarge));
+    }
+
+    #[test]
+    fn custom_icons_survive_saving_and_are_left_out_when_there_are_none() {
+        let mut project = Project::new("p");
+        let empty = crate::format::write(&project).unwrap();
+        assert!(!empty.contains("\"icons\""));
+        project.add_icon("Logo", CIRCLE.into());
+        let text = crate::format::write(&project).unwrap();
+        let back = crate::format::read(&text).unwrap();
+        assert_eq!(back.icons, project.icons);
     }
 }

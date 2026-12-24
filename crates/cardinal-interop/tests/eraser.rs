@@ -403,10 +403,52 @@ fn icons_pick_bundled_services_and_general_shapes_and_keep_their_names() {
     );
     let stripe = named(&diagram, "Stripe");
     assert_eq!(shape(stripe), "sys_service");
-    assert_eq!(stripe.extra.get(extra::ICON), None);
+    assert_eq!(
+        stripe.extra.get(extra::ICON).map(String::as_str),
+        Some("custom/stripe-payments")
+    );
     assert_eq!(
         stripe.extra.get(keys::ICON).map(String::as_str),
         Some("stripe-payments")
+    );
+}
+
+#[test]
+fn an_icon_no_bundled_icon_draws_names_the_projects_own_icon() {
+    let read = parse_eraser_as(
+        "Billing [icon: acme-billing]\n",
+        EraserKind::CloudArchitecture,
+    )
+    .unwrap();
+    let billing = named(&read.diagram, "Billing");
+    assert_eq!(
+        billing.extra.get(extra::ICON).map(String::as_str),
+        Some("custom/acme-billing")
+    );
+}
+
+#[test]
+fn a_node_showing_the_projects_own_icon_is_written_with_its_name() {
+    let mut diagram = parse_eraser_as("Billing\n", EraserKind::CloudArchitecture)
+        .unwrap()
+        .diagram;
+    let id = named(&diagram, "Billing").id;
+    let billing = diagram.get_mut(id).unwrap();
+    billing
+        .extra
+        .insert(extra::ICON.into(), extra::custom_icon_id("acme-billing"));
+    let written = eraser(&diagram);
+    assert!(
+        written.contains("Billing [icon: acme-billing]"),
+        "{written}"
+    );
+    let again = parse_eraser(&written).unwrap().diagram;
+    assert_eq!(
+        named(&again, "Billing")
+            .extra
+            .get(extra::ICON)
+            .map(String::as_str),
+        Some("custom/acme-billing")
     );
 }
 

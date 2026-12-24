@@ -156,7 +156,7 @@ impl Reader<'_> {
         if element.text != name {
             element.extra.insert(keys::NAME.into(), name);
         }
-        if let Some(icon) = look.icon.as_deref().and_then(style::service) {
+        if let Some(icon) = look.icon.as_deref().and_then(style::icon_id) {
             element.extra.insert(extra::ICON.into(), icon);
         }
         let Some(shape) = &look.shape else {

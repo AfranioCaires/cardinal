@@ -43,7 +43,7 @@ fn place(
 ) {
     let icon = services::find("aws/sqs").unwrap();
     cx.update(|window, cx| {
-        workspace.update(cx, |this, cx| this.place_icon(icon, at, window, cx));
+        workspace.update(cx, |this, cx| this.place_icon(icon.into(), at, window, cx));
     });
     settle(cx);
 }
@@ -98,4 +98,68 @@ fn an_icon_dropped_on_a_group_goes_inside_it(cx: &mut TestAppContext) {
         let node = doc.diagram.get(doc.selection[0]).unwrap();
         assert_eq!(node.owner, Some(group));
     });
+}
+
+const SQUARE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
+
+#[test]
+fn an_svg_file_becomes_an_icon_named_after_its_stem() {
+    let (name, svg) = super::read_custom_icon("Acme Billing.svg", SQUARE.into()).unwrap();
+    assert_eq!(name, "Acme Billing");
+    assert_eq!(svg, SQUARE);
+}
+
+#[test]
+fn a_file_that_is_not_a_readable_svg_is_refused() {
+    use cardinal_core::project::IconProblem;
+    assert_eq!(
+        super::read_custom_icon("notes.svg", b"plain text".to_vec()),
+        Err(IconProblem::NotSvg)
+    );
+    assert_eq!(
+        super::read_custom_icon("broken.svg", b"<svg".to_vec()),
+        Err(IconProblem::NotSvg)
+    );
+}
+
+#[test]
+fn an_svg_file_over_the_limit_is_refused() {
+    let big = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\">{}</svg>",
+        " ".repeat(cardinal_core::project::MAX_ICON_BYTES)
+    );
+    assert_eq!(
+        super::read_custom_icon("big.svg", big.into_bytes()),
+        Err(cardinal_core::project::IconProblem::TooLarge)
+    );
+}
+
+#[gpui::test]
+fn imported_icons_join_the_project_and_answer_the_search(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    workspace.update(cx, |this, cx| {
+        this.open_blank(DiagramKind::SystemDesign, cx);
+        this.add_custom_icons(
+            vec![
+                ("Billing.svg".into(), SQUARE.into()),
+                ("billing.svg".into(), SQUARE.into()),
+            ],
+            cx,
+        );
+    });
+    settle(cx);
+    workspace.read_with(cx, |this, _| {
+        let names: Vec<&str> = this
+            .doc()
+            .unwrap()
+            .project_ref()
+            .icons
+            .iter()
+            .map(|icon| icon.name.as_str())
+            .collect();
+        assert_eq!(names, ["Billing", "billing 2"]);
+    });
+    let hits = super::found_in_project(&IconQuery::new("billing"));
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].id(), "custom/Billing");
 }

@@ -243,7 +243,7 @@ mod tests {
             }),
             Prim::Image {
                 r: Rect::new(40.0, 10.0, 20.0, 20.0),
-                icon: "aws/ec2",
+                icon: crate::render::services::find("aws/ec2").unwrap().into(),
             },
         ]
     }

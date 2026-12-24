@@ -433,6 +433,9 @@ impl Render for Workspace {
         #[cfg(feature = "perf")]
         crate::perf::draw::began();
         crate::devmeter::began(cx);
+        if let Some(doc) = self.doc() {
+            crate::render::services::use_project_icons(doc.id, doc.rev, &doc.project_ref().icons);
+        }
         let view = self.view_key();
         if self
             .last_view

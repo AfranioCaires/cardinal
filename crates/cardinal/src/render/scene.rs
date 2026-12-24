@@ -153,10 +153,10 @@ pub enum Prim {
         stroke: Option<Stroke>,
     },
     Text(TextPrim),
-    /// A bundled service icon ([`crate::render::services`]) fitted into `r`, keeping its proportions.
+    /// A service icon ([`crate::render::services`]) fitted into `r`, keeping its proportions.
     Image {
         r: Rect,
-        icon: &'static str,
+        icon: crate::render::services::Icon,
     },
     /// An image embedded in the diagram, stretched over `r` and shown inside `frame`, whose corners are rounded by
     /// `radius`; `frame` is `r` unless the image is cropped. While the image is being decoded the canvas fills

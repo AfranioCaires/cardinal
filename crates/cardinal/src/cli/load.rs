@@ -19,20 +19,28 @@ pub struct Entry {
     pub index: usize,
     pub model: ModelId,
     pub diagram: Diagram,
+    /// The own icons of the project the diagram belongs to, which its `custom/<name>` icons are drawn from.
+    pub icons: Vec<cardinal_core::project::CustomIcon>,
 }
 
 /// Opens `input` (`-` is standard input, which needs `from` to say what it holds) and lists its diagrams.
 pub fn diagrams(input: &str, from: Option<&str>, json: bool) -> Result<Vec<Entry>, Failure> {
     let documents = documents(input, from, json)?;
-    let models = documents
-        .iter()
-        .flat_map(|document| document.project().models);
+    let models = documents.iter().flat_map(|document| {
+        let project = document.project();
+        let icons = project.icons;
+        project
+            .models
+            .into_iter()
+            .map(move |model| (model, icons.clone()))
+    });
     Ok(models
         .enumerate()
-        .map(|(index, model)| Entry {
+        .map(|(index, (model, icons))| Entry {
             index,
             model: model.id,
             diagram: model.diagram,
+            icons,
         })
         .collect())
 }

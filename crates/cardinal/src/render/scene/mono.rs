@@ -145,7 +145,7 @@ mod tests {
             },
             Prim::Image {
                 r: cardinal_core::Rect::new(0.0, 0.0, 20.0, 10.0),
-                icon: "aws-lambda",
+                icon: crate::render::services::find("aws/lambda").unwrap().into(),
             },
         ];
         monochrome(&mut prims, &tones);

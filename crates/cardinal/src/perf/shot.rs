@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 98] = [
+pub const NAMES: [&str; 99] = [
     "start",
     "onboarding",
     "crash",
@@ -252,7 +252,11 @@ pub const NAMES: [&str; 98] = [
     "flow-shapes",
     "organize",
     "version-history",
+    "custom-icons",
 ];
+
+const ICON_CIRCLE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#e5484d\"/></svg>";
+const ICON_HEXAGON: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><polygon points=\"12,1 22,6.5 22,17.5 12,23 2,17.5 2,6.5\" fill=\"#0090ff\"/></svg>";
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
 const PASTE_SQL: &str = "CREATE TABLE cliente (id INT PRIMARY KEY, nome VARCHAR(80));\nCREATE TABLE pedido (id INT PRIMARY KEY, cliente_id INT REFERENCES cliente(id), feito_em DATE);\n";
@@ -313,6 +317,38 @@ fn select_first_diagram(workspace: &mut Workspace) {
                 .map(|b| b.id)
         });
     workspace.paper.selected = block;
+}
+
+/// Gives the open project two icons of its own and shows the first on the first shape that can stand for a service,
+/// which it selects.
+fn add_custom_icons(workspace: &mut Workspace) {
+    let Some(doc) = workspace.doc_mut() else {
+        return;
+    };
+    let mut circle = String::new();
+    doc.edit_project(|project| {
+        circle = project.add_icon("Circle", ICON_CIRCLE.into());
+        project.add_icon("Hexagon", ICON_HEXAGON.into());
+    });
+    let Some(id) = doc
+        .diagram
+        .elements
+        .iter()
+        .find(|e| crate::panels::service::service_shape(e).is_some())
+        .map(|e| e.id)
+    else {
+        return;
+    };
+    doc.edit(cardinal_i18n::tr!("side.edit.bind_service"), |diagram| {
+        if let Some(element) = diagram.get_mut(id) {
+            element.extra.insert(
+                cardinal_core::extra::ICON.into(),
+                cardinal_core::extra::custom_icon_id(&circle),
+            );
+        }
+    });
+    doc.select(vec![id]);
+    workspace.inspector.invalidate();
 }
 
 /// The template with stable name `id`.
@@ -2177,6 +2213,13 @@ fn shots(name: &str) -> Vec<Shot> {
             open(ws, "Delivery", cx);
             keep_versions(ws);
             ws.open_version_history(cx);
+        })],
+        "custom-icons" => vec![shot("custom-icons", |ws, _, cx| {
+            open(ws, "Architecture", cx);
+            add_custom_icons(ws);
+            if ws.shown_drawer() != Some(Drawer::Icons) {
+                ws.toggle_drawer(Drawer::Icons, cx);
+            }
         })],
         _ => Vec::new(),
     }

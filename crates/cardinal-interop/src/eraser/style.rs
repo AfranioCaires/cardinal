@@ -129,8 +129,20 @@ pub(super) fn service(icon: &str) -> Option<String> {
         .or_else(general)
 }
 
-/// The Eraser icon name of a bundled service icon, the inverse of [`service`].
+/// The icon id an Eraser icon name binds a node to: the bundled icon that draws it, else the project's own icon of
+/// that name, which draws once the project holds one; `None` for the general icons a shape draws.
+pub(super) fn icon_id(icon: &str) -> Option<String> {
+    service(icon).or_else(|| {
+        (!GENERAL.iter().any(|(name, _)| *name == icon))
+            .then(|| cardinal_core::extra::custom_icon_id(icon))
+    })
+}
+
+/// The Eraser icon name of an icon id, the inverse of [`icon_id`].
 pub(super) fn icon_name(service: &str) -> Option<String> {
+    if let Some(name) = cardinal_core::extra::custom_icon_name(service) {
+        return Some(name.to_string());
+    }
     if let Some((name, _)) = ALIASES.iter().find(|(_, id)| *id == service) {
         return Some((*name).to_string());
     }
@@ -191,6 +203,19 @@ mod tests {
         );
         assert_eq!(icon_name("aws/ec2").as_deref(), Some("aws-ec2"));
         assert_eq!(icon_name("brands/docker").as_deref(), Some("docker"));
+    }
+
+    #[test]
+    fn an_icon_name_no_bundled_icon_draws_names_the_projects_own_icon_both_ways() {
+        assert_eq!(icon_id("aws-ec2").as_deref(), Some("aws/ec2"));
+        assert_eq!(icon_id("billing").as_deref(), Some("custom/billing"));
+        assert_eq!(icon_name("custom/billing").as_deref(), Some("billing"));
+    }
+
+    #[test]
+    fn a_general_icon_a_shape_draws_names_no_icon() {
+        let (general, _) = GENERAL[0];
+        assert_eq!(icon_id(general), None);
     }
 
     #[test]

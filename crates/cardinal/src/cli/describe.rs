@@ -221,6 +221,7 @@ mod tests {
             index: 0,
             model: ModelId("m1".into()),
             diagram,
+            icons: Vec::new(),
         }
     }
 
@@ -290,6 +291,7 @@ mod tests {
             index: 0,
             model: ModelId("m1".into()),
             diagram: Diagram::new(DiagramKind::Flowchart, "Flow"),
+            icons: Vec::new(),
         };
         assert_eq!(diagram(&flow)["editable"], false);
         assert_eq!(diagram(&entry(LOGICAL))["editable"], true);

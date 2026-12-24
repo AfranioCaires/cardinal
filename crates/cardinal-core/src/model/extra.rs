@@ -215,8 +215,11 @@ pub const SEED: &str = "seed";
 pub const ROUGHNESS: &str = "roughness";
 /// Element extra: how a hand-drawn shape is filled: `hachure`, `cross-hatch` or `solid` (the default).
 pub const FILL_STYLE: &str = "fill_style";
-/// Shape extra: the bundled service icon it shows, as `set/name` such as `aws/ec2`.
+/// Shape extra: the service icon it shows, as `set/name` such as `aws/ec2`, or as [`custom_icon_id`] for one of the
+/// project's own icons.
 pub const ICON: &str = "icon";
+/// Prefix of the [`ICON`] ids that name one of the project's own icons ([`crate::project::CustomIcon`]).
+pub const CUSTOM_ICON: &str = "custom/";
 /// Wireframe icon extra: the symbol it shows, one of [`crate::shapes::UI_ICONS`].
 pub const UI_ICON: &str = "ui_icon";
 /// Org chart person extra: the area the person works in, which picks the color of the card's avatar.
@@ -518,6 +521,16 @@ impl Status {
     }
 }
 
+/// The [`ICON`] id of the project's own icon named `name`.
+pub fn custom_icon_id(name: &str) -> String {
+    format!("{CUSTOM_ICON}{name}")
+}
+
+/// The name of the project's own icon that the [`ICON`] id `id` names, or `None` for a bundled one.
+pub fn custom_icon_name(id: &str) -> Option<&str> {
+    id.strip_prefix(CUSTOM_ICON)
+}
+
 /// The symbol a wireframe icon shows: its [`UI_ICON`] extra, the first of [`crate::shapes::UI_ICONS`] when missing.
 pub fn ui_icon(extra: &Extra) -> &str {
     extra
@@ -654,5 +667,18 @@ mod style_preset_tests {
             set_style_preset(&mut extra, preset);
             assert_eq!(style_preset(&extra), preset);
         }
+    }
+}
+
+#[cfg(test)]
+mod custom_icon_tests {
+    use super::*;
+
+    #[test]
+    fn a_custom_icon_id_names_its_icon_and_a_bundled_one_does_not() {
+        let id = custom_icon_id("Billing 2");
+        assert_eq!(id, "custom/Billing 2");
+        assert_eq!(custom_icon_name(&id), Some("Billing 2"));
+        assert_eq!(custom_icon_name("aws/ec2"), None);
     }
 }
