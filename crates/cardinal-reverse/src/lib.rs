@@ -5,6 +5,7 @@
 //!
 //! - [`import_sql`] parses DDL text (`CREATE TABLE`, `ALTER TABLE ... ADD`, unique
 //!   indexes and `COMMENT ON`) for one [`cardinal_sql::Dialect`];
+//! - [`import_dbml`] reads a DBML file;
 //! - [`import_prisma`] reads a Prisma schema file; [`import_prisma_files`] and [`import_prisma_dir`] read one split
 //!   across several;
 //! - [`live::import_live`] connects to a running PostgreSQL or MySQL server and reads
@@ -22,6 +23,7 @@
 //! diagram from a logical one, following the usual Heuser mapping rules backwards. The
 //! SQL produced from diagrams lives in `cardinal-sql`; this crate only reads.
 
+mod dbml;
 mod ddl;
 pub mod live;
 mod prisma;
@@ -32,6 +34,7 @@ mod suggest;
 use cardinal_core::model::Diagram;
 use cardinal_i18n::tr;
 
+pub use dbml::{dbml_dialect, import_dbml};
 pub use ddl::import_sql;
 pub use prisma::{import_prisma, import_prisma_dir, import_prisma_files};
 pub use schema::{schema_to_imported, ForeignKeyDef, KeyDef, Schema, SchemaColumn, SchemaTable};

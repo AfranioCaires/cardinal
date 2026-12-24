@@ -182,6 +182,19 @@ pub fn set_style_preset(extra: &mut BTreeMap<String, String>, preset: StylePrese
     };
 }
 
+/// Diagram extra: the `database_type` of an imported DBML project.
+pub const DBML_DATABASE_TYPE: &str = "dbml.database_type";
+/// Diagram extra: the other settings of a DBML `Project` block, one `key: value` per line, as written.
+pub const DBML_PROJECT: &str = "dbml.project";
+/// Diagram extra: the DBML blocks Cardinal cannot model (`Enum`, sticky `Note`, `TablePartial`), as written.
+pub const DBML_BLOCKS: &str = "dbml.blocks";
+/// Table extra: the alias a DBML table was declared with.
+pub const DBML_ALIAS: &str = "dbml.alias";
+/// Table extra: the lines of a DBML `indexes` block that are not keys, as written.
+pub const DBML_INDEXES: &str = "dbml.indexes";
+/// Table extra: the body of a DBML `checks` block, as written.
+pub const DBML_CHECKS: &str = "dbml.checks";
+
 /// Diagram extra: the id of the page the diagram is, as draw.io names it; what links to the diagram point at.
 pub const PAGE_ID: &str = "drawio.page_id";
 

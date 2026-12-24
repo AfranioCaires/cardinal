@@ -3,8 +3,12 @@
 //! [`dbml`] writes one `Table` block per logical table and `Ref` lines for foreign keys.
 //! Names and types that are not plain identifiers are quoted. Defaults, increment, unique and
 //! not-null are recovered from each field's free-text complement, which is how brModelo
-//! files stored them. Composite keys and named constraints become an `indexes` block.
+//! files stored them. Composite keys and named constraints become an `indexes` block. Table colors, named groups
+//! and what the DBML reader kept in `extra` are written back.
 
+use cardinal_core::extra::{
+    DBML_ALIAS, DBML_BLOCKS, DBML_CHECKS, DBML_DATABASE_TYPE, DBML_INDEXES, DBML_PROJECT,
+};
 use cardinal_core::*;
 use cardinal_i18n::tr;
 
@@ -51,10 +55,12 @@ fn ty(data_type: &str) -> String {
 /// Renders a note literal, using triple quotes when the text spans several lines.
 fn note(text: &str) -> String {
     if text.contains('\n') {
-        format!(
-            "'''{}'''",
-            text.replace('\\', "\\\\").replace("'''", "\\'''")
-        )
+        let mut body = text.replace('\\', "\\\\");
+        // A run of quotes, or one at the end, would close the literal early.
+        if body.contains("''") || body.ends_with('\'') {
+            body = body.replace('\'', "\\'");
+        }
+        format!("'''{body}'''")
     } else {
         format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
     }
@@ -93,6 +99,27 @@ pub(crate) fn default_of(complement: &str) -> Option<String> {
     Some(tok)
 }
 
+/// The `default:` value of a field: a string literal, a number or keyword, or else a backtick expression.
+fn default_value(complement: &str) -> Option<String> {
+    // A whole SQL string is read here, since it may hold doubled quotes.
+    let string = Complement::parse(complement).default.and_then(|default| {
+        let inner = default.strip_prefix('\'')?.strip_suffix('\'')?;
+        Some(note(&inner.replace("''", "'")))
+    });
+    if string.is_some() {
+        return string;
+    }
+    let default = default_of(complement)?;
+    let literal = default.starts_with('\'')
+        || default.parse::<f64>().is_ok()
+        || matches!(default.to_lowercase().as_str(), "true" | "false" | "null");
+    Some(if literal {
+        default
+    } else {
+        format!("`{default}`")
+    })
+}
+
 /// True when the field is auto-numbered: `AUTO_INCREMENT`, `AUTOINCREMENT` or `IDENTITY` in the complement, or a `SERIAL` / `IDENTITY` type.
 pub(crate) fn is_increment(field: &Field) -> bool {
     let complement = field.complement.to_uppercase();
@@ -127,18 +154,41 @@ pub fn dbml(diagram: &Diagram) -> String {
         "interop.generated_dbml",
         name = diagram.name.replace('\n', " ")
     ));
-    if !diagram.notes.trim().is_empty() || !diagram.name.trim().is_empty() {
+    let database = diagram.extra.get(DBML_DATABASE_TYPE);
+    let project = diagram.extra.get(DBML_PROJECT);
+    if !diagram.notes.trim().is_empty()
+        || !diagram.name.trim().is_empty()
+        || database.is_some()
+        || project.is_some()
+    {
         out.push_str(&format!(
-            "Project {} {{\n  database_type: 'Generic'\n",
-            name(&diagram.name)
+            "Project {} {{\n  database_type: {}\n",
+            name(&diagram.name),
+            note(database.map_or("Generic", String::as_str))
         ));
+        for line in project.iter().flat_map(|text| text.lines()) {
+            out.push_str(&format!("  {line}\n"));
+        }
         if !diagram.notes.trim().is_empty() {
             out.push_str(&format!("  Note: {}\n", note(diagram.notes.trim())));
         }
         out.push_str("}\n");
     }
     for (element, table) in graph::tables(diagram) {
-        out.push_str(&format!("\nTable {} {{\n", name(&element.text)));
+        let alias = element
+            .extra
+            .get(DBML_ALIAS)
+            .map(|alias| format!(" as {}", name(alias)))
+            .unwrap_or_default();
+        let color = element
+            .style
+            .fill
+            .map(|color| format!(" [headercolor: {}]", color.to_hex()))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "\nTable {}{alias}{color} {{\n",
+            name(&element.text)
+        ));
         let pk = graph::pk_fields(table);
         let single_pk = (pk.len() == 1).then(|| pk[0]);
         for (i, field) in table
@@ -160,15 +210,7 @@ pub fn dbml(diagram: &Diagram) -> String {
             if graph::not_null(table, i) && single_pk != Some(i) {
                 parts.push("not null".into());
             }
-            if let Some(default) = default_of(&field.complement) {
-                let default = if default.starts_with('\'')
-                    || default.parse::<f64>().is_ok()
-                    || matches!(default.to_lowercase().as_str(), "true" | "false" | "null")
-                {
-                    default
-                } else {
-                    format!("`{default}`")
-                };
+            if let Some(default) = default_value(&field.complement) {
                 parts.push(format!("default: {default}"));
             }
             let desc = graph::describe(&field.dictionary, &field.notes);
@@ -228,6 +270,9 @@ pub fn dbml(diagram: &Diagram) -> String {
                 _ => {}
             }
         }
+        if let Some(kept) = element.extra.get(DBML_INDEXES) {
+            idx.extend(kept.lines().map(|line| format!("    {line}")));
+        }
         if !idx.is_empty() {
             out.push_str("\n  indexes {\n");
             for line in idx {
@@ -235,6 +280,9 @@ pub fn dbml(diagram: &Diagram) -> String {
                 out.push('\n');
             }
             out.push_str("  }\n");
+        }
+        if let Some(checks) = element.extra.get(DBML_CHECKS) {
+            out.push_str(&format!("\n  checks {{\n{checks}\n  }}\n"));
         }
         let desc = graph::describe(&element.dictionary, &element.notes);
         if !desc.is_empty() {
@@ -293,6 +341,43 @@ pub fn dbml(diagram: &Diagram) -> String {
     if !refs.is_empty() {
         out.push('\n');
         out.push_str(&refs);
+    }
+    out.push_str(&groups(diagram));
+    if let Some(blocks) = diagram.extra.get(DBML_BLOCKS) {
+        out.push('\n');
+        out.push_str(blocks);
+        out.push('\n');
+    }
+    out
+}
+
+/// Renders a `TableGroup` for every named group that holds tables.
+fn groups(diagram: &Diagram) -> String {
+    let mut out = String::new();
+    for group in &diagram.elements {
+        if !matches!(group.kind, ElementKind::Group) || group.text.trim().is_empty() {
+            continue;
+        }
+        let members: String = graph::tables(diagram)
+            .filter(|(table, _)| table.owner == Some(group.id))
+            .map(|(table, _)| format!("  {}\n", name(&table.text)))
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        let color = group
+            .style
+            .fill
+            .map(|color| format!(" [color: {}]", color.to_hex()))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "\nTableGroup {}{color} {{\n{members}",
+            name(&group.text)
+        ));
+        if !group.notes.trim().is_empty() {
+            out.push_str(&format!("  Note: {}\n", note(group.notes.trim())));
+        }
+        out.push_str("}\n");
     }
     out
 }

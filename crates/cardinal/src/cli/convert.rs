@@ -1,4 +1,4 @@
-//! `cardinal convert`: turns text, Mermaid, Prisma, SQL, JSON samples or another tool's file into a `.cardinal`.
+//! `cardinal convert`: turns text, Mermaid, Prisma, DBML, SQL, JSON samples or another tool's file into a `.cardinal`.
 
 use std::io::Write;
 use std::path::Path;
@@ -15,7 +15,7 @@ use super::output::{write_line, ErrorCode, Failure, Located, Output};
 use crate::workspace::imports::sniff_dialect;
 
 /// The input languages `--from` names, besides `auto`.
-const SOURCES: [&str; 5] = ["text", "mermaid", "prisma", "sql", "nosql"];
+const SOURCES: [&str; 6] = ["text", "mermaid", "prisma", "dbml", "sql", "nosql"];
 
 struct Converted {
     project: Project,
@@ -83,6 +83,7 @@ fn detect(input: &str) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "mmd" | "mermaid" => Some("mermaid"),
         "prisma" => Some("prisma"),
+        "dbml" => Some("dbml"),
         "sql" | "ddl" => Some("sql"),
         "json" => Some("nosql"),
         "txt" => Some("text"),
@@ -133,6 +134,7 @@ fn convert(source: &str, input: &str, arrange: bool, json: bool) -> Result<Conve
         }
         "mermaid" => mermaid(&text, json)?,
         "prisma" => imported(cardinal_reverse::import_prisma(&text), json)?,
+        "dbml" => imported(cardinal_reverse::import_dbml(&text), json)?,
         "sql" => imported(
             cardinal_reverse::import_sql(&text, sniff_dialect(&text)),
             json,
@@ -172,6 +174,7 @@ fn imported(
 fn finish(mut diagram: Diagram, warnings: Vec<String>, name: &str, arrange: bool) -> Converted {
     if arrange {
         cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+        diagram.refit_groups();
     }
     if diagram.name.trim().is_empty() {
         diagram.name = name.to_owned();

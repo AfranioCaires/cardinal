@@ -1,4 +1,4 @@
-//! Importing schemas into a new document: SQL DDL, Prisma, Mermaid and Eraser diagram-as-code, plus deducing a conceptual model from a logical one.
+//! Importing schemas into a new document: SQL DDL, DBML, Prisma, Mermaid and Eraser diagram-as-code, plus deducing a conceptual model from a logical one.
 //!
 //! [`sniff_schema`] recognizes pasted text so Ctrl+V on any screen can import it. Imported documents open dirty, since they have no file yet.
 use cardinal_core::DiagramKind;
@@ -16,6 +16,7 @@ use crate::panels::unsupported::Unsupported;
 /// Schema languages that can be imported.
 pub enum ImportKind {
     Sql,
+    Dbml,
     Prisma,
     Mermaid,
     /// Sample documents of a document database, read into collections.
@@ -41,8 +42,9 @@ pub struct ImportSpec {
 }
 
 impl ImportKind {
-    pub const ALL: [ImportKind; 7] = [
+    pub const ALL: [ImportKind; 8] = [
         ImportKind::Sql,
+        ImportKind::Dbml,
         ImportKind::Prisma,
         ImportKind::Mermaid,
         ImportKind::Json,
@@ -59,6 +61,13 @@ impl ImportKind {
                 filter: || tr!("workspace.filter_sql"),
                 dialog: &["sql", "ddl", "txt"],
                 files: &["sql", "ddl"],
+            },
+            ImportKind::Dbml => ImportSpec {
+                label: || tr!("palette.import_dbml"),
+                title: || tr!("workspace.import_dbml_title"),
+                filter: || "DBML",
+                dialog: &["dbml", "txt"],
+                files: &["dbml"],
             },
             ImportKind::Prisma => ImportSpec {
                 label: || tr!("palette.import_prisma"),
@@ -142,7 +151,7 @@ const DIALECT_HINTS: &[(SqlDialect, &[&str])] = &[
     (SqlDialect::Sqlite, &["AUTOINCREMENT"]),
 ];
 
-/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, Prisma by `model` with `@id`, Eraser by its properties and statements; `None` for anything else.
+/// Guesses the schema language of pasted text: Mermaid by any Mermaid diagram header or a ```` ```mermaid ```` block, SQL by `CREATE TABLE`, DBML by a `Table ... {` line, Prisma by `model` with `@id`, Eraser by its properties and statements; `None` for anything else.
 pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
     let up = text.to_uppercase();
     if cardinal_interop::mermaid_header(text).is_some()
@@ -153,10 +162,20 @@ pub(crate) fn sniff_schema(text: &str) -> Option<ImportKind> {
     if up.contains("CREATE TABLE") {
         return Some(ImportKind::Sql);
     }
+    if text.lines().any(is_dbml_table) {
+        return Some(ImportKind::Dbml);
+    }
     if text.contains("model ") && text.contains("@id") {
         return Some(ImportKind::Prisma);
     }
     cardinal_interop::looks_like_eraser(text).then_some(ImportKind::Eraser)
+}
+
+/// Whether `line` opens a DBML table, such as `Table users as U [headercolor: #fff] {`.
+fn is_dbml_table(line: &str) -> bool {
+    let line = line.trim();
+    line.strip_prefix("Table ")
+        .is_some_and(|rest| !rest.trim_start().starts_with('{') && rest.ends_with('{'))
 }
 
 /// The schema language a file holds, judged by its extension; `None` for diagram files, which open instead.
@@ -240,6 +259,7 @@ fn eraser_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError>
 /// `imp` with its diagram laid out; importers leave that to the caller.
 fn arranged(mut imp: Imported) -> Imported {
     cardinal_layout::arrange(&mut imp.diagram, &Default::default());
+    imp.diagram.refit_groups();
     imp
 }
 
@@ -490,6 +510,7 @@ impl Workspace {
             ImportKind::Sql => {
                 cardinal_reverse::import_sql(&text, sniff_dialect(&text)).map(arranged)
             }
+            ImportKind::Dbml => cardinal_reverse::import_dbml(&text).map(arranged),
             ImportKind::Prisma => cardinal_reverse::import_prisma(&text).map(arranged),
             ImportKind::Mermaid => mermaid_import(&text),
             ImportKind::Eraser => eraser_import(&text),
@@ -599,7 +620,11 @@ impl Workspace {
         }
         let (noun, n) = ImportedNoun::count(&diagram);
         let id = self.new_doc_id();
+        let dialect = cardinal_reverse::dbml_dialect(&diagram);
         let mut doc = Document::new(id, diagram);
+        if let Some(dialect) = dialect {
+            doc.seed_setting(crate::panels::sql::DIALECT_KEY, dialect.name());
+        }
         doc.needs_fit = true;
         doc.dirty = true;
         self.add_doc(doc, cx);
@@ -675,6 +700,11 @@ erDiagram
             ),
             Some(ImportKind::Prisma)
         );
+        assert_eq!(
+            sniff_schema("// shop\nTable users as U {\n  id int [pk]\n}\n"),
+            Some(ImportKind::Dbml)
+        );
+        assert_eq!(kind_of("shop.DBML"), Some(ImportKind::Dbml));
         assert_eq!(sniff_schema("just some plain text"), None);
     }
 
