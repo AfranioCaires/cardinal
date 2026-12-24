@@ -297,6 +297,8 @@ impl Workspace {
         );
         if self.doc().is_some() {
             add!(tr!("palette.compare"), Cmd::Compare);
+            #[cfg(not(target_family = "wasm"))]
+            add!(tr!("palette.version_history"), Cmd::VersionHistory);
         }
         let board = |d: &cardinal_core::Diagram| d.kind.spec().whiteboard;
         if let Some(doc) = self.doc().filter(|doc| !board(&doc.diagram)) {

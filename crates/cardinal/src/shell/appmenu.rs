@@ -305,6 +305,7 @@ fn menu_icon(cmd: &Cmd) -> Option<IconName> {
         Cmd::AddPresentation => IconName::Presentation,
         Cmd::Properties => IconName::SlidersHorizontal,
         Cmd::Compare => IconName::SquareSplitVertical,
+        Cmd::VersionHistory => IconName::Clock,
         Cmd::NewSpace | Cmd::NewView => IconName::Plus,
         _ => return None,
     })

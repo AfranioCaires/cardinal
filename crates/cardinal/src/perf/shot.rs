@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 97] = [
+pub const NAMES: [&str; 98] = [
     "start",
     "onboarding",
     "crash",
@@ -251,6 +251,7 @@ pub const NAMES: [&str; 97] = [
     "legend-anchors",
     "flow-shapes",
     "organize",
+    "version-history",
 ];
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
@@ -358,6 +359,59 @@ fn offer_notes(workspace: &mut Workspace) {
         since: crate::panels::about::notes::unix_now(),
         opened: false,
     });
+}
+
+/// Gives the open template a file in the data folder and two earlier versions of it, from yesterday and from an hour
+/// ago, each with the first element's name changed after it.
+fn keep_versions(workspace: &mut Workspace) {
+    let Some(root) = crate::io::versions_dir() else {
+        return;
+    };
+    let path = crate::store::data_dir()
+        .join("shots")
+        .join("Delivery.cardinal");
+    let folder = cardinal_core::versions::folder(&root, &path);
+    // Versions left by an earlier run would crowd the menu; a folder that is not there is already clean.
+    std::fs::remove_dir_all(&folder).ok();
+    let Some(doc) = workspace.doc_mut() else {
+        return;
+    };
+    let mut texts = Vec::new();
+    for mark in [" 2", " 3"] {
+        texts.push(cardinal_core::format::write(&doc.project()));
+        doc.edit("rename", |diagram| {
+            if let Some(element) = diagram.elements.first_mut() {
+                element.text.push_str(mark);
+            }
+        });
+    }
+    let now = crate::panels::about::notes::unix_now();
+    let saved = [now.saturating_sub(86_400 + 3600), now.saturating_sub(3600)];
+    for (text, saved) in texts.into_iter().zip(saved) {
+        let kept = text.map_err(|e| e.to_string()).and_then(|text| {
+            cardinal_core::versions::keep(
+                &folder,
+                text.as_bytes(),
+                "cardinal",
+                saved,
+                true,
+                cardinal_core::versions::KEEP,
+            )
+            .map_err(|e| e.to_string())
+        });
+        if let Err(error) = kept {
+            eprintln!("shot: version-history: {error}");
+        }
+    }
+    let current = cardinal_core::format::write(&doc.project()).map_err(|e| e.to_string());
+    let written = current.and_then(|text| {
+        std::fs::create_dir_all(path.parent().unwrap_or(&root)).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| e.to_string())
+    });
+    if let Err(error) = written {
+        eprintln!("shot: version-history: {error}");
+    }
+    doc.path = Some(path);
 }
 
 fn open(workspace: &mut Workspace, id: &str, cx: &mut Context<Workspace>) {
@@ -2119,6 +2173,11 @@ fn shots(name: &str) -> Vec<Shot> {
                 })
             })
             .collect(),
+        "version-history" => vec![shot("version-history", |ws, _, cx| {
+            open(ws, "Delivery", cx);
+            keep_versions(ws);
+            ws.open_version_history(cx);
+        })],
         _ => Vec::new(),
     }
 }

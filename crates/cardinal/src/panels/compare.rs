@@ -171,6 +171,7 @@ impl Workspace {
             .map(|option| (option.clone(), option.label(project)))
             .collect();
         let current = compare.source.clone();
+        let is_version = matches!(current, Source::Version { .. });
         let chooser = ui::button(tokens, "cmp-source", format!("{source}  ▾"), Kind::Quiet)
             .dropdown_menu(move |menu, _, _| {
                 let all: Vec<Source> = sources.iter().map(|(option, _)| option.clone()).collect();
@@ -243,6 +244,12 @@ impl Workspace {
                                     }
                                     cx.notify();
                                 })),
+                        )
+                    })
+                    .when(is_version, |d| {
+                        d.child(
+                            ui::button(tokens, "cmp-restore", tr!("compare.restore"), Kind::Quiet)
+                                .on_click(cx.listener(|this, _, _, cx| this.restore_version(cx))),
                         )
                     })
                     .child(

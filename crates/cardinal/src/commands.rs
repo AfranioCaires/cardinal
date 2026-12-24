@@ -109,6 +109,9 @@ pub enum Cmd {
     Sketch,
     /// Compares the active model with an older version.
     Compare,
+    /// Compares the active model with the newest earlier version of its file; not offered on the web build.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    VersionHistory,
     Pins,
     /// Switches the tools between the rail on the left and the floating bar at the bottom.
     FloatingTools,
@@ -375,6 +378,7 @@ impl Workspace {
             Cmd::Accent(id) => self.set_accent(id, window, cx),
             Cmd::Minimap => self.toggle_minimap(cx),
             Cmd::Compare => self.open_compare(cx),
+            Cmd::VersionHistory => self.open_version_history(cx),
             Cmd::Sketch => {
                 let on = self.doc().is_some_and(|d| d.diagram.sketched());
                 self.set_sketch((!on).then_some(1), cx);

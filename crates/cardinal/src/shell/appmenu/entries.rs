@@ -259,6 +259,11 @@ impl Workspace {
                 });
             }
             v.push(Entry::item(tr!("menu.compare"), Cmd::Compare));
+            #[cfg(not(target_family = "wasm"))]
+            v.push(Entry::item(
+                tr!("menu.version_history"),
+                Cmd::VersionHistory,
+            ));
             v.push(Entry::item(tr!("menu.print"), Cmd::Print));
             v.push(Entry::item(tr!("menu.close_tab"), Cmd::Close));
             v.push(Entry::Rule);

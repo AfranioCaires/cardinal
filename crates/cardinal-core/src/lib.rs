@@ -90,6 +90,8 @@ pub mod text;
 /// relationships are not a separate type: [`uml::Relation`] is a preset over the [`Line`] fields
 /// (dash, arrowheads and [`Marker`]s), so any line can be turned into any relationship and back.
 pub mod uml;
+/// Earlier versions of a user's file, kept on disk before each overwrite.
+pub mod versions;
 /// Copying the neighbors of an element into the diagram one level below it.
 pub mod zoom;
 

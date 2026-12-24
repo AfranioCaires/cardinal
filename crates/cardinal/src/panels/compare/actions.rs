@@ -13,13 +13,58 @@ use crate::workspace::{Tone, Workspace};
 impl Workspace {
     /// Opens the comparison of the active model with its saved file, or with the first other version available.
     pub fn open_compare(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc() else { return };
+        let sources = self.compare_sources();
+        let Some(first) = sources.first().cloned() else {
+            self.compare_file(cx);
+            return;
+        };
+        self.compare_with(first, sources, cx);
+    }
+
+    /// Opens the comparison of the active model with the newest earlier version of its file, or says there is none
+    /// and opens the usual comparison.
+    pub fn open_version_history(&mut self, cx: &mut Context<Self>) {
+        let sources = self.compare_sources();
+        let newest = sources
+            .iter()
+            .find(|source| matches!(source, Source::Version { .. }))
+            .cloned();
+        let Some(newest) = newest else {
+            self.say(
+                crate::workspace::said!(tr!("compare.no_versions")),
+                Tone::Info,
+            );
+            self.open_compare(cx);
+            return;
+        };
+        self.compare_with(newest, sources, cx);
+    }
+
+    /// Every version the active model can be compared with: its saved file, its autosave, the newest earlier versions
+    /// of its file, its snapshots and its file's git commits.
+    fn compare_sources(&self) -> Vec<Source> {
+        let Some(doc) = self.doc() else {
+            return Vec::new();
+        };
         let mut sources = Vec::new();
         if doc.path.is_some() {
             sources.push(Source::Saved);
         }
         if crate::io::autosaved(doc.id) {
             sources.push(Source::Autosave);
+        }
+        #[cfg(not(target_family = "wasm"))]
+        if let (Some(path), Some(root)) = (&doc.path, crate::io::versions_dir()) {
+            let folder = cardinal_core::versions::folder(&root, path);
+            sources.extend(
+                cardinal_core::versions::list(&folder)
+                    .into_iter()
+                    .take(SHOWN_VERSIONS)
+                    .map(|version| Source::Version {
+                        path: version.path,
+                        saved: version.saved,
+                    }),
+            );
         }
         let model = doc.active_model.clone();
         sources.extend(
@@ -37,11 +82,7 @@ impl Workspace {
                     .map(|(hash, subject)| Source::Commit { hash, subject }),
             );
         }
-        let Some(first) = sources.first().cloned() else {
-            self.compare_file(cx);
-            return;
-        };
-        self.compare_with(first, sources, cx);
+        sources
     }
 
     /// Compares the active model with the version from `source`, keeping `sources` as the choices of the menu.
@@ -124,7 +165,7 @@ impl Workspace {
                 .find(|s| s.id == *id)
                 .map(|s| s.diagram.clone())
                 .ok_or_default(),
-            Source::File(path) => model_from_path(path, model),
+            Source::File(path) | Source::Version { path, .. } => model_from_path(path, model),
             Source::Commit { hash, .. } => {
                 let path = doc.path.as_ref().ok_or_default()?;
                 commit_model(path, hash, model)
@@ -208,7 +249,34 @@ impl Workspace {
         );
         cx.notify();
     }
+
+    /// Replaces the active model with the version being compared, as one step, and closes the comparison.
+    pub(super) fn restore_version(&mut self, cx: &mut Context<Self>) {
+        let Some(compare) = &self.compare else { return };
+        let before = compare.before.clone();
+        let source = compare.source.clone();
+        let Some(doc) = self.doc_mut() else { return };
+        let label = source.label(doc.project_ref());
+        // "Today, 14:32" reads mid-sentence as "today, 14:32" in every catalog's language.
+        let mut chars = label.chars();
+        let when: String = chars
+            .next()
+            .map(|first| first.to_lowercase().chain(chars).collect())
+            .unwrap_or_default();
+        doc.edit(tr!("compare.restore"), |diagram| *diagram = before);
+        self.compare = None;
+        self.inspector.invalidate();
+        self.say(
+            crate::workspace::said!(tr!("compare.restored", when = when)),
+            Tone::Ok,
+        );
+        cx.notify();
+    }
 }
+
+/// How many of a file's earlier versions the source menu offers, newest first.
+#[cfg(not(target_family = "wasm"))]
+const SHOWN_VERSIONS: usize = 20;
 
 /// The model `id` in the file at `path` as of git commit `hash`.
 #[cfg(not(target_family = "wasm"))]

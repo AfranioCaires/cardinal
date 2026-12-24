@@ -17,6 +17,10 @@ pub enum Source {
     Saved,
     /// The copy kept in the autosave area.
     Autosave,
+    /// An earlier version of the document's file kept on disk, with when it was replaced in seconds since the Unix
+    /// epoch.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    Version { path: PathBuf, saved: u64 },
     /// A version marked inside the project, by id.
     Snapshot(u32),
     /// Another file picked by the user.
@@ -32,6 +36,7 @@ impl Source {
         match self {
             Source::Saved => tr!("compare.source_saved").to_string(),
             Source::Autosave => tr!("compare.source_autosave").to_string(),
+            Source::Version { saved, .. } => when(*saved),
             Source::Snapshot(id) => project
                 .snapshots
                 .iter()
@@ -45,6 +50,32 @@ impl Source {
             Source::Commit { hash, subject } => format!("{hash} · {subject}"),
         }
     }
+}
+
+/// When a version was saved, in local time: today's and yesterday's by the hour, older ones by the day.
+fn when(saved: u64) -> String {
+    let Some(saved) = i64::try_from(saved)
+        .ok()
+        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+    else {
+        return String::new();
+    };
+    let saved = saved.with_timezone(&chrono::Local);
+    let time = saved.format("%H:%M").to_string();
+    let today = chrono::Local::now().date_naive();
+    let day = saved.date_naive();
+    if day == today {
+        return tr!("compare.version_today", time = time);
+    }
+    if today.pred_opt() == Some(day) {
+        return tr!("compare.version_yesterday", time = time);
+    }
+    tr!(
+        "compare.version_on",
+        day = saved.format("%d"),
+        month = saved.format("%m"),
+        time = time
+    )
 }
 
 /// An open comparison between a version of the active model and the model as it is now.

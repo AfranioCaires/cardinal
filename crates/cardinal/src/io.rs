@@ -221,9 +221,16 @@ fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
     #[cfg(not(target_family = "wasm"))]
     {
         let guard = guarded.then_some(&doc.disk);
-        let backups = backups_dir();
-        let written = replace_file(path, &text, guard, backups.as_deref(), || {})
-            .map_err(|e| write_error(path, &e))?;
+        let (backups, versions) = (backups_dir(), versions_dir());
+        let written = replace_file(
+            path,
+            &text,
+            guard,
+            backups.as_deref(),
+            versions.as_deref(),
+            || {},
+        )
+        .map_err(|e| write_error(path, &e))?;
         let Replaced::Done(own_stamp) = written else {
             return Ok(false);
         };
@@ -258,6 +265,8 @@ pub struct SaveJob {
     guard: Option<cardinal_core::disk::DiskWatch>,
     /// Where to keep the version this write replaces, resolved on the UI thread where tests point the store.
     backups: Option<PathBuf>,
+    /// Where to keep the earlier versions of the file, resolved like `backups`.
+    versions: Option<PathBuf>,
 }
 
 /// The outcome of a [`SaveJob`], to be applied to the document it came from.
@@ -291,6 +300,7 @@ impl SaveJob {
             orphan,
             guard: guarded.then(|| doc.disk.clone()),
             backups: backups_dir(),
+            versions: versions_dir(),
         }
     }
 
@@ -320,6 +330,7 @@ impl SaveJob {
             &text,
             self.guard.as_ref(),
             self.backups.as_deref(),
+            self.versions.as_deref(),
             || {},
         )
         .map_err(|e| write_error(&self.path, &e))
@@ -360,13 +371,15 @@ pub enum Replaced {
 /// by another program right after the rename is not mistaken for the app's own. With a `guard`, the rename is
 /// skipped ([`Replaced::Skipped`]) when `path` no longer has the stamp the guard knows. `before_rename` runs between the write
 /// and that check, which is where a foreign write can land. With `backups`, the version the first overwrite of this
-/// session replaces is kept there ([`keep_previous_once`]).
+/// session replaces is kept there ([`keep_previous_once`]). With `versions`, the file being replaced is kept there as
+/// an earlier version ([`keep_version`]); an unguarded write is an explicit save, a guarded one the automatic write-back.
 #[cfg(not(target_family = "wasm"))]
 fn replace_file(
     path: &Path,
     bytes: &[u8],
     guard: Option<&cardinal_core::disk::DiskWatch>,
     backups: Option<&Path>,
+    versions: Option<&Path>,
     before_rename: impl FnOnce(),
 ) -> std::io::Result<Replaced> {
     let tmp = atomic::temp_sibling(path);
@@ -386,6 +399,9 @@ fn replace_file(
     }
     if let Some(backups) = backups {
         keep_previous_once(path, backups);
+    }
+    if let Some(versions) = versions {
+        keep_version(path, versions, guard.is_none());
     }
     if let Err(error) = atomic::rename_over(&tmp, path) {
         discard();
@@ -413,6 +429,27 @@ fn keep_previous_once(path: &Path, backups: &Path) {
     if let Ok(Some(_)) = atomic::keep_previous(path, backups) {
         kept.push(path.to_path_buf());
     }
+}
+
+/// Keeps the file at `path` as an earlier version in `versions` before it is overwritten
+/// ([`cardinal_core::versions::keep`]).
+#[cfg(not(target_family = "wasm"))]
+fn keep_version(path: &Path, versions: &Path, explicit: bool) {
+    let now = crate::panels::about::notes::unix_now();
+    // A version that could not be kept does not stop the save: the file is still replaced atomically, and the
+    // backup of this session's first overwrite is kept separately.
+    cardinal_core::versions::keep_file(versions, path, now, explicit).ok();
+}
+
+/// Where the earlier versions of saved files are kept: `versions` in the data folder, one folder per file. Tests that
+/// did not point the store at their own folder keep none, like [`backups_dir`].
+#[cfg(not(target_family = "wasm"))]
+pub fn versions_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if !store::in_test_dir() {
+        return None;
+    }
+    Some(store::data_dir().join("versions"))
 }
 
 /// Where the previous versions of saved files are kept: `backups` in the data folder. Tests that did not point the
@@ -1073,6 +1110,20 @@ table t { id: INT pk; }
         std::fs::remove_dir_all(dir).ok();
     }
 
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn every_save_over_a_changed_file_keeps_an_earlier_version() {
+        let (dir, path, mut doc) = recovery_case("versions");
+        let before = std::fs::read(&path).unwrap();
+        doc.diagram.name = "Biblioteca 2".to_string();
+        save(&mut doc, &path).unwrap();
+        let folder = cardinal_core::versions::folder(&versions_dir().unwrap(), &path);
+        let kept = cardinal_core::versions::list(&folder);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(&kept[0].path).unwrap(), before);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
     #[test]
     fn staruml_projects_open_as_imports() {
         let mdj = r#"{"_type":"Project","_id":"p","name":"P","ownedElements":[
@@ -1148,9 +1199,16 @@ table t { id: INT pk; }
         let mut doc = Document::blank(1, cardinal_core::DiagramKind::Class, 1);
         save(&mut doc, &path).unwrap();
         let foreign = b"changed by another program".to_vec();
-        let outcome = replace_file(&path, b"the app's version", Some(&doc.disk), None, || {
-            std::fs::write(&path, &foreign).unwrap();
-        })
+        let outcome = replace_file(
+            &path,
+            b"the app's version",
+            Some(&doc.disk),
+            None,
+            None,
+            || {
+                std::fs::write(&path, &foreign).unwrap();
+            },
+        )
         .unwrap();
         let on_disk = std::fs::read(&path).unwrap();
         let tmp_left = atomic::temp_sibling(&path).exists();
