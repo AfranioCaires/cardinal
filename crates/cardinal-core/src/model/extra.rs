@@ -50,42 +50,57 @@ pub fn set_code_numbers(extra: &mut BTreeMap<String, String>, on: bool) {
     }
 }
 
-/// Element extra of a legend: the corner of the drawing it stays in, as [`Corner::id`].
+/// Element extra of a legend: where beside the drawing it stays, as [`LegendAnchor::id`].
 pub const LEGEND_ANCHOR: &str = "legend.anchor";
 /// Element extra of a legend: `row` lays its entries out side by side instead of one under the other.
 pub const LEGEND_LAYOUT: &str = "legend.layout";
 
-/// A corner of the drawing.
+/// Where an anchored legend stays beside the drawing: a corner, or the middle of a side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Corner {
+pub enum LegendAnchor {
     TopLeft,
+    Top,
     TopRight,
+    Left,
+    Right,
     BottomLeft,
+    Bottom,
     BottomRight,
 }
 
-impl Corner {
-    pub const ALL: [Corner; 4] = [
-        Corner::TopLeft,
-        Corner::TopRight,
-        Corner::BottomLeft,
-        Corner::BottomRight,
+impl LegendAnchor {
+    /// Every place, read row by row from the top left.
+    pub const ALL: [LegendAnchor; 8] = [
+        LegendAnchor::TopLeft,
+        LegendAnchor::Top,
+        LegendAnchor::TopRight,
+        LegendAnchor::Left,
+        LegendAnchor::Right,
+        LegendAnchor::BottomLeft,
+        LegendAnchor::Bottom,
+        LegendAnchor::BottomRight,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
-            Corner::TopLeft => "top-left",
-            Corner::TopRight => "top-right",
-            Corner::BottomLeft => "bottom-left",
-            Corner::BottomRight => "bottom-right",
+            LegendAnchor::TopLeft => "top-left",
+            LegendAnchor::Top => "top",
+            LegendAnchor::TopRight => "top-right",
+            LegendAnchor::Left => "left",
+            LegendAnchor::Right => "right",
+            LegendAnchor::BottomLeft => "bottom-left",
+            LegendAnchor::Bottom => "bottom",
+            LegendAnchor::BottomRight => "bottom-right",
         }
     }
 }
 
-/// The corner a legend stays in, if it is anchored.
-pub fn legend_anchor(extra: &BTreeMap<String, String>) -> Option<Corner> {
+/// Where a legend stays, if it is anchored.
+pub fn legend_anchor(extra: &BTreeMap<String, String>) -> Option<LegendAnchor> {
     let id = extra.get(LEGEND_ANCHOR)?;
-    Corner::ALL.into_iter().find(|corner| corner.id() == id)
+    LegendAnchor::ALL
+        .into_iter()
+        .find(|anchor| anchor.id() == id)
 }
 
 /// Whether a legend lays its entries out side by side.
@@ -95,10 +110,10 @@ pub fn legend_row(extra: &BTreeMap<String, String>) -> bool {
         .is_some_and(|layout| layout == "row")
 }
 
-/// Anchors a legend to `corner`, or frees it with `None`.
-pub fn set_legend_anchor(extra: &mut BTreeMap<String, String>, corner: Option<Corner>) {
-    match corner {
-        Some(corner) => extra.insert(LEGEND_ANCHOR.into(), corner.id().into()),
+/// Anchors a legend at `anchor`, or frees it with `None`.
+pub fn set_legend_anchor(extra: &mut BTreeMap<String, String>, anchor: Option<LegendAnchor>) {
+    match anchor {
+        Some(anchor) => extra.insert(LEGEND_ANCHOR.into(), anchor.id().into()),
         None => extra.remove(LEGEND_ANCHOR),
     };
 }

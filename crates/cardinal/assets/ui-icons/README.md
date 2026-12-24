@@ -1,7 +1,9 @@
 The interface icons: [Kubai Icons](https://icons.kubai.design), line style (`svg-line/` of the
 `kubai-icons-static` npm package 0.21.1, repository commit dc82d01666c7), MIT, see `LICENSE.txt`. The package ships
 strokes of 2; they are set to 1.5 here, on the 24 grid, with `currentColor`. The one filled icon, `star-fill`, is the
-star with its fill turned on.
+star with its fill turned on. The set has no diagonal arrows: `arrow-up-left`, `arrow-up-right`, `arrow-down-left`
+and `arrow-down-right` are drawn here in its
+stroke, with `arrow-up`'s arms, the shaft spanning a 14 px square.
 
 `src/assets.rs` serves each file at the `icons/<Lucide name>.svg` path that `gpui_kit_assets::IconName` and
 `gpui_component` request, so no call site names a Kubai file. Add an icon by putting its SVG here and a line in the
@@ -15,9 +17,13 @@ star with its fill turned on.
 | `icons/accessibility.svg` | `accessibility.svg` |
 | `icons/app-window.svg` | `app-window.svg` |
 | `icons/arrow-down.svg` | `arrow-down.svg` |
+| `icons/arrow-down-left.svg` | `arrow-down-left.svg` |
+| `icons/arrow-down-right.svg` | `arrow-down-right.svg` |
 | `icons/arrow-left.svg` | `arrow-left.svg` |
 | `icons/arrow-right.svg` | `arrow-right.svg` |
 | `icons/arrow-up.svg` | `arrow-up.svg` |
+| `icons/arrow-up-left.svg` | `arrow-up-left.svg` |
+| `icons/arrow-up-right.svg` | `arrow-up-right.svg` |
 | `icons/asterisk.svg` | `asterisk.svg` |
 | `icons/ban.svg` | `ban.svg` |
 | `icons/baseline.svg` | `baseline.svg` |

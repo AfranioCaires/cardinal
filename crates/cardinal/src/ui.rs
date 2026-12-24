@@ -6,6 +6,7 @@
 
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     div, px, svg, AnyElement, App, AppContext as _, BoxShadow, Div, ElementId, Entity, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, Length, ParentElement, Pixels, RenderOnce,
@@ -834,6 +835,27 @@ pub fn segmented(
                 .map(|option| Tab::new().label(SharedString::from(option.to_string()))),
         );
     div().flex().child(track).into_any_element()
+}
+
+/// Segmented choices drawn as icons, each named by its label for screen readers, with `selected` raised.
+pub fn segmented_icons(
+    id: &'static str,
+    icons: &[(gpui_kit_assets::IconName, &'static str)],
+    selected: Option<usize>,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    TabBar::new(id)
+        .segmented()
+        .small()
+        .w_full()
+        .when_some(selected, |bar, index| bar.selected_index(index))
+        .on_click(move |index, window, cx| on_pick(*index, window, cx))
+        .children(
+            icons
+                .iter()
+                .map(|(icon, name)| Tab::new().icon(Icon::new(*icon)).aria_label(*name)),
+        )
+        .into_any_element()
 }
 
 /// One option of a [`select`]: its position in the list and what it shows.

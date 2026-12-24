@@ -424,3 +424,20 @@ fn a_trapezoid_round_trips_through_draw_io() {
         .expect("the trapezoid comes back");
     assert_eq!(shape, "flow_trapezoid");
 }
+
+#[test]
+fn a_flowchart_ellipse_and_triangle_round_trip_through_draw_io() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Shapes");
+    for (shape, x) in [("flow_ellipse", 0.0), ("flow_triangle", 200.0)] {
+        diagram.add(
+            ElementKind::Shape {
+                shape: shape.into(),
+            },
+            Rect::new(x, 0.0, 120.0, 58.0),
+            "Step",
+        );
+    }
+    let again = cycle(&diagram);
+    let shapes: Vec<&str> = again.elements.iter().map(shape_of).collect();
+    assert_eq!(shapes, ["flow_ellipse", "flow_triangle"]);
+}

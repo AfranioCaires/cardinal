@@ -7,9 +7,12 @@ use cardinal_core::edit::{
     add_legend_item, arrange_legend, move_legend_item, refresh_legend, remove_legend_item,
     update_legend_item, LegendSwatch,
 };
-use cardinal_core::extra::{legend_anchor, legend_row, set_legend_anchor, set_legend_row, Corner};
+use cardinal_core::extra::{
+    legend_anchor, legend_row, set_legend_anchor, set_legend_row, LegendAnchor,
+};
 use cardinal_core::{Color, Element, ElementId, ElementKind, LegendItem, LegendShape};
 use gpui::{AnyElement, Context, IntoElement, Render, SharedString};
+use gpui_kit_assets::IconName;
 
 use super::super::colors::{rgba, swatch, Slot};
 use crate::theme::{Tokens, MONO_FONT};
@@ -130,7 +133,7 @@ impl Workspace {
                 anchored.is_some(),
                 true,
                 move |on, _, cx| {
-                    let corner = on.then_some(Corner::BottomLeft);
+                    let corner = on.then_some(LegendAnchor::BottomLeft);
                     if let Some(this) = me.upgrade() {
                         this.update(cx, |this, cx| {
                             this.change_legend(id, cx, |e| set_legend_anchor(&mut e.extra, corner));
@@ -141,16 +144,12 @@ impl Workspace {
         };
         let corners = anchored.map(|current| {
             let me = me.clone();
-            ui::segmented(
-                tokens,
+            ui::segmented_icons(
                 "legend-corner",
-                &["↖", "↗", "↙", "↘"],
-                Corner::ALL
-                    .iter()
-                    .position(|c| *c == current)
-                    .unwrap_or_default(),
+                &LegendAnchor::ALL.map(|anchor| (anchor_icon(anchor), anchor_name(anchor))),
+                LegendAnchor::ALL.iter().position(|a| *a == current),
                 move |i, _, cx| {
-                    let corner = Corner::ALL.get(i).copied();
+                    let corner = LegendAnchor::ALL.get(i).copied();
                     if let Some(this) = me.upgrade() {
                         this.update(cx, |this, cx| {
                             this.change_legend(id, cx, |e| set_legend_anchor(&mut e.extra, corner));
@@ -568,5 +567,32 @@ impl Workspace {
         self.inspector.invalidate();
         self.inspector.focus_name_next(window, cx);
         cx.notify();
+    }
+}
+
+/// The arrow that points to where `anchor` puts the legend.
+fn anchor_icon(anchor: LegendAnchor) -> IconName {
+    match anchor {
+        LegendAnchor::TopLeft => IconName::ArrowUpLeft,
+        LegendAnchor::Top => IconName::ArrowUp,
+        LegendAnchor::TopRight => IconName::ArrowUpRight,
+        LegendAnchor::Left => IconName::ArrowLeft,
+        LegendAnchor::Right => IconName::ArrowRight,
+        LegendAnchor::BottomLeft => IconName::ArrowDownLeft,
+        LegendAnchor::Bottom => IconName::ArrowDown,
+        LegendAnchor::BottomRight => IconName::ArrowDownRight,
+    }
+}
+
+fn anchor_name(anchor: LegendAnchor) -> &'static str {
+    match anchor {
+        LegendAnchor::TopLeft => tr!("inspector.legend_anchor_top_left"),
+        LegendAnchor::Top => tr!("inspector.legend_anchor_top"),
+        LegendAnchor::TopRight => tr!("inspector.legend_anchor_top_right"),
+        LegendAnchor::Left => tr!("inspector.legend_anchor_left"),
+        LegendAnchor::Right => tr!("inspector.legend_anchor_right"),
+        LegendAnchor::BottomLeft => tr!("inspector.legend_anchor_bottom_left"),
+        LegendAnchor::Bottom => tr!("inspector.legend_anchor_bottom"),
+        LegendAnchor::BottomRight => tr!("inspector.legend_anchor_bottom_right"),
     }
 }

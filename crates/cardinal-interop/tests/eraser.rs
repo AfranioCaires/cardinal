@@ -489,6 +489,19 @@ fn an_eraser_parallelogram_reads_as_the_native_parallelogram() {
 }
 
 #[test]
+fn an_eraser_ellipse_and_triangle_read_as_flowchart_shapes() {
+    let text = "Round [shape: ellipse]\nPoint [shape: triangle]\nRound > Point\n";
+    let diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    assert_eq!(shape(named(&diagram, "Round")), "flow_ellipse");
+    assert_eq!(shape(named(&diagram, "Point")), "flow_triangle");
+    let written = round_trip(&diagram);
+    assert!(written.contains("Round [shape: ellipse]\n"), "{written}");
+    assert!(written.contains("Point [shape: triangle]\n"), "{written}");
+}
+
+#[test]
 fn every_connector_draws_its_arrowheads_and_dashes() {
     let diagram = read("flowchart-triage.eraser", EraserKind::Flowchart);
     let lines = connections(&diagram);

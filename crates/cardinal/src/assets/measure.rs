@@ -272,6 +272,15 @@ fn tools() -> Vec<Tool> {
     fixed.into_iter().chain(shapes).collect()
 }
 
+/// Icons drawn here by turning another of the set (see `assets/ui-icons/README.md`). Counting them would weigh their
+/// source several times in the medians and resize the whole set.
+const DERIVED: [&str; 4] = [
+    "icons/arrow-up-left.svg",
+    "icons/arrow-up-right.svg",
+    "icons/arrow-down-left.svg",
+    "icons/arrow-down-right.svg",
+];
+
 fn median(mut values: Vec<f32>) -> f32 {
     values.sort_by(f32::total_cmp);
     values.get(values.len() / 2).copied().unwrap_or(1.0)
@@ -321,8 +330,8 @@ fn measure() -> Vec<(String, Optics)> {
             .collect(),
     );
     let mut files: Vec<(&[u8], &Ink)> = Vec::new();
-    for ((_, svg), (_, ink)) in ICONS.iter().zip(&icons) {
-        if !files.iter().any(|(seen, _)| seen == svg) {
+    for ((path, svg), (_, ink)) in ICONS.iter().zip(&icons) {
+        if !DERIVED.contains(path) && !files.iter().any(|(seen, _)| seen == svg) {
             files.push((svg, ink));
         }
     }

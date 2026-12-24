@@ -65,6 +65,20 @@ fn rail_shapes(kind: DiagramKind) -> impl Iterator<Item = u8> {
         .map(|(i, _)| i as u8)
 }
 
+/// Whether `shape` is a wide ellipse on a rail that also holds a round one, so its icon must show the oval to tell
+/// the two apart.
+fn is_wide_beside_round(shape: &cardinal_core::shapes::ShapeDef) -> bool {
+    use cardinal_core::shapes::{Glyph, SHAPES};
+    let round = |d: &cardinal_core::shapes::ShapeDef| {
+        d.glyph == Glyph::Ellipse && d.size.0 <= d.size.1 * 1.2
+    };
+    shape.glyph == Glyph::Ellipse
+        && !round(shape)
+        && rail_shapes(shape.kind)
+            .filter_map(|i| SHAPES.get(i as usize))
+            .any(round)
+}
+
 const DIGITS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 impl Tool {
@@ -456,7 +470,11 @@ pub fn glyph_marks(tool: Tool) -> Vec<Mark> {
             let Some(shape) = tool.shape() else {
                 return Vec::new();
             };
-            let rect = crate::render::glyphs::icon_rect(shape.glyph);
+            let rect = if is_wide_beside_round(shape) {
+                cardinal_core::Rect::new(1.5, 4.5, 15.0, 9.0)
+            } else {
+                crate::render::glyphs::icon_rect(shape.glyph)
+            };
             for part in crate::render::glyphs::parts(shape.glyph, rect) {
                 let pts: Vec<(f32, f32)> = part.pts.iter().map(|q| (q.x, q.y)).collect();
                 if part.solid {

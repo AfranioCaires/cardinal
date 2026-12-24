@@ -1,5 +1,5 @@
 //! Legends: the block that explains the connections and group colours a diagram uses.
-use crate::extra::{legend_anchor, legend_row, Corner};
+use crate::extra::{legend_anchor, legend_row, LegendAnchor};
 use crate::model::{Diagram, ElementId, ElementKind, LegendItem, LegendShape, LineSample};
 use crate::{Color, Point, Rect};
 use cardinal_i18n::tr;
@@ -262,7 +262,7 @@ pub fn arrange_legend(diagram: &mut Diagram, id: ElementId) {
         return;
     };
     let (w, h) = legend_size(&element.text, items, legend_row(&element.extra));
-    let corner = legend_anchor(&element.extra);
+    let anchor = legend_anchor(&element.extra);
     let others = diagram
         .elements
         .iter()
@@ -272,13 +272,23 @@ pub fn arrange_legend(diagram: &mut Diagram, id: ElementId) {
     let Some(element) = diagram.get_mut(id) else {
         return;
     };
-    let (x, y) = match (corner, others) {
-        (Some(corner), Some(area)) => match corner {
-            Corner::TopLeft => (area.x, area.y - MARGIN - h),
-            Corner::TopRight => (area.right() - w, area.y - MARGIN - h),
-            Corner::BottomLeft => (area.x, area.bottom() + MARGIN),
-            Corner::BottomRight => (area.right() - w, area.bottom() + MARGIN),
-        },
+    let (x, y) = match (anchor, others) {
+        (Some(anchor), Some(area)) => {
+            let above = area.y - MARGIN - h;
+            let below = area.bottom() + MARGIN;
+            let centre_x = area.x + (area.w - w) / 2.0;
+            let centre_y = area.y + (area.h - h) / 2.0;
+            match anchor {
+                LegendAnchor::TopLeft => (area.x, above),
+                LegendAnchor::Top => (centre_x, above),
+                LegendAnchor::TopRight => (area.right() - w, above),
+                LegendAnchor::Left => (area.x - MARGIN - w, centre_y),
+                LegendAnchor::Right => (area.right() + MARGIN, centre_y),
+                LegendAnchor::BottomLeft => (area.x, below),
+                LegendAnchor::Bottom => (centre_x, below),
+                LegendAnchor::BottomRight => (area.right() - w, below),
+            }
+        }
         _ => (element.bounds.x, element.bounds.y),
     };
     element.bounds = Rect::new(x.round(), y.round(), w, h);
@@ -339,12 +349,36 @@ mod tests {
         let mut diagram = flow();
         let id = add_legend(&mut diagram, Point::new(0.0, 0.0));
         if let Some(legend) = diagram.get_mut(id) {
-            set_legend_anchor(&mut legend.extra, Some(Corner::BottomLeft));
+            set_legend_anchor(&mut legend.extra, Some(LegendAnchor::BottomLeft));
         }
         refresh_legend(&mut diagram, id);
         let legend = diagram.get(id).unwrap().bounds;
         assert!(legend.y >= 40.0 + MARGIN - 1.0);
         assert_eq!(legend.x, 0.0);
+    }
+
+    #[test]
+    fn a_legend_anchored_on_a_side_is_centred_along_it() {
+        let mut diagram = flow();
+        let id = add_legend(&mut diagram, Point::new(0.0, 0.0));
+        let place = |diagram: &mut Diagram, anchor| {
+            if let Some(legend) = diagram.get_mut(id) {
+                set_legend_anchor(&mut legend.extra, Some(anchor));
+            }
+            refresh_legend(diagram, id);
+            diagram.get(id).unwrap().bounds
+        };
+        let top = place(&mut diagram, LegendAnchor::Top);
+        assert!((top.x + top.w / 2.0 - 240.0).abs() <= 0.5);
+        assert!(top.bottom() <= 0.0);
+        let right = place(&mut diagram, LegendAnchor::Right);
+        assert!(right.x >= 480.0 + MARGIN - 0.5);
+        let left = place(&mut diagram, LegendAnchor::Left);
+        assert!(left.right() <= -MARGIN + 0.5);
+        assert!((left.y + left.h / 2.0 - right.y - right.h / 2.0).abs() <= 0.5);
+        let bottom = place(&mut diagram, LegendAnchor::Bottom);
+        assert!(bottom.y >= 40.0 + MARGIN - 1.0);
+        assert!((bottom.x - top.x).abs() <= 0.5);
     }
 
     fn legend_of(diagram: &mut Diagram) -> ElementId {

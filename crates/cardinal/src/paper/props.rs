@@ -14,8 +14,6 @@ use gpui::{img, ObjectFit};
 use gpui_component::button::Button;
 use gpui_component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
-use gpui_component::tab::{Tab, TabBar};
-use gpui_component::{Icon, Sizable};
 use gpui_kit_assets::IconName;
 
 mod live;
@@ -174,27 +172,6 @@ pub(super) fn status_menu(
                 }),
         )
     })
-}
-
-/// Segmented choices drawn as icons, with `selected` raised.
-fn icon_choices(
-    id: &'static str,
-    icons: &[(IconName, &'static str)],
-    selected: Option<usize>,
-    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    TabBar::new(id)
-        .segmented()
-        .small()
-        .w_full()
-        .when_some(selected, |bar, index| bar.selected_index(index))
-        .on_click(move |index, window, cx| on_pick(*index, window, cx))
-        .children(
-            icons
-                .iter()
-                .map(|(icon, name)| Tab::new().icon(Icon::new(*icon)).aria_label(*name)),
-        )
-        .into_any_element()
 }
 
 /// A small action button of the panel.
@@ -655,7 +632,7 @@ impl Workspace {
         let aligns = {
             let workspace = cx.entity().downgrade();
             let choices = [Align::Start, Align::Center, Align::End];
-            icon_choices(
+            ui::segmented_icons(
                 "paper-diagram-align",
                 &[
                     (IconName::TextAlignStart, tr!("paper.align.start")),

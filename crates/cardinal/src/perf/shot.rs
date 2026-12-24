@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 94] = [
+pub const NAMES: [&str; 96] = [
     "start",
     "onboarding",
     "crash",
@@ -248,6 +248,8 @@ pub const NAMES: [&str; 94] = [
     "film-buttons",
     "doc-cover-empty",
     "film-cover-empty",
+    "legend-anchors",
+    "flow-shapes",
 ];
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
@@ -2003,6 +2005,40 @@ fn shots(name: &str) -> Vec<Shot> {
             20 => hover(window, cx, point(px(560.0), px(480.0))),
             70 => hover(window, cx, point(px(20.0), px(480.0))),
             _ => {}
+        })],
+        "legend-anchors" => [
+            cardinal_core::extra::LegendAnchor::Top,
+            cardinal_core::extra::LegendAnchor::Left,
+            cardinal_core::extra::LegendAnchor::Right,
+            cardinal_core::extra::LegendAnchor::Bottom,
+        ]
+        .into_iter()
+        .map(|anchor| {
+            shot(format!("legend-{}", anchor.id()), move |ws, _, cx| {
+                open(ws, "Flowchart", cx);
+                if let Some(doc) = ws.doc_mut() {
+                    let mut diagram = doc.diagram.clone();
+                    let id = cardinal_core::edit::add_legend(
+                        &mut diagram,
+                        cardinal_core::Point::new(0.0, 0.0),
+                    );
+                    if let Some(legend) = diagram.get_mut(id) {
+                        cardinal_core::extra::set_legend_anchor(&mut legend.extra, Some(anchor));
+                    }
+                    cardinal_core::edit::refresh_legend(&mut diagram, id);
+                    doc.diagram = diagram;
+                    doc.select(vec![id]);
+                }
+                ws.inspector.invalidate();
+                show_side(ws, Side::Inspector, cx);
+                ws.zoom_fit(cx);
+            })
+        })
+        .collect(),
+        "flow-shapes" => vec![shot("flow-shapes", |ws, _, cx| {
+            ws.settings.floating_tools = false;
+            ws.settings.tool_rail = crate::settings::RailMode::Wide;
+            open(ws, "Flowchart", cx);
         })],
         "film-notes" => vec![shot("film-notes", |ws, _, cx| {
             open(ws, "Delivery", cx);
