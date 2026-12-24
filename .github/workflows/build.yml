@@ -32,6 +32,12 @@ jobs:
         run: ./scripts/linux-deps.sh
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Prints how long the engine takes on 5,000-element diagrams. Without LTO it builds in about a minute.
+      - name: Engine timings
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo test --release --locked -p cardinal-perf --test engine_timing -- --ignored --nocapture
 
   web:
     name: Check (WebAssembly)

@@ -18,9 +18,10 @@ use cardinal_core::{
 };
 
 /// The files [`write_all`] makes, in the order it makes them.
-pub const FILES: [&str; 6] = [
+pub const FILES: [&str; 7] = [
     "logical-300.cardinal",
     "flowchart-800.cardinal",
+    "flowchart-5000.cardinal",
     "architecture-300.cardinal",
     "multi-project.cardinal",
     "lists-500.cardinal",
@@ -449,6 +450,8 @@ pub fn write_all(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let projects = [
         Project::single(logical_model("Logical 300", 300, 400)?),
         Project::single(flowchart("Flowchart 800", 800)?),
+        // About 5,000 elements once the lines are counted.
+        Project::single(flowchart("Flowchart 5000", 2334)?),
         Project::single(architecture("Architecture 300", 300)?),
         multi_project()?,
         lists_project()?,

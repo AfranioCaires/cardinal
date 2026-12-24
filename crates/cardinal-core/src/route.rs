@@ -58,7 +58,27 @@ thread_local! {
     static PINNED: RefCell<Option<(usize, Option<Routes>)>> = const { RefCell::new(None) };
     /// Set while [`unrouted`] runs.
     static UNROUTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static MEMO: RefCell<Option<(usize, HashMap<ElementId, Vec<Point>>)>> = const { RefCell::new(None) };
+    static MEMO: RefCell<Option<Memo>> = const { RefCell::new(None) };
+}
+
+/// The lines joining each pair of elements, lower id first, in paint order.
+pub(crate) type Twins = HashMap<(ElementId, ElementId), Vec<ElementId>>;
+
+/// What a [`with_routes`] call has already computed about its diagram.
+struct Memo {
+    diagram: usize,
+    routes: HashMap<ElementId, Vec<Point>>,
+    twins: Option<Rc<Twins>>,
+}
+
+/// The [`Twins`] of `diagram`, built by `build` once per [`with_routes`] call running on it, or `None` outside one.
+pub(crate) fn twins(diagram: &Diagram, build: impl FnOnce() -> Twins) -> Option<Rc<Twins>> {
+    let here = diagram as *const Diagram as usize;
+    MEMO.with(|m| {
+        let mut held = m.borrow_mut();
+        let memo = held.as_mut().filter(|memo| memo.diagram == here)?;
+        Some(memo.twins.get_or_insert_with(|| Rc::new(build())).clone())
+    })
 }
 
 /// The route of `le` remembered by the [`with_routes`] call running on `diagram`, or else `compute`'s, remembered.
@@ -71,21 +91,21 @@ pub(crate) fn memo(
 ) -> Vec<Point> {
     let here = diagram as *const Diagram as usize;
     let own = diagram.get(le.id).is_some_and(|e| std::ptr::eq(e, le));
-    let pinned = own && MEMO.with(|m| m.borrow().as_ref().is_some_and(|(at, _)| *at == here));
+    let pinned = own && MEMO.with(|m| m.borrow().as_ref().is_some_and(|m| m.diagram == here));
     if !pinned {
         return compute();
     }
     if let Some(hit) = MEMO.with(|m| {
         m.borrow()
             .as_ref()
-            .and_then(|(_, r)| r.get(&le.id).cloned())
+            .and_then(|m| m.routes.get(&le.id).cloned())
     }) {
         return hit;
     }
     let pts = compute();
     MEMO.with(|m| {
-        if let Some((_, routes)) = m.borrow_mut().as_mut() {
-            routes.insert(le.id, pts.clone());
+        if let Some(memo) = m.borrow_mut().as_mut() {
+            memo.routes.insert(le.id, pts.clone());
         }
     });
     pts
@@ -307,11 +327,17 @@ pub fn unrouted<R>(run: impl FnOnce() -> R) -> R {
 /// the loop. Nesting is allowed and the previous pin is restored afterwards.
 pub fn with_routes<R>(diagram: &Diagram, run: impl FnOnce() -> R) -> R {
     let here = diagram as *const Diagram as usize;
-    let nested = MEMO.with(|m| m.borrow().as_ref().is_some_and(|(at, _)| *at == here));
+    let nested = MEMO.with(|m| m.borrow().as_ref().is_some_and(|m| m.diagram == here));
     if nested {
         return run();
     }
-    let memo_before = MEMO.with(|m| m.replace(Some((here, HashMap::new()))));
+    let memo_before = MEMO.with(|m| {
+        m.replace(Some(Memo {
+            diagram: here,
+            routes: HashMap::new(),
+            twins: None,
+        }))
+    });
     let pin_before = routed(diagram.kind).then(|| PINNED.with(|p| p.replace(Some((here, None)))));
     let out = run();
     if let Some(before) = pin_before {

@@ -93,6 +93,10 @@ fn self_relationship_lines_do_not_overlap() {
     let p1 = route(&diagram, diagram.get(l1).unwrap());
     let p2 = route(&diagram, diagram.get(l2).unwrap());
     assert!((p1[0].y - p2[0].y).abs() > 10.0);
+    crate::route::with_routes(&diagram, || {
+        assert_eq!(route(&diagram, diagram.get(l1).unwrap()), p1);
+        assert_eq!(route(&diagram, diagram.get(l2).unwrap()), p2);
+    });
 }
 
 #[test]

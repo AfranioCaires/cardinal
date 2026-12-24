@@ -10,25 +10,47 @@ use crate::geom::{Point, Rect};
 use crate::kinds::TreeAxis;
 use crate::model::*;
 
+fn pair(a: ElementId, b: ElementId) -> (ElementId, ElementId) {
+    if a <= b {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+/// The pair of elements a line joins when it can be fanned out beside others joining the same two.
+fn fanned(element: &Element) -> Option<(ElementId, ElementId)> {
+    let line = element.line().filter(|line| line.points.len() <= 2)?;
+    Some(pair(line.a.element?, line.line_end.element?))
+}
+
 fn parallel_offset(diagram: &Diagram, le: &Element, line: &Line) -> f32 {
     let (Some(source), Some(target)) = (line.a.element, line.line_end.element) else {
         return 0.0;
     };
-    let key = if source <= target {
-        (source, target)
+    let key = pair(source, target);
+    // Scanning every element for each line is quadratic: with 5,000 elements it took 28 ms to route them all.
+    let twins = crate::route::twins(diagram, || {
+        let mut twins = crate::route::Twins::new();
+        for element in &diagram.elements {
+            if let Some(key) = fanned(element) {
+                twins.entry(key).or_default().push(element.id);
+            }
+        }
+        twins
+    });
+    let scanned: Vec<ElementId>;
+    let peers: &[ElementId] = if let Some(twins) = &twins {
+        twins.get(&key).map_or(&[], Vec::as_slice)
     } else {
-        (target, source)
+        scanned = diagram
+            .elements
+            .iter()
+            .filter(|e| fanned(e) == Some(key))
+            .map(|e| e.id)
+            .collect();
+        &scanned
     };
-    let peers: Vec<ElementId> = diagram
-        .elements
-        .iter()
-        .filter(|e| {
-            e.line().is_some_and(|x| {
-                x.points.len() <= 2 && matches!((x.a.element, x.line_end.element), (Some(from), Some(to)) if (if from <= to { (from, to) } else { (to, from) }) == key)
-            })
-        })
-        .map(|e| e.id)
-        .collect();
     if peers.len() < 2 {
         return 0.0;
     }
