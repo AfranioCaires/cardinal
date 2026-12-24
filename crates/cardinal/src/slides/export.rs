@@ -169,11 +169,18 @@ impl Workspace {
             entity.update(cx, |this, cx| {
                 this.slides.export = None;
                 match result {
-                    Ok(()) => this.say(
+                    Ok(()) => this.say_written(
+                        path.clone(),
                         crate::workspace::said!(tr!("slides.export.done", path = path.display())),
                         Tone::Ok,
                     ),
-                    Err(error) => this.say(format!("{error:#}"), Tone::Error),
+                    Err(error) => this.fail(
+                        crate::workspace::said!(tr!(
+                            "workspace.export_failed",
+                            error = format!("{error:#}")
+                        )),
+                        Some(path.clone()),
+                    ),
                 }
                 cx.notify();
             });

@@ -5,14 +5,26 @@ use crate::ui::Face as _;
 use crate::workspace::*;
 use cardinal_i18n::{tr, tr_n};
 
-use gpui::{div, prelude::*, px, Context, IntoElement, ParentElement, SharedString, Styled};
+use gpui::{
+    div, prelude::*, px, AnyElement, Context, IntoElement, ParentElement, SharedString, Styled,
+    WeakEntity,
+};
 use gpui_component::live_region::LiveRegion;
 use gpui_component::menu::DropdownMenu as _;
+use gpui_component::popover::Popover;
 use gpui_component::status_bar::StatusBar;
 use gpui_component::Sizable;
 use gpui_kit_assets::IconName;
 
 use crate::theme::{self, Tokens, STATUS_H};
+use std::path::Path;
+
+/// Widest the failure's text grows in the bar before it is cut short.
+const FAILURE_W: f32 = 360.0;
+/// Width of the failure popover.
+const CARD_W: f32 = 380.0;
+/// Tallest the failure's text is before it scrolls.
+const CARD_TEXT_H: f32 = 240.0;
 
 impl Workspace {
     /// Renders the bar. A status message disappears after [`STATUS_TTL`], an error after [`STATUS_ERROR_TTL`].
@@ -117,6 +129,11 @@ impl Workspace {
         } else {
             announcement
         };
+        if let Some(failure) = self.render_failure(tokens, cx) {
+            left = left.child(failure);
+        }
+        #[cfg(not(target_family = "wasm"))]
+        let written = self.status_path.clone().filter(|_| !message.is_empty());
         left = left.child(
             div()
                 .min_w(px(0.0))
@@ -129,6 +146,20 @@ impl Workspace {
                 )
                 .child(announcement),
         );
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(path) = written {
+            left = left.child(
+                ui::control(
+                    "status-reveal",
+                    ui::ButtonVariant::Ghost,
+                    ui::ButtonSize::Small,
+                )
+                .flex_none()
+                .text_color(tokens.text_muted)
+                .small_caption(tr!("start.show_in_folder").to_string())
+                .on_click(move |_, _, cx| reveal(&path, cx)),
+            );
+        }
         if tone == Tone::Error && !message.is_empty() {
             let details = message;
             left = left.child(
@@ -347,5 +378,147 @@ impl Workspace {
             .border_color(tokens.hairline)
             .left(left)
             .right(right)
+    }
+
+    /// The failure that stays in the bar: its first words, the popover with all of it, and the button that drops it.
+    fn render_failure(&self, tokens: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let failure = self.failure.as_ref()?;
+        let message = failure.message.text()?;
+        let path = failure.path.clone();
+        let workspace = cx.entity().downgrade();
+        let copier = workspace.clone();
+        let announcement = LiveRegion::new("status-failure", message.clone())
+            .min_w(px(0.0))
+            .max_w(px(FAILURE_W))
+            .text_color(tokens.danger)
+            .truncate()
+            .assertive();
+        let tokens = *tokens;
+        let details = Popover::new("status-failure-details")
+            .anchor(gpui::Anchor::BottomLeft)
+            .open(self.failure_open)
+            .on_open_change(move |open, _, cx| {
+                let open = *open;
+                if let Some(workspace) = workspace.upgrade() {
+                    workspace.update(cx, |this, cx| {
+                        this.failure_open = open;
+                        cx.notify();
+                    });
+                }
+            })
+            .trigger(
+                ui::control(
+                    "status-failure-open",
+                    ui::ButtonVariant::Ghost,
+                    ui::ButtonSize::Small,
+                )
+                .text_color(tokens.text_muted)
+                .small_caption(tr!("shell.details").to_string()),
+            )
+            .content(move |_, _, _| {
+                failure_card(&tokens, &message, path.as_deref(), copier.clone())
+            });
+        Some(
+            div()
+                .min_w(px(0.0))
+                .flex()
+                .items_center()
+                .gap(px(space::INSIDE))
+                .child(ui::icon_sized(
+                    IconName::TriangleAlert,
+                    tokens.danger,
+                    ui::Region::StatusBar,
+                ))
+                .child(announcement)
+                .child(div().flex_none().child(details))
+                .child(
+                    ui::small_icon_button("status-failure-dismiss", IconName::X)
+                        .accessibility_label(tr!("shell.dismiss"))
+                        .tooltip(tr!("shell.dismiss"))
+                        .on_click(cx.listener(|this, _, _, cx| this.dismiss_failure(cx))),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+/// The whole message of a failure, its file and what can be done with them.
+fn failure_card(
+    tokens: &Tokens,
+    message: &str,
+    path: Option<&Path>,
+    workspace: WeakEntity<Workspace>,
+) -> AnyElement {
+    let shown = path.map(|path| path.display().to_string());
+    let copied = match &shown {
+        Some(path) => format!("{message}\n{path}"),
+        None => message.to_string(),
+    };
+    let actions = div().flex().justify_end().gap(px(space::RELATED)).child(
+        ui::button(
+            tokens,
+            "status-failure-copy",
+            tr!("shell.copy_details"),
+            ui::Kind::Quiet,
+        )
+        .on_click(move |_, _, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copied.clone()));
+            if let Some(workspace) = workspace.upgrade() {
+                workspace.update(cx, |this, cx| {
+                    this.say(said!(tr!("shell.details_copied")), Tone::Ok);
+                    cx.notify();
+                });
+            }
+        }),
+    );
+    #[cfg(not(target_family = "wasm"))]
+    let actions = actions.when_some(path.map(Path::to_path_buf), |actions, path| {
+        actions.child(
+            ui::button(
+                tokens,
+                "status-failure-reveal",
+                tr!("start.show_in_folder"),
+                ui::Kind::Quiet,
+            )
+            .on_click(move |_, _, cx| reveal(&path, cx)),
+        )
+    });
+    div()
+        .w(px(CARD_W))
+        .p(px(inset::CARD))
+        .flex()
+        .flex_col()
+        .gap(px(space::GROUPS))
+        .child(
+            div()
+                .id("status-failure-text")
+                .max_h(px(CARD_TEXT_H))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(space::LABEL))
+                .text_size(ui::text_size(ui::TextRole::Body))
+                .child(
+                    div()
+                        .text_color(tokens.text)
+                        .child(SharedString::from(message.to_string())),
+                )
+                .children(shown.map(|path| {
+                    div()
+                        .text_color(tokens.text_muted)
+                        .child(SharedString::from(path))
+                })),
+        )
+        .child(actions)
+        .into_any_element()
+}
+
+/// Selects `path` in the file manager, or opens its folder when the file was never written.
+#[cfg(not(target_family = "wasm"))]
+fn reveal(path: &Path, cx: &mut gpui::App) {
+    if path.exists() {
+        cx.reveal_path(path);
+    } else if let Some(folder) = path.parent().filter(|folder| folder.is_dir()) {
+        cx.open_with_system(folder);
     }
 }

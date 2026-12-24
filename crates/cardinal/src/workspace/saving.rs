@@ -237,12 +237,17 @@ impl Workspace {
             self.saving.remove(&id);
         }
         if let Some(error) = error {
-            self.say(error, Tone::Error);
+            self.fail(
+                crate::workspace::said!(tr!("workspace.save_failed", error = error)),
+                Some(path.clone()),
+            );
         } else if written && !guarded {
             if let Some(kind) = kind {
                 self.settings.push_recent(&path, false, kind);
             }
-            self.say(
+            let written_to = path.clone();
+            self.say_written(
+                written_to,
                 crate::workspace::said!(tr!("workspace.saved_to", path = path.display())),
                 Tone::Ok,
             );

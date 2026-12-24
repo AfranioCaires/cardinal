@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 102] = [
+pub const NAMES: [&str; 103] = [
     "start",
     "onboarding",
     "crash",
@@ -256,6 +256,7 @@ pub const NAMES: [&str; 102] = [
     "organize",
     "version-history",
     "custom-icons",
+    "status-failure",
 ];
 
 const ICON_CIRCLE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#e5484d\"/></svg>";
@@ -380,6 +381,8 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
     workspace.onboarding = None;
     workspace.close_peek(cx);
     workspace.status = None;
+    workspace.failure = None;
+    workspace.failure_open = false;
     cx.notify();
 }
 
@@ -2243,6 +2246,37 @@ fn shots(name: &str) -> Vec<Shot> {
                 );
             }),
         ],
+        "status-failure" => {
+            let fail = |ws: &mut Workspace, cx: &mut Context<Workspace>| {
+                open(ws, "Delivery", cx);
+                ws.fail(
+                    crate::workspace::said!(cardinal_i18n::tr!(
+                        "workspace.export_failed",
+                        error = "Access is denied. (os error 5)"
+                    )),
+                    Some(std::env::temp_dir().join("diagram.drawio")),
+                );
+            };
+            vec![
+                shot("status-failure", move |ws, _, cx| fail(ws, cx)),
+                shot("status-failure-details", move |ws, _, cx| {
+                    fail(ws, cx);
+                    ws.failure_open = true;
+                }),
+                shot("status-written", |ws, _, cx| {
+                    open(ws, "Delivery", cx);
+                    let path = std::env::temp_dir().join("diagram.drawio");
+                    ws.say_written(
+                        path,
+                        crate::workspace::said!(cardinal_i18n::tr!(
+                            "workspace.exported",
+                            path = "diagram.drawio"
+                        )),
+                        Tone::Ok,
+                    );
+                }),
+            ]
+        }
         "wide-names" => vec![shot("wide-names", |ws, _, cx| {
             ws.settings.tool_rail = crate::settings::RailMode::Wide;
             open(ws, "Logical", cx);

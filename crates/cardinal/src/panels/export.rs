@@ -130,19 +130,20 @@ impl Workspace {
                     )
                 };
                 match res {
-                    Ok(()) => this.say(
+                    Ok(()) => this.say_written(
+                        path.clone(),
                         crate::workspace::said!(tr!(
                             "workspace.image_exported",
                             path = path.display()
                         )),
                         Tone::Ok,
                     ),
-                    Err(error) => this.say(
+                    Err(error) => this.fail(
                         crate::workspace::said!(tr!(
                             "workspace.export_failed",
                             error = format!("{error:#}")
                         )),
-                        Tone::Error,
+                        Some(path),
                     ),
                 }
                 cx.notify();
@@ -220,12 +221,12 @@ impl Workspace {
                 crate::workspace::said!(tr!("workspace.image_copied")),
                 Tone::Ok,
             ),
-            Err(error) => self.say(
+            Err(error) => self.fail(
                 crate::workspace::said!(tr!(
                     "workspace.export_failed",
                     error = format!("{error:#}")
                 )),
-                Tone::Error,
+                None,
             ),
         }
         cx.notify();

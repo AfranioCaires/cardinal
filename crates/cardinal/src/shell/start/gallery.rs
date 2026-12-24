@@ -60,9 +60,9 @@ impl Workspace {
     /// Writes the user's templates to disk, telling the user when that fails.
     fn persist_templates(&mut self) {
         if let Err(error) = mine::save(self.settings.space_dir(), &self.my_templates) {
-            self.say(
+            self.fail(
                 crate::workspace::said!(tr!("start.template_save_failed", error = error)),
-                Tone::Error,
+                None,
             );
         }
     }

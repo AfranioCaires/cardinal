@@ -139,20 +139,22 @@ impl Workspace {
             match std::fs::read(path) {
                 Ok(bytes) => {
                     let before = self.docs.len();
-                    self.import_bytes(kind, &file, bytes, cx);
+                    self.reading(path.to_path_buf(), cx, |this, cx| {
+                        this.import_bytes(kind, &file, bytes, cx)
+                    });
                     // Remembered so opening the same file again goes back to its tab, as `io::open` does.
                     for doc in self.docs.iter_mut().skip(before) {
                         doc.source.get_or_insert_with(|| path.to_path_buf());
                     }
                 }
                 Err(error) => {
-                    self.say(
+                    self.fail(
                         crate::workspace::said!(tr!(
                             "workspace.read_failed",
                             name = file,
                             error = error
                         )),
-                        Tone::Error,
+                        Some(path.to_path_buf()),
                     );
                     cx.notify();
                 }
@@ -163,12 +165,14 @@ impl Workspace {
         if file.to_ascii_lowercase().ends_with(".uml") {
             if let Ok(bytes) = std::fs::read(path) {
                 if crate::workspace::imports::is_mermaid(&bytes) {
-                    self.import_bytes(
-                        crate::workspace::imports::ImportKind::Mermaid,
-                        &file,
-                        bytes,
-                        cx,
-                    );
+                    self.reading(path.to_path_buf(), cx, |this, cx| {
+                        this.import_bytes(
+                            crate::workspace::imports::ImportKind::Mermaid,
+                            &file,
+                            bytes,
+                            cx,
+                        )
+                    });
                     return;
                 }
             }
@@ -254,13 +258,13 @@ impl Workspace {
                     self.settings.save();
                 }
                 let (file, error) = (file.to_string(), format!("{error:#}"));
-                self.say(
+                self.fail(
                     crate::workspace::said!(tr!(
                         "workspace.open_failed",
                         file = file,
                         error = error
                     )),
-                    Tone::Error,
+                    path.map(std::path::Path::to_path_buf),
                 );
                 cx.notify();
             }
@@ -339,7 +343,13 @@ impl Workspace {
                 );
                 after(self, cx);
             }
-            Err(error) => self.say(format!("{error:#}"), Tone::Error),
+            Err(error) => {
+                let error = format!("{error:#}");
+                self.fail(
+                    crate::workspace::said!(tr!("workspace.save_failed", error = error)),
+                    None,
+                );
+            }
         }
         cx.notify();
     }

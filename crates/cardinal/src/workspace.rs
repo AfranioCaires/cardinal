@@ -111,6 +111,14 @@ impl From<&str> for Said {
     }
 }
 
+/// A failed import, export or save.
+#[derive(Clone)]
+pub(crate) struct Failure {
+    pub message: Said,
+    /// The file that could not be read or written.
+    pub path: Option<PathBuf>,
+}
+
 /// A [`Said`] that runs its `tr!` call again each time it is shown, wrapped around that call.
 macro_rules! said {
     ($text:expr) => {
@@ -283,6 +291,13 @@ pub struct Workspace {
     pub(crate) lint_cache: std::cell::RefCell<crate::panels::check::LintCache>,
     /// Message in the status bar, its tone and when it was set.
     pub status: Option<(Said, Tone, Instant)>,
+    /// The file the status message wrote, offered to be shown in its folder while the message lasts.
+    // The browser has no folder to show a written file in.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) status_path: Option<PathBuf>,
+    /// The last failed import, export or save, shown until dismissed.
+    pub(crate) failure: Option<Failure>,
+    pub(crate) failure_open: bool,
     pub settings: Settings,
     pub inspector: Inspector,
     pub palette: Option<PaletteState>,
@@ -589,7 +604,9 @@ impl Render for Workspace {
                 None => body,
             })
             .when(
-                self.active.is_some() && !self.home_tab && self.onboarding.is_none(),
+                // A file that fails to open from the start screen still needs somewhere to say so.
+                (self.active.is_some() && !self.home_tab || self.failure.is_some())
+                    && self.onboarding.is_none(),
                 |d| d.child(self.render_status(&tokens, cx)),
             )
             .when(self.app_menu.is_some(), |d| d.child(self.render_app_menu()))
@@ -705,6 +722,9 @@ impl Workspace {
             travel: None,
             lint_cache: Default::default(),
             status: None,
+            status_path: None,
+            failure: None,
+            failure_open: false,
             settings,
             inspector,
             palette: None,
@@ -908,6 +928,47 @@ impl Workspace {
     /// Shows `msg` in the status bar.
     pub fn say(&mut self, msg: impl Into<Said>, tone: Tone) {
         self.status = Some((msg.into(), tone, Instant::now()));
+        self.status_path = None;
+    }
+
+    /// Like [`Workspace::say`] for a file that was written, which the status bar offers to show in its folder.
+    pub(crate) fn say_written(&mut self, path: PathBuf, msg: impl Into<Said>, tone: Tone) {
+        self.say(msg, tone);
+        self.status_path = Some(path);
+    }
+
+    /// Reports a failed import, export or save. It stays until dismissed or replaced by a later failure.
+    pub(crate) fn fail(&mut self, message: impl Into<Said>, path: Option<PathBuf>) {
+        self.status = None;
+        self.failure = Some(Failure {
+            message: message.into(),
+            path,
+        });
+        self.failure_open = false;
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    /// Runs `read` on the file at `path`, so a failure it reports without a path of its own points there.
+    pub(crate) fn reading(
+        &mut self,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+        read: impl FnOnce(&mut Self, &mut Context<Self>),
+    ) {
+        let previous = self.failure.take();
+        read(self, cx);
+        match &mut self.failure {
+            Some(failure) => {
+                failure.path.get_or_insert(path);
+            }
+            None => self.failure = previous,
+        }
+    }
+
+    pub(crate) fn dismiss_failure(&mut self, cx: &mut Context<Self>) {
+        self.failure = None;
+        self.failure_open = false;
+        cx.notify();
     }
 
     /// The status message to show now: none once it has expired, or when it is plain text in another language.
@@ -1242,6 +1303,27 @@ mod tests {
             );
             this.status = Some((Said::from("failed"), Tone::Error, ago(21)));
             assert!(this.status_shown().is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn a_failure_stays_through_later_messages_until_dismissed(cx: &mut gpui::TestAppContext) {
+        use crate::shell::modal::tests::window;
+        let (cx, workspace) = window(cx);
+        workspace.update(cx, |this, cx| {
+            this.fail("no access", None);
+            this.say("done", Tone::Ok);
+            this.activate(None, cx);
+            assert!(this.failure.is_some());
+            this.reading(PathBuf::from("a.sql"), cx, |_, _| {});
+            assert!(this.failure.as_ref().is_some_and(|f| f.path.is_none()));
+            this.reading(PathBuf::from("b.sql"), cx, |this, _| this.fail("bad", None));
+            assert_eq!(
+                this.failure.as_ref().and_then(|f| f.path.clone()),
+                Some(PathBuf::from("b.sql"))
+            );
+            this.dismiss_failure(cx);
+            assert!(this.failure.is_none());
         });
     }
 }

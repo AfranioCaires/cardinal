@@ -120,9 +120,9 @@ impl Workspace {
     /// Writes the library to disk, telling the user when that fails.
     fn persist_library(&mut self) {
         if let Err(error) = library::save(self.settings.space_dir(), &self.library) {
-            self.say(
+            self.fail(
                 crate::workspace::said!(tr!("side.library_save_failed", error = error)),
-                Tone::Error,
+                None,
             );
         }
     }
@@ -192,9 +192,9 @@ impl Workspace {
         let entries = match cardinal_drawio::read_library(text) {
             Ok(read) => read,
             Err(error) => {
-                self.say(
+                self.fail(
                     crate::workspace::said!(tr!("workspace.import_failed", error = error)),
-                    Tone::Error,
+                    None,
                 );
                 cx.notify();
                 return;
@@ -245,13 +245,14 @@ impl Workspace {
                     &path,
                     cardinal_drawio::write_library(&pairs).as_bytes(),
                 ) {
-                    Ok(()) => this.say(
+                    Ok(()) => this.say_written(
+                        path.clone(),
                         crate::workspace::said!(tr!("side.library_exported")),
                         Tone::Info,
                     ),
-                    Err(error) => this.say(
+                    Err(error) => this.fail(
                         crate::workspace::said!(tr!("workspace.export_failed", error = error)),
-                        Tone::Error,
+                        Some(path.clone()),
                     ),
                 }
                 cx.notify();

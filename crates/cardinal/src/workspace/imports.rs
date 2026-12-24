@@ -314,6 +314,14 @@ impl Workspace {
             };
             let (name, bytes) = (file_handle.file_name(), file_handle.read().await);
             if let Some(this) = this.upgrade() {
+                #[cfg(not(target_family = "wasm"))]
+                this.update(cx, |this, cx| {
+                    let path = file_handle.path().to_path_buf();
+                    this.reading(path, cx, |this, cx| {
+                        this.import_bytes(kind, &name, bytes, cx)
+                    });
+                });
+                #[cfg(target_family = "wasm")]
                 this.update(cx, |this, cx| this.import_bytes(kind, &name, bytes, cx));
             }
         })
@@ -337,13 +345,13 @@ impl Workspace {
             match String::from_utf8(bytes) {
                 Ok(text) => texts.push((name, text)),
                 Err(error) => {
-                    self.say(
+                    self.fail(
                         crate::workspace::said!(tr!(
                             "workspace.read_failed",
                             name = name,
                             error = error
                         )),
-                        Tone::Error,
+                        None,
                     );
                     cx.notify();
                     return;
@@ -374,7 +382,9 @@ impl Workspace {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    this.finish_import(cardinal_reverse::import_prisma_dir(&folder), &name, cx);
+                    this.reading(folder.clone(), cx, |this, cx| {
+                        this.finish_import(cardinal_reverse::import_prisma_dir(&folder), &name, cx)
+                    });
                 });
             }
         })
@@ -391,9 +401,9 @@ impl Workspace {
         match result.map(arranged) {
             Ok(imp) => self.open_imported(imp, name, cx),
             Err(error) => {
-                self.say(
+                self.fail(
                     crate::workspace::said!(tr!("workspace.import_failed", error = error)),
-                    Tone::Error,
+                    None,
                 );
                 cx.notify();
             }
@@ -413,13 +423,13 @@ impl Workspace {
             Ok(text) => text,
             Err(error) => {
                 let name = name.to_string();
-                self.say(
+                self.fail(
                     crate::workspace::said!(tr!(
                         "workspace.read_failed",
                         name = name,
                         error = error
                     )),
-                    Tone::Error,
+                    None,
                 );
                 cx.notify();
                 return;
@@ -492,9 +502,9 @@ impl Workspace {
                 }
             }
             Err(error) => {
-                self.say(
+                self.fail(
                     crate::workspace::said!(tr!("workspace.import_failed", error = error)),
-                    Tone::Error,
+                    None,
                 );
                 cx.notify();
             }
@@ -537,9 +547,9 @@ impl Workspace {
             let imp = match mermaid_import(block) {
                 Ok(imp) => imp,
                 Err(error) => {
-                    self.say(
+                    self.fail(
                         crate::workspace::said!(tr!("workspace.import_failed", error = error)),
-                        Tone::Error,
+                        None,
                     );
                     continue;
                 }

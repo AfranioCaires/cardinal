@@ -187,13 +187,14 @@ impl Workspace {
             cx,
             move |this, path, cx| {
                 match crate::io::write_file(&path, text.as_bytes()) {
-                    Ok(()) => this.say(
+                    Ok(()) => this.say_written(
+                        path.clone(),
                         crate::workspace::said!(tr!("workspace.exported", path = path.display())),
                         Tone::Ok,
                     ),
-                    Err(error) => this.say(
+                    Err(error) => this.fail(
                         crate::workspace::said!(tr!("workspace.export_failed", error = error)),
-                        Tone::Error,
+                        Some(path.clone()),
                     ),
                 }
                 cx.notify();
