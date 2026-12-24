@@ -222,6 +222,7 @@ impl DiagramKind {
             K::Bpmn => KindSpec {
                 label: || tr!("core.diagram_kind.bpmn"),
                 connect: crate::bpmn::connect,
+                layout: Layout::OnRequest,
                 ..SHAPES
             },
             K::Class => KindSpec {

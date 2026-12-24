@@ -415,3 +415,99 @@ fn layers_leave_room_for_a_long_connection_label() {
     let label = "a rather long connection label".len() as f32 * 12.0 * 0.6;
     assert!(gap >= label, "{gap} < {label}");
 }
+
+#[test]
+fn bpmn_lanes_stack_in_their_pool_and_objects_follow_the_flow_inside_their_lane() {
+    let mut diagram = Diagram::new(DiagramKind::Bpmn, "b");
+    let shape = |name: &str| ElementKind::Shape { shape: name.into() };
+    let pool = diagram.add(
+        shape("bpmn_pool"),
+        Rect::new(0.0, 0.0, 600.0, 300.0),
+        "Shop",
+    );
+    let sales = diagram.add(
+        shape("bpmn_lane"),
+        Rect::new(30.0, 0.0, 570.0, 150.0),
+        "Sales",
+    );
+    let stock = diagram.add(
+        shape("bpmn_lane"),
+        Rect::new(30.0, 150.0, 570.0, 150.0),
+        "Stock",
+    );
+    let start = diagram.add(shape("bpmn_start"), Rect::new(500.0, 200.0, 36.0, 36.0), "");
+    let order = diagram.add(
+        shape("bpmn_task"),
+        Rect::new(60.0, 220.0, 120.0, 70.0),
+        "Order",
+    );
+    let pick = diagram.add(
+        shape("bpmn_task"),
+        Rect::new(300.0, 20.0, 120.0, 70.0),
+        "Pick",
+    );
+    for (id, owner) in [
+        (sales, pool),
+        (stock, pool),
+        (start, sales),
+        (order, sales),
+        (pick, stock),
+    ] {
+        diagram.get_mut(id).unwrap().owner = Some(owner);
+    }
+    cardinal_core::edit::add_line(&mut diagram, start, order, true);
+    cardinal_core::edit::add_line(&mut diagram, order, pick, true);
+    arrange(&mut diagram, &LayoutOptions::default());
+    let at = |id| diagram.get(id).unwrap().bounds;
+    for (id, lane) in [(start, sales), (order, sales), (pick, stock)] {
+        assert_eq!(at(lane).union(&at(id)), at(lane), "{id:?}");
+    }
+    assert_eq!(at(sales).bottom(), at(stock).y);
+    assert_eq!(at(pool).union(&at(sales)).union(&at(stock)), at(pool));
+    assert!(at(start).right() < at(order).x && at(order).right() < at(pick).x);
+}
+
+#[test]
+fn a_bpmn_record_sits_under_its_step_and_a_dead_end_under_its_gateway() {
+    let mut diagram = Diagram::new(DiagramKind::Bpmn, "b");
+    let shape = |name: &str| ElementKind::Shape { shape: name.into() };
+    let check = diagram.add(
+        shape("bpmn_task"),
+        Rect::new(0.0, 0.0, 120.0, 70.0),
+        "Check",
+    );
+    let record = diagram.add(
+        shape("bpmn_data_object"),
+        Rect::new(400.0, 0.0, 40.0, 50.0),
+        "Order",
+    );
+    let gate = diagram.add(shape("bpmn_gateway"), Rect::new(200.0, 0.0, 50.0, 50.0), "");
+    let pay = diagram.add(
+        shape("bpmn_task"),
+        Rect::new(300.0, 0.0, 120.0, 70.0),
+        "Pay",
+    );
+    let stop = diagram.add(shape("bpmn_end"), Rect::new(600.0, 300.0, 36.0, 36.0), "");
+    let ship = diagram.add(
+        shape("bpmn_task"),
+        Rect::new(500.0, 0.0, 120.0, 70.0),
+        "Ship",
+    );
+    for (from, to) in [
+        (check, record),
+        (check, gate),
+        (gate, pay),
+        (gate, stop),
+        (pay, ship),
+    ] {
+        cardinal_core::edit::add_line(&mut diagram, from, to, true);
+    }
+    arrange(&mut diagram, &LayoutOptions::default());
+    let at = |id| diagram.get(id).unwrap().bounds;
+    let under = |top: ElementId, below: ElementId| {
+        (at(top).center().x - at(below).center().x).abs() < 0.5 && at(below).y > at(top).bottom()
+    };
+    assert!(under(check, record));
+    assert!(under(gate, stop));
+    assert!(at(gate).right() < at(pay).x && at(pay).right() < at(ship).x);
+}

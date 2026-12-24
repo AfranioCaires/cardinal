@@ -2045,6 +2045,8 @@ fn shots(name: &str) -> Vec<Shot> {
             "Banking",
             "Network",
             "HomeNetwork",
+            "Bpmn",
+            "Refund",
         ]
         .into_iter()
         .flat_map(|id| {

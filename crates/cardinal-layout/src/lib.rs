@@ -12,6 +12,7 @@
 //! * org charts and trees: tidy trees; mind maps: branches grown sideways from their central topics;
 //! * flowcharts, data flow, C4 and network diagrams: [`layered`] layers along the diagram's flow direction, with
 //!   containers sized around their members;
+//! * BPMN: [`bpmn`] pools with their lanes stacked across, flow objects in columns along the flow;
 //! * every other kind: only overlap removal ([`tidy`]), which also serves to tidy a selection.
 //!
 //! [`sugiyama`] is the layered graph drawing engine shared by the first two. It works on plain sizes and edge
@@ -19,6 +20,7 @@
 //! center-to-center segment so routing is recomputed when drawing. Results are deterministic: ties are broken by
 //! element id.
 
+pub mod bpmn;
 mod common;
 mod conceptual;
 pub mod layered;
@@ -31,6 +33,7 @@ mod tree;
 pub use common::{is_node, LayoutOptions};
 pub use tidy::tidy;
 
+use bpmn::layout_bpmn;
 use conceptual::layout_conceptual;
 use layered::layout_layered;
 use logical::layout_logical;
@@ -48,6 +51,7 @@ pub fn arrange(diagram: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
         Engine::Tree => layout_tree(diagram),
         Engine::Mind => layout_mind(diagram),
         Engine::Layered => layout_layered(diagram),
+        Engine::Bpmn => layout_bpmn(diagram),
         Engine::Tidy => tidy(diagram, &[]),
     }
 }
@@ -61,6 +65,8 @@ enum Engine {
     Mind,
     /// Layers along the flow, containers around their members.
     Layered,
+    /// Pools with their lanes stacked, flow objects in columns along the flow.
+    Bpmn,
     /// Only overlap removal, for kinds laid out by hand.
     Tidy,
 }
@@ -75,6 +81,7 @@ fn engine(kind: cardinal_core::DiagramKind) -> Engine {
         K::OrgChart | K::Tree => Engine::Tree,
         K::MindMap => Engine::Mind,
         K::Flowchart | K::Dfd | K::C4 | K::Network => Engine::Layered,
+        K::Bpmn => Engine::Bpmn,
         _ => Engine::Tidy,
     }
 }
