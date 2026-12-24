@@ -9,7 +9,8 @@
 use std::collections::{HashMap, HashSet};
 
 use cardinal_core::extra::{
-    eraser as keys, flow_direction, set_flow_direction, set_or_remove, FlowDirection,
+    eraser as keys, flow_direction, set_flow_direction, set_or_remove, set_style_preset,
+    style_preset, FlowDirection, StylePreset,
 };
 use cardinal_core::{Color, Diagram, DiagramKind, Element, ElementId, Line};
 use cardinal_i18n::tr;
@@ -420,11 +421,29 @@ impl Context {
                 Some(direction) => set_flow_direction(&mut self.diagram.extra, Some(direction)),
                 None => self.kept.push(node.text.clone()),
             },
+            "colormode" | "stylemode" if self.preset(rest) => {}
             _ if STYLES.iter().any(|(key, _)| *key == word) => {
                 self.kept.push(node.text.clone());
             }
             _ => return false,
         }
+        true
+    }
+
+    /// Draws the diagram in the preset `value` names, unless a `colorMode` or `styleMode` already chose one: Cardinal
+    /// draws one preset, so the second statement is kept as written. Returns whether the preset was set.
+    fn preset(&mut self, value: &str) -> bool {
+        if style_preset(&self.diagram.extra) != StylePreset::Standard {
+            return false;
+        }
+        let value = value.trim().to_ascii_lowercase();
+        let Some(preset) = StylePreset::ALL
+            .into_iter()
+            .find(|p| *p != StylePreset::Standard && p.id() == value)
+        else {
+            return false;
+        };
+        set_style_preset(&mut self.diagram.extra, preset);
         true
     }
 
@@ -470,6 +489,8 @@ struct Look {
     label: Option<String>,
     color: Option<String>,
     icon: Option<String>,
+    /// A `link` to a web address; links to other Eraser diagrams or figures stay with the rest.
+    link: Option<String>,
     shape: Option<String>,
     /// A BPMN flow object's `type`.
     kind: Option<String>,
@@ -485,6 +506,7 @@ impl Look {
                 "label" => look.label = Some(value),
                 "color" => look.color = Some(value),
                 "icon" => look.icon = Some(value),
+                "link" if is_web_address(&value) => look.link = Some(value),
                 "shape" => look.shape = Some(value),
                 "type" => look.kind = Some(value),
                 _ => look.rest.push((key.clone(), value)),
@@ -507,6 +529,9 @@ impl Look {
         }
         if let Some(icon) = &self.icon {
             element.extra.insert(keys::ICON.into(), icon.clone());
+        }
+        if let Some(link) = &self.link {
+            element.link = link.clone();
         }
         if self.rest.is_empty() {
             return;
@@ -572,8 +597,22 @@ fn props_of(
     if let Some(color) = color_of(element, color) {
         first.push(("color".into(), color));
     }
-    first.extend(kept_props(element));
+    let linked = is_web_address(&element.link);
+    if linked {
+        first.push(("link".into(), element.link.clone()));
+    }
+    first.extend(
+        kept_props(element)
+            .into_iter()
+            .filter(|(key, _)| !(linked && key.eq_ignore_ascii_case("link"))),
+    );
     first
+}
+
+/// Whether `text` is a web address, the only kind of Eraser `link` an element's link badge can follow.
+fn is_web_address(text: &str) -> bool {
+    let text = text.trim().to_ascii_lowercase();
+    text.starts_with("https://") || text.starts_with("http://")
 }
 
 /// `text` written as a label: line breaks as `\n`, quoted when it holds a character Eraser reserves.
@@ -655,11 +694,22 @@ fn preamble(diagram: &Diagram, kind: EraserKind) -> String {
     if let Some(direction) = flow_direction(&diagram.extra) {
         out.push_str(&format!("direction {}\n", direction.word()));
     }
+    let preset = match style_preset(&diagram.extra) {
+        StylePreset::Standard => None,
+        p @ (StylePreset::Pastel | StylePreset::Bold | StylePreset::Outline) => {
+            Some(("colorMode", p))
+        }
+        p @ (StylePreset::Shadow | StylePreset::Watercolor) => Some(("styleMode", p)),
+    };
+    if let Some((word, preset)) = preset {
+        out.push_str(&format!("{word} {}\n", preset.id()));
+    }
     for statement in diagram
         .extra
         .get(keys::STATEMENTS)
         .into_iter()
         .flat_map(|s| s.lines())
+        .filter(|s| preset.is_none_or(|(word, _)| !lex::keyword(s).0.eq_ignore_ascii_case(word)))
     {
         out.push_str(statement);
         out.push('\n');

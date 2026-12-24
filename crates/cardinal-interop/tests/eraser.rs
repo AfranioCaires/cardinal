@@ -238,19 +238,82 @@ fn nodes_keep_distinct_names_when_their_labels_repeat() {
 }
 
 #[test]
-fn styling_statements_and_node_styles_are_kept_as_written() {
+fn a_color_mode_draws_the_diagram_in_its_preset_and_node_styles_are_kept() {
     let diagram = read("styling-color-mode.eraser", EraserKind::Flowchart);
     assert_eq!(
-        diagram.extra.get(keys::STATEMENTS).map(String::as_str),
-        Some("colorMode bold")
+        extra::style_preset(&diagram.extra),
+        extra::StylePreset::Bold
     );
+    assert_eq!(diagram.extra.get(keys::STATEMENTS), None);
     let server = named(&diagram, "Server");
     assert_eq!(
         server.extra.get(keys::PROPS).map(String::as_str),
         Some("colorMode: bold")
     );
     let written = round_trip(&diagram);
+    assert!(written.contains("colorMode bold\n"));
     assert!(written.contains("Server [color: green, colorMode: bold]\n"));
+}
+
+#[test]
+fn a_style_mode_draws_the_diagram_in_its_preset() {
+    let diagram = parse_eraser_as("styleMode watercolor\nA > B\n", EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    assert_eq!(
+        extra::style_preset(&diagram.extra),
+        extra::StylePreset::Watercolor
+    );
+    assert!(round_trip(&diagram).contains("styleMode watercolor\n"));
+}
+
+#[test]
+fn a_second_mode_is_kept_as_written_since_one_preset_is_drawn() {
+    let text = "colorMode pastel\nstyleMode shadow\nA > B\n";
+    let diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    assert_eq!(
+        extra::style_preset(&diagram.extra),
+        extra::StylePreset::Pastel
+    );
+    assert_eq!(
+        diagram.extra.get(keys::STATEMENTS).map(String::as_str),
+        Some("styleMode shadow")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("colorMode pastel\nstyleMode shadow\n"));
+}
+
+#[test]
+fn a_preset_chosen_in_cardinal_replaces_the_mode_kept_as_written() {
+    let text = "colorMode pastel\nstyleMode shadow\nA > B\n";
+    let mut diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    extra::set_style_preset(&mut diagram.extra, extra::StylePreset::Watercolor);
+    let written = eraser(&diagram);
+    assert!(written.contains("styleMode watercolor\n"));
+    assert!(!written.contains("shadow"));
+    assert!(!written.contains("colorMode"));
+}
+
+#[test]
+fn a_web_link_becomes_the_element_link_and_other_links_are_kept() {
+    let text = "Docs [link: https://example.com/a]\nPlan [link: other-diagram]\nDocs > Plan\n";
+    let diagram = parse_eraser_as(text, EraserKind::Flowchart)
+        .unwrap()
+        .diagram;
+    assert_eq!(named(&diagram, "Docs").link, "https://example.com/a");
+    let plan = named(&diagram, "Plan");
+    assert!(plan.link.is_empty());
+    assert_eq!(
+        plan.extra.get(keys::PROPS).map(String::as_str),
+        Some("link: other-diagram")
+    );
+    let written = round_trip(&diagram);
+    assert!(written.contains("Docs [link: \"https://example.com/a\"]\n"));
+    assert!(written.contains("Plan [link: other-diagram]\n"));
 }
 
 #[test]
@@ -313,7 +376,11 @@ fn a_cloud_architecture_diagram_round_trips() {
     );
     assert_eq!(
         diagram.extra.get(keys::STATEMENTS).map(String::as_str),
-        Some("colorMode pastel\ntypeface clean")
+        Some("typeface clean")
+    );
+    assert_eq!(
+        extra::style_preset(&diagram.extra),
+        extra::StylePreset::Pastel
     );
     let mut lines = connections(&diagram);
     lines.sort();
