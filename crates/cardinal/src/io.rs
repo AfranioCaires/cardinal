@@ -532,10 +532,36 @@ impl AutosaveJob {
             store::write(&autosave_name(self.id, "json"), &text);
         }
     }
+
+    /// Writes the same files as [`AutosaveJob::run`] under `data_dir` with plain file calls, for the panic hook.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn write_under(&self, data_dir: &Path) -> Result<()> {
+        let text = format::write(&self.project).map_err(|e| anyhow!("{e}"))?;
+        let meta = serde_json::to_string(&self.meta)?;
+        let document = data_dir.join(autosave_name(self.id, format::EXTENSION));
+        if let Some(folder) = document.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        // The document goes last: it is what makes the copy listed as recoverable.
+        for (path, content) in [
+            (data_dir.join(autosave_name(self.id, "json")), meta),
+            (document, text),
+        ] {
+            // Not `atomic::write_atomic`: a background autosave may still be writing through its temporary file.
+            let mut temporary = path.clone().into_os_string();
+            temporary.push(".crash-tmp");
+            let temporary = PathBuf::from(temporary);
+            atomic::write_synced(&temporary, content.as_bytes())?;
+            atomic::rename_over(&temporary, &path)?;
+        }
+        Ok(())
+    }
 }
 
 /// Stores a copy of the document and its path in the autosave area. Silently skipped when serialization or storage fails.
 pub fn autosave(doc: &Document) {
+    #[cfg(not(target_family = "wasm"))]
+    crate::crash::keep(doc);
     AutosaveJob::new(doc).run();
 }
 
@@ -551,6 +577,8 @@ pub fn autosaved(id: u64) -> bool {
 
 /// Deletes the autosave files of document `id`.
 pub fn clear_autosave(id: u64) {
+    #[cfg(not(target_family = "wasm"))]
+    crate::crash::forget(id);
     store::remove(&autosave_name(id, format::EXTENSION));
     store::remove(&autosave_name(id, "json"));
 }
@@ -654,6 +682,14 @@ pub fn recover(next_id: &mut u64) -> Vec<Document> {
 /// Deletes every autosave without opening it.
 pub fn discard_recoverable() {
     for base in recoverable() {
+        // A window closed earlier may still hold a snapshot, which a crash would write back.
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(id) = base
+            .strip_prefix("autosave/")
+            .and_then(|id| id.parse().ok())
+        {
+            crate::crash::forget(id);
+        }
         store::remove(&autosaved_doc(&base));
         store::remove(&format!("{base}.json"));
     }

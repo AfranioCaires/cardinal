@@ -478,6 +478,18 @@ impl Workspace {
         }
     }
 
+    /// Keeps the panic hook's copy of the open documents current. Skipped mid-gesture, where copying a big project
+    /// would stall the drag.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn snapshot_for_crash(&self) {
+        if !matches!(self.drag, Drag::None) {
+            return;
+        }
+        for doc in &self.docs {
+            crate::crash::snapshot(doc);
+        }
+    }
+
     /// Autosaves dirty documents and clears the autosaves of clean ones.
     pub(crate) fn on_quit(&mut self) {
         #[cfg(not(target_family = "wasm"))]

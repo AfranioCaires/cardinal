@@ -1,12 +1,25 @@
 //! Crash reports. On the desktop a panic hook writes what happened to `crashes/` in the data folder and marks the
 //! report as pending; the next launch takes it and the first window shows it.
 //!
-//! Unsaved work needs nothing here: the autosaves a crash leaves behind are what the start screen offers to recover.
+//! The hook also saves unsaved work: it writes every open document with unsaved changes as an autosave, which the
+//! start screen offers to recover. It cannot reach the windows, so it writes from copies kept here as the documents
+//! change, at most [`SNAPSHOT_EVERY`] old. It only tries their lock, since the panic may have happened under it.
 
+#[cfg(not(target_family = "wasm"))]
+use std::collections::BTreeMap;
 #[cfg(not(target_family = "wasm"))]
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
+#[cfg(not(target_family = "wasm"))]
+use std::sync::{PoisonError, TryLockError};
+#[cfg(not(target_family = "wasm"))]
+use std::time::{Duration, Instant};
+
+#[cfg(not(target_family = "wasm"))]
+use crate::doc::Document;
+#[cfg(not(target_family = "wasm"))]
+use crate::io::AutosaveJob;
 
 /// A crash the previous run left behind.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,10 +42,103 @@ const PENDING: &str = "pending";
 /// The report taken at launch, waiting for the first window.
 static WAITING: Mutex<Option<Report>> = Mutex::new(None);
 
+/// How often at most an edited document is copied again, which clones its whole project.
+#[cfg(not(target_family = "wasm"))]
+pub const SNAPSHOT_EVERY: Duration = Duration::from_secs(1);
+
+#[cfg(not(target_family = "wasm"))]
+struct Snapshot {
+    rev: u64,
+    taken: Instant,
+    job: AutosaveJob,
+}
+
+/// The copies of the documents with unsaved changes, by document id.
+#[cfg(not(target_family = "wasm"))]
+struct Snapshots(Mutex<BTreeMap<u64, Snapshot>>);
+
+#[cfg(not(target_family = "wasm"))]
+static SNAPSHOTS: Snapshots = Snapshots::new();
+
+#[cfg(not(target_family = "wasm"))]
+impl Snapshots {
+    const fn new() -> Self {
+        Self(Mutex::new(BTreeMap::new()))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, Snapshot>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether revision `rev` of document `id` should be copied at `now`.
+    fn due(&self, id: u64, rev: u64, now: Instant) -> bool {
+        self.lock().get(&id).is_none_or(|kept| {
+            kept.rev != rev && now.saturating_duration_since(kept.taken) >= SNAPSHOT_EVERY
+        })
+    }
+
+    /// Copies `doc` now, unless the copy kept is already of its revision.
+    fn keep(&self, doc: &Document) {
+        if self
+            .lock()
+            .get(&doc.id)
+            .is_some_and(|kept| kept.rev == doc.rev)
+        {
+            return;
+        }
+        let snapshot = Snapshot {
+            rev: doc.rev,
+            taken: Instant::now(),
+            job: AutosaveJob::new(doc),
+        };
+        self.lock().insert(doc.id, snapshot);
+    }
+
+    fn forget(&self, id: u64) {
+        self.lock().remove(&id);
+    }
+
+    /// Writes every copy as an autosave under `data_dir`, or nothing when the lock is taken.
+    fn write_under(&self, data_dir: &Path) {
+        let kept = match self.0.try_lock() {
+            Ok(kept) => kept,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return,
+        };
+        for snapshot in kept.values() {
+            // Nothing can be told to the user from inside a panic, and the other documents are still worth writing.
+            snapshot.job.write_under(data_dir).ok();
+        }
+    }
+}
+
+/// Copies `doc` for the panic hook if it has unsaved changes the last copy lacks, and drops the copy if it has none.
+#[cfg(not(target_family = "wasm"))]
+pub fn snapshot(doc: &Document) {
+    if !doc.dirty {
+        SNAPSHOTS.forget(doc.id);
+    } else if SNAPSHOTS.due(doc.id, doc.rev, Instant::now()) {
+        SNAPSHOTS.keep(doc);
+    }
+}
+
+/// Copies `doc` whatever the age of its last copy, for an autosave: the panic hook must not write an older one over it.
+#[cfg(not(target_family = "wasm"))]
+pub fn keep(doc: &Document) {
+    SNAPSHOTS.keep(doc);
+}
+
+/// Drops the copy of document `id`, whose autosave is deleted.
+#[cfg(not(target_family = "wasm"))]
+pub fn forget(id: u64) {
+    SNAPSHOTS.forget(id);
+}
+
 /// Installs the panic hook and takes the report the previous run left, if any. Call once, before any window.
 #[cfg(not(target_family = "wasm"))]
 pub fn start() {
-    let dir = crate::store::data_dir().join(DIR);
+    let data_dir = crate::store::data_dir();
+    let dir = data_dir.join(DIR);
     if let Some(report) = take_pending(&dir) {
         hold(report);
     }
@@ -48,6 +154,7 @@ pub fn start() {
         // A report that cannot be written is lost, and nothing can be done about it inside a panic; the default
         // hook below still prints the panic.
         write_report(&dir, &file_name(std::time::SystemTime::now()), &text).ok();
+        SNAPSHOTS.write_under(&data_dir);
         default(info);
     }));
 }
@@ -128,7 +235,7 @@ pub fn take_pending(dir: &Path) -> Option<Report> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
 
@@ -175,6 +282,65 @@ mod tests {
         std::fs::write(dir.join(PENDING), "../settings.json").expect("marker");
         assert_eq!(take_pending(&dir), None);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn edited_document(id: u64) -> Document {
+        let diagram =
+            cardinal_core::Diagram::new(cardinal_core::DiagramKind::Logical, "m".to_string());
+        let mut doc = Document::new(id, diagram);
+        doc.touch();
+        doc
+    }
+
+    #[test]
+    fn the_hook_writes_the_copies_as_autosaves_the_next_launch_recovers() {
+        let dir = temp("recover");
+        crate::store::use_test_dir(dir.clone());
+        let snapshots = Snapshots::new();
+        let mut doc = edited_document(7);
+        crate::io::autosave(&doc);
+        doc.diagram.name = "latest".into();
+        doc.touch();
+        snapshots.keep(&doc);
+        snapshots.write_under(&dir);
+        let recovered = crate::io::recover(&mut 0);
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].diagram.name, "latest");
+        assert!(recovered[0].dirty);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_forgotten_copy_is_not_written() {
+        let dir = temp("forgotten");
+        let snapshots = Snapshots::new();
+        snapshots.keep(&edited_document(8));
+        snapshots.forget(8);
+        snapshots.write_under(&dir);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn the_hook_does_not_wait_for_a_lock_held_by_the_panicking_thread() {
+        let dir = temp("locked");
+        let snapshots = Snapshots::new();
+        snapshots.keep(&edited_document(9));
+        let held = snapshots.lock();
+        snapshots.write_under(&dir);
+        drop(held);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_document_is_copied_again_only_after_it_changed_and_a_while_passed() {
+        let snapshots = Snapshots::new();
+        let doc = edited_document(10);
+        assert!(snapshots.due(doc.id, doc.rev, Instant::now()));
+        snapshots.keep(&doc);
+        let later = Instant::now() + SNAPSHOT_EVERY;
+        assert!(!snapshots.due(doc.id, doc.rev, later));
+        assert!(!snapshots.due(doc.id, doc.rev + 1, Instant::now()));
+        assert!(snapshots.due(doc.id, doc.rev + 1, later));
     }
 
     #[test]

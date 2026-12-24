@@ -433,6 +433,8 @@ impl Render for Workspace {
         #[cfg(feature = "perf")]
         crate::perf::draw::began();
         crate::devmeter::began(cx);
+        #[cfg(not(target_family = "wasm"))]
+        self.snapshot_for_crash();
         if let Some(doc) = self.doc() {
             crate::render::services::use_project_icons(doc.id, doc.rev, &doc.project_ref().icons);
         }
@@ -811,6 +813,20 @@ impl Workspace {
                 if due {
                     last = Instant::now();
                 }
+            }
+        })
+        .detach();
+        // Renders take the snapshots as edits land; this catches the edit a render skipped as too recent.
+        #[cfg(not(target_family = "wasm"))]
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(crate::crash::SNAPSHOT_EVERY)
+                .await;
+            if this
+                .update(cx, |this, _| this.snapshot_for_crash())
+                .is_err()
+            {
+                break;
             }
         })
         .detach();

@@ -158,6 +158,7 @@ impl Workspace {
             doc.autosaved_rev = doc.rev;
             any = true;
             let id = doc.id;
+            crate::crash::keep(doc);
             let job = io::AutosaveJob::new(doc);
             let flight = self.flight.clone();
             flight.begin();
