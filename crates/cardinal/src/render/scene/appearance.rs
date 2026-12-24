@@ -1,4 +1,5 @@
 //! The diagram-level appearance presets, applied to the primitives of each shape after it is drawn.
+use cardinal_core::extra::mermaid::ThemeColors;
 use cardinal_core::extra::StylePreset;
 use gpui::Rgba;
 
@@ -160,6 +161,35 @@ fn fill_color(prim: &Prim) -> Option<Rgba> {
     }
 }
 
+/// Paints the primitives of one shape, or of one line when `line`, in the colours of a Mermaid theme. Filled parts
+/// take the theme's fill, outlines its border (a line's stroke its line colour) and text its text colour.
+pub(super) fn mermaid_theme(prims: &mut [Prim], theme: &ThemeColors, line: bool) {
+    let outline = if line { theme.line } else { theme.border }.map(super::rgba);
+    let fill = (!line).then_some(theme.fill).flatten().map(super::rgba);
+    let text = theme.text.map(super::rgba);
+    for prim in prims {
+        let shape_filled = filled(prim);
+        let head = matches!(prim, Prim::Path { .. });
+        if let Some((prim_fill, stroke)) = parts(prim) {
+            if let (Some(color), true) = (fill, shape_filled) {
+                *prim_fill = Some(color);
+            }
+            if let (Some(color), Some(stroke)) = (outline, stroke.as_mut()) {
+                stroke.color = color;
+            }
+            if line && head {
+                if let (Some(color), Some(painted)) = (outline, prim_fill.as_mut()) {
+                    if painted.a > 0.0 {
+                        *painted = color;
+                    }
+                }
+            }
+        } else if let (Prim::Text(label), Some(color)) = (prim, text) {
+            label.color = color;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use cardinal_core::extra::{set_style_preset, StylePreset};
@@ -247,5 +277,30 @@ mod tests {
     fn the_watercolor_preset_washes_the_fill_out() {
         let alpha = |prims: &[Prim]| fills(prims).into_iter().fold(0.0, f32::max);
         assert!(alpha(&drawn(StylePreset::Watercolor)) < alpha(&drawn(StylePreset::Standard)));
+    }
+
+    #[test]
+    fn a_mermaid_theme_paints_shapes_without_colours_of_their_own() {
+        let mut diagram = Diagram::new(DiagramKind::Flowchart, "test");
+        diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 50.0), "A");
+        let own = diagram.add(ElementKind::Entity, Rect::new(200.0, 0.0, 120.0, 50.0), "B");
+        let red = Color(200, 40, 40, 255);
+        if let Some(element) = diagram.get_mut(own) {
+            element.style.fill = Some(red);
+        }
+        diagram.extra.insert(
+            cardinal_core::extra::mermaid::CONFIG.into(),
+            "theme: forest".into(),
+        );
+        let painted: Vec<Option<gpui::Rgba>> = build(&diagram, &Paint::plain(&Tokens::light()))
+            .iter()
+            .filter_map(|prim| match prim {
+                Prim::Rect { fill, .. } => Some(*fill),
+                _ => None,
+            })
+            .collect();
+        let forest = crate::render::scene::rgba(Color(0xcd, 0xe4, 0x98, 255));
+        assert!(painted.contains(&Some(forest)), "{painted:?}");
+        assert!(painted.contains(&Some(crate::render::scene::rgba(red))));
     }
 }

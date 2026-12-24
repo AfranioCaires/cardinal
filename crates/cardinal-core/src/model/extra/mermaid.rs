@@ -245,6 +245,80 @@ pub fn write_preamble(title: &str, extra: &Extra) -> String {
     out
 }
 
+/// The colours a Mermaid `theme` and its `themeVariables` give the shapes and lines that set none of their own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThemeColors {
+    pub fill: Option<crate::Color>,
+    pub border: Option<crate::Color>,
+    pub text: Option<crate::Color>,
+    pub line: Option<crate::Color>,
+}
+
+/// The colours of the Mermaid theme kept in diagram extra `extra`, from its front matter or `init` directive;
+/// `None` for the default theme and for `dark`, which the app's own dark theme already covers.
+pub fn theme_colors(extra: &Extra) -> Option<ThemeColors> {
+    let sources: Vec<&str> = [CONFIG, INIT]
+        .iter()
+        .filter_map(|key| extra.get(*key).map(String::as_str))
+        .collect();
+    let setting = |name: &str| sources.iter().find_map(|text| setting(text, name));
+    let hex = |name: &str| setting(name).and_then(crate::Color::from_hex);
+    // Mermaid 11's `forest` and `neutral` theme files (themes/theme-forest.js, theme-neutral.js).
+    let mut colors = match setting("theme") {
+        Some("forest") => ThemeColors {
+            fill: crate::Color::from_hex("#cde498"),
+            border: crate::Color::from_hex("#13540c"),
+            text: crate::Color::from_hex("#000000"),
+            line: crate::Color::from_hex("#008000"),
+        },
+        Some("neutral") => ThemeColors {
+            fill: crate::Color::from_hex("#eeeeee"),
+            border: crate::Color::from_hex("#999999"),
+            text: crate::Color::from_hex("#333333"),
+            line: crate::Color::from_hex("#666666"),
+        },
+        _ => ThemeColors::default(),
+    };
+    for (name, slot) in [
+        ("primaryColor", &mut colors.fill),
+        ("primaryBorderColor", &mut colors.border),
+        ("primaryTextColor", &mut colors.text),
+        ("lineColor", &mut colors.line),
+    ] {
+        if let Some(color) = hex(name) {
+            *slot = Some(color);
+        }
+    }
+    (colors != ThemeColors::default()).then_some(colors)
+}
+
+/// The value of setting `name` in YAML (`name: value`) or in an `init` object (`'name': 'value'`), unquoted.
+fn setting<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = text;
+    while let Some(at) = rest.find(name) {
+        let before = rest.get(..at).and_then(|b| b.chars().next_back());
+        let after = rest.get(at + name.len()..).unwrap_or_default();
+        rest = after;
+        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+            continue;
+        }
+        let after = after.trim_start_matches(['"', '\'']).trim_start();
+        let Some(value) = after.strip_prefix(':') else {
+            continue;
+        };
+        let value = value.trim_start();
+        let value = value.trim_start_matches(['"', '\'']);
+        let end = value
+            .find(['"', '\'', ',', '}', '\n'])
+            .unwrap_or(value.len());
+        let value = value.get(..end).unwrap_or_default().trim();
+        if !value.is_empty() {
+            return Some(value);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,5 +365,40 @@ mod tests {
         read_preamble("flowchart LR\n", &mut extra);
         assert_eq!(sketch_level(&extra), None);
         assert_eq!(write_preamble("", &extra), "");
+    }
+
+    #[test]
+    fn a_theme_and_its_variables_colour_the_shapes() {
+        let mut extra = Extra::new();
+        extra.insert(
+            CONFIG.into(),
+            "theme: forest\nthemeVariables:\n  primaryColor: \"#ff0000\"\n  lineColor: '#00f'"
+                .into(),
+        );
+        let colors = theme_colors(&extra).unwrap();
+        assert_eq!(colors.fill, crate::Color::from_hex("#ff0000"));
+        assert_eq!(colors.border, crate::Color::from_hex("#13540c"));
+        assert_eq!(colors.line, crate::Color::from_hex("#0000ff"));
+
+        let mut init = Extra::new();
+        init.insert(
+            INIT.into(),
+            "%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#BB2528', 'primaryTextColor': '#fff'}}}%%"
+                .into(),
+        );
+        let colors = theme_colors(&init).unwrap();
+        assert_eq!(colors.fill, crate::Color::from_hex("#bb2528"));
+        assert_eq!(colors.text, crate::Color::from_hex("#ffffff"));
+        assert_eq!(colors.border, None);
+    }
+
+    #[test]
+    fn the_default_and_dark_themes_change_nothing() {
+        for theme in ["theme: default", "theme: dark", "layout: elk"] {
+            let mut extra = Extra::new();
+            extra.insert(CONFIG.into(), theme.into());
+            assert_eq!(theme_colors(&extra), None, "{theme}");
+        }
+        assert_eq!(theme_colors(&Extra::new()), None);
     }
 }

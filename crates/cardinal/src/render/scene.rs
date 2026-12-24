@@ -725,11 +725,15 @@ fn build_inner(
     let excalidraw = diagram.kind.spec().whiteboard;
     let rough = cardinal_core::extra::sketch_level(&diagram.extra).unwrap_or(1) as f32;
     let preset = extra::style_preset(&diagram.extra);
+    let theme = extra::mermaid::theme_colors(&diagram.extra);
     // Each element is roughened right after it is drawn, so freehand strokes can be left as the hand drew them.
     let mut drawn = |cx: &mut Vec<Prim>, element: &Element, from: usize| {
         pen(&mut cx[from..], element, excalidraw);
+        let own = element.style.fill.is_some() || element.style.border.is_some();
+        if let Some(theme) = theme.filter(|_| !own) {
+            appearance::mermaid_theme(&mut cx[from..], &theme, element.kind.is_line());
+        }
         if !element.kind.is_line() {
-            let own = element.style.fill.is_some() || element.style.border.is_some();
             appearance::apply(cx, from, preset, own, paint.tokens);
         }
         let frame = cardinal_core::shapes::is_frame(element);
