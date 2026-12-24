@@ -21,6 +21,8 @@
 //! names PostgreSQL gives unnamed keys ([`postgres_key_name`]), which the validation
 //! rules and the importers share.
 //!
+//! [`generate_code`] writes the same tables as ORM models, an OpenAPI skeleton or sample rows.
+//!
 //! The crate depends only on `cardinal-core` (the model) and `cardinal-i18n`
 //! (translated messages). The reverse direction, SQL to diagram, lives in
 //! `cardinal-reverse`.
@@ -30,12 +32,14 @@ use cardinal_i18n::tr;
 use serde::{Deserialize, Serialize};
 
 pub mod checks;
+mod code;
 mod dialect;
 mod generate;
 mod migrate;
 mod render;
 mod types;
 
+pub use code::{generate_code, CodeOptions, CodeTarget};
 pub use dialect::{is_portable, postgres_key_name, reserved_widely, Dialect};
 pub use generate::generate;
 pub use migrate::{diff, migration_script, Change, TablePair};

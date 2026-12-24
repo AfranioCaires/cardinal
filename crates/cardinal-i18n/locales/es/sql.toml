@@ -58,3 +58,13 @@ field_note = "Campo \"{table}.{field}\": {note}."
 sqlite_autoincrement = "En SQLite, el autoincremento solo es posible en una clave primaria de una sola columna; \"{table}.{field}\" pasó a INTEGER."
 table_no_fields = "La tabla \"{table}\" no tiene campos."
 table_no_pk = "La tabla \"{table}\" no tiene clave primaria."
+
+[code]
+generated = "Generado por Cardinal a partir del modelo lógico \"{name}\"."
+original_type = "tipo original: {ty}"
+django_no_key = "Django agrega aquí una clave \"id\"; la tabla no tiene ninguna."
+django_plain_key = "Django no puede expresar esta clave foránea: {columns} quedan como columnas simples que referencian {table}."
+ef_keyless = "{columns} referencian {table}, pero Entity Framework necesita una clave primaria en ambas tablas para relacionarlas."
+sample_cycle = "Algunas tablas se referencian entre sí mediante columnas que rechazan NULL; inserte estas filas con la comprobación de claves foráneas desactivada."
+sample_no_key = "{table}: la referencia dejada en NULL sigue así, porque la tabla no tiene una clave para localizar sus filas."
+sample_short = "{table}: sus claves solo admiten {count} filas."

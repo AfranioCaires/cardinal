@@ -57,7 +57,13 @@ fn execute(command: Command, json: bool) -> Result<Output, Failure> {
             from,
             output,
             arrange,
-        } => convert::run(&input, from.as_deref(), &output, arrange, json),
+            to,
+            rows,
+            diagram,
+        } => {
+            let code = to.map(|to| convert::Code { to, rows, diagram });
+            convert::run(&input, from.as_deref(), &output, arrange, code, json)
+        }
         Command::Apply {
             input,
             from,

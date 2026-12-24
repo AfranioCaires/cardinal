@@ -34,6 +34,20 @@ pub(super) fn prisma_options(
     (provider, version)
 }
 
+/// The SQL dialect the project targets; a Prisma project answers with its provider's.
+pub fn code_dialect(settings: &std::collections::BTreeMap<String, serde_json::Value>) -> Dialect {
+    match setting(settings, DIALECT_KEY).and_then(Target::from_name) {
+        Some(Target::Sql(dialect)) => dialect,
+        Some(Target::Prisma) => match setting(settings, PRISMA_PROVIDER_KEY) {
+            Some("mysql") => Dialect::MySql,
+            Some("sqlserver") => Dialect::SqlServer,
+            Some("sqlite") => Dialect::Sqlite,
+            _ => Dialect::PostgreSql,
+        },
+        None => Dialect::default(),
+    }
+}
+
 /// The logical form of `diagram`: conceptual diagrams are converted with default options, other kinds are borrowed
 /// unchanged.
 pub fn as_logical(diagram: &Diagram) -> Cow<'_, Diagram> {

@@ -40,6 +40,10 @@ pub enum Command {
         from: Option<String>,
         output: String,
         arrange: bool,
+        /// Code to write instead of a `.cardinal` file.
+        to: Option<String>,
+        rows: Option<usize>,
+        diagram: Option<usize>,
     },
 }
 
@@ -71,7 +75,15 @@ enum Mode {
 }
 
 /// The options that take the next argument as their value, which may itself be spelled `--json`.
-const VALUE_OPTIONS: [&str; 5] = ["--from", "--text", "-o", "--output", "--diagram"];
+const VALUE_OPTIONS: [&str; 7] = [
+    "--from",
+    "--text",
+    "-o",
+    "--output",
+    "--diagram",
+    "--to",
+    "--rows",
+];
 
 /// Whether `--json` is given as an option, not as the value of another one.
 fn json_requested(args: &[String]) -> bool {
@@ -98,6 +110,8 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
     let mut mode: Option<Mode> = None;
     let mut diagram: Option<usize> = None;
     let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut rows: Option<usize> = None;
     let mut output: Option<String> = None;
     let mut text: Option<String> = None;
     let mut positional: Vec<&String> = Vec::new();
@@ -121,6 +135,16 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             "--pdf" => mode = Some(Mode::Export(ExportFormat::Pdf)),
             "--from" => from = Some(value("--from")?.clone()),
             "--text" => text = Some(value("--text")?.clone()),
+            "--to" => to = Some(value("--to")?.clone()),
+            "--rows" => {
+                let text = value("--rows")?;
+                rows = Some(text.parse().map_err(|_| {
+                    usage(
+                        cardinal_i18n::tr!("cli.usage.bad_number", option = "--rows", value = text),
+                        json,
+                    )
+                })?);
+            }
             "-o" | "--output" => output = Some(value("-o")?.clone()),
             "--diagram" => {
                 let text = value("--diagram")?;
@@ -194,6 +218,9 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
                 from,
                 output,
                 arrange,
+                to,
+                rows,
+                diagram,
             },
             _ => return Err(usage(cardinal_i18n::tr!("cli.usage.convert"), json)),
         },
@@ -377,6 +404,9 @@ mod tests {
                     from: Some("sql".into()),
                     output: "-".into(),
                     arrange: false,
+                    to: None,
+                    rows: None,
+                    diagram: None,
                 },
                 json: false,
             })

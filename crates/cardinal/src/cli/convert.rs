@@ -8,6 +8,7 @@ use cardinal_core::{format, Diagram};
 use cardinal_i18n::tr;
 use cardinal_interop::dsl::ParseError;
 use cardinal_reverse::{Imported, ReverseError};
+use cardinal_sql::{CodeOptions, CodeTarget};
 use serde_json::json;
 
 use super::load;
@@ -16,6 +17,15 @@ use crate::workspace::imports::sniff_dialect;
 
 /// The input languages `--from` names, besides `auto`.
 const SOURCES: [&str; 6] = ["text", "mermaid", "prisma", "dbml", "sql", "nosql"];
+
+/// `--to`: write code from a data model instead of a `.cardinal` file.
+pub struct Code {
+    pub to: String,
+    /// Sample rows per table.
+    pub rows: Option<usize>,
+    /// Which diagram of the input; the first data model when absent.
+    pub diagram: Option<usize>,
+}
 
 struct Converted {
     project: Project,
@@ -27,6 +37,7 @@ pub fn run(
     from: Option<&str>,
     output: &str,
     arrange: bool,
+    code: Option<Code>,
     json: bool,
 ) -> Result<Output, Failure> {
     let to_stdout = output == "-";
@@ -37,6 +48,20 @@ pub fn run(
             tr!("cli.usage.convert_json_stdout").to_string(),
         ));
     }
+    let target = match &code {
+        Some(code) => Some(CodeTarget::from_name(&code.to).ok_or_else(|| {
+            let names: Vec<&str> = CodeTarget::ALL.iter().map(|t| t.name()).collect();
+            fail(
+                ErrorCode::Usage,
+                tr!(
+                    "cli.usage.unknown_to",
+                    value = code.to,
+                    names = names.join(", ")
+                ),
+            )
+        })?),
+        None => None,
+    };
     let source = match from.unwrap_or("auto") {
         "auto" => detect(input),
         named if SOURCES.contains(&named) => Some(named),
@@ -58,8 +83,12 @@ pub fn run(
         }
     }
     let diagrams = converted.project.models.len();
-    let text =
-        format::write(&converted.project).map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))?;
+    let text = match (target, &code) {
+        (Some(target), Some(code)) => generated(&converted.project, target, code, json)?,
+        _ => {
+            format::write(&converted.project).map_err(|e| fail(ErrorCode::Io, format!("{e:#}")))?
+        }
+    };
     if to_stdout {
         std::io::stdout()
             .write_all(text.as_bytes())
@@ -72,6 +101,36 @@ pub fn run(
         text: String::new(),
         json: json!({ "output": output, "diagrams": diagrams, "warnings": converted.warnings }),
     })
+}
+
+/// The code `--to` asks for, from one data model of `project` and in the project's SQL dialect.
+fn generated(
+    project: &Project,
+    target: CodeTarget,
+    code: &Code,
+    json: bool,
+) -> Result<String, Failure> {
+    let relational = |diagram: &&Diagram| diagram.kind.is_relational();
+    let mut diagrams = project.models.iter().map(|m| &m.diagram);
+    let diagram = match code.diagram {
+        Some(index) => diagrams.nth(index).filter(relational),
+        None => diagrams.find(relational),
+    }
+    .ok_or_else(|| {
+        Failure::new(
+            ErrorCode::Io,
+            tr!("cli.error.no_data_model").to_string(),
+            json,
+        )
+    })?;
+    let defaults = CodeOptions::default();
+    let options = CodeOptions {
+        dialect: crate::panels::sql::code_dialect(&project.settings),
+        rows: code.rows.unwrap_or(defaults.rows),
+        ..defaults
+    };
+    let logical = crate::panels::sql::as_logical(diagram);
+    Ok(cardinal_sql::generate_code(&logical, target, &options))
 }
 
 /// The language the input's extension stands for; `None` leaves it to the readers of [`crate::io`].
@@ -252,6 +311,23 @@ fn reverse_failure(error: &ReverseError, json: bool) -> Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn to_writes_code_from_the_input_model_instead_of_a_project() {
+        let input = sample(
+            "code.dbml",
+            "Table item {\n  id int [pk]\n  name varchar(20)\n}\n",
+        );
+        let output = sample("code.out", "");
+        let code = Code {
+            to: "sample-data".into(),
+            rows: Some(3),
+            diagram: None,
+        };
+        run(&input, None, &output, false, Some(code), false).expect("converts");
+        let text = std::fs::read_to_string(&output).expect("output");
+        assert_eq!(text.matches("INSERT INTO item ").count(), 3);
+    }
 
     fn sample(name: &str, text: &str) -> String {
         let dir = std::env::temp_dir().join(format!("cardinal-convert-{}", std::process::id()));

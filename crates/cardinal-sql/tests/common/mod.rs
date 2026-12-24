@@ -98,9 +98,13 @@ pub fn table_mut(diagram: &mut Diagram, id: ElementId) -> &mut Table {
 }
 
 pub fn snapshot(name: &str, text: &str) {
+    snapshot_file(&format!("{name}.sql"), text);
+}
+
+pub fn snapshot_file(name: &str, text: &str) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/snapshots")
-        .join(format!("{name}.sql"));
+        .join(name);
     if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
         std::fs::write(&path, text).unwrap();
         return;

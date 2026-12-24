@@ -58,3 +58,13 @@ field_note = "Campo \"{table}.{field}\": {note}."
 sqlite_autoincrement = "No SQLite, o auto-incremento só é possível na chave primária de uma única coluna; \"{table}.{field}\" ficou INTEGER."
 table_no_fields = "A tabela \"{table}\" não tem campos."
 table_no_pk = "A tabela \"{table}\" não tem chave primária."
+
+[code]
+generated = "Gerado pelo Cardinal a partir do modelo lógico \"{name}\"."
+original_type = "tipo original: {ty}"
+django_no_key = "O Django adiciona uma chave \"id\" aqui; a tabela não tem nenhuma."
+django_plain_key = "O Django não expressa esta chave estrangeira: {columns} ficam como colunas simples que referenciam {table}."
+ef_keyless = "{columns} referenciam {table}, mas o Entity Framework precisa de chave primária nas duas tabelas para relacioná-las."
+sample_cycle = "Algumas tabelas referenciam umas às outras por colunas que rejeitam NULL; insira estas linhas com a verificação de chaves estrangeiras desligada."
+sample_no_key = "{table}: a referência deixada como NULL continua assim, pois a tabela não tem chave para localizar as linhas."
+sample_short = "{table}: as chaves só permitem {count} linhas."

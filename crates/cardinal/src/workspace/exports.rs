@@ -4,7 +4,7 @@
 use cardinal_core::{Diagram, DiagramKind};
 use cardinal_i18n::tr;
 use cardinal_interop::PrismaProvider;
-use cardinal_sql::Dialect;
+use cardinal_sql::{CodeOptions, CodeTarget, Dialect};
 use gpui::Context;
 
 use super::{Tone, Workspace};
@@ -14,6 +14,8 @@ use crate::io;
 /// A text format the active diagram can be exported to.
 pub enum TextExport {
     Sql(Dialect),
+    /// ORM models, an OpenAPI skeleton or sample rows, see [`CodeTarget`].
+    Code(CodeTarget),
     Prisma,
     Dbml,
     Mermaid,
@@ -51,6 +53,7 @@ impl TextExport {
             return Vec::new();
         };
         let sql = Dialect::ALL.iter().map(|d| T::Sql(*d));
+        let code = CodeTarget::ALL.iter().map(|t| T::Code(*t));
         let rest: &[TextExport] = match kind {
             K::Conceptual | K::Logical => &[
                 T::Prisma,
@@ -83,13 +86,25 @@ impl TextExport {
             K::Wireframe | K::OrgChart | K::Tree | K::Network | K::Dfd | K::EventStorming => &[],
         };
         let data = matches!(kind, K::Conceptual | K::Logical);
-        sql.filter(|_| data).chain(rest.iter().copied()).collect()
+        sql.filter(|_| data)
+            .chain(code.filter(|_| data))
+            .chain(rest.iter().copied())
+            .collect()
     }
 
     /// Localized menu label.
     pub fn label(self) -> String {
         match self {
             TextExport::Sql(dialect) => tr!("workspace.export_sql", dialect = dialect.label()),
+            TextExport::Code(target) => match target {
+                CodeTarget::Django => tr!("workspace.export_django"),
+                CodeTarget::SqlAlchemy => tr!("workspace.export_sqlalchemy"),
+                CodeTarget::Drizzle => tr!("workspace.export_drizzle"),
+                CodeTarget::EfCore => tr!("workspace.export_efcore"),
+                CodeTarget::OpenApi => tr!("workspace.export_openapi"),
+                CodeTarget::SampleData => tr!("workspace.export_sample_data"),
+            }
+            .into(),
             TextExport::Prisma => tr!("workspace.export_prisma").into(),
             TextExport::Dbml => tr!("workspace.export_dbml").into(),
             TextExport::Mermaid => tr!("workspace.export_mermaid").into(),
@@ -111,6 +126,7 @@ impl TextExport {
     fn ext(self) -> &'static str {
         match self {
             TextExport::Sql(_) => "sql",
+            TextExport::Code(target) => target.extension(),
             TextExport::Prisma => "prisma",
             TextExport::Dbml => "dbml",
             TextExport::Mermaid => "mmd",
@@ -133,6 +149,7 @@ impl TextExport {
         matches!(
             self,
             TextExport::Sql(_)
+                | TextExport::Code(_)
                 | TextExport::Prisma
                 | TextExport::Dbml
                 | TextExport::PlantUml
@@ -140,8 +157,9 @@ impl TextExport {
         )
     }
 
-    /// Produces the export text for `source`.
-    pub fn render(self, source: &Diagram) -> String {
+    /// Produces the export text for `source`. `dialect` is the project's, which the Drizzle schema and the sample
+    /// data follow.
+    pub fn render(self, source: &Diagram, dialect: Dialect) -> String {
         let logical;
         let diagram = if self.wants_tables() {
             logical = crate::panels::sql::as_logical(source);
@@ -153,6 +171,14 @@ impl TextExport {
             TextExport::Sql(dialect) => {
                 cardinal_sql::generate(diagram, dialect, &Default::default()).text
             }
+            TextExport::Code(target) => cardinal_sql::generate_code(
+                diagram,
+                target,
+                &CodeOptions {
+                    dialect,
+                    ..Default::default()
+                },
+            ),
             TextExport::Prisma => cardinal_interop::prisma(diagram, PrismaProvider::Postgresql),
             TextExport::Dbml => cardinal_interop::dbml(diagram),
             TextExport::Mermaid => cardinal_interop::mermaid(diagram),
@@ -176,7 +202,8 @@ impl Workspace {
     /// Asks for a destination and writes the diagram in `fmt`.
     pub fn export_text(&mut self, fmt: TextExport, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let text = fmt.render(&doc.diagram);
+        let dialect = crate::panels::sql::code_dialect(&doc.project_ref().settings);
+        let text = fmt.render(&doc.diagram, dialect);
         let ext = fmt.ext();
         let sug = io::suggested_path(doc).with_extension(ext);
         self.ask_save_path(
@@ -238,7 +265,10 @@ mod tests {
             let Some(diagram) = template else { continue };
             for export in TextExport::all(Some(kind)) {
                 assert!(
-                    !export.render(&diagram).trim().is_empty(),
+                    !export
+                        .render(&diagram, Dialect::default())
+                        .trim()
+                        .is_empty(),
                     "{kind:?} {export:?}"
                 );
             }
