@@ -15,6 +15,7 @@ mod create;
 mod document;
 mod legend;
 mod logical;
+mod look;
 mod sizing;
 
 pub use code::*;
@@ -23,6 +24,7 @@ pub use create::*;
 pub use document::*;
 pub use legend::*;
 pub use logical::*;
+pub use look::*;
 pub use sizing::*;
 
 use crate::model::{Diagram, ElementId};

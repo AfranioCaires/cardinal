@@ -140,6 +140,7 @@ impl Workspace {
             }
             if crate::workspace::editing::style_clip::has_copied_style() {
                 add!(tr!("palette.paste_style"), Cmd::PasteStyle);
+                add!(tr!("palette.apply_style_kind"), Cmd::ApplyStyleToKind);
             }
             if doc.is_some_and(|d| d.diagram.elements.iter().any(|e| e.locked)) {
                 add!(tr!("palette.unlock_all"), Cmd::Unlock(None));

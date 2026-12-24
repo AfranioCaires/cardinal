@@ -397,3 +397,83 @@ fn branches_out_of_a_tree_question_start_as_yes_then_no() {
         .filter_map(|e| e.line())
         .all(|l| !l.line_end.arrow));
 }
+
+fn shape(diagram: &mut Diagram, id: &str) -> ElementId {
+    create(
+        diagram,
+        ElementKind::Shape { shape: id.into() },
+        Point::new(0.0, 0.0),
+    )
+}
+
+#[test]
+fn a_shape_style_carries_fill_corners_and_stroke_to_another_shape() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+    let from = shape(&mut diagram, "process");
+    let to = shape(&mut diagram, "decision");
+    let source = diagram.get_mut(from).unwrap();
+    source.style.fill = Some(crate::rgb(0xff0000));
+    source.style.corner_radius = Some(6.0);
+    source
+        .extra
+        .insert(crate::extra::STROKE_WIDTH.into(), "4".into());
+    source
+        .extra
+        .insert(crate::extra::STROKE_STYLE.into(), "dotted".into());
+    let look = style_of(source);
+    let target = diagram.get_mut(to).unwrap();
+    target.style.sides = Some(Sides::ALL);
+    apply_style(target, &look);
+    assert_eq!(target.style.fill, Some(crate::rgb(0xff0000)));
+    assert_eq!(target.style.corner_radius, Some(6.0));
+    assert_eq!(target.style.sides, Some(Sides::ALL));
+    assert_eq!(crate::extra::stroke_width(&target.extra), Some(4.0));
+    assert_eq!(
+        crate::extra::StrokeStyle::of(&target.extra),
+        crate::extra::StrokeStyle::Dotted
+    );
+}
+
+#[test]
+fn a_line_style_leaves_a_shape_its_fill_and_a_line_takes_its_arrows() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+    let target = shape(&mut diagram, "process");
+    let line = diagram.add(
+        ElementKind::Line(Line {
+            width: 2.5,
+            dashed: true,
+            ..Line::default()
+        }),
+        Default::default(),
+        "",
+    );
+    let other = diagram.add(ElementKind::Line(Line::default()), Default::default(), "");
+    let source = diagram.get_mut(line).unwrap();
+    source.line_mut().unwrap().line_end.arrow = true;
+    source.style.border = Some(crate::rgb(0x00ff00));
+    let look = style_of(source);
+
+    let shape = diagram.get_mut(target).unwrap();
+    shape.style.fill = Some(crate::rgb(0xff0000));
+    apply_style(shape, &look);
+    assert_eq!(shape.style.fill, Some(crate::rgb(0xff0000)));
+    assert_eq!(shape.style.border, Some(crate::rgb(0x00ff00)));
+
+    let line = diagram.get_mut(other).unwrap();
+    apply_style(line, &look);
+    let drawn = line.line().unwrap();
+    assert!(drawn.dashed && drawn.line_end.arrow);
+    assert_eq!(drawn.width, 2.5);
+}
+
+#[test]
+fn same_kind_finds_only_unlocked_elements_of_the_same_shape() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+    let first = shape(&mut diagram, "process");
+    let second = shape(&mut diagram, "process");
+    let locked = shape(&mut diagram, "process");
+    shape(&mut diagram, "decision");
+    diagram.get_mut(locked).unwrap().locked = true;
+    let look = style_of(diagram.get(first).unwrap());
+    assert_eq!(same_kind(&diagram, &look), vec![first, second]);
+}

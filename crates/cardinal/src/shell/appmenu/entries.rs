@@ -276,6 +276,7 @@ impl Workspace {
             v.push(Entry::item(tr!("menu.undo"), Cmd::Undo));
             v.push(Entry::item(tr!("menu.redo"), Cmd::Redo));
             v.push(Entry::item(tr!("menu.select_all"), Cmd::SelectAll));
+            self.push_style_entries(&mut v);
             v.push(Entry::item(tr!("menu.insert_picture"), Cmd::InsertPicture));
             v.push(Entry::SubKinds {
                 label: tr!("menu.add_model"),
@@ -345,6 +346,24 @@ impl Workspace {
         entries
     }
 
+    /// Copy style with a selection, and once a style is copied, the ways to apply it.
+    fn push_style_entries(&self, v: &mut Vec<Entry>) {
+        let selected = self.doc().is_some_and(|d| !d.selection.is_empty());
+        if selected {
+            v.push(Entry::item(tr!("menu.copy_style"), Cmd::CopyStyle(None)));
+        }
+        if !crate::workspace::editing::style_clip::has_copied_style() {
+            return;
+        }
+        if selected {
+            v.push(Entry::item(tr!("menu.paste_style"), Cmd::PasteStyle));
+        }
+        v.push(Entry::item(
+            tr!("menu.apply_style_kind"),
+            Cmd::ApplyStyleToKind,
+        ));
+    }
+
     pub(super) fn canvas_entries(&self) -> Vec<Entry> {
         let Some(doc) = self.doc() else {
             return Vec::new();
@@ -374,6 +393,7 @@ impl Workspace {
                 items: tools,
             });
             v.push(Entry::item(tr!("menu.paste"), Cmd::Paste));
+            self.push_style_entries(&mut v);
             v.push(Entry::item(tr!("menu.insert_picture"), Cmd::InsertPicture));
             v.push(Entry::Rule);
             v.push(Entry::item(tr!("menu.select_all"), Cmd::SelectAll));
@@ -439,10 +459,7 @@ impl Workspace {
             });
         }
         v.push(Entry::Rule);
-        v.push(Entry::item(tr!("menu.copy_style"), Cmd::CopyStyle(None)));
-        if crate::workspace::editing::style_clip::has_copied_style() {
-            v.push(Entry::item(tr!("menu.paste_style"), Cmd::PasteStyle));
-        }
+        self.push_style_entries(&mut v);
         v.push(Entry::item(tr!("menu.lock"), Cmd::Lock));
         v.push(Entry::item(tr!("menu.save_to_library"), Cmd::SaveToLibrary));
         if !one {

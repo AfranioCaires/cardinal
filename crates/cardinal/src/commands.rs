@@ -93,6 +93,8 @@ pub enum Cmd {
     /// Copies the look of an element: the one given, else the first selected.
     CopyStyle(Option<cardinal_core::ElementId>),
     PasteStyle,
+    /// Gives the copied style to every element of the kind it was copied from.
+    ApplyStyleToKind,
     Lock,
     Group,
     Ungroup,
@@ -393,6 +395,7 @@ impl Workspace {
             Cmd::Duplicate => self.duplicate(cx),
             Cmd::CopyStyle(from) => self.copy_style(from, cx),
             Cmd::PasteStyle => self.paste_style(cx),
+            Cmd::ApplyStyleToKind => self.apply_style_to_kind(cx),
             Cmd::Lock => self.lock_selection(cx),
             Cmd::Group => self.group_selection(cx),
             Cmd::Ungroup => self.ungroup_selection(cx),
