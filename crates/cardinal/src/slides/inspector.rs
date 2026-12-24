@@ -7,7 +7,7 @@ use cardinal_core::presentation::edit;
 use cardinal_core::presentation::navigate::{clock, parse_clock};
 use cardinal_core::presentation::{DiagramCrop, Slide, SlideDiagram, SlideLayout, Transition};
 use cardinal_core::project::ModelId;
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Entity, Focusable, FontWeight, SharedString,
     Styled, Window,
@@ -188,6 +188,35 @@ impl Workspace {
             edit::set_diagram(presentation, slide, diagram)
         });
         cx.notify();
+    }
+
+    /// Puts one slide per frame (or outer group) of the diagram of the slide shown right after it, and shows the
+    /// first of them.
+    fn slides_add_tour(&mut self, cx: &mut Context<Self>) {
+        let Some(index) = self.slide_index() else {
+            return;
+        };
+        let Some(model) = self
+            .presentation()
+            .and_then(|presentation| presentation.slides.get(index))
+            .and_then(|slide| slide.diagram.as_ref())
+            .map(|diagram| diagram.model.clone())
+        else {
+            return;
+        };
+        let Some(diagram) = self
+            .doc()
+            .and_then(|doc| doc.model_diagram(&model))
+            .cloned()
+        else {
+            return;
+        };
+        let added = self.slides_step(tr!("slides.edit.tour"), |presentation| {
+            edit::add_tour(presentation, index + 1, &model, &diagram)
+        });
+        if let Some(first) = added.and_then(|ids| ids.first().copied()) {
+            self.select_slide(first, cx);
+        }
     }
 
     /// Shows the whole diagram, or starts choosing an area of it on the slide.
@@ -416,8 +445,26 @@ impl Workspace {
             });
         column = column
             .child(field_row(tokens, tr!("slides.crop.label"), crop))
-            .child(field_row(tokens, tr!("slides.link"), link))
-            .child(ui::section_label(tokens, tr!("slides.reveal.label")));
+            .child(field_row(tokens, tr!("slides.link"), link));
+        let stops = doc
+            .model_diagram(&diagram.model)
+            .map(edit::tour_stops)
+            .unwrap_or_default();
+        if let Some(first) = stops.first() {
+            let label = if cardinal_core::shapes::is_frame(first) {
+                tr_n!("slides.tour.frames", stops.len())
+            } else {
+                tr_n!("slides.tour.groups", stops.len())
+            };
+            column = column.child(
+                div().pt(px(space::RELATED)).child(
+                    ui::button(tokens, "slides-tour", label, ui::Kind::Quiet)
+                        .w_full()
+                        .on_click(cx.listener(|this, _, _, cx| this.slides_add_tour(cx))),
+                ),
+            );
+        }
+        column = column.child(ui::section_label(tokens, tr!("slides.reveal.label")));
         let by_layer = !slide.steps.is_empty();
         let mode = ui::segmented(
             tokens,

@@ -3,8 +3,10 @@
 
 use std::ops::Range;
 
-use crate::model::{Diagram, Mark};
+use crate::geom::Rect;
+use crate::model::{Diagram, Element, Mark};
 use crate::paper::Block;
+use crate::project::ModelId;
 
 use super::{
     DiagramCrop, Presentation, RevealStep, Slide, SlideDiagram, SlideId, SlideLayout, Transition,
@@ -116,6 +118,63 @@ pub fn steps_by_layer(diagram: &Diagram) -> Vec<RevealStep> {
             elements: Vec::new(),
         })
         .collect()
+}
+
+/// Room left around a frame on its slide, in diagram units, so its border stays inside the crop.
+const FRAME_MARGIN: f32 = 16.0;
+
+/// The parts of `diagram` a tour stops at, in the order they were drawn: its frames, or without frames the
+/// containers no other element holds.
+pub fn tour_stops(diagram: &Diagram) -> Vec<&Element> {
+    let frames: Vec<&Element> = diagram
+        .elements
+        .iter()
+        .filter(|element| crate::shapes::is_frame(element))
+        .collect();
+    if !frames.is_empty() {
+        return frames;
+    }
+    diagram
+        .elements
+        .iter()
+        .filter(|element| crate::shapes::holds_others(element) && element.owner.is_none())
+        .collect()
+}
+
+/// Inserts one slide per [tour stop](tour_stops) of `diagram` at position `at`, each titled after its stop, cropped
+/// to it and entered with a smooth camera, and returns their ids in order.
+pub fn add_tour(
+    presentation: &mut Presentation,
+    at: usize,
+    model: &ModelId,
+    diagram: &Diagram,
+) -> Vec<SlideId> {
+    let start = at.min(presentation.slides.len());
+    let mut added = Vec::new();
+    for (offset, stop) in tour_stops(diagram).into_iter().enumerate() {
+        let title = stop.text.lines().next().unwrap_or_default().trim();
+        let layout = if title.is_empty() {
+            SlideLayout::Blank
+        } else {
+            SlideLayout::DiagramTitle
+        };
+        let id = presentation.next_slide_id();
+        let mut slide = Slide::new(id, layout);
+        slide.title = crate::model::RichText::new(title);
+        slide.diagram = Some(SlideDiagram {
+            model: model.clone(),
+            crop: DiagramCrop::Area(Rect::new(
+                stop.bounds.x - FRAME_MARGIN,
+                stop.bounds.y - FRAME_MARGIN,
+                stop.bounds.w + 2.0 * FRAME_MARGIN,
+                stop.bounds.h + 2.0 * FRAME_MARGIN,
+            )),
+        });
+        slide.transition = Some(Transition::default());
+        presentation.slides.insert(start + offset, slide);
+        added.push(id);
+    }
+    added
 }
 
 pub fn set_notes(presentation: &mut Presentation, slide: SlideId, notes: &str) -> bool {
@@ -413,5 +472,72 @@ mod tests {
         assert_eq!(presentation.slides[0].title.text, "Before");
         assert_eq!(history.redo(&mut presentation).as_deref(), Some("title"));
         assert_eq!(presentation.slides[0].title.text, "After");
+    }
+
+    fn frame(diagram: &mut Diagram, x: f32, text: &str) -> crate::model::ElementId {
+        diagram.add(
+            crate::model::ElementKind::Shape {
+                shape: "sketch_frame".into(),
+            },
+            Rect::new(x, 0.0, 200.0, 100.0),
+            text,
+        )
+    }
+
+    #[test]
+    fn a_tour_gives_each_frame_a_slide_cropped_to_it_in_drawing_order() {
+        let mut diagram = Diagram::new(crate::model::DiagramKind::Excalidraw, "quadro");
+        frame(&mut diagram, 400.0, "Depois\nsegunda linha");
+        frame(&mut diagram, 0.0, "");
+        let mut presentation = deck(2);
+        let model = ModelId("m2".into());
+        let added = add_tour(&mut presentation, 1, &model, &diagram);
+        assert_eq!(added, vec![SlideId(3), SlideId(4)]);
+        assert_eq!(ids(&presentation), vec![1, 3, 4, 2]);
+        let first = presentation.slide(SlideId(3)).unwrap();
+        assert_eq!(first.title.text, "Depois");
+        assert_eq!(first.layout, SlideLayout::DiagramTitle);
+        assert_eq!(
+            first.diagram.as_ref().unwrap().crop,
+            DiagramCrop::Area(Rect::new(384.0, -16.0, 232.0, 132.0))
+        );
+        assert!(first.transition.is_some());
+        assert_eq!(
+            presentation.slide(SlideId(4)).unwrap().layout,
+            SlideLayout::Blank
+        );
+    }
+
+    #[test]
+    fn a_diagram_without_frames_is_toured_by_its_outer_containers() {
+        let mut diagram = Diagram::new(crate::model::DiagramKind::Excalidraw, "c4");
+        let outer = diagram.add(
+            crate::model::ElementKind::Group,
+            Rect::new(0.0, 0.0, 300.0, 300.0),
+            "Sistema",
+        );
+        let inner = diagram.add(
+            crate::model::ElementKind::Group,
+            Rect::new(10.0, 10.0, 100.0, 100.0),
+            "API",
+        );
+        for id in [outer, inner] {
+            diagram.get_mut(id).unwrap().container = true;
+        }
+        diagram.get_mut(inner).unwrap().owner = Some(outer);
+        let stops: Vec<&str> = tour_stops(&diagram)
+            .iter()
+            .map(|e| e.text.as_str())
+            .collect();
+        assert_eq!(stops, vec!["Sistema"]);
+        let mut empty = Diagram::new(crate::model::DiagramKind::Excalidraw, "vazio");
+        empty.add(
+            crate::model::ElementKind::Text,
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            "só texto",
+        );
+        let mut presentation = deck(1);
+        assert!(add_tour(&mut presentation, 9, &ModelId("m".into()), &empty).is_empty());
+        assert_eq!(ids(&presentation), vec![1]);
     }
 }
