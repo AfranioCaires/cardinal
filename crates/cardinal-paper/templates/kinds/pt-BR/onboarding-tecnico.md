@@ -17,6 +17,7 @@ version: 0.1
 
 Este guia é para quem chega à equipe de Plataforma. Ao fim da primeira semana você terá o ambiente rodando, saberá onde mora cada peça e terá feito a primeira mudança em produção, acompanhada.
 
+> [!TIP]
 > Se algo aqui não funcionar, o erro é do guia. Corrija no mesmo dia: é uma ótima primeira mudança.
 
 # Contexto

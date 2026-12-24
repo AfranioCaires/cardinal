@@ -337,6 +337,21 @@ pub(super) fn styles(theme: &Theme) -> Vec<u8> {
     });
     paragraph_style(
         &mut xml,
+        "Callout",
+        "Callout",
+        Some("Normal"),
+        false,
+        |xml| {
+            xml.empty("w:qFormat", &[]);
+            xml.start("w:pPr", &[]);
+            xml.empty("w:keepLines", &[]);
+            xml.empty("w:spacing", &[("w:before", "120"), ("w:after", "120")]);
+            xml.empty("w:ind", &[("w:left", "170"), ("w:right", "170")]);
+            xml.end();
+        },
+    );
+    paragraph_style(
+        &mut xml,
         "CodeBlock",
         "Code block",
         Some("Normal"),

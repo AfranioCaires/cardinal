@@ -156,6 +156,7 @@ indent = "Mudar nível da lista"
 row = "Adicionar linha à tabela"
 
 [insert]
+callout = "Destaque"
 decisions = "Tabela de decisões"
 entities = "Lista de entidades"
 check = "Verificação do modelo"
@@ -213,6 +214,10 @@ source = "Origem"
 template = "Modelo"
 
 [style]
+callout_note = "Destaque: nota"
+callout_tip = "Destaque: dica"
+callout_warning = "Destaque: atenção"
+callout_danger = "Destaque: perigo"
 bullets = "Lista com marcadores"
 code = "Bloco de código"
 heading1 = "Título 1"
@@ -242,3 +247,9 @@ title = "O diagrama “{name}” foi excluído"
 title_unnamed = "O diagrama foi excluído"
 when = "Excluído do projeto hoje às {at}"
 choose = "Escolher outro diagrama"
+
+[callout]
+note = "Nota"
+tip = "Dica"
+warning = "Atenção"
+danger = "Perigo"

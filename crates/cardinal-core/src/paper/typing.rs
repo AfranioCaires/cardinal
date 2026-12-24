@@ -262,7 +262,7 @@ pub fn enter(list: &mut impl BlockList, selection: &Selection) -> Option<Selecti
             list.block_mut(block)?.kind = kind;
             Some(Selection::caret(from))
         }
-        BlockKind::Quote { text } if empty => {
+        BlockKind::Quote { text } | BlockKind::Callout { text, .. } if empty => {
             list.block_mut(block)?.kind = BlockKind::Paragraph { text };
             Some(Selection::caret(from))
         }
@@ -277,8 +277,8 @@ pub fn enter(list: &mut impl BlockList, selection: &Selection) -> Option<Selecti
     }
 }
 
-/// Backspace over `selection`: deletes the selection, or one `unit` before the caret. At the start of a list item
-/// or a quote it turns the block into a paragraph; at the start of another block it joins the block onto the text
+/// Backspace over `selection`: deletes the selection, or one `unit` before the caret. At the start of a list item,
+/// a quote or a callout it turns the block into a paragraph; at the start of another block it joins the block onto the text
 /// block before it, or removes a divider or page break there. It does nothing at the start of a table cell, or
 /// after an image, diagram, table or other block that is not text.
 pub fn delete_backward(
@@ -302,7 +302,11 @@ pub fn delete_backward(
     let Target::Block(block) = caret.target else {
         return None;
     };
-    if let Some(BlockKind::ListItem { text, .. } | BlockKind::Quote { text }) = kind_of(list, block)
+    if let Some(
+        BlockKind::ListItem { text, .. }
+        | BlockKind::Quote { text }
+        | BlockKind::Callout { text, .. },
+    ) = kind_of(list, block)
     {
         let paragraph = BlockKind::Paragraph { text: text.clone() };
         list.block_mut(block)?.kind = paragraph;

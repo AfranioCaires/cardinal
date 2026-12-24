@@ -24,6 +24,7 @@
   inset: 14pt,
   text(size: body-size, fill: ink, it.body),
 )
+#let callout = callout.with(radius: 8pt)
 #show raw.where(block: true): it => block(width: 100%, fill: fill, radius: 8pt, inset: 12pt, it)
 
 #let cover(dark) = page(fill: paper, header: none, footer: none, {

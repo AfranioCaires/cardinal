@@ -27,6 +27,8 @@ pub(crate) enum SlashItem {
     Bullets,
     Numbers,
     Quote,
+    /// A callout, a note until the style menu gives it another tone.
+    Callout,
     Code,
     Divider,
     PageBreak,
@@ -93,6 +95,7 @@ impl SlashItem {
             SlashItem::Heading(1),
             SlashItem::Bullets,
             SlashItem::Quote,
+            SlashItem::Callout,
             SlashItem::Code,
             SlashItem::Table,
         ],
@@ -127,6 +130,7 @@ impl SlashItem {
             SlashItem::Bullets => tr!("paper.insert.list").into(),
             SlashItem::Numbers => tr!("paper.style.numbers").into(),
             SlashItem::Quote => tr!("paper.insert.quote").into(),
+            SlashItem::Callout => tr!("paper.insert.callout").into(),
             SlashItem::Code => tr!("paper.insert.code").into(),
             SlashItem::Divider => tr!("paper.insert.divider").into(),
             SlashItem::PageBreak => tr!("paper.insert.page_break").into(),
@@ -148,6 +152,7 @@ impl SlashItem {
             SlashItem::Bullets => IconName::List,
             SlashItem::Numbers => IconName::ListOrdered,
             SlashItem::Quote => IconName::Quote,
+            SlashItem::Callout => IconName::Info,
             SlashItem::Code => IconName::Code,
             SlashItem::Divider => IconName::SeparatorHorizontal,
             SlashItem::PageBreak => IconName::FilePlus,
@@ -178,6 +183,10 @@ impl SlashItem {
                 text: empty,
             },
             SlashItem::Quote => BlockKind::Quote { text: empty },
+            SlashItem::Callout => BlockKind::Callout {
+                tone: Default::default(),
+                text: empty,
+            },
             SlashItem::Code => BlockKind::Code {
                 lang: String::new(),
                 text: String::new(),

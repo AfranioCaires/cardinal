@@ -180,6 +180,22 @@ impl<'a> Writer<'a> {
                 self.runs(runs);
                 self.xml.end();
             }
+            Block::Callout {
+                label,
+                fill,
+                runs,
+                align,
+            } => {
+                let fill = hex(*fill);
+                let mut properties = vec![Property::Shade(&fill)];
+                properties.extend(align_property(*align));
+                self.paragraph_start("Callout", &properties);
+                let mut label = Run::plain(format!("{label}\n"));
+                label.bold = true;
+                self.run(&label, false);
+                self.runs(runs);
+                self.xml.end();
+            }
             Block::Code(text) => {
                 self.paragraph_start("CodeBlock", &[]);
                 self.text_run(text);
@@ -228,6 +244,12 @@ impl<'a> Writer<'a> {
                     self.xml.empty("w:ilvl", &[("w:val", level)]);
                     self.xml.empty("w:numId", &[("w:val", &id.to_string())]);
                     self.xml.end();
+                }
+                Property::Shade(fill) => {
+                    self.xml.empty(
+                        "w:shd",
+                        &[("w:val", "clear"), ("w:color", "auto"), ("w:fill", fill)],
+                    );
                 }
                 Property::Justify(value) => {
                     self.xml.empty("w:jc", &[("w:val", value)]);
@@ -597,6 +619,8 @@ impl<'a> Writer<'a> {
 enum Property<'a> {
     /// The list level and the `w:numId`.
     Numbering(&'a str, usize),
+    /// The background colour, as `RRGGBB`.
+    Shade(&'a str),
     Justify(&'static str),
 }
 

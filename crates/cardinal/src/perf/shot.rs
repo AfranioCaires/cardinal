@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 100] = [
+pub const NAMES: [&str; 101] = [
     "start",
     "onboarding",
     "crash",
@@ -187,6 +187,7 @@ pub const NAMES: [&str; 100] = [
     "lod",
     "slides",
     "slides-tour",
+    "doc-callout",
     "paper",
     "paper-start",
     "templates",
@@ -1708,6 +1709,35 @@ fn shots(name: &str) -> Vec<Shot> {
         "doc-autoscroll" => vec![shot("doc-autoscroll", move |ws, window, cx| {
             open_document(ws, window, cx, |_| Some(Selection::caret(block(2, 0))));
             ws.paper_middle_down(point(px(700.0), px(420.0)), cx);
+        })],
+        "doc-callout" => vec![shot("doc-callout", |ws, window, cx| {
+            use cardinal_core::model::RichText;
+            use cardinal_core::paper::{BlockKind, CalloutTone};
+            let mut blocks = vec![BlockKind::heading(1, "Primeira semana")];
+            for (tone, text) in [
+                (
+                    CalloutTone::Note,
+                    "O ambiente local sobe com um comando: make dev.",
+                ),
+                (
+                    CalloutTone::Tip,
+                    "Se algo aqui não funcionar, o erro é do guia. Corrija no mesmo dia.",
+                ),
+                (
+                    CalloutTone::Warning,
+                    "Nunca aponte o emissor local para a SEFAZ de produção.",
+                ),
+                (
+                    CalloutTone::Danger,
+                    "Apagar a fila de emissão perde notas já assinadas.",
+                ),
+            ] {
+                blocks.push(BlockKind::Callout {
+                    tone,
+                    text: RichText::new(text),
+                });
+            }
+            open_blocks(ws, window, cx, blocks, None);
         })],
         "doc-aesthetic" => vec![
             shot("doc-aesthetic", |ws, _, cx| {

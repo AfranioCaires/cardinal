@@ -17,6 +17,7 @@ version: 0.1
 
 Esta guía es para quien se suma al equipo de Plataforma. Al terminar la primera semana tendrás el sistema corriendo en tu máquina, sabrás dónde vive cada pieza y habrás publicado tu primer cambio en producción, acompañado.
 
+> [!TIP]
 > Si algo de aquí no funciona, el error es de la guía. Corrígelo el mismo día: es un estupendo primer cambio.
 
 # Contexto

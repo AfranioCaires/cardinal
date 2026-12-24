@@ -156,6 +156,7 @@ indent = "Cambia livello dell'elenco"
 row = "Aggiungi riga alla tabella"
 
 [insert]
+callout = "Riquadro"
 decisions = "Tabella delle decisioni"
 entities = "Elenco delle entità"
 check = "Verifica del modello"
@@ -213,6 +214,10 @@ source = "Origine"
 template = "Modello"
 
 [style]
+callout_note = "Riquadro: nota"
+callout_tip = "Riquadro: suggerimento"
+callout_warning = "Riquadro: attenzione"
+callout_danger = "Riquadro: pericolo"
 bullets = "Elenco puntato"
 code = "Blocco di codice"
 heading1 = "Titolo 1"
@@ -242,3 +247,9 @@ title = "Il diagramma «{name}» è stato eliminato"
 title_unnamed = "Il diagramma è stato eliminato"
 when = "Eliminato dal progetto oggi alle {at}"
 choose = "Scegli un altro diagramma"
+
+[callout]
+note = "Nota"
+tip = "Suggerimento"
+warning = "Attenzione"
+danger = "Pericolo"

@@ -1373,6 +1373,7 @@ pub(super) fn aesthetic_sample(paper: &cardinal_core::paper::Paper) -> cardinal_
                 | BlockKind::ListItem { .. }
                 | BlockKind::Table { .. }
                 | BlockKind::Quote { .. }
+                | BlockKind::Callout { .. }
         )
     });
     for block in text_blocks.take(SAMPLE_BLOCKS) {

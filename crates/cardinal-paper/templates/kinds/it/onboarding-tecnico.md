@@ -17,6 +17,7 @@ version: 0.1
 
 Questa guida è per chi entra nel team Piattaforma. Alla fine della prima settimana avrai il sistema in funzione sulla tua macchina, saprai dove si trova ogni pezzo e avrai pubblicato la tua prima modifica in produzione, con qualcuno accanto.
 
+> [!TIP]
 > Se qualcosa qui non funziona, l'errore è della guida. Correggila lo stesso giorno: è un'ottima prima modifica.
 
 # Contesto

@@ -149,7 +149,7 @@ pub fn mark(list: &mut impl BlockList, block: BlockId, range: Range<usize>, mark
 
 /// Splits a text block at byte `at`, the way Enter does, and returns the new block that holds the rest.
 ///
-/// The rest of a heading becomes a paragraph; list items and quotes continue as themselves. Code blocks do not
+/// The rest of a heading becomes a paragraph; list items, quotes and callouts continue as themselves. Code blocks do not
 /// split: Enter types a line break in them.
 pub fn split(list: &mut impl BlockList, block: BlockId, at: usize) -> Option<BlockId> {
     let index = list.index_of(block)?;

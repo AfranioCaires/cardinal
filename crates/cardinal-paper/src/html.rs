@@ -90,6 +90,18 @@ impl Writer<'_> {
             BlockKind::Quote { text } => {
                 format!("<blockquote><p>{}</p></blockquote>", self.inline(text))
             }
+            BlockKind::Callout { tone, text } => {
+                let hue = tone.hue();
+                format!(
+                    "<aside class=\"callout\" style=\"--tone: #{:02x}{:02x}{:02x}\">\
+                     <p class=\"callout-label\">{}</p><p>{}</p></aside>",
+                    hue.0,
+                    hue.1,
+                    hue.2,
+                    escape_html(self.labels.callout.of(*tone)),
+                    self.inline(text)
+                )
+            }
             BlockKind::Code { lang, text } => code(lang, text),
             BlockKind::Divider => "<hr>".to_string(),
             BlockKind::PageBreak => "<div class=\"pagebreak\"></div>".to_string(),
@@ -445,6 +457,9 @@ h1, h2, h3, h4, h5, h6, .cover .title { font-family: var(--heading-font); font-w
 .tags { font-family: var(--mono-font); color: var(--muted); display: flex; gap: 1rem; flex-wrap: wrap; margin: 0 0 1rem; }
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--faint); }
 blockquote { margin: 1rem 0; padding-left: 1rem; border-left: var(--hairline) solid var(--faint); color: var(--muted); }
+.callout { margin: 1rem 0; padding: 0.75rem 1rem; background: color-mix(in srgb, var(--tone) 10%, transparent); }
+.callout p { margin: 0; }
+.callout .callout-label { font-weight: 700; margin-bottom: 0.4rem; }
 pre { background: var(--fill); padding: 1rem; overflow-x: auto; font-family: var(--mono-font); }
 code { font-family: var(--mono-font); }
 hr { border: 0; border-top: var(--hairline) solid var(--rule); margin: 2rem 0; }

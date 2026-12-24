@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use cardinal_core::model::RichText;
-use cardinal_core::paper::{linked, Block, BlockId, BlockKind, Linked, Paper};
+use cardinal_core::paper::{linked, Block, BlockId, BlockKind, CalloutTone, Linked, Paper};
 use cardinal_core::project::Project;
 
 use crate::live;
@@ -76,6 +76,13 @@ fn lines(block: &Block, paper: &Paper, project: &Project, labels: &Labels) -> Ve
             )]
         }
         BlockKind::Quote { text } => text_lines("> ", text),
+        BlockKind::Callout { tone, text } => {
+            let mut out = vec![format!("> [!{}]", alert(*tone))];
+            if !text.text.is_empty() {
+                out.extend(text_lines("> ", text));
+            }
+            out
+        }
         BlockKind::Code { lang, text } => {
             let mut out = vec![format!("```{lang}")];
             out.extend(text.split('\n').map(str::to_string));
@@ -113,6 +120,16 @@ fn lines(block: &Block, paper: &Paper, project: &Project, labels: &Labels) -> Ve
         | BlockKind::Entities { .. }
         | BlockKind::Adr => live::markdown(&block.kind, paper, project, labels),
         BlockKind::Table { rows } => table(rows),
+    }
+}
+
+/// The name GitHub gives the alert of `tone`; its `CAUTION` is the red one.
+fn alert(tone: CalloutTone) -> &'static str {
+    match tone {
+        CalloutTone::Note => "NOTE",
+        CalloutTone::Tip => "TIP",
+        CalloutTone::Warning => "WARNING",
+        CalloutTone::Danger => "CAUTION",
     }
 }
 
@@ -231,6 +248,30 @@ mod tests {
         assert_eq!(text.lines_of(second), Some(5..6));
         assert_eq!(text.lines_of(diagram), Some(7..8));
         assert_eq!(text.lines_of(table), Some(9..12));
+    }
+
+    #[test]
+    fn callouts_of_every_tone_round_trip_as_github_alerts() {
+        let project = Project::new("p");
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        for tone in CalloutTone::ALL {
+            let mut text = RichText::new("first line\nsecond bold");
+            text.mark(18..22, Mark::Set(Flag::Bold, true));
+            paper.push(BlockKind::Callout { tone, text });
+        }
+        paper.push(BlockKind::Callout {
+            tone: CalloutTone::Tip,
+            text: RichText::new(""),
+        });
+        let lines = to_markdown(&paper, &project, &Labels::default()).lines;
+        assert_eq!(
+            &lines[..4],
+            ["> [!NOTE]", "> first line", "> second **bold**", ""]
+        );
+        let source = format!("---\ntitle: t\n---\n\n{}", lines.join("\n"));
+        let read = crate::template::Template::parse("t", &source).unwrap();
+        let written: Vec<_> = paper.blocks.iter().map(|b| b.kind.clone()).collect();
+        assert_eq!(read.blocks, written);
     }
 
     #[test]

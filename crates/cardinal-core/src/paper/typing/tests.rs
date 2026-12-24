@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::{Flag, Mark, RichText};
 use crate::paper::selection::{Position, Selection, Target, Unit};
-use crate::paper::{Block, BlockId, BlockKind, Paper};
+use crate::paper::{Block, BlockId, BlockKind, CalloutTone, Paper};
 use crate::project::ModelId;
 
 fn paper(kinds: Vec<BlockKind>) -> Paper {
@@ -678,4 +678,42 @@ fn tab_in_the_last_cell_adds_a_row_and_goes_to_its_first_cell() {
 fn tab_outside_a_table_moves_to_no_cell() {
     let mut paper = paper(vec![BlockKind::paragraph("text")]);
     assert_eq!(next_cell(&mut paper, &caret(at(1, 0)), false), None);
+}
+
+#[test]
+fn a_callout_keeps_its_text_between_tones_and_ends_like_a_quote() {
+    let callout = |tone, text: &str| BlockKind::Callout {
+        tone,
+        text: RichText::new(text),
+    };
+    let mut paper = paper(vec![
+        BlockKind::paragraph("aviso"),
+        callout(CalloutTone::Tip, ""),
+    ]);
+    set_kind_in(
+        &mut paper,
+        &caret(at(1, 0)),
+        &callout(CalloutTone::Danger, ""),
+    )
+    .unwrap();
+    assert_eq!(paper.blocks[0].kind, callout(CalloutTone::Danger, "aviso"));
+    delete_backward(&mut paper, &caret(at(1, 0)), Unit::Character).unwrap();
+    assert_eq!(paper.blocks[0].kind, BlockKind::paragraph("aviso"));
+    enter(&mut paper, &caret(at(2, 0))).unwrap();
+    assert_eq!(paper.blocks[1].kind, BlockKind::paragraph(""));
+}
+
+#[test]
+fn a_callout_is_written_as_snake_case_and_is_a_note_without_a_tone() {
+    let kind: BlockKind =
+        serde_json::from_str(r#"{"type":"callout","text":{"text":"a","spans":[]}}"#).unwrap();
+    assert_eq!(
+        kind,
+        BlockKind::Callout {
+            tone: CalloutTone::Note,
+            text: RichText::new("a"),
+        }
+    );
+    let written = serde_json::to_string(&kind).unwrap();
+    assert!(written.starts_with(r#"{"type":"callout","tone":"note""#));
 }

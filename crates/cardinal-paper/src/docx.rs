@@ -119,6 +119,15 @@ struct Writer<'a> {
     diagram_png: DiagramArt<'a>,
 }
 
+/// `hue` at a tenth over white paper, as a Word shading takes no transparency.
+fn tint(hue: Color) -> Color {
+    let mix = |channel: u8| {
+        let lost = (255 - u16::from(channel)) / 10;
+        255 - u8::try_from(lost).unwrap_or_default()
+    };
+    Color(mix(hue.0), mix(hue.1), mix(hue.2), 255)
+}
+
 impl Writer<'_> {
     fn block(&self, block: &Block) -> Vec<docx::Block> {
         let align = block.align;
@@ -145,6 +154,12 @@ impl Writer<'_> {
                 runs: self.runs(text),
             }],
             BlockKind::Quote { text } => vec![docx::Block::Quote {
+                runs: self.runs(text),
+                align,
+            }],
+            BlockKind::Callout { tone, text } => vec![docx::Block::Callout {
+                label: self.labels.callout.of(*tone).to_string(),
+                fill: tint(tone.hue()),
                 runs: self.runs(text),
                 align,
             }],

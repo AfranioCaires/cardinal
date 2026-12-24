@@ -156,6 +156,10 @@ fn copied_html_pastes_back_as_the_same_blocks() {
         BlockKind::Quote {
             text: RichText::new("said"),
         },
+        BlockKind::Callout {
+            tone: crate::paper::CalloutTone::Warning,
+            text: RichText::new("careful"),
+        },
     ];
     let source = paper(kinds.clone());
     assert_eq!(from_html(&to_html(&source, &all(&source))), kinds);

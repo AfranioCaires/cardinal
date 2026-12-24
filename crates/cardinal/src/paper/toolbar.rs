@@ -3,7 +3,7 @@
 
 use crate::theme::tokens::{inset, space};
 use cardinal_core::model::{Flag, Mark, RichText};
-use cardinal_core::paper::{edit, Align, BlockKind};
+use cardinal_core::paper::{edit, Align, BlockKind, CalloutTone};
 use cardinal_core::Color;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled, Window};
@@ -36,6 +36,10 @@ fn styles() -> Vec<(&'static str, BlockKind)> {
         level: 0,
         text: empty(),
     };
+    let callout = |tone| BlockKind::Callout {
+        tone,
+        text: empty(),
+    };
     vec![
         (
             tr!("paper.style.paragraph"),
@@ -47,6 +51,16 @@ fn styles() -> Vec<(&'static str, BlockKind)> {
         (tr!("paper.style.bullets"), item(false)),
         (tr!("paper.style.numbers"), item(true)),
         (tr!("paper.style.quote"), BlockKind::Quote { text: empty() }),
+        (tr!("paper.style.callout_note"), callout(CalloutTone::Note)),
+        (tr!("paper.style.callout_tip"), callout(CalloutTone::Tip)),
+        (
+            tr!("paper.style.callout_warning"),
+            callout(CalloutTone::Warning),
+        ),
+        (
+            tr!("paper.style.callout_danger"),
+            callout(CalloutTone::Danger),
+        ),
         (
             tr!("paper.style.code"),
             BlockKind::Code {
@@ -62,6 +76,7 @@ fn same_style(a: &BlockKind, b: &BlockKind) -> bool {
     match (a, b) {
         (BlockKind::Heading { level: x, .. }, BlockKind::Heading { level: y, .. }) => x == y,
         (BlockKind::ListItem { ordered: x, .. }, BlockKind::ListItem { ordered: y, .. }) => x == y,
+        (BlockKind::Callout { tone: x, .. }, BlockKind::Callout { tone: y, .. }) => x == y,
         _ => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }

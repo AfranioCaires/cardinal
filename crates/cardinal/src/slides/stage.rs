@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use cardinal_core::model::RichText;
-use cardinal_core::paper::{Block, BlockKind};
+use cardinal_core::paper::{Block, BlockKind, CalloutTone};
 use cardinal_core::presentation::edit::{self, SlideRegion};
 use cardinal_core::presentation::navigate::Hidden;
 use cardinal_core::presentation::place::{fit, place, title_region, DiagramSlot};
@@ -252,6 +252,28 @@ fn styled(text: &RichText) -> StyledText {
         runs.push((range, style));
     }
     StyledText::new(SharedString::from(text.text.clone())).with_highlights(runs)
+}
+
+/// `content` in the tint of `tone`, under its label.
+fn callout(tone: CalloutTone, content: AnyElement, scale: f32) -> AnyElement {
+    let labels = crate::paper::callout_labels();
+    let hue = scene::rgba(tone.hue());
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .gap(px(4.0 * scale))
+        .p(px(10.0 * scale))
+        .bg(Rgba { a: 0.1, ..hue })
+        .child(
+            div()
+                .text_size(type_px(SMALL, scale))
+                .font_weight(FontWeight::BOLD)
+                .child(SharedString::from(labels.of(tone).to_string())),
+        )
+        .child(div().flex().child(content))
+        .into_any_element()
 }
 
 /// Type size, family, weight and colour of a block.
@@ -555,6 +577,10 @@ impl Workspace {
                         ))
                         .into_any_element(),
                 }
+            };
+            let content = match &block.kind {
+                BlockKind::Callout { tone, .. } => callout(*tone, content, scale),
+                _ => content,
             };
             let mut row = div()
                 .id(SharedString::from(format!("slide-block-{}", block.id.0)))

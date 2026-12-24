@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::geom::Color;
 use crate::model::{Picture, RichText};
 use crate::presentation::DiagramCrop;
 use crate::project::ModelId;
@@ -25,6 +26,41 @@ pub enum Align {
 impl Align {
     fn is_start(&self) -> bool {
         *self == Align::Start
+    }
+}
+
+/// What a callout warns about, which picks its label and tint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CalloutTone {
+    #[default]
+    Note,
+    Tip,
+    Warning,
+    Danger,
+}
+
+impl CalloutTone {
+    pub const ALL: [CalloutTone; 4] = [Self::Note, Self::Tip, Self::Warning, Self::Danger];
+
+    /// The name the file format and the clipboard's HTML write.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Tip => "tip",
+            Self::Warning => "warning",
+            Self::Danger => "danger",
+        }
+    }
+
+    /// The hue every output mixes into the page for the tint behind the callout.
+    pub fn hue(self) -> Color {
+        match self {
+            Self::Note => Color(0x1D, 0x4E, 0xD8, 255),
+            Self::Tip => Color(0x15, 0x80, 0x3D, 255),
+            Self::Warning => Color(0xB4, 0x53, 0x09, 255),
+            Self::Danger => Color(0xC4, 0x1E, 0x3A, 255),
+        }
     }
 }
 
@@ -67,6 +103,12 @@ pub enum BlockKind {
         text: RichText,
     },
     Quote {
+        text: RichText,
+    },
+    /// A tinted box under a label that says its tone.
+    Callout {
+        #[serde(default)]
+        tone: CalloutTone,
         text: RichText,
     },
     /// Preformatted code in language `lang` (empty when unknown).
@@ -152,13 +194,14 @@ impl BlockKind {
         }
     }
 
-    /// The styled text of a heading, paragraph, list item or quote.
+    /// The styled text of a heading, paragraph, list item, quote or callout.
     pub fn rich(&self) -> Option<&RichText> {
         match self {
             BlockKind::Heading { text, .. }
             | BlockKind::Paragraph { text }
             | BlockKind::ListItem { text, .. }
-            | BlockKind::Quote { text } => Some(text),
+            | BlockKind::Quote { text }
+            | BlockKind::Callout { text, .. } => Some(text),
             _ => None,
         }
     }
@@ -168,7 +211,8 @@ impl BlockKind {
             BlockKind::Heading { text, .. }
             | BlockKind::Paragraph { text }
             | BlockKind::ListItem { text, .. }
-            | BlockKind::Quote { text } => Some(text),
+            | BlockKind::Quote { text }
+            | BlockKind::Callout { text, .. } => Some(text),
             _ => None,
         }
     }

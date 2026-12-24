@@ -109,6 +109,20 @@
 #show quote.where(block: true): it => block(inset: (x: 18pt, y: 4pt), text(size: h3-size, fill: muted, it.body))
 #show heading: set text(font: heading-font, weight: "semibold", fill: ink)
 
+// A callout: the page tinted with the tone's `hue` all round, under its label. A look changes `radius` or `stroke`
+// with `callout.with(..)`.
+#let callout(hue, label, body, radius: 0pt, stroke: none) = block(
+  width: 100%,
+  fill: color.mix((paper, 90%), (hue, 10%), space: rgb),
+  radius: radius,
+  stroke: stroke,
+  inset: 12pt,
+  {
+    block(below: 8pt, sticky: true, text(font: body-font, size: small-size, weight: "bold", style: "normal", fill: color.mix((ink, 40%), (hue, 60%), space: rgb), label))
+    body
+  },
+)
+
 #show heading.where(level: 1): it => {
   v(18pt, weak: true)
   block(width: 100%, stroke: (top: hairline + rule), inset: (top: 10pt), below: 16pt, {

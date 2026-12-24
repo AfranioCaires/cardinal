@@ -36,7 +36,9 @@ use cardinal_core::paper::{BlockId, BlockKind, Paper, Status};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
-use cardinal_paper::{builtin_templates, Aesthetic, Date, Labels, LiveLabels, LookLabels};
+use cardinal_paper::{
+    builtin_templates, Aesthetic, CalloutLabels, Date, Labels, LiveLabels, LookLabels,
+};
 use gpui::{
     canvas, div, img, prelude::*, px, AnyElement, Context, Entity, FocusHandle, MouseButton,
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
@@ -312,6 +314,16 @@ pub(crate) fn status_label(status: Status) -> &'static str {
     }
 }
 
+/// The word over a callout of each tone, in the content language.
+pub(crate) fn callout_labels() -> CalloutLabels {
+    CalloutLabels {
+        note: tr!("paper.callout.note").into(),
+        tip: tr!("paper.callout.tip").into(),
+        warning: tr!("paper.callout.warning").into(),
+        danger: tr!("paper.callout.danger").into(),
+    }
+}
+
 /// The words the layout prints that are not in the paper, in the content language.
 pub(crate) fn labels(paper: &Paper) -> Labels {
     labels_of_kind(template_kind(&paper.props.template), paper.props.status)
@@ -328,6 +340,7 @@ pub(crate) fn labels_of_kind(kind: String, status: Status) -> Labels {
         date_pattern: tr!("paper.date_pattern").into(),
         version: tr!("paper.version").into(),
         status: status_label(status).into(),
+        callout: callout_labels(),
         look: LookLabels {
             from: tr!("paper.look.from").into(),
             to: tr!("paper.look.to").into(),

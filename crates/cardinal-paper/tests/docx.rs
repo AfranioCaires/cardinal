@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use cardinal_core::model::{Diagram, DiagramKind, RichText, Span};
-use cardinal_core::paper::{BlockKind, Paper};
+use cardinal_core::paper::{BlockKind, CalloutTone, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_interop::dsl;
@@ -554,4 +554,19 @@ fn the_running_header_and_footer_name_the_paper_in_capitals() {
         vec!["ARQUITETURA", "DOCUMENTO DE ARQUITETURA"]
     );
     assert!(texts(&part(&package, "word/footer1.xml"), "w:t").contains(&"DOC-14".to_string()));
+}
+
+#[test]
+fn a_callout_is_a_shaded_paragraph_under_its_label() {
+    let (project, paper) = setup(vec![BlockKind::Callout {
+        tone: CalloutTone::Danger,
+        text: RichText::new("cuidado"),
+    }]);
+    let document = part(&docx(&project, &paper), "word/document.xml");
+    assert_eq!(
+        values(&document, "w:pStyle", "w:val").last().unwrap(),
+        "Callout"
+    );
+    assert_eq!(values(&document, "w:shd", "w:fill"), ["FAE9EC"]);
+    assert!(texts(&document, "w:t").contains(&"cuidado".to_string()));
 }

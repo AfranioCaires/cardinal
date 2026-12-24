@@ -7,7 +7,9 @@ use std::fmt::Write as _;
 
 use cardinal_core::model::{Picture, RichText, Span};
 use cardinal_core::paper::selection::Target;
-use cardinal_core::paper::{linked, Align, Block, BlockId, BlockKind, Cover, Linked, Paper};
+use cardinal_core::paper::{
+    linked, Align, Block, BlockId, BlockKind, CalloutTone, Cover, Linked, Paper,
+};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
@@ -116,10 +118,32 @@ pub struct Labels {
     pub version: String,
     /// The paper's status in words, such as "Em revisão".
     pub status: String,
+    /// The words over a callout, by its tone.
+    pub callout: CalloutLabels,
     /// The words of the look's own elements, by the Typst key they are bound to in `doc-labels`.
     pub look: LookLabels,
     /// The words of the blocks that read the project's models.
     pub live: live::LiveLabels,
+}
+
+/// The word over a callout of each tone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CalloutLabels {
+    pub note: String,
+    pub tip: String,
+    pub warning: String,
+    pub danger: String,
+}
+
+impl CalloutLabels {
+    pub fn of(&self, tone: CalloutTone) -> &str {
+        match tone {
+            CalloutTone::Note => &self.note,
+            CalloutTone::Tip => &self.tip,
+            CalloutTone::Warning => &self.warning,
+            CalloutTone::Danger => &self.danger,
+        }
+    }
 }
 
 /// Words the aesthetics print on covers and running elements.
@@ -412,6 +436,17 @@ impl<'a> Writer<'a> {
                 "#quote(block: true)[{}]",
                 self.text_of(text, Target::Block(block.id))
             ),
+            BlockKind::Callout { tone, text } => {
+                let hue = tone.hue();
+                format!(
+                    "#callout(rgb({}, {}, {}), {})[{}]",
+                    hue.0,
+                    hue.1,
+                    hue.2,
+                    string(self.labels.callout.of(*tone)),
+                    self.text_of(text, Target::Block(block.id))
+                )
+            }
             BlockKind::Code { lang, text } => self.code(block.id, lang, text),
             BlockKind::Divider => "#divider()".to_string(),
             BlockKind::PageBreak => "#pagebreak(weak: true)".to_string(),

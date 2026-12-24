@@ -17,6 +17,7 @@ version: 0.1
 
 This guide is for whoever joins the Platform team. By the end of the first week you will have the system running on your machine, know where each piece lives and have shipped your first change to production, with someone beside you.
 
+> [!TIP]
 > If something here does not work, the guide is wrong. Fix it the same day: it makes a great first change.
 
 # Background

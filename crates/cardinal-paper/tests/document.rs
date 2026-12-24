@@ -2,12 +2,13 @@
 
 use std::time::{Duration, Instant};
 
-use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark};
-use cardinal_core::paper::{edit, BlockKind, Paper};
+use cardinal_core::model::{Diagram, DiagramKind, Flag, Mark, RichText};
+use cardinal_core::paper::{edit, BlockKind, CalloutTone, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_paper::{
-    builtin_templates, compile, sections, to_typst, Aesthetic, Date, Labels, LiveLabels, Markup,
+    builtin_templates, compile, sections, to_typst, Aesthetic, CalloutLabels, Date, Labels,
+    LiveLabels, Markup,
 };
 
 const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
@@ -32,6 +33,7 @@ fn labels() -> Labels {
         date_pattern: "[day]/[month]/[year]".into(),
         version: "versão".into(),
         status: "Rascunho".into(),
+        callout: Default::default(),
         look: Default::default(),
         live: LiveLabels::default(),
     }
@@ -404,4 +406,31 @@ fn a_layout_no_longer_wanted_is_not_compiled() {
         .unwrap()
         .unwrap();
     assert!(!pages.is_empty());
+}
+
+#[test]
+fn a_callout_calls_the_look_with_its_tone_and_label_in_every_aesthetic() {
+    let project = Project::new("p");
+    let mut paper = Paper::new(ModelId("m1".into()), "doc");
+    for tone in CalloutTone::ALL {
+        paper.push(BlockKind::Callout {
+            tone,
+            text: RichText::new("texto"),
+        });
+    }
+    let labels = Labels {
+        callout: CalloutLabels {
+            note: "Nota".into(),
+            ..Default::default()
+        },
+        ..labels()
+    };
+    for slug in Aesthetic::builtin_slugs() {
+        let aesthetic = Aesthetic::builtin(slug).unwrap().unwrap();
+        let markup = to_typst(&paper, &project, &aesthetic, &labels, &svg_for);
+        assert!(markup
+            .source
+            .contains("#callout(rgb(29, 78, 216), \"Nota\")["));
+        compile(&markup, TODAY).unwrap_or_else(|e| panic!("{slug}: {e}"));
+    }
 }

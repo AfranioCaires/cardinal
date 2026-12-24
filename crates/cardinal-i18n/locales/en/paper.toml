@@ -156,6 +156,7 @@ indent = "Change list level"
 row = "Add table row"
 
 [insert]
+callout = "Callout"
 decisions = "Decision table"
 entities = "Entity list"
 check = "Model check"
@@ -213,6 +214,10 @@ source = "Source"
 template = "Template"
 
 [style]
+callout_note = "Callout: note"
+callout_tip = "Callout: tip"
+callout_warning = "Callout: warning"
+callout_danger = "Callout: danger"
 bullets = "Bulleted list"
 code = "Code block"
 heading1 = "Heading 1"
@@ -242,3 +247,9 @@ title = "The diagram “{name}” was removed"
 title_unnamed = "The diagram was removed"
 when = "Removed from the project today at {at}"
 choose = "Choose another diagram"
+
+[callout]
+note = "Note"
+tip = "Tip"
+warning = "Warning"
+danger = "Danger"

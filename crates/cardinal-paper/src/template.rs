@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use cardinal_core::model::{Flag, Mark, RichText};
-use cardinal_core::paper::{BlockKind, Paper};
+use cardinal_core::model::{Flag, Mark, RichText, Span};
+use cardinal_core::paper::{BlockKind, CalloutTone, Paper};
 use cardinal_core::project::ModelId;
 use markdown::mdast::Node;
 use markdown::ParseOptions;
@@ -240,15 +240,7 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
             });
         }
         Node::List(list) => items(&list.children, list.ordered, 0, blocks),
-        Node::Blockquote(quote) => {
-            for child in &quote.children {
-                if let Node::Paragraph(paragraph) = child {
-                    blocks.push(BlockKind::Quote {
-                        text: inline(&paragraph.children),
-                    });
-                }
-            }
-        }
+        Node::Blockquote(quote) => blockquote(&quote.children, blocks),
         Node::Code(code) => blocks.push(BlockKind::Code {
             lang: code.lang.clone().unwrap_or_default(),
             text: code.value.clone(),
@@ -271,6 +263,73 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
         }
         _ => {}
     }
+}
+
+/// A quote block per paragraph, or, under a GitHub alert marker such as `[!NOTE]`, one callout holding them all.
+fn blockquote(children: &[Node], blocks: &mut Vec<BlockKind>) {
+    let mut paragraphs = children.iter().filter_map(|child| match child {
+        Node::Paragraph(paragraph) => Some(inline(&paragraph.children)),
+        _ => None,
+    });
+    let Some(first) = paragraphs.next() else {
+        return;
+    };
+    let Some((tone, start)) = alert(&first.text) else {
+        blocks.extend(
+            std::iter::once(first)
+                .chain(paragraphs)
+                .map(|text| BlockKind::Quote { text }),
+        );
+        return;
+    };
+    let mut text = suffix(&first, start);
+    for part in paragraphs {
+        if text.text.is_empty() {
+            text = part;
+            continue;
+        }
+        let at = text.text.len() + 2;
+        text.text.push_str("\n\n");
+        text.text.push_str(&part.text);
+        text.spans.extend(part.spans.into_iter().map(|mut span| {
+            span.start += at;
+            span.end += at;
+            span
+        }));
+    }
+    blocks.push(BlockKind::Callout { tone, text });
+}
+
+/// The tone of an alert marker alone on the first line of `text`, and where the text after that line starts.
+fn alert(text: &str) -> Option<(CalloutTone, usize)> {
+    let (marker, start) = text
+        .split_once('\n')
+        .map_or((text, text.len()), |(marker, _)| (marker, marker.len() + 1));
+    let name = marker.trim().strip_prefix("[!")?.strip_suffix(']')?;
+    let tone = match name.to_ascii_uppercase().as_str() {
+        "NOTE" => CalloutTone::Note,
+        "TIP" => CalloutTone::Tip,
+        "WARNING" | "IMPORTANT" => CalloutTone::Warning,
+        "CAUTION" => CalloutTone::Danger,
+        _ => return None,
+    };
+    Some((tone, start))
+}
+
+/// `text` from byte `start` on, with its styled stretches.
+fn suffix(text: &RichText, start: usize) -> RichText {
+    let mut rest = RichText::new(text.text.get(start..).unwrap_or_default());
+    rest.spans = text
+        .spans
+        .iter()
+        .filter(|span| span.end > start)
+        .map(|span| Span {
+            start: span.start.saturating_sub(start),
+            end: span.end - start,
+            ..span.clone()
+        })
+        .collect();
+    rest
 }
 
 fn items(nodes: &[Node], ordered: bool, level: u8, blocks: &mut Vec<BlockKind>) {
@@ -462,6 +521,24 @@ title: Teste
         assert!(matches!(&template.blocks[7], BlockKind::Quote { .. }));
         assert_eq!(template.blocks[8], BlockKind::Divider);
         assert!(matches!(&template.blocks[9], BlockKind::Table { rows } if rows.len() == 2));
+    }
+
+    #[test]
+    fn an_important_alert_reads_as_a_warning_and_an_unknown_one_stays_a_quote() {
+        let source = "---\ntitle: t\n---\n\n> [!important]\n> a\n>\n> b\n\n> [!FOO]\n> c\n";
+        let template = Template::parse("t", source).unwrap();
+        assert_eq!(
+            template.blocks,
+            vec![
+                BlockKind::Callout {
+                    tone: CalloutTone::Warning,
+                    text: RichText::new("a\n\nb"),
+                },
+                BlockKind::Quote {
+                    text: RichText::new("[!FOO]\nc"),
+                },
+            ]
+        );
     }
 
     #[test]

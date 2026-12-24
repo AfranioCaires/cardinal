@@ -195,6 +195,13 @@ pub enum Block {
         runs: Vec<Run>,
         align: Align,
     },
+    /// A shaded paragraph: a bold label over its text.
+    Callout {
+        label: String,
+        fill: Color,
+        runs: Vec<Run>,
+        align: Align,
+    },
     Code(String),
     /// A small bold title above a table or code of generated content.
     PartTitle(String),

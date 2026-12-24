@@ -12,7 +12,7 @@ use crate::geom::Color;
 use crate::model::{RichText, Span};
 
 use super::selection::{pieces, Selection, Target};
-use super::{BlockKind, BlockList};
+use super::{BlockKind, BlockList, CalloutTone};
 
 /// How deep a pasted list item can be nested.
 const MAX_LEVEL: u8 = super::typing::MAX_LIST_LEVEL;
@@ -105,6 +105,11 @@ pub fn to_html(list: &impl BlockList, selection: &Selection) -> String {
             }
             BlockKind::Quote { text } => {
                 out.push_str("<blockquote>");
+                inline(&mut out, text, range);
+                out.push_str("</blockquote>");
+            }
+            BlockKind::Callout { tone, text } => {
+                let _ = write!(out, "<blockquote data-callout=\"{}\">", tone.name());
                 inline(&mut out, text, range);
                 out.push_str("</blockquote>");
             }
@@ -577,9 +582,18 @@ impl Builder {
                     text: RichText::new(""),
                 })
             }
-            "blockquote" => Some(BlockKind::Quote {
-                text: RichText::new(""),
-            }),
+            "blockquote" => {
+                let text = RichText::new("");
+                let tone = attr("data-callout").and_then(|name| {
+                    CalloutTone::ALL
+                        .into_iter()
+                        .find(|tone| tone.name() == name)
+                });
+                Some(match tone {
+                    Some(tone) => BlockKind::Callout { tone, text },
+                    None => BlockKind::Quote { text },
+                })
+            }
             "pre" => Some(BlockKind::Code {
                 lang: String::new(),
                 text: String::new(),

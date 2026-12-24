@@ -669,6 +669,13 @@ impl Builder<'_> {
                 paragraph.italic = true;
                 vec![paragraph]
             }
+            BlockKind::Callout { tone, text: rich } => {
+                let mut label = self.paragraph(&look.body, SMALL, tone.hue());
+                label.bold = true;
+                label.space_after = SMALL * 0.2;
+                label.runs = vec![Run::plain(self.labels.callout.of(*tone).to_string())];
+                vec![label, text(&look.body, BODY, look.ink, rich)]
+            }
             BlockKind::Code { text: code, .. } => {
                 let mut paragraph = self.paragraph(&look.mono, SMALL + 2.0, look.ink);
                 paragraph.runs = vec![Run::plain(code.clone())];

@@ -35,6 +35,7 @@
   inset: 10pt,
   text(size: body-size, fill: ink, it.body),
 )
+#let callout = callout.with(stroke: hairline + rule)
 #show raw.where(block: true): it => block(width: 100%, fill: paper, stroke: hairline + rule, inset: 10pt, it)
 
 #let cover(dark) = page(fill: paper, header: none, footer: none, {

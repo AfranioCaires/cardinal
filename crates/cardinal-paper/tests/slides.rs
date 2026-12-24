@@ -107,6 +107,7 @@ ERP legado",
 
 fn labels() -> Labels {
     Labels {
+        callout: Default::default(),
         diagram: "Diagrama".into(),
         missing_diagram: "Diagrama removido".into(),
         empty_diagram: "Diagrama".into(),
