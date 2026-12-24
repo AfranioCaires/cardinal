@@ -44,6 +44,7 @@ pub fn code_dialect(settings: &std::collections::BTreeMap<String, serde_json::Va
             Some("sqlite") => Dialect::Sqlite,
             _ => Dialect::PostgreSql,
         },
+        Some(Target::Prisma8) => Dialect::PostgreSql,
         None => Dialect::default(),
     }
 }

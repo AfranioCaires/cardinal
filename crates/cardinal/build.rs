@@ -77,13 +77,11 @@ fn services() {
         let color = v["color"]
             .as_str()
             .map_or_else(|| "None".to_string(), |c| format!("Some({c:?})"));
-        let file = root
-            .join(field("file"))
-            .display()
-            .to_string()
-            .replace('\\', "/");
+        // Relative to the manifest at compile time, so a target dir shared by several checkouts never points into
+        // one that was removed.
+        let file = format!("/assets/icons/{}", field("file").replace('\\', "/"));
         out.push_str(&format!(
-            "    ServiceIcon {{ id: {:?}, set: {:?}, label: {:?}, category: {:?}, color: {color}, svg: include_bytes!({file:?}) }},\n",
+            "    ServiceIcon {{ id: {:?}, set: {:?}, label: {:?}, category: {:?}, color: {color}, svg: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {file:?})) }},\n",
             field("id"),
             field("set"),
             field("label"),
