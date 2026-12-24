@@ -89,7 +89,7 @@ pub fn tidy(diagram: &mut Diagram, selection: &[ElementId]) {
 }
 
 /// For each of `nodes`, the smallest other node whose bounds hold it entirely, if any.
-fn hosts(nodes: &[(ElementId, Rect)]) -> Vec<Option<ElementId>> {
+pub(crate) fn hosts(nodes: &[(ElementId, Rect)]) -> Vec<Option<ElementId>> {
     let holds = |outer: &Rect, inner: &Rect| {
         outer.w * outer.h > inner.w * inner.h
             && inner.x >= outer.x - 0.5

@@ -32,6 +32,16 @@ pub struct Params {
     pub reversed: bool,
 }
 
+/// The layer of each of `count` nodes joined by `edges`, the first being `0`. Out-of-range indexes are ignored.
+pub(crate) fn ranks(count: usize, edges: &[(usize, usize)]) -> Vec<usize> {
+    let edges: Vec<(usize, usize)> = edges
+        .iter()
+        .copied()
+        .filter(|(a, b)| *a < count && *b < count)
+        .collect();
+    layering(count, &acyclic(count, &edges))
+}
+
 /// Lays out nodes whose edges attach at their horizontal center. See [`layout_anchored`].
 pub fn layout(sizes: &[(f32, f32)], edges: &[(usize, usize)], params: &Params) -> Vec<Point> {
     let anchors: Vec<f32> = sizes.iter().map(|s| s.0 / 2.0).collect();

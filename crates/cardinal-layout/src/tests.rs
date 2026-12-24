@@ -35,6 +35,7 @@ fn screen_shaped_layouts_are_kept() {
 }
 
 use cardinal_core::edit;
+use cardinal_core::uml::{set_message_height, Relation};
 
 fn overlaps(diagram: &Diagram) -> Vec<(String, String)> {
     let rects: Vec<(&Element, Rect)> = diagram
@@ -296,12 +297,9 @@ fn nodes_placed_by_hand_stay_where_they_were_dropped() {
 fn every_kind_that_is_laid_out_has_an_engine() {
     use cardinal_core::kinds::Layout;
     for kind in DiagramKind::ALL {
-        let laid_out = kind.spec().layout != Layout::ByHand;
-        assert_eq!(
-            laid_out,
-            crate::engine(kind) != crate::Engine::Tidy,
-            "{kind:?}"
-        );
+        if kind.spec().layout != Layout::ByHand {
+            assert_ne!(crate::engine(kind), crate::Engine::Tidy, "{kind:?}");
+        }
     }
 }
 
@@ -510,4 +508,154 @@ fn a_bpmn_record_sits_under_its_step_and_a_dead_end_under_its_gateway() {
     assert!(under(check, record));
     assert!(under(gate, stop));
     assert!(at(gate).right() < at(pay).x && at(pay).right() < at(ship).x);
+}
+
+fn shape(diagram: &mut Diagram, id: &str, x: f32, y: f32, text: &str) -> ElementId {
+    let def = cardinal_core::shapes::def(id).unwrap();
+    let element = edit::create_shape(diagram, def, Point::new(x, y));
+    diagram.get_mut(element).unwrap().text = text.into();
+    element
+}
+
+fn relate(diagram: &mut Diagram, from: ElementId, to: ElementId, relation: Relation) {
+    let line = edit::add_line(diagram, from, to, true);
+    relation.apply(diagram.get_mut(line).unwrap());
+}
+
+/// Arranges a copy twice and checks that the result is the same and stable.
+fn arranged_stably(diagram: &Diagram) -> Diagram {
+    let mut first = diagram.clone();
+    arrange(&mut first, &LayoutOptions::default());
+    let mut again = diagram.clone();
+    arrange(&mut again, &LayoutOptions::default());
+    assert_eq!(first, again, "deterministic");
+    let mut twice = first.clone();
+    arrange(&mut twice, &LayoutOptions::default());
+    assert_eq!(first, twice, "idempotent");
+    first
+}
+
+#[test]
+fn class_parents_and_wholes_go_above_without_overlaps() {
+    let mut diagram = Diagram::new(DiagramKind::Class, "c");
+    let checking = shape(&mut diagram, "uml_class", 0.0, 0.0, "Checking");
+    let savings = shape(&mut diagram, "uml_class", 10.0, 0.0, "Savings");
+    let account = shape(&mut diagram, "uml_class", 0.0, 500.0, "Account");
+    let entry = shape(&mut diagram, "uml_class", 5.0, 5.0, "Entry");
+    let auditable = shape(&mut diagram, "uml_interface", 0.0, 900.0, "Auditable");
+    relate(&mut diagram, checking, account, Relation::Generalization);
+    relate(&mut diagram, savings, account, Relation::Generalization);
+    relate(&mut diagram, account, auditable, Relation::Realization);
+    relate(&mut diagram, entry, account, Relation::Composition);
+    // Against the hierarchy, which must win.
+    relate(
+        &mut diagram,
+        checking,
+        auditable,
+        Relation::DirectedAssociation,
+    );
+    let diagram = arranged_stably(&diagram);
+    let at = |id| diagram.get(id).unwrap().bounds;
+    assert!(at(auditable).bottom() < at(account).y);
+    for child in [checking, savings, entry] {
+        assert!(at(account).bottom() < at(child).y);
+    }
+    assert!(overlaps(&diagram).is_empty());
+}
+
+#[test]
+fn use_cases_stay_in_their_boundary() {
+    let mut diagram = Diagram::new(DiagramKind::UseCase, "u");
+    let system = shape(&mut diagram, "uml_system", 300.0, 200.0, "Shop");
+    let order = shape(&mut diagram, "uml_use_case", 300.0, 150.0, "Order");
+    let pay = shape(&mut diagram, "uml_use_case", 300.0, 180.0, "Pay");
+    let actor = shape(&mut diagram, "uml_actor", 20.0, 200.0, "Customer");
+    edit::add_line(&mut diagram, actor, order, true);
+    relate(&mut diagram, order, pay, Relation::Include);
+    let diagram = arranged_stably(&diagram);
+    let at = |id| diagram.get(id).unwrap().bounds;
+    for id in [order, pay] {
+        assert_eq!(at(system).union(&at(id)), at(system));
+        assert_eq!(diagram.get(id).unwrap().owner, None);
+    }
+    assert!(!at(system).intersects(&at(actor)));
+    assert!(at(actor).right() < at(order).x && at(order).right() < at(pay).x);
+}
+
+#[test]
+fn composite_states_hold_their_states() {
+    let mut diagram = Diagram::new(DiagramKind::State, "s");
+    let idle = shape(&mut diagram, "uml_state", 0.0, 0.0, "Idle");
+    let busy = shape(&mut diagram, "uml_state", 500.0, 0.0, "Busy");
+    diagram.get_mut(busy).unwrap().bounds = Rect::new(400.0, 0.0, 400.0, 300.0);
+    let load = shape(&mut diagram, "uml_state", 500.0, 80.0, "Load");
+    let save = shape(&mut diagram, "uml_state", 520.0, 100.0, "Save");
+    relate(&mut diagram, idle, busy, Relation::Transition);
+    relate(&mut diagram, load, save, Relation::Transition);
+    let diagram = arranged_stably(&diagram);
+    let at = |id| diagram.get(id).unwrap().bounds;
+    assert_eq!(at(busy).union(&at(load)).union(&at(save)), at(busy));
+    assert!(!at(load).intersects(&at(save)));
+    assert!(!at(busy).intersects(&at(idle)));
+}
+
+#[test]
+fn swimlanes_stay_side_by_side_with_the_flow_going_down_across_them() {
+    let mut diagram = Diagram::new(DiagramKind::Activity, "a");
+    let sales = shape(&mut diagram, "activity_lane", 300.0, 290.0, "Sales");
+    let stock = shape(&mut diagram, "activity_lane", 900.0, 290.0, "Stock");
+    let order = shape(&mut diagram, "activity_action", 300.0, 400.0, "Order");
+    let pick = shape(&mut diagram, "activity_action", 900.0, 100.0, "Pick");
+    let bill = shape(&mut diagram, "activity_action", 310.0, 110.0, "Bill");
+    for (id, lane) in [(order, sales), (pick, stock), (bill, sales)] {
+        diagram.get_mut(id).unwrap().owner = Some(lane);
+    }
+    edit::add_line(&mut diagram, order, pick, true);
+    edit::add_line(&mut diagram, pick, bill, true);
+    let diagram = arranged_stably(&diagram);
+    let at = |id| diagram.get(id).unwrap().bounds;
+    assert_eq!(at(sales).right(), at(stock).x);
+    assert_eq!(
+        (at(sales).y, at(sales).h),
+        (at(stock).y, at(stock).h),
+        "lanes line up"
+    );
+    for (id, lane) in [(order, sales), (pick, stock), (bill, sales)] {
+        assert_eq!(at(lane).union(&at(id)), at(lane));
+    }
+    assert!(at(order).bottom() < at(pick).y && at(pick).bottom() < at(bill).y);
+}
+
+#[test]
+fn sequence_lifelines_are_evenly_spaced_and_messages_keep_their_order() {
+    let mut diagram = Diagram::new(DiagramKind::Sequence, "q");
+    let user = shape(&mut diagram, "uml_lifeline", 100.0, 200.0, "User");
+    let app = shape(&mut diagram, "uml_lifeline", 130.0, 230.0, "App");
+    let database = shape(&mut diagram, "uml_lifeline", 900.0, 180.0, "Database");
+    let message = |diagram: &mut Diagram, from, to, y| {
+        let line = edit::add_line(diagram, from, to, true);
+        set_message_height(diagram.get_mut(line).unwrap(), y);
+        line
+    };
+    let second = message(&mut diagram, app, database, 205.0);
+    let first = message(&mut diagram, user, app, 200.0);
+    let third = message(&mut diagram, database, app, 300.0);
+    let diagram = arranged_stably(&diagram);
+    let at = |id| diagram.get(id).unwrap().bounds;
+    assert_eq!(at(user).y, at(app).y);
+    assert_eq!(at(app).y, at(database).y);
+    assert_eq!(
+        at(app).center().x - at(user).center().x,
+        at(database).center().x - at(app).center().x
+    );
+    assert!(overlaps(&diagram).is_empty());
+    let heights: Vec<f32> = [first, second, third]
+        .iter()
+        .map(|id| layout::route(&diagram, diagram.get(*id).unwrap())[0].y)
+        .collect();
+    assert!(
+        heights[1] - heights[0] >= 40.0 && heights[2] - heights[1] >= 40.0,
+        "{heights:?}"
+    );
+    assert!(heights[2] < at(database).bottom());
 }

@@ -1,4 +1,4 @@
-//! Automatic layout for conceptual and logical diagrams.
+//! Automatic layout for diagrams.
 //!
 //! The crate rearranges element positions in a [`cardinal_core::Diagram`] and leaves
 //! everything else untouched. It sits above `cardinal-core` and below the editor, which
@@ -10,12 +10,17 @@
 //!   the blocks are arranged with [`sugiyama`];
 //! * logical models: the same for tables, using foreign keys as edges;
 //! * org charts and trees: tidy trees; mind maps: branches grown sideways from their central topics;
-//! * flowcharts, data flow, C4 and network diagrams: [`layered`] layers along the diagram's flow direction, with
-//!   containers sized around their members;
+//! * flowcharts, data flow, C4, network, system design and state machine diagrams: [`layered`] layers along the
+//!   diagram's flow direction, with containers (composite states, boundaries, zones) sized around their members;
+//! * UML class diagrams: the same, top to bottom, with parents above children and wholes above parts;
+//! * use case diagrams: the same, left to right, with use cases kept inside their system boundary;
+//! * activity diagrams: the same, and swimlanes stay side by side with the flow running down across them;
+//! * work breakdown structures: the same, top to bottom;
+//! * sequence diagrams: lifelines evenly spaced in a row, messages in order from top to bottom;
 //! * BPMN: [`bpmn`] pools with their lanes stacked across, flow objects in columns along the flow;
 //! * every other kind: only overlap removal ([`tidy`]), which also serves to tidy a selection.
 //!
-//! [`sugiyama`] is the layered graph drawing engine shared by the first two. It works on plain sizes and edge
+//! [`sugiyama`] is the layered graph drawing engine these share. It works on plain sizes and edge
 //! index pairs and knows nothing about diagrams. After placing nodes, the layouts reset every line to a straight
 //! center-to-center segment so routing is recomputed when drawing. Results are deterministic: ties are broken by
 //! element id.
@@ -26,6 +31,7 @@ mod conceptual;
 pub mod layered;
 mod logical;
 mod mind;
+mod sequence;
 pub mod sugiyama;
 mod tidy;
 mod tree;
@@ -38,12 +44,11 @@ use conceptual::layout_conceptual;
 use layered::layout_layered;
 use logical::layout_logical;
 use mind::layout_mind;
+use sequence::layout_sequence;
 use tree::layout_tree;
 
-/// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models and for flowcharts,
-/// data flow, C4 and network diagrams, tidy trees and mind maps for theirs, and only overlap removal ([`tidy`]) for
-/// every other kind, whose drawings are left in
-/// the shape they were made.
+/// Organizes `d` with the engine for its kind, as listed in the crate documentation. Kinds drawn freely (whiteboards,
+/// wireframes, free form and Event Storming) only have overlaps removed ([`tidy`]), so their shape is kept.
 pub fn arrange(diagram: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
     match engine(diagram.kind) {
         Engine::Logical => layout_logical(diagram, opts),
@@ -52,6 +57,7 @@ pub fn arrange(diagram: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
         Engine::Mind => layout_mind(diagram),
         Engine::Layered => layout_layered(diagram),
         Engine::Bpmn => layout_bpmn(diagram),
+        Engine::Sequence => layout_sequence(diagram),
         Engine::Tidy => tidy(diagram, &[]),
     }
 }
@@ -67,12 +73,15 @@ enum Engine {
     Layered,
     /// Pools with their lanes stacked, flow objects in columns along the flow.
     Bpmn,
+    /// Lifelines in a row, messages going down.
+    Sequence,
     /// Only overlap removal, for kinds laid out by hand.
     Tidy,
 }
 
 /// The engine for diagrams of `kind`. Every kind whose [`cardinal_core::kinds::KindSpec::layout`] is not
-/// [`ByHand`](cardinal_core::kinds::Layout::ByHand) needs one other than [`Engine::Tidy`]; a test checks it.
+/// [`ByHand`](cardinal_core::kinds::Layout::ByHand) needs one other than [`Engine::Tidy`]; a test checks it. Kinds
+/// placed by hand may have one too, for when arranging is asked for.
 fn engine(kind: cardinal_core::DiagramKind) -> Engine {
     use cardinal_core::DiagramKind as K;
     match kind {
@@ -80,9 +89,19 @@ fn engine(kind: cardinal_core::DiagramKind) -> Engine {
         K::Conceptual => Engine::Conceptual,
         K::OrgChart | K::Tree => Engine::Tree,
         K::MindMap => Engine::Mind,
-        K::Flowchart | K::Dfd | K::C4 | K::Network => Engine::Layered,
+        K::Flowchart
+        | K::Dfd
+        | K::C4
+        | K::Network
+        | K::Activity
+        | K::State
+        | K::Class
+        | K::UseCase
+        | K::SystemDesign
+        | K::Wbs => Engine::Layered,
         K::Bpmn => Engine::Bpmn,
-        _ => Engine::Tidy,
+        K::Sequence => Engine::Sequence,
+        K::Free | K::Excalidraw | K::Wireframe | K::EventStorming => Engine::Tidy,
     }
 }
 

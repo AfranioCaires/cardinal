@@ -439,7 +439,12 @@ mod tests {
 
     #[test]
     fn templates_come_organized_so_organizing_moves_nothing() {
-        for template in Template::ALL {
+        use cardinal_core::kinds::Layout;
+        // Kinds placed by hand keep the template's own drawing, which arranging is free to change.
+        for template in Template::ALL
+            .into_iter()
+            .filter(|t| t.kind.spec().layout != Layout::ByHand)
+        {
             let before = template.build();
             let mut after = before.clone();
             cardinal_layout::arrange(&mut after, &cardinal_layout::LayoutOptions::default());

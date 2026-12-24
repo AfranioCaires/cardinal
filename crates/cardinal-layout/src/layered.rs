@@ -1,10 +1,12 @@
 //! The layered layout of nodes nested in containers, along a flow in any of four directions: what text imports
-//! place new elements with, and what [`crate::arrange`] runs on flowcharts, data flow, C4 and network diagrams.
+//! place new elements with, and what [`crate::arrange`] runs on graph-like kinds such as flowcharts, state machines
+//! and class diagrams. Activity diagrams with swimlanes keep their lanes side by side.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use cardinal_core::extra::{flow_direction, FlowDirection};
-use cardinal_core::{layout, Diagram, ElementId, ElementKind, Point, Rect};
+use cardinal_core::shapes::Glyph;
+use cardinal_core::{layout, Diagram, DiagramKind, ElementId, ElementKind, Marker, Point, Rect};
 
 use crate::sugiyama::{self, Params};
 
@@ -18,6 +20,10 @@ const LAYER_GAP: f32 = 60.0;
 const LABEL_SIZE: f32 = 12.0;
 /// Room kept between a connection's labels, and between them and the shapes.
 const LABEL_MARGIN: f32 = 12.0;
+/// Narrowest a swimlane is made.
+const MIN_LANE: f32 = 200.0;
+/// Height of a swimlane's header strip, as the editor draws it.
+const LANE_STRIP: f32 = 26.0;
 
 /// The layered layout's parameters for a flow running in `direction`, with `layer_gap` between layers. The layout
 /// runs top to bottom and `Placer::block` turns it sideways itself, so only the reversal is passed on.
@@ -219,8 +225,9 @@ fn rep(diagram: &Diagram, id: ElementId, set: &HashSet<ElementId>) -> Option<Ele
     diagram.owner_path(id).into_iter().find(|p| set.contains(p))
 }
 
-/// Lays every node of `diagram` out along its flow direction (the way its connections mostly run when it has none), from the top-left corner its
-/// drawing had, nesting each container's members inside it. Anchored legends go back beside the result.
+/// Lays every node of `diagram` out along its flow direction, from the top-left corner its drawing had, nesting each
+/// container's members inside it. A node drawn wholly inside another is its member even when it has no owner.
+/// Anchored legends go back beside the result.
 pub(crate) fn layout_layered(diagram: &mut Diagram) {
     let nodes: HashSet<ElementId> = diagram
         .elements
@@ -237,23 +244,26 @@ pub(crate) fn layout_layered(diagram: &mut Diagram) {
     else {
         return;
     };
-    let pairs: Vec<(ElementId, ElementId)> = diagram
-        .elements
-        .iter()
-        .filter_map(|e| {
-            let line = e.line()?;
-            Some((line.a.element?, line.line_end.element?))
-        })
-        .collect();
-    let direction =
-        flow_direction(&diagram.extra).unwrap_or_else(|| drawn_direction(diagram, &pairs));
-    place(
-        diagram,
-        &nodes,
-        &pairs,
-        direction,
-        Point::new(start.x, start.y),
-    );
+    let origin = Point::new(start.x, start.y);
+    let held = hold_by_geometry(diagram, &nodes);
+    let pairs = pairs(diagram);
+    // A drawing's own run says nothing about hierarchies and use cases, which have a conventional way to go.
+    let direction = flow_direction(&diagram.extra).unwrap_or_else(|| match diagram.kind {
+        DiagramKind::Class | DiagramKind::Wbs => FlowDirection::Down,
+        DiagramKind::UseCase => FlowDirection::Right,
+        _ => drawn_direction(diagram, &pairs),
+    });
+    let lanes = lanes(diagram, &nodes);
+    if lanes.is_empty() {
+        place(diagram, &nodes, &pairs, direction, origin);
+    } else {
+        place_in_lanes(diagram, &nodes, &lanes, &pairs, origin);
+    }
+    for id in held {
+        if let Some(element) = diagram.get_mut(id) {
+            element.owner = None;
+        }
+    }
     let legends: Vec<ElementId> = diagram
         .elements
         .iter()
@@ -263,6 +273,191 @@ pub(crate) fn layout_layered(diagram: &mut Diagram) {
     for legend in legends {
         cardinal_core::edit::arrange_legend(diagram, legend);
     }
+}
+
+/// Gives each ownerless node drawn wholly inside another that node as owner, and returns the nodes it did that to.
+fn hold_by_geometry(diagram: &mut Diagram, nodes: &HashSet<ElementId>) -> Vec<ElementId> {
+    let boxes: Vec<(ElementId, Rect)> = diagram
+        .elements
+        .iter()
+        .filter(|e| nodes.contains(&e.id))
+        .map(|e| (e.id, e.bounds))
+        .collect();
+    let mut held = Vec::new();
+    for (&(id, _), host) in boxes.iter().zip(crate::tidy::hosts(&boxes)) {
+        let Some(host) = host.filter(|h| !diagram.owner_path(*h).contains(&id)) else {
+            continue;
+        };
+        if let Some(element) = diagram.get_mut(id).filter(|e| e.owner.is_none()) {
+            element.owner = Some(host);
+            held.push(id);
+        }
+    }
+    held
+}
+
+/// The connections of `diagram` as `(above, below)` pairs: from source to target, except that in class diagrams the
+/// general and the whole go above the specific and the part.
+fn pairs(diagram: &Diagram) -> Vec<(ElementId, ElementId)> {
+    let mut hierarchy = Vec::new();
+    let mut others = Vec::new();
+    for line in diagram.elements.iter().filter_map(|e| e.line()) {
+        let (Some(from), Some(to)) = (line.a.element, line.line_end.element) else {
+            continue;
+        };
+        if diagram.kind != DiagramKind::Class {
+            others.push((from, to));
+        } else if line.line_end.marker != Marker::None {
+            hierarchy.push((to, from));
+        } else if line.a.marker != Marker::None {
+            hierarchy.push((from, to));
+        } else {
+            others.push((from, to));
+        }
+    }
+    // An association against the hierarchy would close a cycle that the layering might break at an inheritance.
+    let mut below: HashMap<ElementId, Vec<ElementId>> = HashMap::new();
+    for &(above, under) in &hierarchy {
+        below.entry(above).or_default().push(under);
+    }
+    let reaches = |from: ElementId, to: ElementId| {
+        let mut seen = HashSet::new();
+        let mut next = vec![from];
+        while let Some(id) = next.pop() {
+            if id == to {
+                return true;
+            }
+            if seen.insert(id) {
+                next.extend(below.get(&id).into_iter().flatten());
+            }
+        }
+        false
+    };
+    let others: Vec<(ElementId, ElementId)> = others
+        .into_iter()
+        .map(|(from, to)| {
+            if !hierarchy.is_empty() && reaches(to, from) {
+                (to, from)
+            } else {
+                (from, to)
+            }
+        })
+        .collect();
+    hierarchy.into_iter().chain(others).collect()
+}
+
+/// The swimlanes of an activity diagram, left to right.
+fn lanes(diagram: &Diagram, nodes: &HashSet<ElementId>) -> Vec<ElementId> {
+    if diagram.kind != DiagramKind::Activity {
+        return Vec::new();
+    }
+    let mut lanes: Vec<(f32, ElementId)> = diagram
+        .elements
+        .iter()
+        .filter(|e| nodes.contains(&e.id) && e.glyph() == Some(Glyph::Lane))
+        .map(|e| (e.bounds.x, e.id))
+        .collect();
+    lanes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    lanes.into_iter().map(|l| l.1).collect()
+}
+
+/// Lays an activity diagram out top to bottom across its swimlanes: one row per layer of the whole flow, each node
+/// in the column of its lane. Nodes outside every lane get a column after the last one.
+fn place_in_lanes(
+    diagram: &mut Diagram,
+    nodes: &HashSet<ElementId>,
+    lanes: &[ElementId],
+    pairs: &[(ElementId, ElementId)],
+    origin: Point,
+) {
+    let mut units = Vec::new();
+    let mut columns = Vec::new();
+    for element in diagram.elements.iter().filter(|e| nodes.contains(&e.id)) {
+        let column = match element.owner {
+            None if lanes.contains(&element.id) => continue,
+            None => lanes.len(),
+            Some(owner) => match lanes.iter().position(|l| *l == owner) {
+                Some(column) => column,
+                None => continue,
+            },
+        };
+        units.push((element.id, element.bounds));
+        columns.push(column);
+    }
+    let set: HashSet<ElementId> = units.iter().map(|u| u.0).collect();
+    let index: HashMap<ElementId, usize> =
+        units.iter().enumerate().map(|(i, u)| (u.0, i)).collect();
+    let edges: Vec<(usize, usize)> = pairs
+        .iter()
+        .filter_map(|(a, b)| {
+            let from = index.get(&rep(diagram, *a, &set)?)?;
+            let to = index.get(&rep(diagram, *b, &set)?)?;
+            Some((*from, *to))
+        })
+        .filter(|(a, b)| a != b)
+        .collect();
+    let ranks = sugiyama::ranks(units.len(), &edges);
+    let mut cells: BTreeMap<(usize, usize), Vec<(ElementId, Rect)>> = BTreeMap::new();
+    let mut heights: BTreeMap<usize, f32> = BTreeMap::new();
+    for ((unit, column), rank) in units.iter().zip(&columns).zip(&ranks) {
+        cells.entry((*column, *rank)).or_default().push(*unit);
+        let height = heights.entry(*rank).or_default();
+        *height = height.max(unit.1.h);
+    }
+    for cell in cells.values_mut() {
+        cell.sort_by(|a, b| a.1.x.total_cmp(&b.1.x).then(a.0.cmp(&b.0)));
+    }
+    let gap = layer_gap(diagram, nodes, FlowDirection::Down);
+    let top = origin.y + LANE_STRIP + PAD;
+    let mut rows: BTreeMap<usize, f32> = BTreeMap::new();
+    let mut y = top;
+    for (rank, height) in &heights {
+        rows.insert(*rank, y);
+        y += height + gap;
+    }
+    let bottom = if heights.is_empty() { top } else { y - gap } + PAD;
+
+    let row_width =
+        |cell: &[(ElementId, Rect)]| cell.iter().map(|u| u.1.w + PAD).sum::<f32>() - PAD;
+    let mut x = origin.x;
+    for column in 0..=lanes.len() {
+        let inside = || cells.range((column, 0)..=(column, usize::MAX));
+        let widest = inside().map(|(_, c)| row_width(c)).fold(0.0, f32::max);
+        let width = (widest + 2.0 * PAD).max(MIN_LANE);
+        let moves: Vec<(ElementId, f32, f32)> = inside()
+            .flat_map(|((_, rank), cell)| {
+                let mut at = x + (width - row_width(cell)) / 2.0;
+                let y = rows.get(rank).copied().unwrap_or(top);
+                cell.iter()
+                    .map(|(id, rect)| {
+                        let moved = (*id, (at - rect.x).round(), y - rect.y);
+                        at += rect.w + PAD;
+                        moved
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for (id, dx, dy) in moves {
+            let mut group: Vec<ElementId> = nodes
+                .iter()
+                .filter(|n| diagram.owner_path(**n).contains(&id))
+                .copied()
+                .collect();
+            group.sort();
+            for member in group {
+                if let Some(element) = diagram.get_mut(member) {
+                    element.bounds = element.bounds.translate(dx, dy);
+                }
+            }
+        }
+        if let Some(element) = lanes.get(column).and_then(|l| diagram.get_mut(*l)) {
+            element.bounds = Rect::new(x, origin.y, width, bottom - origin.y);
+        }
+        x += width;
+    }
+    straighten(diagram, |from, to| {
+        nodes.contains(&from) || nodes.contains(&to)
+    });
 }
 
 /// The way the connections `pairs` of `diagram` mostly run as drawn, from source to target: down when there are none.
