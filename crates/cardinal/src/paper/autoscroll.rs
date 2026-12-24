@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use gpui::{div, prelude::*, px, AnyElement, Context, Pixels, Point, Task};
+use web_time::Instant;
+
+use gpui::{div, prelude::*, px, AnyElement, Context, Pixels, Point, Window};
 use gpui_kit_assets::IconName;
 
 use crate::theme::Tokens;
@@ -13,9 +15,11 @@ use crate::workspace::Workspace;
 
 /// How far, in pixels, the pointer may move from the anchor before the pages scroll.
 const DEAD_ZONE: f32 = 10.0;
-/// Pixels scrolled per tick for each pixel beyond the dead zone.
-const SPEED: f32 = 0.12;
-const TICK: Duration = Duration::from_millis(16);
+/// Pixels scrolled per second for each pixel beyond the dead zone.
+const SPEED: f32 = 7.0;
+/// The longest gap between two frames that still scrolls; a longer one (the view was hidden, the app stalled) is
+/// treated as a fresh start so the pages never leap.
+const LONGEST_FRAME: Duration = Duration::from_millis(100);
 /// Size of the anchor drawn where the autoscroll started: an icon button.
 const ANCHOR: f32 = crate::theme::tokens::Control::IconButton.height();
 
@@ -24,7 +28,9 @@ pub(crate) struct Autoscroll {
     origin: Point<Pixels>,
     pointer: Point<Pixels>,
     held: bool,
-    _tick: Task<()>,
+    /// When the pages last scrolled. The step is scaled by the real time between frames: a fixed step per timer tick
+    /// stuttered, because Windows timers fire every 15.6 ms or 31.2 ms, never in step with the display.
+    last: Option<Instant>,
 }
 
 impl Autoscroll {
@@ -40,19 +46,11 @@ impl Workspace {
         if self.paper_stop_autoscroll(cx) {
             return;
         }
-        let tick = cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(TICK).await;
-            let Some(entity) = this.upgrade() else { return };
-            let going = entity.update(cx, |this, cx| this.paper_autoscroll_tick(cx));
-            if !going {
-                return;
-            }
-        });
         self.paper.autoscroll = Some(Autoscroll {
             origin: at,
             pointer: at,
             held: false,
-            _tick: tick,
+            last: None,
         });
         cx.notify();
     }
@@ -91,20 +89,24 @@ impl Workspace {
         stopped
     }
 
-    fn paper_autoscroll_tick(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(autoscroll) = self.paper.autoscroll.as_ref() else {
-            return false;
+    /// Scrolls the pages for the time since the last frame and asks for the next frame, while an autoscroll goes on.
+    /// Called from the paper's render, so the scroll moves once per displayed frame.
+    pub(crate) fn paper_autoscroll_frame(&mut self, window: &mut Window) {
+        let Some(autoscroll) = self.paper.autoscroll.as_mut() else {
+            return;
         };
-        if !self.paper_is_open() {
-            self.paper.autoscroll = None;
-            return false;
-        }
-        let dy = autoscroll_step(autoscroll.distance());
+        let now = Instant::now();
+        let elapsed = autoscroll
+            .last
+            .map(|last| now.duration_since(last))
+            .filter(|gap| *gap <= LONGEST_FRAME)
+            .unwrap_or_default();
+        autoscroll.last = Some(now);
+        let dy = autoscroll_speed(autoscroll.distance()) * elapsed.as_secs_f32();
         if dy != 0.0 {
             self.paper_scroll_by(dy);
-            cx.notify();
         }
-        true
+        window.request_animation_frame();
     }
 
     /// The anchor of the autoscroll, at the window point where it started.
@@ -139,8 +141,8 @@ impl Workspace {
     }
 }
 
-/// Pixels to scroll in one tick when the pointer is `distance` pixels below (or, negative, above) the anchor.
-fn autoscroll_step(distance: f32) -> f32 {
+/// Pixels to scroll per second when the pointer is `distance` pixels below (or, negative, above) the anchor.
+fn autoscroll_speed(distance: f32) -> f32 {
     let beyond = distance.abs() - DEAD_ZONE;
     if beyond <= 0.0 {
         return 0.0;
@@ -150,14 +152,14 @@ fn autoscroll_step(distance: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::autoscroll_step;
+    use super::autoscroll_speed;
 
     #[test]
     fn the_pointer_near_the_anchor_does_not_scroll_and_farther_scrolls_faster() {
-        assert_eq!(autoscroll_step(6.0), 0.0);
-        assert_eq!(autoscroll_step(-6.0), 0.0);
-        assert!(autoscroll_step(40.0) > 0.0);
-        assert!(autoscroll_step(-40.0) < 0.0);
-        assert!(autoscroll_step(200.0) > autoscroll_step(40.0));
+        assert_eq!(autoscroll_speed(6.0), 0.0);
+        assert_eq!(autoscroll_speed(-6.0), 0.0);
+        assert!(autoscroll_speed(40.0) > 0.0);
+        assert!(autoscroll_speed(-40.0) < 0.0);
+        assert!(autoscroll_speed(200.0) > autoscroll_speed(40.0));
     }
 }

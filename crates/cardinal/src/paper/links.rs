@@ -325,7 +325,7 @@ impl Workspace {
     }
 
     /// Goes back to the paragraph a followed link was in.
-    fn paper_go_back(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn paper_go_back(&mut self, cx: &mut Context<Self>) {
         let Some(origin) = self.paper.back.take() else {
             return;
         };

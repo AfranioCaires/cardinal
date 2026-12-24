@@ -17,6 +17,8 @@ pub mod files;
 /// The editor embedded in a host page: file in, save and export out.
 #[cfg(target_family = "wasm")]
 mod host;
+/// The places visited, for the mouse's Back and Forward buttons.
+mod history;
 pub mod imports;
 /// Links on elements: following them and pointing them at other diagrams.
 pub mod links;
@@ -346,6 +348,7 @@ pub struct Workspace {
     pub narrow_folded: bool,
     /// True while a window being moved would drop its tabs into this one; the tab strip shows it.
     pub merge_hint: bool,
+    pub(crate) history: history::History,
     pub pins: crate::canvas::pins::Pins,
     /// The menu open on a link port, offering what can grow there.
     pub(crate) sprout_menu: Option<crate::canvas::sprout::SproutMenu>,
@@ -448,6 +451,7 @@ impl Render for Workspace {
         #[cfg(feature = "perf")]
         crate::perf::draw::began();
         crate::devmeter::began(cx);
+        self.track_place();
         #[cfg(not(target_family = "wasm"))]
         self.snapshot_for_crash();
         if let Some(doc) = self.doc() {
@@ -566,6 +570,14 @@ impl Render for Workspace {
                     cx.stop_propagation();
                 }
             }))
+            .on_mouse_down(
+                gpui::MouseButton::Navigate(gpui::NavigationDirection::Back),
+                cx.listener(|this, _, _, cx| this.go_back(cx)),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Navigate(gpui::NavigationDirection::Forward),
+                cx.listener(|this, _, _, cx| this.go_forward(cx)),
+            )
             .on_drop(
                 cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                     let at = window.mouse_position();
@@ -742,6 +754,7 @@ impl Workspace {
             home_at: None,
             minimap_drag: false,
             merge_hint: false,
+            history: history::History::default(),
             project_x: std::rc::Rc::new(std::cell::Cell::new(200.0)),
             tab_edges: std::rc::Rc::default(),
             tab_scroll: (gpui::ScrollHandle::new(), None),

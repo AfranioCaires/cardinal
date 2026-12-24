@@ -28,6 +28,10 @@ impl Workspace {
     }
 
     fn mouse_down_now(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // The side buttons go back and forward through the places visited, handled by the window.
+        if matches!(ev.button, MouseButton::Navigate(_)) {
+            return;
+        }
         self.settle_hover(cx);
         self.canvas_focus.focus(window, cx);
         self.minimap_drag = false;

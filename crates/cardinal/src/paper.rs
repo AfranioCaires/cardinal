@@ -636,6 +636,7 @@ impl Workspace {
         self.paper_relayout(window, cx);
         self.paper_draw_pages(cx);
         self.paper_update_ahead(window);
+        self.paper_autoscroll_frame(window);
         let toolbar = self.render_paper_toolbar(tokens, window, cx);
         // The pages scroll on their own element with the paper's handle, so the caret, the page count and the
         // autoscroll read and move the scroll the reader sees; a kit scroll area would scroll a wrapper instead.
