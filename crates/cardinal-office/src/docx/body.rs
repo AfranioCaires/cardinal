@@ -611,9 +611,13 @@ impl<'a> Writer<'a> {
                 format: ImageFormat::Svg,
                 width: image.width,
                 height: image.height,
+                alt: String::new(),
             })
         });
-        let description = caption.map(|c| c.text.as_str()).unwrap_or_default();
+        let description = match caption {
+            Some(caption) if image.alt.is_empty() => caption.text.as_str(),
+            _ => image.alt.as_str(),
+        };
         self.drawing(
             (width_mm, height_mm),
             self.drawings,

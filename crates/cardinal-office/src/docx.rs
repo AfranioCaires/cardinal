@@ -84,6 +84,8 @@ pub struct Image {
     pub format: ImageFormat,
     pub width: u32,
     pub height: u32,
+    /// Alternative text; empty leaves the description to the caption, where there is one.
+    pub alt: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +125,7 @@ impl Image {
             format,
             width,
             height,
+            alt: String::new(),
         })
     }
 }

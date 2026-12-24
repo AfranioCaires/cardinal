@@ -9,7 +9,7 @@ use cardinal_i18n::tr;
 use std::fmt::Write as _;
 
 use cardinal_core::codec::escape_xml;
-use cardinal_core::{layout, Diagram, ElementId, Rect};
+use cardinal_core::{describe, layout, Diagram, ElementId, Rect};
 use gpui::Rgba;
 
 use crate::render::embed::{self, Payload};
@@ -89,6 +89,14 @@ pub fn svg_with(whole: &Diagram, image_options: &ImageOptions) -> String {
     } else {
         (String::new(), String::new())
     };
+    let outline = describe::outline(diagram);
+    let content =
+        format!("{content} role=\"img\" aria-labelledby=\"cardinal-title cardinal-desc\"");
+    let metadata = format!(
+        "<title id=\"cardinal-title\">{}</title>\n<desc id=\"cardinal-desc\">{}</desc>\n{metadata}",
+        escape_xml(&outline.alt),
+        escape_xml(&outline.to_text())
+    );
     svg_doc(diagram, image_options.transparent, &content, &metadata)
 }
 
@@ -511,6 +519,24 @@ pub fn png_size(diagram: &Diagram, image_options: &ImageOptions, scale: f32) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_exported_svg_is_titled_and_described_for_screen_readers() {
+        let mut diagram =
+            cardinal_core::Diagram::new(cardinal_core::DiagramKind::Flowchart, "Flow");
+        let step = cardinal_core::ElementKind::Shape {
+            shape: "flow_process".into(),
+        };
+        diagram.add(
+            step,
+            cardinal_core::Rect::new(0.0, 0.0, 100.0, 40.0),
+            "A < B",
+        );
+        let svg = super::svg_with(&diagram, &Default::default());
+        assert!(svg.contains(" role=\"img\" aria-labelledby=\"cardinal-title cardinal-desc\">"));
+        // Other tests change the language, so only the parts that no catalog translates are compared.
+        assert!(svg.contains("<title id=\"cardinal-title\">"));
+        assert!(svg.contains("<desc id=\"cardinal-desc\">- A &lt; B ("));
+    }
 
     #[test]
     fn a_copied_selection_is_its_bounds_with_the_margin_at_the_chosen_scale() {

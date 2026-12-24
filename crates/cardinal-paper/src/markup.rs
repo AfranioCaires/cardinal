@@ -540,7 +540,7 @@ impl<'a> Writer<'a> {
         };
         let path = format!("/images/{}.{}", block.id.0, extension(picture.mime()));
         self.files.push((path.clone(), bytes));
-        figure(&path, 1.0, caption)
+        figure(&path, 1.0, caption, "")
     }
 
     fn live(&self, kind: &BlockKind) -> String {
@@ -601,7 +601,8 @@ impl<'a> Writer<'a> {
             "{} {} — {}",
             self.labels.diagram, self.diagrams, found.diagram.name
         );
-        format!("{}{label}", figure(&path, width, &caption))
+        let alt = cardinal_core::describe::alt_text(&found.diagram);
+        format!("{}{label}", figure(&path, width, &caption, &alt))
     }
 }
 
@@ -690,13 +691,18 @@ fn mark(block: &Block) -> String {
     format!("#metadata({})<{}>", block.id.0, crate::BLOCK_LABEL)
 }
 
-fn figure(path: &str, width: f32, caption: &str) -> String {
+fn figure(path: &str, width: f32, caption: &str, alt: &str) -> String {
     let percent = if width.is_finite() {
         (width.clamp(0.05, 1.0) * 100.0).round()
     } else {
         100.0
     };
-    let image = format!("image({}, width: {percent}%)", string(path));
+    let alt = if alt.is_empty() {
+        String::new()
+    } else {
+        format!(", alt: {}", string(alt))
+    };
+    let image = format!("image({}, width: {percent}%{alt})", string(path));
     if caption.is_empty() {
         return format!("#figure({image})");
     }

@@ -32,6 +32,16 @@ pub use markup::{
     to_typst, to_typst_with_cover, CalloutLabels, Labels, LookLabels, Markup, SourceMap,
 };
 pub use slides::{slides_pptx, slides_typst, DiagramArt};
+
+/// The alternative text of the diagram of `model`, empty when the project no longer has it.
+fn alt_of(
+    project: &cardinal_core::project::Project,
+    model: &cardinal_core::project::ModelId,
+) -> String {
+    project.model(model).map_or_else(String::new, |found| {
+        cardinal_core::describe::alt_text(&found.diagram)
+    })
+}
 pub use template::{
     builtin_template_titles, builtin_templates, builtin_templates_shared, Template,
 };

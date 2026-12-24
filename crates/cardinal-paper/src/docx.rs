@@ -212,7 +212,12 @@ impl Writer<'_> {
             )];
         };
         vec![docx::Block::Figure {
-            image: (self.diagram_png)(model, crop).and_then(Image::from_bytes),
+            image: (self.diagram_png)(model, crop)
+                .and_then(Image::from_bytes)
+                .map(|image| Image {
+                    alt: crate::alt_of(self.project, model),
+                    ..image
+                }),
             svg: None,
             missing: self.labels.missing_diagram.clone(),
             width,

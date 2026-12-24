@@ -85,6 +85,7 @@ impl Workspace {
             add!(tr!("palette.export_png"), Cmd::ExportPng);
             add!(tr!("palette.copy_image"), Cmd::CopyImage);
             add!(tr!("palette.copy_svg"), Cmd::CopySvg);
+            add!(tr!("palette.copy_description"), Cmd::CopyDescription);
             add!(tr!("palette.rotate_right"), Cmd::Rotate(Some(90)));
             add!(tr!("palette.rotate_left"), Cmd::Rotate(Some(-90)),);
             add!(tr!("palette.straighten"), Cmd::Rotate(None));

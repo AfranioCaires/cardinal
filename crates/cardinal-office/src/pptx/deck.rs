@@ -432,14 +432,21 @@ fn slide_part(deck: &Deck, slide: &DeckSlide, emu: Emu) -> Vec<u8> {
                 text_box(&mut xml, text, next_id, emu);
                 next_id += 1;
             }
-            Item::Picture { bounds, svg, .. } => {
+            Item::Picture { bounds, svg, image } => {
                 picture += 1;
                 let raster = picture;
                 let vector = svg.as_ref().map(|_| {
                     picture += 1;
                     picture
                 });
-                picture_part(&mut xml, *bounds, next_id, (raster, vector), emu);
+                picture_part(
+                    &mut xml,
+                    *bounds,
+                    &image.alt,
+                    next_id,
+                    (raster, vector),
+                    emu,
+                );
                 next_id += 1;
             }
             Item::Rule {
@@ -843,6 +850,7 @@ fn write_paragraph(xml: &mut Xml, paragraph: &Paragraph) {
 fn picture_part(
     xml: &mut Xml,
     bounds: Rect,
+    alt: &str,
     id: u32,
     (raster, vector): (usize, Option<usize>),
     emu: Emu,
@@ -850,7 +858,11 @@ fn picture_part(
     xml.start("p:pic", &[]).start("p:nvPicPr", &[]);
     xml.empty(
         "p:cNvPr",
-        &[("id", &id.to_string()), ("name", &format!("Picture {id}"))],
+        &[
+            ("id", &id.to_string()),
+            ("name", &format!("Picture {id}")),
+            ("descr", alt),
+        ],
     );
     xml.start("p:cNvPicPr", &[])
         .empty("a:picLocks", &[("noChangeAspect", "1")])

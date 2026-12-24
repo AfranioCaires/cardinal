@@ -215,7 +215,8 @@ impl Writer<'_> {
         };
         let drawing = match (self.diagram_svg)(model, crop) {
             Some(svg) => format!(
-                "<div class=\"diagram\" style=\"width:{percent}%\">{}</div>",
+                "<div class=\"diagram\" style=\"width:{percent}%\" role=\"img\" aria-label=\"{}\">{}</div>",
+                escape_html(&crate::alt_of(self.project, model)),
                 inline_svg(&svg)
             ),
             None => placeholder(&self.labels.missing_diagram),

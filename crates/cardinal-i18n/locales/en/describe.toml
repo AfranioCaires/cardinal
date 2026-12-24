@@ -1,0 +1,116 @@
+message = "{number}. {from} to {to}"
+
+[name]
+conceptual = "Conceptual model"
+logical = "Logical model"
+document = "Document model"
+flowchart = "Flowchart"
+activity = "Activity diagram"
+wbs = "Work breakdown structure"
+free = "Free diagram"
+class = "Class diagram"
+use_case = "Use case diagram"
+sequence = "Sequence diagram"
+state = "State machine diagram"
+system_design = "System design diagram"
+excalidraw = "Whiteboard"
+wireframe = "Wireframe"
+org_chart = "Org chart"
+tree = "Decision or feature tree"
+mind_map = "Mind map"
+network = "Network diagram"
+c4 = "C4 diagram"
+dfd = "Data flow diagram"
+event_storming = "Event Storming board"
+bpmn = "BPMN process"
+
+[alt]
+empty = "{name} without elements"
+with = "{name} with {counts}"
+and = "{first} and {second}"
+from_to = "{text}, from '{from}' to '{to}'"
+rooted = "{text}, starting at '{root}'"
+
+[link]
+to = "Goes to {name}"
+from = "Comes from {name}"
+labelled = "{link}: {label}"
+
+[heading]
+participants = "Participants"
+messages = "Messages"
+outside = "Outside any container"
+
+[flag]
+primary_key = "primary key"
+foreign_key = "foreign key"
+unique = "unique"
+identifier = "identifier"
+
+[count.step]
+one = "{n} step"
+other = "{n} steps"
+
+[count.decision]
+one = "{n} decision"
+other = "{n} decisions"
+
+[count.table]
+one = "{n} table"
+other = "{n} tables"
+
+[count.foreign_key]
+one = "{n} foreign key"
+other = "{n} foreign keys"
+
+[count.entity]
+one = "{n} entity"
+other = "{n} entities"
+
+[count.relationship]
+one = "{n} relationship"
+other = "{n} relationships"
+
+[count.collection]
+one = "{n} collection"
+other = "{n} collections"
+
+[count.reference]
+one = "{n} reference"
+other = "{n} references"
+
+[count.participant]
+one = "{n} participant"
+other = "{n} participants"
+
+[count.message]
+one = "{n} message"
+other = "{n} messages"
+
+[count.state]
+one = "{n} state"
+other = "{n} states"
+
+[count.transition]
+one = "{n} transition"
+other = "{n} transitions"
+
+[count.class]
+one = "{n} class"
+other = "{n} classes"
+
+[count.item]
+one = "{n} item"
+other = "{n} items"
+
+[count.level]
+one = "{n} level"
+other = "{n} levels"
+
+[count.element]
+one = "{n} element"
+other = "{n} elements"
+
+[count.connection]
+one = "{n} connection"
+other = "{n} connections"

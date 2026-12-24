@@ -88,9 +88,16 @@ pub fn slides_typst(
             let content = match (art, diagram.slot) {
                 (Some(svg), _) => {
                     writer.file(path.clone(), svg);
+                    let alt = match diagram.slot {
+                        DiagramSlot::Shown { model, .. } => {
+                            cardinal_core::describe::alt_text(&model.diagram)
+                        }
+                        DiagramSlot::Missing | DiagramSlot::Empty => String::new(),
+                    };
                     format!(
-                        "#align(center + horizon, image({}, width: 100%, height: 100%, fit: \"contain\"))",
-                        string(&path)
+                        "#align(center + horizon, image({}, width: 100%, height: 100%, fit: \"contain\", alt: {}))",
+                        string(&path),
+                        string(&alt)
                     )
                 }
                 (None, DiagramSlot::Empty) => slot_placeholder(&labels.empty_diagram),
@@ -436,7 +443,13 @@ impl Builder<'_> {
 
     fn art(&self, model: &ModelId, diagram: &Diagram, crop: DiagramCrop) -> Art {
         match (self.diagram_png)(model, &crop).and_then(Image::from_bytes) {
-            Some(image) => Art::Picture(Raster { image, svg: None }),
+            Some(image) => Art::Picture(Raster {
+                image: Image {
+                    alt: cardinal_core::describe::alt_text(diagram),
+                    ..image
+                },
+                svg: None,
+            }),
             None => Art::Shapes(scene_of(diagram, crop)),
         }
     }

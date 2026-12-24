@@ -1,0 +1,116 @@
+message = "{number}. {from} para {to}"
+
+[name]
+conceptual = "Modelo conceitual"
+logical = "Modelo lógico"
+document = "Modelo de documentos"
+flowchart = "Fluxograma"
+activity = "Diagrama de atividades"
+wbs = "Estrutura analítica do projeto"
+free = "Diagrama livre"
+class = "Diagrama de classes"
+use_case = "Diagrama de casos de uso"
+sequence = "Diagrama de sequência"
+state = "Diagrama de máquina de estados"
+system_design = "Diagrama de arquitetura de sistema"
+excalidraw = "Quadro branco"
+wireframe = "Wireframe"
+org_chart = "Organograma"
+tree = "Árvore de decisão ou de funcionalidades"
+mind_map = "Mapa mental"
+network = "Diagrama de rede"
+c4 = "Diagrama C4"
+dfd = "Diagrama de fluxo de dados"
+event_storming = "Quadro de Event Storming"
+bpmn = "Processo BPMN"
+
+[alt]
+empty = "{name} sem elementos"
+with = "{name} com {counts}"
+and = "{first} e {second}"
+from_to = "{text}, de '{from}' a '{to}'"
+rooted = "{text}, a partir de '{root}'"
+
+[link]
+to = "Vai para {name}"
+from = "Vem de {name}"
+labelled = "{link}: {label}"
+
+[heading]
+participants = "Participantes"
+messages = "Mensagens"
+outside = "Fora de qualquer contêiner"
+
+[flag]
+primary_key = "chave primária"
+foreign_key = "chave estrangeira"
+unique = "única"
+identifier = "identificador"
+
+[count.step]
+one = "{n} passo"
+other = "{n} passos"
+
+[count.decision]
+one = "{n} decisão"
+other = "{n} decisões"
+
+[count.table]
+one = "{n} tabela"
+other = "{n} tabelas"
+
+[count.foreign_key]
+one = "{n} chave estrangeira"
+other = "{n} chaves estrangeiras"
+
+[count.entity]
+one = "{n} entidade"
+other = "{n} entidades"
+
+[count.relationship]
+one = "{n} relacionamento"
+other = "{n} relacionamentos"
+
+[count.collection]
+one = "{n} coleção"
+other = "{n} coleções"
+
+[count.reference]
+one = "{n} referência"
+other = "{n} referências"
+
+[count.participant]
+one = "{n} participante"
+other = "{n} participantes"
+
+[count.message]
+one = "{n} mensagem"
+other = "{n} mensagens"
+
+[count.state]
+one = "{n} estado"
+other = "{n} estados"
+
+[count.transition]
+one = "{n} transição"
+other = "{n} transições"
+
+[count.class]
+one = "{n} classe"
+other = "{n} classes"
+
+[count.item]
+one = "{n} item"
+other = "{n} itens"
+
+[count.level]
+one = "{n} nível"
+other = "{n} níveis"
+
+[count.element]
+one = "{n} elemento"
+other = "{n} elementos"
+
+[count.connection]
+one = "{n} conexão"
+other = "{n} conexões"

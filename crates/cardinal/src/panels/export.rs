@@ -197,6 +197,20 @@ impl Workspace {
         cx.notify();
     }
 
+    pub fn copy_description(&mut self, cx: &mut Context<Self>) {
+        if self.paper_is_open() {
+            return;
+        }
+        let Some(doc) = self.doc() else { return };
+        let markdown = cardinal_core::describe::outline(&doc.diagram).to_markdown();
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(markdown));
+        self.say(
+            crate::workspace::said!(tr!("workspace.description_copied")),
+            Tone::Ok,
+        );
+        cx.notify();
+    }
+
     fn copy_image_with(&mut self, image_options: &ImageOptions, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let scale = self.settings.export.scale as f32;

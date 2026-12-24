@@ -38,6 +38,8 @@ pub mod c4;
 /// Value codecs shared by the import and export crates: escaping, numbers, unique names and protocol keys.
 pub mod codec;
 pub mod convert;
+/// A diagram in words: its alternative text and a navigable outline.
+pub mod describe;
 /// Data flow diagrams: notation, process numbering and exploding a process into the level below.
 pub mod dfd;
 /// Differences between two versions of a diagram, and undoing chosen ones.
