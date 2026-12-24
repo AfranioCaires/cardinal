@@ -1,7 +1,7 @@
 use cardinal_core::{edit, Diagram, DiagramKind, ElementId, LinePath, Point, Rect};
 use cardinal_i18n::tr;
 
-use super::{boxed, elbow, link, shape};
+use super::{boxed, elbow, link, shape, square};
 
 /// A flowchart that starts, does a step, asks a question, and on yes does a step and ends, or on no does
 /// another step and joins the end. `texts` holds the start, first step, question, yes step, no step, end, and the
@@ -231,4 +231,224 @@ pub fn office_move() -> Diagram {
             ),
         ],
     )
+}
+
+/// Makes `line` an elbow that turns at each of `turns`.
+fn route_through(diagram: &mut Diagram, line: Option<ElementId>, turns: &[Point]) {
+    let Some(line) = line else {
+        return;
+    };
+    square(diagram, line);
+    let Some(line) = diagram.get_mut(line).and_then(|e| e.line_mut()) else {
+        return;
+    };
+    if turns.is_empty() {
+        return;
+    }
+    let at = line.points.len().min(1);
+    line.points.splice(at..at, turns.iter().copied());
+    line.smart = false;
+}
+
+/// An order followed across customer, sales and warehouse swimlanes: a decision on stock, the card charge, a fork that
+/// labels and packs at once, and the join before shipping.
+pub fn order_to_delivery() -> Diagram {
+    let mut diagram = Diagram::new(DiagramKind::Activity, "");
+    let lanes = [
+        tr!("templates.order_delivery.customer"),
+        tr!("templates.order_delivery.sales"),
+        tr!("templates.order_delivery.warehouse"),
+    ];
+    // The gaps keep organizing from pushing the lanes apart.
+    let columns = [(20.0, 220.0), (260.0, 300.0), (580.0, 400.0)];
+    for (name, (x, w)) in lanes.into_iter().zip(columns) {
+        let lane = boxed(
+            &mut diagram,
+            "activity_lane",
+            Rect::new(x, 20.0, w, 730.0),
+            name,
+        );
+        if let Some(element) = diagram.get_mut(lane) {
+            element.container = true;
+        }
+    }
+    let start = shape(&mut diagram, "activity_initial", 130.0, 80.0, "");
+    let place = shape(
+        &mut diagram,
+        "activity_action",
+        130.0,
+        150.0,
+        tr!("templates.order_delivery.place"),
+    );
+    let check = shape(
+        &mut diagram,
+        "activity_action",
+        420.0,
+        150.0,
+        tr!("templates.order_delivery.check"),
+    );
+    let stock = boxed(
+        &mut diagram,
+        "activity_decision",
+        Rect::new(355.0, 220.0, 130.0, 60.0),
+        tr!("templates.order_delivery.in_stock"),
+    );
+    let apologize = shape(
+        &mut diagram,
+        "activity_action",
+        130.0,
+        250.0,
+        tr!("templates.order_delivery.apologize"),
+    );
+    let cancelled = shape(&mut diagram, "activity_final", 130.0, 340.0, "");
+    let fork = boxed(
+        &mut diagram,
+        "activity_fork_join",
+        Rect::new(640.0, 395.0, 280.0, 10.0),
+        "",
+    );
+    let charge = shape(
+        &mut diagram,
+        "activity_action",
+        420.0,
+        340.0,
+        tr!("templates.order_delivery.charge"),
+    );
+    let label = shape(
+        &mut diagram,
+        "activity_action",
+        715.0,
+        480.0,
+        tr!("templates.order_delivery.label"),
+    );
+    let pack = shape(
+        &mut diagram,
+        "activity_action",
+        845.0,
+        480.0,
+        tr!("templates.order_delivery.pack"),
+    );
+    let join = boxed(
+        &mut diagram,
+        "activity_fork_join",
+        Rect::new(640.0, 555.0, 280.0, 10.0),
+        "",
+    );
+    let ship = shape(
+        &mut diagram,
+        "activity_action",
+        780.0,
+        630.0,
+        tr!("templates.order_delivery.ship"),
+    );
+    let receive = shape(
+        &mut diagram,
+        "activity_action",
+        130.0,
+        630.0,
+        tr!("templates.order_delivery.receive"),
+    );
+    let end = shape(&mut diagram, "activity_final", 130.0, 710.0, "");
+    diagram.adopt(&[
+        start, place, check, stock, apologize, cancelled, fork, charge, label, pack, join, ship,
+        receive, end,
+    ]);
+    let yes = tr!("templates.activity.yes");
+    let no = tr!("templates.activity.no");
+    for (from, to, text) in [
+        (start, place, ""),
+        (place, check, ""),
+        (check, stock, ""),
+        (stock, apologize, no),
+        (apologize, cancelled, ""),
+        (stock, charge, yes),
+        (fork, label, ""),
+        (fork, pack, ""),
+        (label, join, ""),
+        (pack, join, ""),
+        (join, ship, ""),
+        (ship, receive, ""),
+        (receive, end, ""),
+    ] {
+        if let Some(line) = link(&mut diagram, from, to, text) {
+            square(&mut diagram, line);
+        }
+    }
+    let packing = link(&mut diagram, charge, fork, "");
+    route_through(&mut diagram, packing, &[Point::new(780.0, 340.0)]);
+    diagram
+}
+
+/// A sign-in that counts the failed attempts and locks the account after the third one.
+pub fn sign_in_lockout() -> Diagram {
+    let mut diagram = Diagram::new(DiagramKind::Activity, "");
+    let start = shape(&mut diagram, "activity_initial", 240.0, 40.0, "");
+    let enter = boxed(
+        &mut diagram,
+        "activity_action",
+        Rect::new(150.0, 91.0, 180.0, 58.0),
+        tr!("templates.lockout.enter"),
+    );
+    let verify = boxed(
+        &mut diagram,
+        "activity_action",
+        Rect::new(150.0, 191.0, 180.0, 58.0),
+        tr!("templates.lockout.verify"),
+    );
+    let valid = boxed(
+        &mut diagram,
+        "activity_decision",
+        Rect::new(175.0, 290.0, 130.0, 60.0),
+        tr!("templates.lockout.valid"),
+    );
+    let open = boxed(
+        &mut diagram,
+        "activity_action",
+        Rect::new(150.0, 411.0, 180.0, 58.0),
+        tr!("templates.lockout.open"),
+    );
+    let signed_in = shape(&mut diagram, "activity_final", 240.0, 530.0, "");
+    let count = boxed(
+        &mut diagram,
+        "activity_action",
+        Rect::new(430.0, 291.0, 180.0, 58.0),
+        tr!("templates.lockout.count"),
+    );
+    let third = boxed(
+        &mut diagram,
+        "activity_decision",
+        Rect::new(455.0, 390.0, 130.0, 60.0),
+        tr!("templates.lockout.third"),
+    );
+    let lock = boxed(
+        &mut diagram,
+        "activity_action",
+        Rect::new(430.0, 501.0, 180.0, 58.0),
+        tr!("templates.lockout.lock"),
+    );
+    let locked = shape(&mut diagram, "activity_final", 520.0, 620.0, "");
+    let yes = tr!("templates.activity.yes");
+    let no = tr!("templates.activity.no");
+    for (from, to, text) in [
+        (start, enter, ""),
+        (enter, verify, ""),
+        (verify, valid, ""),
+        (valid, open, yes),
+        (open, signed_in, ""),
+        (valid, count, no),
+        (count, third, ""),
+        (third, lock, yes),
+        (lock, locked, ""),
+    ] {
+        if let Some(line) = link(&mut diagram, from, to, text) {
+            square(&mut diagram, line);
+        }
+    }
+    let retry = link(&mut diagram, third, enter, no);
+    route_through(
+        &mut diagram,
+        retry,
+        &[Point::new(660.0, 420.0), Point::new(660.0, 120.0)],
+    );
+    diagram
 }

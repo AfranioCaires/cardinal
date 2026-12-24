@@ -2,7 +2,7 @@ use cardinal_core::uml::Relation;
 use cardinal_core::{edit, shapes, Diagram, DiagramKind, ElementId, LinePath, Point, Rect};
 use cardinal_i18n::tr;
 
-/// The system design architectures and the boards of cards on the free canvas.
+/// The system design architectures, the boards of cards on the free canvas and the hand-drawn whiteboards.
 mod boards;
 /// The BPMN starters: order fulfillment and refund.
 mod bpmn;
@@ -12,7 +12,7 @@ mod c4;
 mod data;
 /// The data flow starters.
 mod dfd;
-/// Flowchart, state machine and work breakdown starters, two of each.
+/// Flowchart, activity, state machine and work breakdown starters, two of each.
 mod flows;
 /// Templates the user saved from their own diagrams.
 pub mod mine;
@@ -20,7 +20,7 @@ pub mod mine;
 mod network;
 /// The org chart starters.
 mod org;
-/// The wireframe starter.
+/// The wireframe starters.
 mod screens;
 /// The Event Storming starters.
 mod storm;
@@ -54,7 +54,7 @@ impl std::fmt::Debug for Template {
 
 impl Template {
     /// Every template, in start screen order.
-    pub const ALL: [Template; 39] = [
+    pub const ALL: [Template; 45] = [
         Template {
             id: "Conceptual",
             kind: DiagramKind::Conceptual,
@@ -110,6 +110,20 @@ impl Template {
             name: || tr!("templates.password_reset.name"),
             detail: || tr!("templates.password_reset.detail"),
             make: flows::password_reset,
+        },
+        Template {
+            id: "OrderToDelivery",
+            kind: DiagramKind::Activity,
+            name: || tr!("templates.order_delivery.name"),
+            detail: || tr!("templates.order_delivery.detail"),
+            make: flows::order_to_delivery,
+        },
+        Template {
+            id: "SignInLockout",
+            kind: DiagramKind::Activity,
+            name: || tr!("templates.lockout.name"),
+            detail: || tr!("templates.lockout.detail"),
+            make: flows::sign_in_lockout,
         },
         Template {
             id: "Bpmn",
@@ -203,6 +217,20 @@ impl Template {
             make: screens::wireframe,
         },
         Template {
+            id: "AccountSettings",
+            kind: DiagramKind::Wireframe,
+            name: || tr!("templates.settings_screen.name"),
+            detail: || tr!("templates.settings_screen.detail"),
+            make: screens::account_settings,
+        },
+        Template {
+            id: "MobileSignUp",
+            kind: DiagramKind::Wireframe,
+            name: || tr!("templates.sign_up.name"),
+            detail: || tr!("templates.sign_up.detail"),
+            make: screens::mobile_sign_up,
+        },
+        Template {
             id: "OrgChart",
             kind: DiagramKind::OrgChart,
             name: || tr!("templates.org_chart.name"),
@@ -257,6 +285,20 @@ impl Template {
             name: || tr!("templates.retro.name"),
             detail: || tr!("templates.retro.detail"),
             make: boards::retro,
+        },
+        Template {
+            id: "Brainstorm",
+            kind: DiagramKind::Excalidraw,
+            name: || tr!("templates.brainstorm.name"),
+            detail: || tr!("templates.brainstorm.detail"),
+            make: boards::brainstorm,
+        },
+        Template {
+            id: "SketchRetro",
+            kind: DiagramKind::Excalidraw,
+            name: || tr!("templates.sketch_retro.name"),
+            detail: || tr!("templates.sketch_retro.detail"),
+            make: boards::sketch_retro,
         },
         Template {
             id: "Class",
@@ -484,6 +526,50 @@ mod tests {
                     .filter_map(|e| e.line())
                     .all(|l| l.a.element.is_some() && l.line_end.element.is_some()),
                 "{template:?} has a loose line"
+            );
+        }
+    }
+
+    #[test]
+    fn the_newest_templates_stack_no_shapes() {
+        let newest = [
+            "OrderToDelivery",
+            "SignInLockout",
+            "Brainstorm",
+            "SketchRetro",
+            "AccountSettings",
+            "MobileSignUp",
+        ];
+        for template in Template::ALL.into_iter().filter(|t| newest.contains(&t.id)) {
+            let diagram = template.build();
+            let shapes: Vec<_> = diagram
+                .elements
+                .iter()
+                .filter(|e| !e.kind.is_line())
+                .collect();
+            for (i, first) in shapes.iter().enumerate() {
+                for second in &shapes[i + 1..] {
+                    let (a, b) = (first.bounds, second.bounds);
+                    let apart = a.right() <= b.x
+                        || b.right() <= a.x
+                        || a.bottom() <= b.y
+                        || b.bottom() <= a.y;
+                    let inside = |outer: &cardinal_core::Element, inner: Rect| {
+                        outer.container && outer.bounds.contains(inner.center())
+                    };
+                    assert!(
+                        apart || inside(first, b) || inside(second, a),
+                        "{template:?}: {:?} overlaps {:?}",
+                        first.text,
+                        second.text
+                    );
+                }
+            }
+            let loaded = cardinal_core::format::to_string(&diagram)
+                .and_then(|text| cardinal_core::format::from_str(&text));
+            assert!(
+                loaded.is_ok_and(|loaded| loaded.elements.len() == diagram.elements.len()),
+                "{template:?} does not load back"
             );
         }
     }

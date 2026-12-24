@@ -1,4 +1,4 @@
-use cardinal_core::{shapes, Bends, Diagram, DiagramKind, ElementId, Rect};
+use cardinal_core::{shapes, Bends, Color, Diagram, DiagramKind, ElementId, Rect};
 use cardinal_i18n::tr;
 
 use super::{boxed, link, square};
@@ -274,4 +274,114 @@ pub fn retro() -> Diagram {
             vec![tr!("templates.retro.agenda"), tr!("templates.retro.ci")],
         ),
     ])
+}
+
+/// Excalidraw's own light backgrounds.
+const YELLOW: Color = Color(255, 236, 153, 255);
+const GREEN: Color = Color(178, 242, 187, 255);
+const BLUE: Color = Color(165, 216, 255, 255);
+const RED: Color = Color(255, 201, 201, 255);
+
+/// Adds hand-drawn shape `id` filling `rect`, filled with `fill`.
+fn sketched(diagram: &mut Diagram, id: &str, rect: Rect, fill: Color, text: &str) -> ElementId {
+    let element_id = boxed(diagram, id, rect, text);
+    if let Some(element) = diagram.get_mut(element_id) {
+        element.style.fill = Some(fill);
+    }
+    element_id
+}
+
+/// A question in the middle of a whiteboard with ideas around it, one of them already broken into a first step.
+pub fn brainstorm() -> Diagram {
+    let mut diagram = Diagram::new(DiagramKind::Excalidraw, "");
+    let question = sketched(
+        &mut diagram,
+        "sketch_ellipse",
+        Rect::new(330.0, 210.0, 280.0, 130.0),
+        YELLOW,
+        tr!("templates.brainstorm.question"),
+    );
+    let ideas = [
+        (40.0, 60.0, BLUE, tr!("templates.brainstorm.checklist")),
+        (370.0, 30.0, GREEN, tr!("templates.brainstorm.buddy")),
+        (700.0, 60.0, RED, tr!("templates.brainstorm.sandbox")),
+        (40.0, 410.0, GREEN, tr!("templates.brainstorm.videos")),
+        (700.0, 410.0, BLUE, tr!("templates.brainstorm.docs")),
+    ];
+    let cards: Vec<_> = ideas
+        .into_iter()
+        .map(|(x, y, fill, text)| {
+            let rect = Rect::new(x, y, 210.0, 80.0);
+            sketched(&mut diagram, "sketch_rectangle", rect, fill, text)
+        })
+        .collect();
+    for &card in &cards {
+        link(&mut diagram, question, card, "");
+    }
+    let next = sketched(
+        &mut diagram,
+        "sketch_rectangle",
+        Rect::new(370.0, 460.0, 210.0, 80.0),
+        YELLOW,
+        tr!("templates.brainstorm.next"),
+    );
+    if let Some(&videos) = cards.get(3) {
+        link(&mut diagram, videos, next, "");
+    }
+    diagram
+}
+
+/// A hand-drawn retrospective: what went well and what hurt, with arrows from the problems to the actions.
+pub fn sketch_retro() -> Diagram {
+    let mut diagram = Diagram::new(DiagramKind::Excalidraw, "");
+    let columns = [
+        (
+            tr!("templates.sketch_retro.well"),
+            GREEN,
+            [
+                tr!("templates.sketch_retro.reviews"),
+                tr!("templates.sketch_retro.demo"),
+                tr!("templates.sketch_retro.help"),
+            ],
+        ),
+        (
+            tr!("templates.sketch_retro.hurt"),
+            RED,
+            [
+                tr!("templates.sketch_retro.deploys"),
+                tr!("templates.sketch_retro.unclear"),
+                tr!("templates.sketch_retro.alerts"),
+            ],
+        ),
+        (
+            tr!("templates.sketch_retro.actions"),
+            BLUE,
+            [
+                tr!("templates.sketch_retro.pipeline"),
+                tr!("templates.sketch_retro.criteria"),
+                tr!("templates.sketch_retro.tune"),
+            ],
+        ),
+    ];
+    let mut cards = Vec::new();
+    for (i, (title, fill, texts)) in columns.into_iter().enumerate() {
+        let x = 20.0 + i as f32 * 320.0;
+        let heading = Rect::new(x, 20.0, 250.0, 50.0);
+        sketched(&mut diagram, "sketch_rectangle", heading, fill, title);
+        let held: Vec<_> = texts
+            .into_iter()
+            .enumerate()
+            .map(|(j, text)| {
+                let rect = Rect::new(x + 15.0, 100.0 + j as f32 * 112.0, 220.0, 82.0);
+                sketched(&mut diagram, "sketch_rectangle", rect, YELLOW, text)
+            })
+            .collect();
+        cards.push(held);
+    }
+    if let [_, hurt, actions] = cards.as_slice() {
+        for (&problem, &action) in hurt.iter().zip(actions) {
+            link(&mut diagram, problem, action, "");
+        }
+    }
+    diagram
 }
