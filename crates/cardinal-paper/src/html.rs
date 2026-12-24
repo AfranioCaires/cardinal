@@ -1,8 +1,10 @@
 //! A paper as one self-contained HTML page: the aesthetic's tokens as inline CSS, diagrams as inline SVG, headings
 //! with ids and the paper's links as anchors. A link to another document is only its text, as in the PDF.
 
+use std::cell::RefCell;
+
 use cardinal_core::codec::escape_html;
-use cardinal_core::model::{RichText, Span};
+use cardinal_core::model::{RichText, Span, NOTE_EDGE};
 use cardinal_core::paper::{Align, Block, BlockKind, Cover, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
@@ -28,6 +30,7 @@ pub fn to_html(
         labels,
         index: Index::new(paper, project),
         diagram_svg,
+        notes: RefCell::default(),
     };
     let mut body = writer.header();
     let mut at = 0;
@@ -48,6 +51,7 @@ pub fn to_html(
         }
         body.push('\n');
     }
+    body.push_str(&writer.footnotes());
     let dark = paper.props.cover == Cover::Dark;
     format!(
         "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n\
@@ -66,6 +70,8 @@ struct Writer<'a> {
     labels: &'a Labels,
     index: Index<'a>,
     diagram_svg: DiagramArt<'a>,
+    /// The HTML of the footnotes written so far, in order.
+    notes: RefCell<Vec<String>>,
 }
 
 impl Writer<'_> {
@@ -151,7 +157,7 @@ impl Writer<'_> {
                 "<li class=\"toc-{}\"><a href=\"#{}\">{}</a></li>",
                 (*level).clamp(1, 6),
                 escape_html(slug),
-                escape_html(links::plain_text(&text.text).trim())
+                escape_html(links::plain_text(&text.without_notes()).trim())
             ));
         }
         format!(
@@ -275,12 +281,29 @@ impl Writer<'_> {
 
     fn inline(&self, text: &RichText) -> String {
         let found = links::find(&text.text);
+        let notes = text.notes();
         let mut out = String::new();
+        let mut open: Option<usize> = None;
+        let mut body = String::new();
         for (start, run, span) in runs_at(text) {
+            let note = notes.iter().position(|note| {
+                note.full.start <= start && start < note.body.end.max(note.body.start)
+            });
+            if open != note {
+                if open.is_some() {
+                    self.note_reference(&mut out, std::mem::take(&mut body));
+                }
+                open = note;
+            }
             for piece in links::pieces(start, run, &found) {
                 let Some((shown, resolved)) = self.index.display(piece, self.labels) else {
                     continue;
                 };
+                let shown = shown.replace(NOTE_EDGE, "");
+                if shown.is_empty() {
+                    continue;
+                }
+                let out = if open.is_some() { &mut body } else { &mut out };
                 let mut html = escape_html(&shown).replace('\n', "<br>");
                 if let Some(span) = span {
                     html = styled(html, span);
@@ -293,7 +316,39 @@ impl Writer<'_> {
                 }
             }
         }
+        if open.is_some() {
+            self.note_reference(&mut out, body);
+        }
         out
+    }
+
+    /// Numbers the footnote `body` and puts the link to it where it stands.
+    fn note_reference(&self, out: &mut String, body: String) {
+        let mut notes = self.notes.borrow_mut();
+        notes.push(body);
+        let number = notes.len();
+        out.push_str(&format!(
+            "<sup class=\"footnote\"><a id=\"fnref:{number}\" href=\"#fn:{number}\">{number}</a></sup>"
+        ));
+    }
+
+    /// The footnotes as a numbered list that links back, or nothing when there are none.
+    fn footnotes(&self) -> String {
+        let notes = self.notes.borrow();
+        if notes.is_empty() {
+            return String::new();
+        }
+        let items: String = notes
+            .iter()
+            .enumerate()
+            .map(|(i, body)| {
+                let number = i + 1;
+                format!(
+                    "<li id=\"fn:{number}\">{body} <a href=\"#fnref:{number}\">\u{21a9}</a></li>"
+                )
+            })
+            .collect();
+        format!("<section class=\"footnotes\"><hr><ol>{items}</ol></section>\n")
     }
 
     fn anchor(&self, resolved: Resolved) -> Option<String> {
@@ -475,6 +530,7 @@ figcaption { font-family: var(--mono-font); color: var(--muted); margin-top: 0.5
 .toc .toc-2 { padding-left: 1rem; } .toc .toc-3 { padding-left: 2rem; } .toc .toc-4 { padding-left: 3rem; }
 .align-center { text-align: center; } .align-end { text-align: right; } .align-justify { text-align: justify; }
 .pagebreak { break-after: page; }
+.footnotes { font-size: 0.85em; color: var(--muted); }
 @media print { .paper { padding: 0; } }
 ";
 

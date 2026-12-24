@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::geom::Color;
 
+/// The invisible character (a word joiner) on both sides of a note's body. The first one is part of the note, so that
+/// an empty note still has a byte to stand on; the second follows it, so that text typed after the number stays out
+/// of the note and two notes side by side stay two.
+pub const NOTE_EDGE: char = '\u{2060}';
+
 /// A stretch of an element's text with its own weight, slant, lines or colors, as byte offsets into the text.
 ///
 /// `None` keeps what the element's font says, so a stretch can also turn the bold of a bold label off.
@@ -24,6 +29,18 @@ pub struct Span {
     /// Background behind the stretch, like a highlighter pen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub highlight: Option<Color>,
+    /// Whether the stretch is the body of a footnote, which the page shows as a number with the body at its foot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub note: bool,
+}
+
+/// One footnote of a text, by byte offsets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// Everything the note's number stands for: the body and the edges around it.
+    pub full: Range<usize>,
+    /// What the note says, where a caret writes it.
+    pub body: Range<usize>,
 }
 
 /// An on or off property of text that the formatting buttons toggle.
@@ -41,6 +58,7 @@ pub enum Mark {
     Set(Flag, bool),
     Color(Option<Color>),
     Highlight(Option<Color>),
+    Note(bool),
 }
 
 /// The look of one byte of text: what the spans say about it.
@@ -52,6 +70,7 @@ struct Look {
     strike: Option<bool>,
     color: Option<Color>,
     highlight: Option<Color>,
+    note: bool,
 }
 
 impl Look {
@@ -63,6 +82,7 @@ impl Look {
             strike: span.strike,
             color: span.color,
             highlight: span.highlight,
+            note: span.note,
         }
     }
 
@@ -83,6 +103,7 @@ impl Look {
             Mark::Set(Flag::Strike, on) => self.strike = Some(on),
             Mark::Color(color) => self.color = color,
             Mark::Highlight(color) => self.highlight = color,
+            Mark::Note(on) => self.note = on,
         }
     }
 }
@@ -145,6 +166,7 @@ impl RichText {
                     strike: look.strike,
                     color: look.color,
                     highlight: look.highlight,
+                    note: look.note,
                 });
             }
             at = end;
@@ -162,6 +184,104 @@ impl RichText {
             end += 1;
         }
         start..end
+    }
+
+    /// The footnotes of the text, in reading order.
+    pub fn notes(&self) -> Vec<Note> {
+        let mut runs: Vec<Range<usize>> = Vec::new();
+        for span in self.spans.iter().filter(|span| span.note) {
+            if self
+                .text
+                .get(span.start..span.end)
+                .is_none_or(str::is_empty)
+            {
+                continue;
+            }
+            match runs.last_mut() {
+                Some(last) if last.end == span.start => last.end = span.end,
+                _ => runs.push(span.start..span.end),
+            }
+        }
+        let edge = NOTE_EDGE.len_utf8();
+        let starts_edge = |at: usize| {
+            self.text
+                .get(at..)
+                .is_some_and(|t| t.starts_with(NOTE_EDGE))
+        };
+        runs.into_iter()
+            .map(|run| {
+                let start = run.start + if starts_edge(run.start) { edge } else { 0 };
+                let end = run.end + if starts_edge(run.end) { edge } else { 0 };
+                Note {
+                    full: run.start..end,
+                    body: start..run.end,
+                }
+            })
+            .collect()
+    }
+
+    /// The footnote whose body the caret at byte `offset` writes.
+    pub fn note_at(&self, offset: usize) -> Option<Note> {
+        self.notes()
+            .into_iter()
+            .find(|note| note.body.start <= offset && offset <= note.body.end)
+    }
+
+    /// The text with its footnotes left out, as a title or a table of contents shows it.
+    pub fn without_notes(&self) -> String {
+        let mut out = String::with_capacity(self.text.len());
+        let mut at = 0;
+        for note in self.notes() {
+            out.push_str(self.text.get(at..note.full.start).unwrap_or_default());
+            at = note.full.end;
+        }
+        out.push_str(self.text.get(at..).unwrap_or_default());
+        out
+    }
+
+    /// Makes `range` the body of a new footnote, empty when the range is. Returns where the caret goes: into an empty
+    /// note to write it, else after the number. `None` when the range reaches into another note.
+    pub fn add_note(&mut self, range: Range<usize>) -> Option<usize> {
+        let range = self.clamp(range);
+        let overlaps = self.notes().iter().any(|note| {
+            let inside = note.full.start < range.start && range.start < note.full.end;
+            inside || (range.start < note.full.end && note.full.start < range.end)
+        });
+        if overlaps {
+            return None;
+        }
+        let looks = self.looks();
+        let around = range
+            .start
+            .checked_sub(1)
+            .and_then(|i| looks.get(i))
+            .copied()
+            .unwrap_or_default();
+        let edge = NOTE_EDGE.len_utf8();
+        let mut body: Vec<Look> = looks.get(range.clone())?.to_vec();
+        body.iter_mut().for_each(|look| look.note = true);
+        let opener = Look {
+            note: true,
+            ..body.first().copied().unwrap_or(around)
+        };
+        let closer = Look {
+            note: false,
+            ..around
+        };
+        let added = std::iter::repeat_n(opener, edge)
+            .chain(body)
+            .chain(std::iter::repeat_n(closer, edge));
+        let mut out = looks;
+        out.splice(range.clone(), added);
+        let caret = if range.is_empty() {
+            range.start + edge
+        } else {
+            range.end + 2 * edge
+        };
+        self.text.insert(range.end, NOTE_EDGE);
+        self.text.insert(range.start, NOTE_EDGE);
+        self.set_looks(&out);
+        Some(caret)
     }
 
     /// Applies `mark` to `bytes`.
@@ -204,6 +324,19 @@ impl RichText {
             .then_some(first)?
     }
 
+    /// The look text typed over byte `at` takes: its own, but outside the note when `at` is where one starts.
+    fn look_leaving_notes(&self, looks: &[Look], at: usize) -> Look {
+        let mut look = looks.get(at).copied().unwrap_or_default();
+        if self
+            .text
+            .get(at..)
+            .is_some_and(|t| t.starts_with(NOTE_EDGE))
+        {
+            look.note = false;
+        }
+        look
+    }
+
     /// Replaces the bytes `range` with `text` and returns whether the range was valid. The new text takes the look
     /// of the first replaced character, or, when nothing is replaced, of the character before it (after it at the
     /// start), and then `marks` on top.
@@ -215,16 +348,17 @@ impl RichText {
             return false;
         }
         let mut looks = self.looks();
-        let inherited = if range.is_empty() {
-            range
-                .start
-                .checked_sub(1)
-                .and_then(|i| looks.get(i))
-                .or_else(|| looks.get(range.end))
+        let before = range.start.checked_sub(1).filter(|_| range.is_empty());
+        let mut look = if let Some(at) = before {
+            looks.get(at).copied().unwrap_or_default()
         } else {
-            looks.get(range.start)
+            let at = if range.is_empty() {
+                range.end
+            } else {
+                range.start
+            };
+            self.look_leaving_notes(&looks, at)
         };
-        let mut look = inherited.copied().unwrap_or_default();
         marks.iter().for_each(|mark| look.apply(*mark));
         looks.splice(range.clone(), std::iter::repeat_n(look, text.len()));
         self.text.replace_range(range, text);
@@ -257,11 +391,10 @@ impl RichText {
             tail -= 1;
         }
         let looks = self.looks();
-        let typed = head
-            .checked_sub(1)
-            .map(|i| looks[i])
-            .or_else(|| looks.get(old.len() - tail).copied())
-            .unwrap_or_default();
+        let typed = match head.checked_sub(1) {
+            Some(i) => looks[i],
+            None => self.look_leaving_notes(&looks, old.len() - tail),
+        };
         let mut out = looks[..head].to_vec();
         out.extend(std::iter::repeat_n(typed, new.len() - tail - head));
         out.extend_from_slice(&looks[old.len() - tail..]);
@@ -295,6 +428,39 @@ mod tests {
         assert_eq!(bold(&rich_text), vec![(0, 2), (4, 8)]);
         rich_text.clear(0..11);
         assert!(rich_text.spans.is_empty());
+    }
+
+    #[test]
+    fn a_note_wraps_the_selection_and_typing_after_it_stays_out() {
+        let mut rich_text = RichText::new("see source here");
+        let caret = rich_text.add_note(4..10).unwrap();
+        let note = rich_text.notes().remove(0);
+        assert_eq!(&rich_text.text[note.body.clone()], "source");
+        assert_eq!(caret, note.full.end);
+        assert!(rich_text.replace(caret..caret, "!", &[]));
+        assert_eq!(rich_text.notes(), vec![note.clone()]);
+        assert!(rich_text.replace(note.body.end..note.body.end, "s", &[]));
+        let grown = rich_text.notes().remove(0);
+        assert_eq!(&rich_text.text[grown.body], "sources");
+        assert_eq!(rich_text.without_notes(), "see ! here");
+        assert_eq!(rich_text.add_note(5..9), None);
+    }
+
+    #[test]
+    fn an_empty_note_takes_the_text_typed_in_it_and_notes_side_by_side_stay_apart() {
+        let mut rich_text = RichText::new("ab");
+        let first = rich_text.add_note(1..1).unwrap();
+        assert!(rich_text.replace(first..first, "one", &[]));
+        let after = rich_text.notes()[0].full.end;
+        let second = rich_text.add_note(after..after).unwrap();
+        assert!(rich_text.replace(second..second, "two", &[]));
+        let bodies: Vec<&str> = rich_text
+            .notes()
+            .iter()
+            .map(|note| &rich_text.text[note.body.clone()])
+            .collect();
+        assert_eq!(bodies, vec!["one", "two"]);
+        assert_eq!(rich_text.without_notes(), "ab");
     }
 
     #[test]

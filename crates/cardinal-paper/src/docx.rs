@@ -2,7 +2,7 @@
 //! `Heading 3`, diagrams as embedded PNG pictures and the paper's links as bookmarks and internal hyperlinks. A link
 //! to another document is only its text, as in the PDF.
 
-use cardinal_core::model::{RichText, Span};
+use cardinal_core::model::{RichText, Span, NOTE_EDGE};
 use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
@@ -250,16 +250,35 @@ impl Writer<'_> {
 
     fn runs(&self, text: &RichText) -> Vec<Run> {
         let found = links::find(&text.text);
-        let mut out = Vec::new();
+        let notes = text.notes();
+        let mut out: Vec<Run> = Vec::new();
+        let mut open: Option<usize> = None;
         for (start, run, span) in runs_at(text) {
+            let note = notes.iter().position(|note| {
+                note.full.start <= start && start < note.body.end.max(note.body.start)
+            });
+            if note.is_some() && open != note {
+                out.push(Run {
+                    footnote: Some(Vec::new()),
+                    ..Run::default()
+                });
+            }
+            open = note;
             for piece in links::pieces(start, run, &found) {
                 let Some((shown, resolved)) = self.index.display(piece, self.labels) else {
                     continue;
                 };
+                let shown = shown.replace(NOTE_EDGE, "");
+                if shown.is_empty() {
+                    continue;
+                }
                 let mut run = span.map(styled).unwrap_or_default();
                 run.text = shown;
                 run.anchor = resolved.and_then(anchor);
-                out.push(run);
+                match out.last_mut().and_then(|last| last.footnote.as_mut()) {
+                    Some(body) if open.is_some() => body.push(run),
+                    _ => out.push(run),
+                }
             }
         }
         out

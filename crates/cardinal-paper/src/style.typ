@@ -144,6 +144,12 @@
 
 #show heading.where(level: 3): set text(size: h3-size)
 #show outline.entry: set text(font: body-font)
+// A heading's footnote belongs to the heading, not to its line in the contents too.
+#show outline: it => {
+  show footnote: none
+  it
+}
+#set footnote.entry(separator: line(length: 30%, stroke: hairline + rule))
 
 #let divider() = block(above: 14pt, below: 14pt, line(length: 100%, stroke: hairline + rule))
 

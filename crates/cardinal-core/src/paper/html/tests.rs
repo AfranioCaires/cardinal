@@ -12,6 +12,23 @@ fn paper(kinds: Vec<BlockKind>) -> Paper {
     paper
 }
 
+#[test]
+fn a_footnote_survives_a_copy_and_paste() {
+    let mut text = RichText::new("claim");
+    let caret = text.add_note(5..5).unwrap();
+    text.replace(caret..caret, "source", &[]);
+    let mut source = Paper::new(ModelId("m1".into()), "doc");
+    let block = source.push(BlockKind::Paragraph { text: text.clone() });
+    let selection = Selection::new(
+        Position::new(Target::Block(block), 0),
+        Position::new(Target::Block(block), text.text.len()),
+    );
+    assert_eq!(
+        from_html(&to_html(&source, &selection)),
+        vec![BlockKind::Paragraph { text }]
+    );
+}
+
 fn bold(text: &str, range: Range<usize>) -> RichText {
     let mut rich = RichText::new(text);
     rich.mark(range, Mark::Set(Flag::Bold, true));

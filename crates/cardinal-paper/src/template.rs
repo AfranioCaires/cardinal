@@ -2,11 +2,12 @@
 //! lines of their own, `::toc`, `::pagebreak`, `::diagram`, `::dictionary`, `::ddl [dialect]`, `::check`, `::entities` and
 //! `::adr`, read into the blocks of a new paper; the ones that read a model start unlinked.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use cardinal_core::model::{Flag, Mark, RichText, Span};
+use cardinal_core::model::{Flag, Mark, RichText, Span, NOTE_EDGE};
 use cardinal_core::paper::{BlockKind, CalloutTone, Paper};
 use cardinal_core::project::ModelId;
 use markdown::mdast::Node;
@@ -137,7 +138,8 @@ impl Template {
     pub fn parse(slug: &str, text: &str) -> Result<Self, PaperError> {
         let mut options = ParseOptions::gfm();
         options.constructs.frontmatter = true;
-        let root = markdown::to_mdast(text, &options)
+        let text = inline_notes(text);
+        let root = markdown::to_mdast(&text, &options)
             .map_err(|e| PaperError::Template(format!("{slug}: {e}")))?;
         let mut template = Template {
             slug: slug.to_string(),
@@ -152,11 +154,21 @@ impl Template {
             numbering: true,
             blocks: Vec::new(),
         };
-        for node in root.children().map(Vec::as_slice).unwrap_or_default() {
+        let nodes = root.children().map(Vec::as_slice).unwrap_or_default();
+        let notes: Notes = nodes
+            .iter()
+            .filter_map(|node| match node {
+                Node::FootnoteDefinition(note) => {
+                    Some((note.identifier.as_str(), note.children.as_slice()))
+                }
+                _ => None,
+            })
+            .collect();
+        for node in nodes {
             if let Node::Yaml(yaml) = node {
                 template.frontmatter(&yaml.value);
             } else {
-                flow(node, &mut template.blocks);
+                flow(node, &notes, &mut template.blocks);
             }
         }
         if template.title.is_empty() {
@@ -207,14 +219,106 @@ impl Template {
     }
 }
 
-fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
+/// The footnote definitions of a source, by their label.
+type Notes<'a> = HashMap<&'a str, &'a [Node]>;
+
+/// The label of the references inline footnotes are rewritten into.
+const INLINE_NOTE: &str = "cardinal-inline-note-";
+
+/// `text` with Pandoc's inline footnotes, `^[note]`, which the parser does not know, rewritten as references with
+/// their definitions at the end. Code is left alone.
+fn inline_notes(text: &str) -> Cow<'_, str> {
+    if !text.contains("^[") {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut definitions = String::new();
+    let mut count = 0;
+    let mut fence: Option<&str> = None;
+    let mut rest = text;
+    while !rest.is_empty() {
+        let at_line_start = out.is_empty() || out.ends_with('\n');
+        if at_line_start {
+            let line = rest.split_inclusive('\n').next().unwrap_or(rest);
+            let trimmed = line.trim_start_matches([' ', '>']);
+            let mark = ["```", "~~~"]
+                .into_iter()
+                .find(|mark| trimmed.starts_with(mark));
+            if fence.is_some() || mark.is_some() {
+                fence = match fence {
+                    Some(open) if mark == Some(open) => None,
+                    Some(open) => Some(open),
+                    None => mark,
+                };
+                out.push_str(line);
+                rest = rest.get(line.len()..).unwrap_or_default();
+                continue;
+            }
+        }
+        let taken = if rest.starts_with('\\') {
+            rest.chars().take(2).map(char::len_utf8).sum()
+        } else if rest.starts_with('`') {
+            code_span(rest)
+        } else if let Some((body, length)) = inline_note(rest) {
+            count += 1;
+            out.push_str(&format!("[^{INLINE_NOTE}{count}]"));
+            definitions.push_str(&format!(
+                "\n\n[^{INLINE_NOTE}{count}]: {}",
+                body.replace('\n', " ")
+            ));
+            rest = rest.get(length..).unwrap_or_default();
+            continue;
+        } else {
+            rest.chars().next().map_or(0, char::len_utf8)
+        };
+        out.push_str(rest.get(..taken).unwrap_or_default());
+        rest = rest.get(taken..).unwrap_or_default();
+    }
+    out.push_str(&definitions);
+    Cow::Owned(out)
+}
+
+/// The bytes of the code span `text` starts with, or of its opening backticks when nothing closes it.
+fn code_span(text: &str) -> usize {
+    let ticks = text.len() - text.trim_start_matches('`').len();
+    let fence = "`".repeat(ticks);
+    text.get(ticks..)
+        .and_then(|rest| rest.find(&fence))
+        .map_or(ticks, |found| found + 2 * ticks)
+}
+
+/// The body of the inline footnote `text` starts with and the bytes it takes; a blank line ends no note.
+fn inline_note(text: &str) -> Option<(&str, usize)> {
+    let inner = text.strip_prefix("^[")?;
+    let mut depth = 0;
+    let mut escaped = false;
+    for (at, c) in inner.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '[' => depth += 1,
+            ']' if depth == 0 => {
+                let body = inner.get(..at)?;
+                return (!body.contains("\n\n")).then_some((body, at + 3));
+            }
+            ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn flow(node: &Node, notes: &Notes, blocks: &mut Vec<BlockKind>) {
     match node {
         Node::Heading(heading) => blocks.push(BlockKind::Heading {
             level: heading.depth,
-            text: inline(&heading.children),
+            text: inline(&heading.children, notes),
         }),
         Node::Paragraph(paragraph) => {
-            let text = inline(&paragraph.children);
+            let text = inline(&paragraph.children, notes);
             let directive = text.text.trim();
             let (name, argument) = directive
                 .split_once(' ')
@@ -239,8 +343,8 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
                 _ => BlockKind::Paragraph { text },
             });
         }
-        Node::List(list) => items(&list.children, list.ordered, 0, blocks),
-        Node::Blockquote(quote) => blockquote(&quote.children, blocks),
+        Node::List(list) => items(&list.children, list.ordered, 0, notes, blocks),
+        Node::Blockquote(quote) => blockquote(&quote.children, notes, blocks),
         Node::Code(code) => blocks.push(BlockKind::Code {
             lang: code.lang.clone().unwrap_or_default(),
             text: code.value.clone(),
@@ -255,7 +359,12 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
                         .map(Vec::as_slice)
                         .unwrap_or_default()
                         .iter()
-                        .map(|cell| inline(cell.children().map(Vec::as_slice).unwrap_or_default()))
+                        .map(|cell| {
+                            inline(
+                                cell.children().map(Vec::as_slice).unwrap_or_default(),
+                                notes,
+                            )
+                        })
                         .collect()
                 })
                 .collect();
@@ -266,9 +375,9 @@ fn flow(node: &Node, blocks: &mut Vec<BlockKind>) {
 }
 
 /// A quote block per paragraph, or, under a GitHub alert marker such as `[!NOTE]`, one callout holding them all.
-fn blockquote(children: &[Node], blocks: &mut Vec<BlockKind>) {
+fn blockquote(children: &[Node], notes: &Notes, blocks: &mut Vec<BlockKind>) {
     let mut paragraphs = children.iter().filter_map(|child| match child {
-        Node::Paragraph(paragraph) => Some(inline(&paragraph.children)),
+        Node::Paragraph(paragraph) => Some(inline(&paragraph.children, notes)),
         _ => None,
     });
     let Some(first) = paragraphs.next() else {
@@ -332,7 +441,7 @@ fn suffix(text: &RichText, start: usize) -> RichText {
     rest
 }
 
-fn items(nodes: &[Node], ordered: bool, level: u8, blocks: &mut Vec<BlockKind>) {
+fn items(nodes: &[Node], ordered: bool, level: u8, notes: &Notes, blocks: &mut Vec<BlockKind>) {
     for node in nodes {
         let Node::ListItem(item) = node else {
             continue;
@@ -342,7 +451,7 @@ fn items(nodes: &[Node], ordered: bool, level: u8, blocks: &mut Vec<BlockKind>) 
         for child in &item.children {
             match child {
                 Node::Paragraph(paragraph) => {
-                    let part = inline(&paragraph.children);
+                    let part = inline(&paragraph.children, notes);
                     text = if text.text.is_empty() {
                         part
                     } else {
@@ -372,25 +481,31 @@ fn items(nodes: &[Node], ordered: bool, level: u8, blocks: &mut Vec<BlockKind>) 
                 &list.children,
                 list.ordered,
                 level.saturating_add(1),
+                notes,
                 blocks,
             );
         }
     }
 }
 
-/// Text with its bold, italic and struck-through stretches.
-fn inline(nodes: &[Node]) -> RichText {
+/// Text with its bold, italic and struck-through stretches, and its footnotes.
+fn inline(nodes: &[Node], notes: &Notes) -> RichText {
     let mut text = String::new();
-    let mut marks: Vec<(Range<usize>, Flag)> = Vec::new();
-    collect(nodes, &mut text, &mut marks);
+    let mut marks: Vec<(Range<usize>, Mark)> = Vec::new();
+    collect(nodes, notes, &mut text, &mut marks);
     let mut rich = RichText::new(&text);
-    for (range, flag) in marks {
-        rich.mark(range, Mark::Set(flag, true));
+    for (range, mark) in marks {
+        rich.mark(range, mark);
     }
     rich
 }
 
-fn collect(nodes: &[Node], text: &mut String, marks: &mut Vec<(Range<usize>, Flag)>) {
+fn collect(
+    nodes: &[Node],
+    notes: &Notes,
+    text: &mut String,
+    marks: &mut Vec<(Range<usize>, Mark)>,
+) {
     for node in nodes {
         let flag = match node {
             Node::Text(plain) => {
@@ -407,8 +522,26 @@ fn collect(nodes: &[Node], text: &mut String, marks: &mut Vec<(Range<usize>, Fla
             }
             Node::Link(link) if link.url.starts_with('#') || link.url.starts_with("doc:") => {
                 text.push('[');
-                collect(&link.children, text, marks);
+                collect(&link.children, notes, text, marks);
                 text.push_str(&format!("]({})", link.url));
+                continue;
+            }
+            Node::FootnoteReference(reference) => {
+                let Some(body) = notes.get(reference.identifier.as_str()) else {
+                    continue;
+                };
+                let start = text.len();
+                text.push(NOTE_EDGE);
+                let opened = text.len();
+                for part in *body {
+                    if text.len() > opened {
+                        text.push(' ');
+                    }
+                    // A definition may not refer to further notes, which also keeps one from holding itself.
+                    collect(std::slice::from_ref(part), &Notes::new(), text, marks);
+                }
+                marks.push((start..text.len(), Mark::Note(true)));
+                text.push(NOTE_EDGE);
                 continue;
             }
             Node::Strong(_) => Some(Flag::Bold),
@@ -419,11 +552,12 @@ fn collect(nodes: &[Node], text: &mut String, marks: &mut Vec<(Range<usize>, Fla
         let start = text.len();
         collect(
             node.children().map(Vec::as_slice).unwrap_or_default(),
+            notes,
             text,
             marks,
         );
         if let Some(flag) = flag {
-            marks.push((start..text.len(), flag));
+            marks.push((start..text.len(), Mark::Set(flag, true)));
         }
     }
 }
@@ -623,6 +757,31 @@ title: Requisitos
                 .collect();
             assert_eq!(builtin_template_titles(language), parsed);
         }
+    }
+
+    #[test]
+    fn reference_and_inline_footnotes_are_read_and_code_is_left_alone() {
+        let source =
+            "---\ntitle: t\n---\n\nA[^1] b^[two] `^[no]`\n\n```\n^[no]\n```\n\n[^1]: *one*\n";
+        let template = Template::parse("t", source).unwrap();
+        let BlockKind::Paragraph { text } = &template.blocks[0] else {
+            panic!("expected a paragraph, got {:?}", template.blocks[0]);
+        };
+        let bodies: Vec<&str> = text
+            .notes()
+            .iter()
+            .map(|note| &text.text[note.body.clone()])
+            .collect();
+        assert_eq!(bodies, vec!["one", "two"]);
+        assert_eq!(text.without_notes(), "A b ^[no]");
+        assert_eq!(
+            template.blocks[1],
+            BlockKind::Code {
+                lang: String::new(),
+                text: "^[no]".into()
+            }
+        );
+        assert_eq!(template.blocks.len(), 2);
     }
 
     #[test]

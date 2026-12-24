@@ -52,6 +52,44 @@ fn click_on_caret(map: &TextMap, position: Position) -> Position {
         .unwrap()
 }
 
+#[test]
+fn a_footnote_is_written_at_the_foot_of_the_page() {
+    let mut text = RichText::new("Claim here.");
+    let caret = text.add_note(5..5).unwrap();
+    assert!(text.replace(caret..caret, "the source", &[]));
+    let tail = text.text.len();
+    let empty = text.add_note(tail..tail).unwrap();
+    let paper = paper(vec![
+        BlockKind::Paragraph { text: text.clone() },
+        BlockKind::paragraph("Below."),
+    ]);
+    for look in Aesthetic::builtin_slugs() {
+        let (_, map) = lay_out(&paper, look);
+        let target = Target::Block(id(&paper, 0));
+        let notes = text.notes();
+        let body = notes[0].body.clone();
+        let foot = map.caret(&Position::new(target, body.start + 2)).unwrap();
+        let line = map.caret(&Position::new(target, 1)).unwrap();
+        assert!(foot.y > line.y + 100.0, "{look}: {foot:?} {line:?}");
+        // Inside each note, both sides of its number and the plain text all click back to themselves.
+        let offsets = (0..5).chain(body.start..=body.end).chain([
+            notes[0].full.end,
+            notes[0].full.end + 1,
+            empty,
+            notes[1].full.end,
+        ]);
+        for offset in offsets {
+            let position = Position::new(target, offset);
+            assert_eq!(click_on_caret(&map, position), position, "{look}: {offset}");
+        }
+        let below = map.caret(&Position::new(target, body.start)).unwrap();
+        assert_eq!(
+            map.note_at(below.page, below.x, below.y + below.h / 2.0),
+            Some(Position::new(target, body.start))
+        );
+    }
+}
+
 /// Every character boundary of `target`'s text.
 fn boundaries(text: &str) -> Vec<usize> {
     (0..=text.len())

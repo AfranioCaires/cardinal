@@ -8,7 +8,7 @@
 //! shapes, which appear on click as they do in the presenter. A picture block that is not a PNG or JPEG keeps only
 //! its caption. Text is not measured, so what follows a table or picture is placed by estimate.
 
-use cardinal_core::model::RichText;
+use cardinal_core::model::{RichText, NOTE_EDGE};
 use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
 use cardinal_core::presentation::place::{fit, place, DiagramSlot, Placed};
 use cardinal_core::presentation::{DiagramCrop, Presentation, Slide, Transition};
@@ -63,6 +63,7 @@ pub fn slides_typst(
 ) -> Markup {
     let paper = joined(presentation);
     let mut writer = Writer::new(&paper, project, labels, block_svg);
+    writer.inline_notes = true;
     let mut source = preamble(presentation, aesthetic);
     for index in 0..presentation.slides.len() {
         let Some(placed) = place(project, presentation, index, date) else {
@@ -717,16 +718,29 @@ impl Builder<'_> {
     /// The styled runs of `text`, each link shown by its label.
     fn runs(&self, text: &RichText) -> Vec<Run> {
         let found = links::find(&text.text);
+        let notes = text.notes();
         let mut out = Vec::new();
+        let mut open = false;
         for (start, run, span) in runs_at(text) {
+            // A slide has no page foot: a footnote follows its place in parentheses.
+            let inside = notes
+                .iter()
+                .any(|note| note.full.start <= start && start < note.body.end.max(note.body.start));
+            if inside != open {
+                out.push(Run::plain(if inside { " (" } else { ")" }));
+                open = inside;
+            }
             for piece in links::pieces(start, run, &found) {
                 let Some((shown, _)) = self.index.display(piece, self.labels) else {
                     continue;
                 };
                 let mut styled = span.map(styled).unwrap_or_default();
-                styled.text = shown;
+                styled.text = shown.replace(NOTE_EDGE, "");
                 out.push(styled);
             }
+        }
+        if open {
+            out.push(Run::plain(")"));
         }
         out
     }

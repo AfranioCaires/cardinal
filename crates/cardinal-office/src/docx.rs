@@ -64,6 +64,8 @@ pub struct Run {
     pub highlight: Option<Color>,
     /// The name of a [`Block::Heading`] or [`Block::Figure`] bookmark the text links to.
     pub anchor: Option<String>,
+    /// Makes the run a footnote's number, the footnote holding these runs; the run's own text is not used.
+    pub footnote: Option<Vec<Run>>,
 }
 
 impl Run {
@@ -252,7 +254,7 @@ pub fn write(document: &Document) -> Vec<u8> {
     let mut entries: Vec<(&str, Vec<u8>)> = vec![
         (
             "[Content_Types].xml",
-            parts::content_types(&body.images, &document.running),
+            parts::content_types(&body.images, &document.running, !body.footnotes.is_empty()),
         ),
         (
             "_rels/.rels",
@@ -269,13 +271,23 @@ pub fn write(document: &Document) -> Vec<u8> {
         ("word/document.xml", body.document),
         (
             "word/_rels/document.xml.rels",
-            parts::document_relationships(&body.images, &document.running),
+            parts::document_relationships(
+                &body.images,
+                &document.running,
+                !body.footnotes.is_empty(),
+            ),
         ),
         ("word/styles.xml", parts::styles(&document.theme)),
         ("word/numbering.xml", parts::numbering(body.ordered_lists)),
         ("word/settings.xml", parts::settings()),
         ("word/fontTable.xml", parts::font_table(&document.theme)),
     ];
+    if !body.footnotes.is_empty() {
+        entries.push((
+            "word/footnotes.xml",
+            body::footnotes(document, &body.footnotes),
+        ));
+    }
     if let Some(header) = body::header(document) {
         entries.push(("word/header1.xml", header));
     }

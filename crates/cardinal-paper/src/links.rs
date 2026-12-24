@@ -142,7 +142,7 @@ impl<'a> Index<'a> {
             let BlockKind::Heading { text, .. } = &block.kind else {
                 continue;
             };
-            let base = slug(&text.text);
+            let base = slug(&text.without_notes());
             if base.is_empty() {
                 continue;
             }
@@ -412,7 +412,7 @@ pub fn link_targets(paper: &Paper, project: &Project) -> LinkTargets {
                 return None;
             };
             Some(SectionTarget {
-                title: plain_text(&text.text),
+                title: plain_text(&text.without_notes()),
                 level: *level,
                 target: format!("#{slug}"),
             })

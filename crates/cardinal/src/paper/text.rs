@@ -291,7 +291,13 @@ impl Workspace {
         let scale = self.paper_scale();
         let y = f32::from(event.position.y - bounds.origin.y) / scale;
         let x = f32::from(event.position.x - bounds.origin.x) / scale;
-        let block = self.current_layout().and_then(|l| l.block_at(page, y));
+        // A footnote sits at the foot of the page, far from the block it belongs to.
+        let note = self
+            .paper_text_map()
+            .and_then(|map| map.note_at(page, x, y));
+        let block = note
+            .map(|position| position.target.block())
+            .or_else(|| self.current_layout().and_then(|l| l.block_at(page, y)));
         let text_block = block
             .and_then(|b| self.doc()?.paper()?.block(b).map(|b| b.kind.clone()))
             .is_some_and(|kind| kind.text().is_some() || matches!(kind, BlockKind::Table { .. }));
@@ -625,7 +631,7 @@ impl Workspace {
 
     /// Runs an edit of the text at the selection as an undo step named `label`, then shows the caret where it
     /// left it. Returns whether the paper changed.
-    fn paper_edit_text(
+    pub(crate) fn paper_edit_text(
         &mut self,
         label: &str,
         kind: EditKind,

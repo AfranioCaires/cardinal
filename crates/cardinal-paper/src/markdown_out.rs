@@ -4,12 +4,12 @@
 
 use std::ops::Range;
 
-use cardinal_core::model::RichText;
+use cardinal_core::model::{RichText, NOTE_EDGE};
 use cardinal_core::paper::{linked, Block, BlockId, BlockKind, CalloutTone, Linked, Paper};
 use cardinal_core::project::Project;
 
 use crate::live;
-use crate::markup::{extension, runs};
+use crate::markup::{extension, runs_at};
 use crate::Labels;
 
 /// The Markdown of a paper and the lines each block took, counted from 0, end excluded.
@@ -166,10 +166,24 @@ pub(crate) fn pipe_table(rows: Vec<Vec<String>>) -> Vec<String> {
     out
 }
 
-/// Styled text with bold as `**` and italic as `*`.
+/// Styled text with bold as `**`, italic as `*` and footnotes inline as `^[note]`.
 fn inline(text: &RichText) -> String {
+    let notes = text.notes();
     let mut out = String::new();
-    for (run, span) in runs(text) {
+    let mut body = String::new();
+    let mut open: Option<usize> = None;
+    for (start, run, span) in runs_at(text) {
+        let note = notes.iter().position(|note| {
+            note.full.start <= start && start < note.body.end.max(note.body.start)
+        });
+        if open != note {
+            if open.is_some() {
+                push_note(&mut out, &std::mem::take(&mut body));
+            }
+            open = note;
+        }
+        // Written as is, a literal `^[` would read back as a footnote.
+        let run = run.replace(NOTE_EDGE, "").replace("^[", "\\^[");
         let bold = span.is_some_and(|s| s.bold == Some(true)) && !run.trim().is_empty();
         let italic = span.is_some_and(|s| s.italic == Some(true)) && !run.trim().is_empty();
         let marks = match (bold, italic) {
@@ -178,11 +192,37 @@ fn inline(text: &RichText) -> String {
             (false, true) => "*",
             (false, false) => "",
         };
+        let out = if open.is_some() { &mut body } else { &mut out };
         out.push_str(marks);
-        out.push_str(run);
+        out.push_str(&run);
         out.push_str(marks);
     }
+    if open.is_some() {
+        push_note(&mut out, &body);
+    }
     out
+}
+
+/// An inline footnote. Brackets that do not pair up are escaped, or the note would end early or run on.
+fn push_note(out: &mut String, body: &str) {
+    let mut depth = 0_i32;
+    let paired = body.chars().all(|c| {
+        depth += match c {
+            '[' => 1,
+            ']' => -1,
+            _ => 0,
+        };
+        depth >= 0
+    }) && depth == 0;
+    let body = body.replace('\n', " ");
+    let body = if paired {
+        body
+    } else {
+        body.replace('[', "\\[").replace(']', "\\]")
+    };
+    out.push_str("^[");
+    out.push_str(&body);
+    out.push(']');
 }
 
 #[cfg(test)]
@@ -272,6 +312,28 @@ mod tests {
         let read = crate::template::Template::parse("t", &source).unwrap();
         let written: Vec<_> = paper.blocks.iter().map(|b| b.kind.clone()).collect();
         assert_eq!(read.blocks, written);
+    }
+
+    #[test]
+    fn footnotes_round_trip_as_inline_notes() {
+        let project = Project::new("p");
+        let mut paper = Paper::new(ModelId("m9".into()), "doc");
+        let mut text = RichText::new("Claim and more.");
+        let caret = text.add_note(5..5).unwrap();
+        assert!(text.replace(caret..caret, "see the [log] here", &[]));
+        text.mark(caret..caret + 3, Mark::Set(Flag::Bold, true));
+        let end = text.text.len() - 1;
+        let caret = text.add_note(end..end).unwrap();
+        assert!(text.replace(caret..caret, "unpaired ] one", &[]));
+        paper.push(BlockKind::Paragraph { text });
+        let lines = to_markdown(&paper, &project, &Labels::default()).lines;
+        assert_eq!(
+            lines,
+            ["Claim^[**see** the [log] here] and more^[unpaired \\] one]."]
+        );
+        let source = format!("---\ntitle: t\n---\n\n{}", lines.join("\n"));
+        let read = crate::template::Template::parse("t", &source).unwrap();
+        assert_eq!(read.blocks, vec![paper.blocks[0].kind.clone()]);
     }
 
     #[test]

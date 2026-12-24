@@ -83,6 +83,41 @@ fn cells(paper: &Paper, block: u32) -> Vec<Vec<&str>> {
         .collect()
 }
 
+#[test]
+fn a_footnote_is_written_left_with_enter_and_removed_from_after_its_number() {
+    let mut paper = paper(vec![BlockKind::paragraph("ab")]);
+    let inside = insert_footnote(&mut paper, &caret(at(1, 1))).unwrap();
+    let typed = insert(&mut paper, &inside, "one\ntwo", &[]).unwrap();
+    let note = rich(&paper, 1).notes().remove(0);
+    assert_eq!(&rich(&paper, 1).text[note.body.clone()], "one two");
+    assert_eq!(insert_footnote(&mut paper, &typed), None);
+    let after = enter(&mut paper, &typed).unwrap();
+    assert_eq!(after, caret(at(1, note.full.end)));
+    assert_eq!(paper.blocks.len(), 1);
+    assert_eq!(
+        selected_text(&paper, &range(at(1, 0), at(1, note.full.end + 1))),
+        "aone twob"
+    );
+    let gone = delete_backward(&mut paper, &after, Unit::Character).unwrap();
+    assert_eq!(texts(&paper), vec!["ab"]);
+    assert_eq!(gone, caret(at(1, 1)));
+}
+
+#[test]
+fn deleting_inside_a_footnote_stays_inside_it() {
+    let mut paper = paper(vec![BlockKind::paragraph("a word b")]);
+    insert_footnote(&mut paper, &range(at(1, 2), at(1, 6))).unwrap();
+    let note = rich(&paper, 1).notes().remove(0);
+    let start = caret(at(1, note.body.start));
+    assert_eq!(delete_backward(&mut paper, &start, Unit::Word), None);
+    let end = caret(at(1, note.body.end));
+    assert_eq!(delete_forward(&mut paper, &end, Unit::Character), None);
+    let emptied = delete_backward(&mut paper, &end, Unit::Word).unwrap();
+    assert!(rich(&paper, 1).notes()[0].body.is_empty());
+    delete_backward(&mut paper, &emptied, Unit::Character).unwrap();
+    assert_eq!(texts(&paper), vec!["a  b"]);
+}
+
 fn bold() -> Mark {
     Mark::Set(Flag::Bold, true)
 }

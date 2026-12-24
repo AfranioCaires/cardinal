@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use cardinal_core::model::{Picture, RichText, Span};
+use cardinal_core::model::{Note, Picture, RichText, Span, NOTE_EDGE};
 use cardinal_core::paper::selection::Target;
 use cardinal_core::paper::{
     linked, Align, Block, BlockId, BlockKind, CalloutTone, Cover, Linked, Paper,
@@ -76,6 +76,8 @@ pub(crate) struct Literal {
     pub source: usize,
     pub target: Target,
     pub text: Mapped,
+    /// Where the body of the footnote holding the text starts, when it is in one: the page shows it at its foot.
+    pub note: Option<usize>,
 }
 
 /// Which bytes of its target's text a literal holds.
@@ -95,7 +97,14 @@ struct Pending {
     markup: String,
     target: Target,
     /// The literals of `markup`, by where their node starts in it.
-    literals: Vec<(usize, Mapped)>,
+    literals: Vec<Piecewise>,
+}
+
+/// A literal within one text's markup: where its node starts, what it holds and the footnote it is in.
+struct Piecewise {
+    at: usize,
+    text: Mapped,
+    note: Option<usize>,
 }
 
 /// Words the layout prints that are not in the paper, in the reader's language.
@@ -225,6 +234,8 @@ pub(crate) struct Writer<'a> {
     diagram_svg: DiagramArt<'a>,
     /// Whether the next paragraph, before any heading, is the abstract.
     abstract_next: bool,
+    /// Whether footnotes are written in parentheses after their place, as on a slide, which has no page foot.
+    pub(crate) inline_notes: bool,
     map: Vec<Literal>,
     headings: Vec<BlockId>,
     pending: Vec<Pending>,
@@ -247,6 +258,7 @@ impl<'a> Writer<'a> {
             index: Index::new(paper, project),
             diagram_svg,
             abstract_next: false,
+            inline_notes: false,
             map: Vec::new(),
             headings: Vec::new(),
             pending: Vec::new(),
@@ -304,11 +316,12 @@ impl<'a> Writer<'a> {
                 continue;
             };
             let at = cursor + found;
-            for (offset, text) in pending.literals {
+            for literal in pending.literals {
                 self.map.push(Literal {
-                    source: base + at + offset,
+                    source: base + at + literal.at,
                     target: pending.target,
-                    text,
+                    text: literal.text,
+                    note: literal.note,
                 });
             }
             cursor = at + pending.markup.len();
@@ -319,9 +332,14 @@ impl<'a> Writer<'a> {
     /// Markup for the text of `target`, mapped once it is emitted. An empty text gets a placeholder.
     fn text_of(&mut self, text: &RichText, target: Target) -> String {
         let (markup, literals) = if text.text.is_empty() {
-            (format!("#{}", string(EMPTY)), vec![(1, empty())])
+            let literal = Piecewise {
+                at: 1,
+                text: empty(),
+                note: None,
+            };
+            (format!("#{}", string(EMPTY)), vec![literal])
         } else {
-            rich_mapped(text, &self.index, self.labels)
+            rich_mapped(text, &self.index, self.labels, self.inline_notes)
         };
         self.pending.push(Pending {
             markup: markup.clone(),
@@ -505,12 +523,13 @@ impl<'a> Writer<'a> {
         self.pending.push(Pending {
             markup: markup.clone(),
             target: Target::Block(block),
-            literals: vec![(
-                1,
-                Mapped::Code {
+            literals: vec![Piecewise {
+                at: 1,
+                text: Mapped::Code {
                     text: text.to_string(),
                 },
-            )],
+                note: None,
+            }],
         });
         markup
     }
@@ -531,7 +550,7 @@ impl<'a> Writer<'a> {
     }
 
     pub(crate) fn rich(&self, text: &RichText) -> String {
-        rich(text, &self.index, self.labels)
+        rich_mapped(text, &self.index, self.labels, self.inline_notes).0
     }
 
     fn table(&mut self, block: BlockId, rows: &[Vec<RichText>]) -> String {
@@ -730,21 +749,48 @@ const BROKEN_LINK: &str = "#B42318";
 
 /// Markup for styled text: each run a string literal, wrapped in the calls its look needs. A link to a heading or
 /// a figure becomes an underlined Typst link; one to another document is underlined without a jump, because a PDF
-/// cannot link to another PDF; one to nothing has a dashed red underline.
+/// cannot link to another PDF; one to nothing has a dashed red underline. A footnote's runs go into `#footnote`,
+/// or into parentheses with `inline_notes`.
+#[cfg(test)]
 fn rich(text: &RichText, index: &Index, labels: &Labels) -> String {
-    rich_mapped(text, index, labels).0
+    rich_mapped(text, index, labels, false).0
 }
 
-/// [`rich`] with its literals: where the node of each starts in the markup and which bytes of `text` it holds.
-fn rich_mapped(text: &RichText, index: &Index, labels: &Labels) -> (String, Vec<(usize, Mapped)>) {
+/// The markup of [`rich`] with its literals: where the node of each starts and which bytes of `text` it holds.
+fn rich_mapped(
+    text: &RichText,
+    index: &Index,
+    labels: &Labels,
+    inline_notes: bool,
+) -> (String, Vec<Piecewise>) {
     let found = links::find(&text.text);
+    let notes = text.notes();
     let mut out = String::new();
     let mut literals = Vec::new();
-    for (start, run, span) in runs_at(text) {
+    let mut open: Option<&Note> = None;
+    for (mut start, mut run, span) in runs_at(text) {
+        let note = notes
+            .iter()
+            .find(|note| note.full.start <= start && start < note.body.end.max(note.body.start));
+        if open != note {
+            close_note(&mut out, &mut literals, open, text, inline_notes);
+            if let Some(note) = note {
+                open_note(&mut out, &mut literals, note, inline_notes);
+            }
+            open = note;
+        }
+        while let Some(rest) = run.strip_prefix(NOTE_EDGE) {
+            start += NOTE_EDGE.len_utf8();
+            run = rest;
+        }
+        let inside = note.filter(|_| !inline_notes).map(|note| note.body.start);
         for (at, piece) in links::pieces_at(start, run, &found) {
             let Some((shown, resolved)) = index.display(piece, labels) else {
                 continue;
             };
+            if shown.is_empty() {
+                continue;
+            }
             let literal = format!("#{}", string(&shown));
             let mut markup = literal.clone();
             if let Some(span) = span {
@@ -771,12 +817,70 @@ fn rich_mapped(text: &RichText, index: &Index, labels: &Labels) -> (String, Vec<
                         end: at + text.len(),
                     },
                 };
-                literals.push((out.len() + found + 1, mapped));
+                literals.push(Piecewise {
+                    at: out.len() + found + 1,
+                    text: mapped,
+                    note: inside,
+                });
             }
             out.push_str(&markup);
         }
     }
+    close_note(&mut out, &mut literals, open, text, inline_notes);
     (out, literals)
+}
+
+fn open_note(out: &mut String, literals: &mut Vec<Piecewise>, note: &Note, inline_notes: bool) {
+    if inline_notes {
+        out.push_str("#\" (\"");
+        return;
+    }
+    out.push_str("#footnote[");
+    if note.body.is_empty() {
+        let at = note.body.start;
+        placeholder_literal(out, literals, at, Some(at));
+    }
+}
+
+/// Closes the note `open`, if any. A note that ends its text is followed by a placeholder, so that the caret can
+/// stand after its number.
+fn close_note(
+    out: &mut String,
+    literals: &mut Vec<Piecewise>,
+    open: Option<&Note>,
+    text: &RichText,
+    inline_notes: bool,
+) {
+    let Some(note) = open else {
+        return;
+    };
+    if inline_notes {
+        out.push_str("#\")\"");
+        return;
+    }
+    out.push(']');
+    if note.full.end > note.body.end && note.full.end == text.text.len() {
+        placeholder_literal(out, literals, note.full.end, None);
+    }
+}
+
+/// An [`EMPTY`] literal that puts a caret stop at byte `offset`.
+fn placeholder_literal(
+    out: &mut String,
+    literals: &mut Vec<Piecewise>,
+    offset: usize,
+    note: Option<usize>,
+) {
+    literals.push(Piecewise {
+        at: out.len() + 1,
+        text: Mapped::Whole {
+            start: offset,
+            end: offset,
+        },
+        note,
+    });
+    out.push('#');
+    out.push_str(&string(EMPTY));
 }
 
 /// What an empty text's placeholder stands for.
@@ -828,15 +932,8 @@ fn rgb(color: Color) -> String {
     format!("rgb({}, {}, {}, {})", color.0, color.1, color.2, color.3)
 }
 
-/// The text cut at span edges, each run with the span over it. Spans that overlap or fall off the text are ignored.
-pub(crate) fn runs(text: &RichText) -> Vec<(&str, Option<&Span>)> {
-    runs_at(text)
-        .into_iter()
-        .map(|(_, run, span)| (run, span))
-        .collect()
-}
-
-/// [`runs`] with the byte offset each run starts at.
+/// The text cut at span edges, each run with the byte offset it starts at and the span over it. Spans that overlap or
+/// fall off the text are ignored.
 pub(crate) fn runs_at(text: &RichText) -> Vec<(usize, &str, Option<&Span>)> {
     let mut spans: Vec<&Span> = text
         .spans
@@ -898,14 +995,29 @@ mod tests {
     fn runs_cut_the_text_at_span_edges() {
         let mut text = RichText::new("one two three");
         text.mark(4..7, Mark::Set(Flag::Bold, true));
-        let runs: Vec<_> = runs(&text)
+        let runs: Vec<_> = runs_at(&text)
             .into_iter()
-            .map(|(t, s)| (t, s.is_some()))
+            .map(|(_, t, s)| (t, s.is_some()))
             .collect();
         assert_eq!(
             runs,
             vec![("one ", false), ("two", true), (" three", false)]
         );
+    }
+
+    #[test]
+    fn a_note_becomes_a_typst_footnote_and_a_parenthesis_on_a_slide() {
+        let mut text = RichText::new("ab");
+        let caret = text.add_note(1..1).unwrap();
+        assert!(text.replace(caret..caret, "why", &[]));
+        let project = Project::new("p");
+        let paper = Paper::new(ModelId("m1".into()), "doc");
+        let index = Index::new(&paper, &project);
+        let (markup, literals) = rich_mapped(&text, &index, &Labels::default(), false);
+        assert_eq!(markup, "#\"a\"#footnote[#\"why\"]#\"b\"");
+        assert_eq!(literals.len(), 3);
+        let (inline, _) = rich_mapped(&text, &index, &Labels::default(), true);
+        assert_eq!(inline, "#\"a\"#\" (\"#\"why\"#\")\"#\"b\"");
     }
 
     #[test]

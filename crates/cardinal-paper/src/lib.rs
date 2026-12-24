@@ -175,7 +175,7 @@ pub fn sections(paper: &cardinal_core::paper::Paper, marks: &[BlockMark]) -> Vec
                 if !text.text.trim().is_empty() =>
             {
                 let mark = marks.iter().find(|m| m.block == block.id)?;
-                Some((text.text.trim().to_string(), mark.page + 1))
+                Some((text.without_notes().trim().to_string(), mark.page + 1))
             }
             _ => None,
         })

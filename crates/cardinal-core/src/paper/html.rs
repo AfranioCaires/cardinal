@@ -217,11 +217,13 @@ fn styled(html: &str, span: Option<&Span>) -> String {
     if let Some(color) = span.highlight {
         style.push_str(&format!("background-color:{};", hex(color)));
     }
-    if style.is_empty() {
-        out
-    } else {
-        format!("<span style=\"{style}\">{out}</span>")
+    if !style.is_empty() {
+        out = format!("<span style=\"{style}\">{out}</span>");
     }
+    if span.note {
+        out = format!("<span data-footnote=\"\">{out}</span>");
+    }
+    out
 }
 
 fn hex(color: Color) -> String {
@@ -331,6 +333,7 @@ struct Look {
     strike: Option<bool>,
     color: Option<Color>,
     highlight: Option<Color>,
+    note: bool,
 }
 
 impl Look {
@@ -343,6 +346,7 @@ impl Look {
             strike: over.strike.or(self.strike),
             color: over.color.or(self.color),
             highlight: over.highlight.or(self.highlight),
+            note: self.note || over.note,
         }
     }
 
@@ -395,13 +399,15 @@ impl Look {
             strike: on(self.strike),
             color: self.color,
             highlight: self.highlight,
+            note: self.note,
         };
         let plain = span.bold.is_none()
             && span.italic.is_none()
             && span.underline.is_none()
             && span.strike.is_none()
             && span.color.is_none()
-            && span.highlight.is_none();
+            && span.highlight.is_none()
+            && !span.note;
         (!plain).then_some(span)
     }
 }
@@ -619,8 +625,11 @@ impl Builder {
             }
         }
         if !closed && !VOID.contains(&name) {
-            self.open
-                .push((name.to_string(), Look::of(name, attr("style"))));
+            let look = Look {
+                note: attr("data-footnote").is_some(),
+                ..Look::of(name, attr("style"))
+            };
+            self.open.push((name.to_string(), look));
         }
     }
 

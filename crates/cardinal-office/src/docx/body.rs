@@ -25,6 +25,8 @@ pub(super) struct Body {
     pub images: Vec<(String, Image)>,
     /// How many numbered lists the text holds; each has its own numbering so it starts at 1.
     pub ordered_lists: usize,
+    /// The runs of each footnote, in the order their ids count from 1.
+    pub footnotes: Vec<Vec<Run>>,
 }
 
 pub(super) fn write(document: &Document) -> Body {
@@ -52,7 +54,37 @@ pub(super) fn write(document: &Document) -> Body {
         document: writer.xml.finish(),
         images: writer.images,
         ordered_lists: writer.ordered_lists,
+        footnotes: writer.footnotes,
     }
+}
+
+/// `word/footnotes.xml`: the two separators Word expects, then `footnotes` with ids from 1.
+pub(super) fn footnotes(document: &Document, footnotes: &[Vec<Run>]) -> Vec<u8> {
+    let mut writer = Writer::new(document);
+    writer.xml.start("w:footnotes", &[("xmlns:w", NS_MAIN)]);
+    for (id, kind, mark) in [
+        ("-1", "separator", "w:separator"),
+        ("0", "continuationSeparator", "w:continuationSeparator"),
+    ] {
+        writer
+            .xml
+            .start("w:footnote", &[("w:type", kind), ("w:id", id)]);
+        writer.xml.start("w:p", &[]).start("w:r", &[]);
+        writer.xml.empty(mark, &[]).end().end().end();
+    }
+    for (i, runs) in footnotes.iter().enumerate() {
+        writer
+            .xml
+            .start("w:footnote", &[("w:id", &(i + 1).to_string())]);
+        writer.paragraph_start("FootnoteText", &[]);
+        writer.reference_run(|xml| {
+            xml.empty("w:footnoteRef", &[]);
+        });
+        writer.text_run(" ");
+        writer.runs(runs);
+        writer.xml.end().end();
+    }
+    writer.xml.finish()
 }
 
 /// `word/header1.xml`, when the document has a header.
@@ -107,6 +139,7 @@ struct Writer<'a> {
     ordered_lists: usize,
     bookmarks: usize,
     drawings: usize,
+    footnotes: Vec<Vec<Run>>,
 }
 
 impl<'a> Writer<'a> {
@@ -118,6 +151,7 @@ impl<'a> Writer<'a> {
             ordered_lists: 0,
             bookmarks: 0,
             drawings: 0,
+            footnotes: Vec::new(),
         }
     }
 
@@ -290,7 +324,25 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// A run in the footnote number's style holding what `content` writes.
+    fn reference_run(&mut self, content: impl FnOnce(&mut Xml)) {
+        self.xml.start("w:r", &[]).start("w:rPr", &[]);
+        self.xml
+            .empty("w:rStyle", &[("w:val", "FootnoteReference")])
+            .end();
+        content(&mut self.xml);
+        self.xml.end();
+    }
+
     fn run(&mut self, run: &Run, link: bool) {
+        if let Some(body) = &run.footnote {
+            self.footnotes.push(body.clone());
+            let id = self.footnotes.len().to_string();
+            self.reference_run(|xml| {
+                xml.empty("w:footnoteReference", &[("w:id", &id)]);
+            });
+            return;
+        }
         self.xml.start("w:r", &[]);
         let plain = !link
             && !run.bold

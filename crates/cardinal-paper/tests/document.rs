@@ -434,3 +434,28 @@ fn a_callout_calls_the_look_with_its_tone_and_label_in_every_aesthetic() {
         compile(&markup, TODAY).unwrap_or_else(|e| panic!("{slug}: {e}"));
     }
 }
+
+#[test]
+fn a_footnote_is_numbered_in_typst_and_listed_at_the_end_of_the_html() {
+    let project = Project::new("p");
+    let mut paper = Paper::new(ModelId("m1".into()), "doc");
+    for (body, heading) in [("in the title", true), ("in the text", false)] {
+        let mut text = RichText::new("Claim");
+        let caret = text.add_note(5..5).unwrap();
+        assert!(text.replace(caret..caret, body, &[]));
+        paper.push(if heading {
+            BlockKind::Heading { level: 1, text }
+        } else {
+            BlockKind::Paragraph { text }
+        });
+    }
+    paper.push(BlockKind::Toc);
+    let written = markup(&paper, &project);
+    assert_eq!(written.source.matches("#footnote[").count(), 2);
+    compile(&written, TODAY).unwrap();
+    let html = cardinal_paper::to_html(&paper, &project, &especime(), &labels(), &svg_for);
+    assert!(html.contains("href=\"#fn:2\">2</a></sup>"));
+    assert!(html.contains("<li id=\"fn:1\">in the title "));
+    assert!(html.contains("<li id=\"fn:2\">in the text "));
+    assert!(!html.contains("Claimin the title"));
+}

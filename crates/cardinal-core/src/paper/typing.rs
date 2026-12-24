@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use crate::model::{Flag, Mark, RichText};
+use crate::model::{Flag, Mark, Note, RichText, NOTE_EDGE};
 
 use super::edit;
 use super::selection::{
@@ -123,6 +123,69 @@ fn ordered(list: &impl BlockList, selection: &Selection) -> Option<(Position, Po
     (is_valid(list, &from) && is_valid(list, &to)).then_some((from, to))
 }
 
+/// The styled text of `target`.
+fn rich_of(list: &impl BlockList, target: Target) -> Option<&RichText> {
+    match target {
+        Target::Block(block) => kind_of(list, block)?.rich(),
+        Target::Cell { block, row, column } => match kind_of(list, block)? {
+            BlockKind::Table { rows } => rows.get(row)?.get(column),
+            _ => None,
+        },
+    }
+}
+
+fn note_at(list: &impl BlockList, position: &Position) -> Option<Note> {
+    rich_of(list, position.target)?.note_at(position.offset)
+}
+
+/// Puts a footnote on `selection`: the selected text becomes its body, or, at a caret, it starts empty with the
+/// caret in it. `None` when the selection spans texts, reaches into another note or is in code.
+pub fn insert_footnote(list: &mut impl BlockList, selection: &Selection) -> Option<Selection> {
+    let (from, to) = ordered(list, selection)?;
+    if from.target != to.target {
+        return None;
+    }
+    let Some(Slot::Rich(rich)) = slot(list, from.target) else {
+        return None;
+    };
+    let caret = rich.add_note(from.offset..to.offset)?;
+    Some(Selection::caret(Position::new(from.target, caret)))
+}
+
+/// What deleting from the caret at `caret` to byte `to` removes once footnotes are minded: next to a note's number
+/// the whole note goes, and a deletion never crosses a note's edge. `None` when it would only break a note.
+fn spare_notes(rich: &RichText, caret: usize, to: usize) -> Option<Range<usize>> {
+    let backward = to < caret;
+    let mut range = caret.min(to)..caret.max(to);
+    for note in rich.notes() {
+        let number = if backward {
+            note.full.end > note.body.end && caret == note.full.end
+        } else {
+            note.full.start < note.body.start && caret == note.full.start
+        };
+        if number {
+            return Some(note.full);
+        }
+        if note.body.start <= caret && caret <= note.body.end {
+            let edge = if backward {
+                note.body.start
+            } else {
+                note.body.end
+            };
+            if caret == edge {
+                return note.body.is_empty().then_some(note.full);
+            }
+            range.start = range.start.max(note.body.start);
+            range.end = range.end.min(note.body.end);
+        } else if backward && note.full.end <= caret {
+            range.start = range.start.max(note.full.end);
+        } else if !backward && note.full.start >= caret {
+            range.end = range.end.min(note.full.start);
+        }
+    }
+    Some(range)
+}
+
 /// Removes the text between `from` and `to`, which come in reading order and are valid. Blocks wholly between them
 /// go, tables they end in keep their cells and lose only the covered text, and two text blocks at the ends join.
 fn delete_between(list: &mut impl BlockList, from: &Position, to: &Position) {
@@ -176,6 +239,11 @@ pub fn insert(
     if inserted.is_empty() && from == to {
         return None;
     }
+    // A note is one paragraph.
+    let inserted = match note_at(list, &from) {
+        Some(_) => inserted.replace('\n', " "),
+        None => inserted,
+    };
     let end = if from.target == to.target {
         to.offset
     } else {
@@ -227,6 +295,10 @@ fn insert_at(
 pub fn enter(list: &mut impl BlockList, selection: &Selection) -> Option<Selection> {
     let (from, to) = ordered(list, selection)?;
     delete_between(list, &from, &to);
+    // Enter leaves a note, which is one paragraph.
+    if let Some(note) = note_at(list, &from) {
+        return Some(Selection::caret(Position::new(from.target, note.full.end)));
+    }
     let Target::Block(block) = from.target else {
         return Some(Selection::caret(insert_at(
             list,
@@ -296,7 +368,12 @@ pub fn delete_backward(
             Unit::Character => previous_grapheme(content, caret.offset),
             Unit::Word => previous_word_start(content, caret.offset),
         };
-        replace(list, caret.target, start..caret.offset, "", &[]);
+        let range = match rich_of(list, caret.target) {
+            Some(rich) => spare_notes(rich, caret.offset, start)?,
+            None => start..caret.offset,
+        };
+        let start = range.start;
+        replace(list, caret.target, range, "", &[]);
         return Some(Selection::caret(Position::new(caret.target, start)));
     }
     let Target::Block(block) = caret.target else {
@@ -349,8 +426,13 @@ pub fn delete_forward(
             Unit::Character => next_grapheme(content, caret.offset),
             Unit::Word => next_word_start(content, caret.offset),
         };
-        replace(list, caret.target, caret.offset..end, "", &[]);
-        return Some(Selection::caret(caret));
+        let range = match rich_of(list, caret.target) {
+            Some(rich) => spare_notes(rich, caret.offset, end)?,
+            None => caret.offset..end,
+        };
+        let start = range.start;
+        replace(list, caret.target, range, "", &[]);
+        return Some(Selection::caret(Position::new(caret.target, start)));
     }
     let Target::Block(block) = caret.target else {
         return None;
@@ -401,13 +483,7 @@ pub fn has_flag(list: &impl BlockList, selection: &Selection, flag: Flag) -> boo
     let Some((from, to)) = ordered(list, selection) else {
         return false;
     };
-    let rich = |target: Target| match target {
-        Target::Block(block) => kind_of(list, block)?.rich(),
-        Target::Cell { block, row, column } => match kind_of(list, block)? {
-            BlockKind::Table { rows } => rows.get(row)?.get(column),
-            _ => None,
-        },
-    };
+    let rich = |target: Target| rich_of(list, target);
     if from == to {
         return rich(from.target).is_some_and(|r| r.has(from.offset..from.offset, flag, false));
     }
@@ -515,7 +591,7 @@ pub fn selected_text(list: &impl BlockList, selection: &Selection) -> String {
         );
         previous = Some(target);
     }
-    out
+    out.replace(NOTE_EDGE, "")
 }
 
 fn separator(previous: Target, next: Target) -> char {
@@ -546,7 +622,7 @@ pub fn insert_blocks(
     let plain_only = match from.target {
         Target::Cell { .. } => true,
         Target::Block(block) => matches!(kind_of(list, block), Some(BlockKind::Code { .. })),
-    };
+    } || note_at(list, &from).is_some();
     if plain_only || texts.len() != blocks.len() {
         return insert(list, selection, &texts.join("\n"), &[]);
     }
@@ -582,6 +658,7 @@ pub fn insert_blocks(
                 span.strike.map(|on| Mark::Set(Flag::Strike, on)),
                 span.color.map(|color| Mark::Color(Some(color))),
                 span.highlight.map(|color| Mark::Highlight(Some(color))),
+                span.note.then_some(Mark::Note(true)),
             ];
             for mark in marks.into_iter().flatten() {
                 target.mark(range.clone(), mark);

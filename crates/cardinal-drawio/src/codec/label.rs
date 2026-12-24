@@ -124,6 +124,7 @@ impl Out {
                 strike: look.strike,
                 color: look.color,
                 highlight: look.highlight,
+                note: false,
             };
             match spans.last_mut() {
                 Some(last)

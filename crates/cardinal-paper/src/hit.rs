@@ -34,6 +34,8 @@ pub struct TextLine {
     /// The page, counted from 0.
     pub page: usize,
     pub target: Target,
+    /// Where the body of the footnote the line belongs to starts, for a line at the foot of a page.
+    note: Option<usize>,
     pub baseline: f32,
     /// The top and bottom of the line's glyphs: their fonts' ascender and descender.
     pub top: f32,
@@ -199,6 +201,32 @@ impl TextMap {
         Some(Position::new(line.target, line.offset_at(x)))
     }
 
+    /// The caret position a click at (`x`, `y`) of page `page` puts when it lands on a footnote, which belongs to a
+    /// block that may be far above the page's foot.
+    pub fn note_at(&self, page: usize, x: f32, y: f32) -> Option<Position> {
+        let line = self.lines.get(self.line_at(page, x, y)?)?;
+        (line.note.is_some() && line.dy(y) <= line.height() * REACH)
+            .then(|| Position::new(line.target, line.offset_at(x)))
+    }
+
+    /// The footnote whose lines the caret at `position` stands on, or `None` for the text's own lines.
+    fn note_of(&self, position: &Position) -> Option<usize> {
+        let end = |note: usize| {
+            self.lines
+                .iter()
+                .filter(|line| line.target == position.target && line.note == Some(note))
+                .map(TextLine::end)
+                .max()
+        };
+        self.lines
+            .iter()
+            .filter(|line| line.target == position.target)
+            .filter_map(|line| line.note)
+            .find(|note| {
+                *note <= position.offset && end(*note).is_some_and(|end| position.offset <= end)
+            })
+    }
+
     /// The index of the line a click at (`x`, `y`) of page `page` lands on (see [`TextMap::position_at`]).
     pub fn line_at(&self, page: usize, x: f32, y: f32) -> Option<usize> {
         let on_page = || {
@@ -276,7 +304,15 @@ impl TextMap {
         if (old_end == prefix && inserted.is_empty()) || inserted.contains('\n') {
             return None;
         }
-        let lines = self.lines_of(target);
+        // A text with footnotes waits for Typst: its lines are not one run of offsets.
+        if self
+            .lines
+            .iter()
+            .any(|line| line.target == target && line.note.is_some())
+        {
+            return None;
+        }
+        let lines = self.lines_of(target, None);
         let at = lines.iter().copied().rfind(|index| {
             self.lines
                 .get(*index)
@@ -348,11 +384,12 @@ impl TextMap {
         Some((map, edit))
     }
 
-    /// The indexes of the lines of `target`, in order. A table header repeated on later pages counts once.
-    fn lines_of(&self, target: Target) -> Vec<usize> {
+    /// The indexes of the lines of `target`, or of its footnote `note`, in order. A table header repeated on later
+    /// pages counts once.
+    fn lines_of(&self, target: Target, note: Option<usize>) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
         for (index, line) in self.lines.iter().enumerate() {
-            if line.target != target {
+            if line.target != target || line.note != note {
                 continue;
             }
             let restarts = out
@@ -370,7 +407,7 @@ impl TextMap {
     /// The index of the line the caret at `position` stands on. Where a text wraps, the offset between two lines
     /// goes on the lower one, as in word processors.
     pub fn line_of(&self, position: &Position) -> Option<usize> {
-        let lines = self.lines_of(position.target);
+        let lines = self.lines_of(position.target, self.note_of(position));
         lines
             .iter()
             .copied()
@@ -410,6 +447,9 @@ impl TextMap {
         ) else {
             return Vec::new();
         };
+        let within = self
+            .note_of(&from)
+            .filter(|note| from.target == to.target && self.note_of(&to) == Some(*note));
         let mut out = Vec::new();
         for target in targets.get(first..=last).unwrap_or_default() {
             let start = if *target == from.target {
@@ -422,14 +462,31 @@ impl TextMap {
             } else {
                 usize::MAX
             };
-            let lines = self.lines_of(*target);
-            for (i, line) in lines
-                .iter()
-                .filter_map(|index| self.lines.get(*index))
-                .enumerate()
+            let mut groups = vec![within];
+            if within.is_none() {
+                for note in self.lines.iter().filter(|line| line.target == *target) {
+                    if note.note.is_some() && !groups.contains(&note.note) {
+                        groups.push(note.note);
+                    }
+                }
+            }
+            let lines = groups.into_iter().flat_map(|note| {
+                let lines = self.lines_of(*target, note);
+                let count = lines.len();
+                lines
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(i, index)| (index, note, i + 1 == count))
+            });
+            for (line, note, last_line) in
+                lines.filter_map(|(index, note, last)| Some((self.lines.get(index)?, note, last)))
             {
+                // A footnote the selection passes over shows only what it covers, not a line break.
+                let end = match note {
+                    Some(_) => end.min(line.end()),
+                    None => end,
+                };
                 let (left, right) = (start.max(line.start()), end.min(line.end()));
-                let last_line = i + 1 == lines.len();
                 let runs_on = end > line.end() && !(last_line && *target == to.target);
                 if left > right || (left == right && !runs_on) {
                     continue;
@@ -528,6 +585,7 @@ struct Cluster<'t> {
     /// The characters the cluster shows, to place the caret between them.
     shown: &'t str,
     whole: Option<usize>,
+    note: Option<usize>,
     left: f32,
     right: f32,
     baseline: f32,
@@ -591,7 +649,8 @@ impl<'a> Walker<'a> {
                 continue;
             };
             if let Target::Block(block) = literal.target {
-                if self.map.is_heading(block) && self.headings.is_empty() {
+                let repeated = self.map.is_heading(block) && self.headings.is_empty();
+                if repeated && literal.note.is_none() {
                     continue;
                 }
             }
@@ -624,6 +683,7 @@ impl<'a> Walker<'a> {
                 range,
                 shown,
                 whole,
+                note: literal.note,
                 left: pt(top_left.x),
                 right: pt(bottom_right.x),
                 baseline: pt(baseline.y),
@@ -639,6 +699,7 @@ impl<'a> Walker<'a> {
         let continues = self.lines.last().is_some_and(|line| {
             line.page == page
                 && line.target == cluster.target
+                && line.note == cluster.note
                 && (line.baseline - cluster.baseline).abs() < 0.5
                 && cluster.left >= line.right() - 1.0
                 && cluster.left - line.right() < line.height() * 2.0
@@ -648,6 +709,7 @@ impl<'a> Walker<'a> {
             self.lines.push(TextLine {
                 page,
                 target: cluster.target,
+                note: cluster.note,
                 baseline: cluster.baseline,
                 top: cluster.top,
                 bottom: cluster.bottom,

@@ -4,6 +4,8 @@ use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_core::model::{DiagramKind, RichText};
 use cardinal_core::paper::selection::{Position, Selection, Target};
+use cardinal_core::paper::typing;
+use cardinal_core::paper::undo::EditKind;
 use cardinal_core::paper::{edit, BlockId, BlockKind, Paper};
 use cardinal_core::project::ModelId;
 use cardinal_i18n::tr;
@@ -35,6 +37,8 @@ pub(crate) enum SlashItem {
     Toc,
     Table,
     Image,
+    /// A footnote on the selected text or at the caret, not a block of its own.
+    Footnote,
     /// Opens the list of the project's diagrams.
     ProjectDiagram,
     /// A diagram of the project.
@@ -98,6 +102,7 @@ impl SlashItem {
             SlashItem::Callout,
             SlashItem::Code,
             SlashItem::Table,
+            SlashItem::Footnote,
         ],
         &[
             SlashItem::Divider,
@@ -137,6 +142,7 @@ impl SlashItem {
             SlashItem::Toc => tr!("paper.insert.toc").into(),
             SlashItem::Table => tr!("paper.insert.table").into(),
             SlashItem::Image => tr!("paper.insert.image").into(),
+            SlashItem::Footnote => tr!("paper.insert.footnote").into(),
             SlashItem::ProjectDiagram | SlashItem::Diagram(_) => tr!("paper.insert.diagram").into(),
             SlashItem::Live(LiveBlock::Dictionary) => tr!("paper.insert.dictionary").into(),
             SlashItem::Live(LiveBlock::Ddl) => tr!("paper.insert.ddl").into(),
@@ -159,6 +165,7 @@ impl SlashItem {
             SlashItem::Toc => IconName::TableOfContents,
             SlashItem::Table => IconName::Table,
             SlashItem::Image => IconName::Image,
+            SlashItem::Footnote => IconName::Asterisk,
             SlashItem::ProjectDiagram | SlashItem::Diagram(_) => IconName::Network,
             SlashItem::Live(LiveBlock::Dictionary) => IconName::BookOpen,
             SlashItem::Live(LiveBlock::Ddl) => IconName::FileCode,
@@ -197,7 +204,10 @@ impl SlashItem {
             SlashItem::Table => BlockKind::Table {
                 rows: vec![vec![RichText::new(""); 3]; 3],
             },
-            SlashItem::Image | SlashItem::ProjectDiagram | SlashItem::Live(_) => return None,
+            SlashItem::Image
+            | SlashItem::ProjectDiagram
+            | SlashItem::Live(_)
+            | SlashItem::Footnote => return None,
             SlashItem::Diagram(model) => BlockKind::Diagram {
                 model: model.clone(),
                 width: 1.0,
@@ -312,8 +322,58 @@ impl Workspace {
                 let kind = live.block(self.model_for(*live));
                 self.paper_put(kind, window, cx)
             }
+            (None, SlashItem::Footnote) => self.paper_footnote(window, cx),
             (None, _) => self.paper_pick_image(cx),
         }
+    }
+
+    /// Makes the selected text a footnote, or starts an empty one at the caret with the caret in it. With no caret,
+    /// the note goes at the end of the selected text block, else of the last one, else of a new paragraph.
+    fn paper_footnote(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let from_slash = self.paper.slash.is_some();
+        let at_end = || {
+            let paper = self.doc()?.paper()?;
+            let block = self
+                .paper
+                .selected
+                .and_then(|id| paper.block(id))
+                .filter(|b| b.kind.rich().is_some())
+                .or_else(|| paper.blocks.iter().rev().find(|b| b.kind.rich().is_some()))?;
+            let end = block.kind.text().map_or(0, str::len);
+            Some(Selection::caret(Position::new(
+                Target::Block(block.id),
+                end,
+            )))
+        };
+        let Some(selection) = self.paper_caret().or_else(at_end) else {
+            self.paper_put(BlockKind::paragraph(""), window, cx);
+            if self.paper_caret().is_some() {
+                self.paper_footnote(window, cx);
+            }
+            return;
+        };
+        self.paper.focus.focus(window, cx);
+        if let Some(doc) = self.doc_mut() {
+            doc.paper_selection = Some(selection);
+            doc.seal_paper();
+        }
+        self.paper_edit_text(
+            tr!("paper.edit.insert"),
+            EditKind::Other,
+            cx,
+            |paper, at| {
+                if !from_slash {
+                    return typing::insert_footnote(paper, at);
+                }
+                // The "/" and what was typed after it named the item; they are not part of the text.
+                let block = at.focus.target.block();
+                edit::set_text(paper, block, "");
+                typing::insert_footnote(
+                    paper,
+                    &Selection::caret(Position::new(Target::Block(block), 0)),
+                )
+            },
+        );
     }
 
     /// The model a new `live` block reads: the active one when it is of a kind the block reads, else the first

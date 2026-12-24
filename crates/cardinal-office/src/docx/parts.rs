@@ -24,7 +24,11 @@ pub(super) fn half_points(points: f32) -> String {
     format!("{}", (points.max(0.0) * 2.0).round() as u32)
 }
 
-pub(super) fn content_types(images: &[(String, Image)], running: &Running) -> Vec<u8> {
+pub(super) fn content_types(
+    images: &[(String, Image)],
+    running: &Running,
+    footnotes: bool,
+) -> Vec<u8> {
     let mut xml = Xml::new();
     xml.start("Types", &[("xmlns", NS_CONTENT_TYPES)]);
     xml.empty(
@@ -74,6 +78,15 @@ pub(super) fn content_types(images: &[(String, Image)], running: &Running) -> Ve
     for (part, kind) in &fixed {
         xml.empty("Override", &[("PartName", part), ("ContentType", kind)]);
     }
+    if footnotes {
+        xml.empty(
+            "Override",
+            &[
+                ("PartName", "/word/footnotes.xml"),
+                ("ContentType", &format!("{WORD_ML}.footnotes+xml")),
+            ],
+        );
+    }
     for (present, name) in [
         (running.header.is_some(), "header"),
         (running.footer.is_some(), "footer"),
@@ -101,7 +114,11 @@ pub(super) fn running_ids(images: usize, running: &Running) -> (Option<String>, 
     (header, footer)
 }
 
-pub(super) fn document_relationships(images: &[(String, Image)], running: &Running) -> Vec<u8> {
+pub(super) fn document_relationships(
+    images: &[(String, Image)],
+    running: &Running,
+    footnotes: bool,
+) -> Vec<u8> {
     let mut xml = Xml::new();
     xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
     let mut targets: Vec<(&str, String)> = vec![
@@ -120,6 +137,10 @@ pub(super) fn document_relationships(images: &[(String, Image)], running: &Runni
     }
     if running.footer.is_some() {
         targets.push(("footer", "footer1.xml".to_string()));
+    }
+    // Last, so that the ids of the header and footer stay where `running_ids` counts them.
+    if footnotes {
+        targets.push(("footnotes", "footnotes.xml".to_string()));
     }
     for (i, (kind, target)) in targets.iter().enumerate() {
         xml.empty(
@@ -576,6 +597,33 @@ pub(super) fn styles(theme: &Theme) -> Vec<u8> {
             xml.end();
         },
     );
+
+    paragraph_style(
+        &mut xml,
+        "FootnoteText",
+        "footnote text",
+        Some("Normal"),
+        false,
+        |xml| {
+            xml.start("w:pPr", &[]);
+            xml.empty(
+                "w:spacing",
+                &[("w:after", "0"), ("w:line", "240"), ("w:lineRule", "auto")],
+            );
+            xml.end();
+            xml.start("w:rPr", &[]);
+            size(xml, theme.small_size);
+            xml.end();
+        },
+    );
+    xml.start(
+        "w:style",
+        &[("w:type", "character"), ("w:styleId", "FootnoteReference")],
+    );
+    xml.empty("w:name", &[("w:val", "footnote reference")]);
+    xml.start("w:rPr", &[]);
+    xml.empty("w:vertAlign", &[("w:val", "superscript")]);
+    xml.end().end();
 
     xml.start(
         "w:style",

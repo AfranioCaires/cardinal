@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 101] = [
+pub const NAMES: [&str; 102] = [
     "start",
     "onboarding",
     "crash",
@@ -188,6 +188,7 @@ pub const NAMES: [&str; 101] = [
     "slides",
     "slides-tour",
     "doc-callout",
+    "doc-footnote",
     "paper",
     "paper-start",
     "templates",
@@ -1709,6 +1710,23 @@ fn shots(name: &str) -> Vec<Shot> {
         "doc-autoscroll" => vec![shot("doc-autoscroll", move |ws, window, cx| {
             open_document(ws, window, cx, |_| Some(Selection::caret(block(2, 0))));
             ws.paper_middle_down(point(px(700.0), px(420.0)), cx);
+        })],
+        "doc-footnote" => vec![shot("doc-footnote", |ws, window, cx| {
+            use cardinal_core::model::RichText;
+            use cardinal_core::paper::BlockKind;
+            let note = "segundo o painel de operação de dezembro";
+            let mut text = RichText::new(&format!(
+                "A fila atende 12 mil notas por hora no pico{note}, com folga de 30%."
+            ));
+            let start = "A fila atende 12 mil notas por hora no pico".len();
+            if text.add_note(start..start + note.len()).is_none() {
+                eprintln!("Cardinal: the shot's footnote was not added");
+            }
+            let blocks = vec![
+                BlockKind::heading(1, "Capacidade"),
+                BlockKind::Paragraph { text },
+            ];
+            open_blocks(ws, window, cx, blocks, None);
         })],
         "doc-callout" => vec![shot("doc-callout", |ws, window, cx| {
             use cardinal_core::model::RichText;

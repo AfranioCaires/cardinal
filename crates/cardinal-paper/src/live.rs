@@ -384,7 +384,8 @@ fn decision(kind: &BlockKind) -> Option<Vec<String>> {
     let (code, title) = heading
         .split_once('·')
         .map_or((heading, ""), |(code, title)| (code.trim(), title.trim()));
-    let summary = text.text.get(lead.end..)?.trim();
+    let plain = text.without_notes();
+    let summary = plain.get(lead.end..)?.trim();
     Some(vec![
         code.to_string(),
         title.to_string(),

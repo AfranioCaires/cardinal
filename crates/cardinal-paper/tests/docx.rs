@@ -436,6 +436,23 @@ fn bold_and_italic_spans_become_styled_runs() {
 }
 
 #[test]
+fn a_footnote_becomes_a_word_footnote() {
+    let mut text = RichText::new("claim.");
+    let caret = text.add_note(5..5).unwrap();
+    assert!(text.replace(caret..caret, "the source", &[]));
+    let (project, paper) = setup(vec![BlockKind::Paragraph { text }]);
+    let package = docx(&project, &paper);
+    let document = part(&package, "word/document.xml");
+    assert_eq!(values(&document, "w:footnoteReference", "w:id"), ["1"]);
+    assert!(!texts(&document, "w:t").contains(&"the source".to_string()));
+    let footnotes = part(&package, "word/footnotes.xml");
+    assert_eq!(values(&footnotes, "w:footnote", "w:id"), ["-1", "0", "1"]);
+    assert!(texts(&footnotes, "w:t").contains(&"the source".to_string()));
+    assert!(part(&package, "word/_rels/document.xml.rels").contains("footnotes.xml"));
+    assert!(part(&package, "[Content_Types].xml").contains("/word/footnotes.xml"));
+}
+
+#[test]
 fn a_code_block_uses_the_monospace_style_and_keeps_its_lines() {
     let (project, paper) = setup(vec![BlockKind::Code {
         lang: "sql".into(),
