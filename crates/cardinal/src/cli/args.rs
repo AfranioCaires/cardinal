@@ -45,6 +45,34 @@ pub enum Command {
         rows: Option<usize>,
         diagram: Option<usize>,
     },
+    MergeDriver {
+        base: String,
+        ours: String,
+        theirs: String,
+        /// Where the result goes instead of over `ours`.
+        output: Option<String>,
+    },
+    Diff {
+        old: String,
+        new: String,
+        format: DiffFormat,
+        output: Option<String>,
+        diagram: Option<usize>,
+    },
+    /// `diff --textconv`: the summary of one file that git compares.
+    Textconv {
+        input: String,
+    },
+    GitSetup {
+        write: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiffFormat {
+    Text,
+    Json,
+    Svg,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +103,7 @@ enum Mode {
 }
 
 /// The options that take the next argument as their value, which may itself be spelled `--json`.
-const VALUE_OPTIONS: [&str; 7] = [
+const VALUE_OPTIONS: [&str; 8] = [
     "--from",
     "--text",
     "-o",
@@ -83,6 +111,7 @@ const VALUE_OPTIONS: [&str; 7] = [
     "--diagram",
     "--to",
     "--rows",
+    "--format",
 ];
 
 /// Whether `--json` is given as an option, not as the value of another one.
@@ -107,6 +136,9 @@ fn json_requested(args: &[String]) -> bool {
 pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
     let json = json_requested(args);
     let mut arrange = false;
+    let mut textconv = false;
+    let mut write = false;
+    let mut format: Option<DiffFormat> = None;
     let mut mode: Option<Mode> = None;
     let mut diagram: Option<usize> = None;
     let mut from: Option<String> = None;
@@ -133,6 +165,21 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
             "--png" => mode = Some(Mode::Export(ExportFormat::Png)),
             "--svg" => mode = Some(Mode::Export(ExportFormat::Svg)),
             "--pdf" => mode = Some(Mode::Export(ExportFormat::Pdf)),
+            "--textconv" => textconv = true,
+            "--write" => write = true,
+            "--format" => {
+                format = Some(match value("--format")?.as_str() {
+                    "text" => DiffFormat::Text,
+                    "json" => DiffFormat::Json,
+                    "svg" => DiffFormat::Svg,
+                    other => {
+                        return Err(usage(
+                            cardinal_i18n::tr!("cli.usage.unknown_format", value = other),
+                            json,
+                        ))
+                    }
+                });
+            }
             "--from" => from = Some(value("--from")?.clone()),
             "--text" => text = Some(value("--text")?.clone()),
             "--to" => to = Some(value("--to")?.clone()),
@@ -223,6 +270,32 @@ pub fn parse(args: &[String]) -> Result<Parsed, UsageError> {
                 diagram,
             },
             _ => return Err(usage(cardinal_i18n::tr!("cli.usage.convert"), json)),
+        },
+        (None, [name, rest @ ..]) if name.as_str() == "merge-driver" => match rest {
+            [base, ours, theirs] => Command::MergeDriver {
+                base: (*base).clone(),
+                ours: (*ours).clone(),
+                theirs: (*theirs).clone(),
+                output,
+            },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.merge_driver"), json)),
+        },
+        (None, [name, rest @ ..]) if name.as_str() == "diff" => match (rest, textconv) {
+            ([input], true) => Command::Textconv {
+                input: (*input).clone(),
+            },
+            ([old, new], false) => Command::Diff {
+                old: (*old).clone(),
+                new: (*new).clone(),
+                format: format.unwrap_or(DiffFormat::Text),
+                output,
+                diagram,
+            },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.diff"), json)),
+        },
+        (None, [name, rest @ ..]) if name.as_str() == "git-setup" => match rest {
+            [] => Command::GitSetup { write },
+            _ => return Err(usage(cardinal_i18n::tr!("cli.usage.git_setup"), json)),
         },
         (None, _) => return Ok(Parsed::Gui),
     };
@@ -444,6 +517,44 @@ mod tests {
                 json: false,
             })
         );
+    }
+
+    #[test]
+    fn the_git_commands_parse() {
+        let command = |args: &[&str]| match parsed(args) {
+            Ok(Parsed::Run { command, .. }) => Some(command),
+            _ => None,
+        };
+        assert_eq!(
+            command(&["merge-driver", "o", "a", "b"]),
+            Some(Command::MergeDriver {
+                base: "o".into(),
+                ours: "a".into(),
+                theirs: "b".into(),
+                output: None,
+            })
+        );
+        assert_eq!(
+            command(&["diff", "a", "b", "--format", "svg", "-o", "d.svg"]),
+            Some(Command::Diff {
+                old: "a".into(),
+                new: "b".into(),
+                format: DiffFormat::Svg,
+                output: Some("d.svg".into()),
+                diagram: None,
+            })
+        );
+        assert_eq!(
+            command(&["diff", "--textconv", "a"]),
+            Some(Command::Textconv { input: "a".into() })
+        );
+        assert_eq!(
+            command(&["git-setup", "--write"]),
+            Some(Command::GitSetup { write: true })
+        );
+        assert!(parsed(&["merge-driver", "o", "a"]).is_err());
+        assert!(parsed(&["diff", "a"]).is_err());
+        assert!(parsed(&["diff", "a", "b", "--format", "pdf"]).is_err());
     }
 
     #[test]

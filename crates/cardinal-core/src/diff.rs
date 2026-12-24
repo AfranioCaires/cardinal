@@ -2,7 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value;
 
-use crate::{Diagram, Element, ElementId, ElementKind, Rect};
+use crate::project::{ModelId, Project};
+use crate::{Diagram, DiagramKind, Element, ElementId, ElementKind, Rect};
 
 /// What differs between two versions of the same element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -34,6 +35,150 @@ impl Change {
             Change::Added(id) | Change::Removed(id) | Change::Changed(id, _) => *id,
         }
     }
+}
+
+/// The names of the table fields that differ between two versions of an element, matched by name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FieldChanges {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub changed: Vec<String>,
+}
+
+/// The field differences between two versions of a table; empty for any other element.
+pub fn field_changes(before: &Element, after: &Element) -> FieldChanges {
+    let mut out = FieldChanges::default();
+    let (ElementKind::Table(before), ElementKind::Table(after)) = (&before.kind, &after.kind)
+    else {
+        return out;
+    };
+    let mut left: Vec<_> = before.fields.iter().collect();
+    for field in &after.fields {
+        let Some(at) = left.iter().position(|was| was.name == field.name) else {
+            out.added.push(field.name.clone());
+            continue;
+        };
+        if left.remove(at) != field {
+            out.changed.push(field.name.clone());
+        }
+    }
+    out.removed = left.iter().map(|field| field.name.clone()).collect();
+    out
+}
+
+/// Whether a model of a project is new, gone or different.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Added,
+    Removed,
+    Changed,
+}
+
+/// What differs in one model of a project.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelDiff {
+    pub id: ModelId,
+    pub name: String,
+    pub status: Status,
+    /// The diagram's own data differs: name, kind, notes, layers, settings, views or the stacking order.
+    pub properties: bool,
+    pub changes: Vec<Change>,
+}
+
+/// What differs between two versions of a project.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectDiff {
+    /// Removed models first, then the added and changed ones in the order of the new project.
+    pub models: Vec<ModelDiff>,
+    /// The other parts that differ: `project`, `papers`, `presentations`, `links`, `comments`, `snapshots` or
+    /// `icons`.
+    pub sections: Vec<&'static str>,
+}
+
+impl ProjectDiff {
+    pub fn is_empty(&self) -> bool {
+        self.models.is_empty() && self.sections.is_empty()
+    }
+}
+
+/// The differences that turn the project `before` into `after`, matching models and elements by id.
+pub fn diff_projects(before: &Project, after: &Project) -> ProjectDiff {
+    let empty = Diagram::new(DiagramKind::Conceptual, "");
+    let mut models: Vec<ModelDiff> = before
+        .models
+        .iter()
+        .filter(|model| after.model(&model.id).is_none())
+        .map(|model| ModelDiff {
+            id: model.id.clone(),
+            name: model.diagram.name.clone(),
+            status: Status::Removed,
+            properties: false,
+            changes: diff(&model.diagram, &empty),
+        })
+        .collect();
+    for model in &after.models {
+        let (status, properties, changes) = match before.model(&model.id) {
+            None => (Status::Added, false, diff(&empty, &model.diagram)),
+            Some(was) => {
+                let changes = diff(&was.diagram, &model.diagram);
+                let properties = was.views != model.views
+                    || properties(&was.diagram, &model.diagram)
+                    || reordered(&was.diagram, &model.diagram);
+                if changes.is_empty() && !properties {
+                    continue;
+                }
+                (Status::Changed, properties, changes)
+            }
+        };
+        models.push(ModelDiff {
+            id: model.id.clone(),
+            name: model.diagram.name.clone(),
+            status,
+            properties,
+            changes,
+        });
+    }
+    let sections = [
+        (
+            "project",
+            (&before.name, &before.author, &before.notes)
+                != (&after.name, &after.author, &after.notes)
+                || before.settings != after.settings,
+        ),
+        ("papers", before.papers != after.papers),
+        ("presentations", before.presentations != after.presentations),
+        ("links", before.links != after.links),
+        ("comments", before.comments != after.comments),
+        ("snapshots", before.snapshots != after.snapshots),
+        ("icons", before.icons != after.icons),
+    ]
+    .into_iter()
+    .filter_map(|(name, differs)| differs.then_some(name))
+    .collect();
+    ProjectDiff { models, sections }
+}
+
+fn properties(before: &Diagram, after: &Diagram) -> bool {
+    before.kind != after.kind
+        || before.name != after.name
+        || before.author != after.author
+        || before.notes != after.notes
+        || before.layers != after.layers
+        || before.extra != after.extra
+}
+
+/// Whether the elements both versions have are stacked in a different order.
+fn reordered(before: &Diagram, after: &Diagram) -> bool {
+    let shared = |diagram: &Diagram, other: &Diagram| -> Vec<ElementId> {
+        let known: BTreeSet<ElementId> = other.elements.iter().map(|e| e.id).collect();
+        diagram
+            .elements
+            .iter()
+            .map(|e| e.id)
+            .filter(|id| known.contains(id))
+            .collect()
+    };
+    shared(before, after) != shared(after, before)
 }
 
 /// Bounds closer than this many units count as unchanged, so float noise is not a move.
@@ -206,6 +351,66 @@ mod tests {
         assert_eq!(
             changes,
             vec![Change::Changed(element_id, vec![Aspect::Moved])]
+        );
+    }
+
+    #[test]
+    fn a_project_diff_names_the_models_and_sections_that_differ() {
+        let before = Project::single(sample());
+        assert!(diff_projects(&before, &before.clone()).is_empty());
+        let mut after = before.clone();
+        after.name = "Other".into();
+        after.models[0].diagram.elements.swap(0, 1);
+        let added = after.add_model(sample());
+        let found = diff_projects(&before, &after);
+        assert_eq!(found.sections, ["project"]);
+        assert_eq!(found.models.len(), 2);
+        assert!(found.models[0].properties && found.models[0].changes.is_empty());
+        assert_eq!(
+            (&found.models[1].id, found.models[1].status),
+            (&added, Status::Added)
+        );
+        assert_eq!(found.models[1].changes.len(), 3);
+    }
+
+    #[test]
+    fn table_fields_are_compared_by_name() {
+        use crate::model::{Field, Table};
+        let field = |name: &str, data_type: &str| Field {
+            name: name.into(),
+            data_type: data_type.into(),
+            ..Field::default()
+        };
+        let mut diagram = Diagram::new(DiagramKind::Logical, "t");
+        let id = diagram.add(
+            ElementKind::Table(Table {
+                fields: vec![
+                    field("id", "int"),
+                    field("phone", "text"),
+                    field("name", "text"),
+                ],
+                ..Table::default()
+            }),
+            Rect::default(),
+            "Student",
+        );
+        let before = diagram.get(id).unwrap().clone();
+        let mut after = before.clone();
+        after.kind = ElementKind::Table(Table {
+            fields: vec![
+                field("id", "bigint"),
+                field("name", "text"),
+                field("email", "text"),
+            ],
+            ..Table::default()
+        });
+        assert_eq!(
+            field_changes(&before, &after),
+            FieldChanges {
+                added: vec!["email".into()],
+                removed: vec!["phone".into()],
+                changed: vec!["id".into()],
+            }
         );
     }
 

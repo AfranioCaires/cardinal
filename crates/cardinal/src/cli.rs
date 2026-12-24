@@ -2,12 +2,13 @@
 //!
 //! [`run`] parses the arguments and runs the command it finds, or returns `None` so the GUI starts. Every command
 //! writes its result to stdout (as JSON with `--json`) and its human message to stderr. Exit codes: 0 ok, 1 input,
-//! I/O or parse error, 2 incorrect usage, 3 file format newer than supported.
+//! I/O or parse error or merge conflicts, 2 incorrect usage, 3 file format newer than supported.
 
 mod apply;
 mod args;
 mod convert;
 mod describe;
+mod git;
 mod load;
 mod output;
 
@@ -87,6 +88,21 @@ fn execute(command: Command, json: bool) -> Result<Output, Failure> {
             arrange,
             json,
         ),
+        Command::MergeDriver {
+            base,
+            ours,
+            theirs,
+            output,
+        } => git::merge_driver(&base, &ours, &theirs, output.as_deref(), json),
+        Command::Diff {
+            old,
+            new,
+            format,
+            output,
+            diagram,
+        } => git::diff(&old, &new, format, output.as_deref(), diagram, json),
+        Command::Textconv { input } => git::textconv(&input, json),
+        Command::GitSetup { write } => git::git_setup(write, json),
     }
 }
 

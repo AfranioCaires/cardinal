@@ -15,6 +15,8 @@ pub enum ErrorCode {
     Usage,
     /// The input text does not parse.
     Parse,
+    /// A merge wrote its result but left conflicts in it.
+    Conflict,
 }
 
 impl ErrorCode {
@@ -24,13 +26,14 @@ impl ErrorCode {
             ErrorCode::Io => "io",
             ErrorCode::Usage => "usage",
             ErrorCode::Parse => "parse",
+            ErrorCode::Conflict => "conflict",
         }
     }
 
-    /// 1 for input, I/O and parse errors, 2 for usage, 3 for a format newer than supported.
+    /// 1 for input, I/O and parse errors and merge conflicts, 2 for usage, 3 for a format newer than supported.
     pub fn exit_code(self) -> i32 {
         match self {
-            ErrorCode::Io | ErrorCode::Parse => 1,
+            ErrorCode::Io | ErrorCode::Parse | ErrorCode::Conflict => 1,
             ErrorCode::Usage => 2,
             ErrorCode::Format => 3,
         }

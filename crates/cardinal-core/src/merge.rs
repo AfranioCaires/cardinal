@@ -33,11 +33,12 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use cardinal_i18n::tr;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::model::{Element, ElementId};
-use crate::project::{ModelId, Project};
+use crate::project::{Comment, ModelId, Project};
 
 /// Which side keeps its value where both changed the same thing.
 ///
@@ -107,6 +108,84 @@ impl MergeOutcome {
         }
         ids
     }
+}
+
+/// Longest value of the other side quoted in a conflict comment.
+const QUOTE_CHARS: usize = 200;
+
+impl MergeOutcome {
+    /// Writes each conflict into the merged project as an open comment by `author` on the place it is about, so
+    /// the file still says what has to be checked after the merge leaves this process. For elements it quotes the
+    /// values `theirs` had, which the provisional result does not keep.
+    pub fn record_conflicts(&mut self, theirs: &Project, author: &str) {
+        let fallback = self
+            .merged
+            .models
+            .first()
+            .map(|model| model.id.clone())
+            .or_else(|| self.merged.papers.first().map(|paper| paper.id.clone()));
+        for conflict in &self.conflicts {
+            let Some(model) = conflict.model.clone().or_else(|| fallback.clone()) else {
+                continue;
+            };
+            let element = match conflict.place {
+                Place::Element(id) => Some(id),
+                _ => None,
+            };
+            let text = conflict_text(conflict, theirs);
+            self.merged.comments.push(Comment {
+                id: self.merged.next_comment_id(),
+                model,
+                element,
+                block: None,
+                author: author.to_string(),
+                text,
+                created: String::new(),
+                resolved: false,
+                reply_to: None,
+                at: None,
+            });
+        }
+    }
+}
+
+/// A conflict in one translated sentence, followed by what `theirs` had there.
+fn conflict_text(conflict: &Conflict, theirs: &Project) -> String {
+    let fields = conflict.fields.join(", ");
+    let place = match conflict.place {
+        Place::Project => tr!("core.merge.project").to_string(),
+        Place::Model => tr!("core.merge.model").to_string(),
+        Place::Diagram => tr!("core.merge.diagram").to_string(),
+        Place::Element(id) => tr!("core.merge.element", id = id.0),
+        Place::Item(list) => tr!("core.merge.item", list = list),
+    };
+    let mut text = match conflict.kind {
+        ConflictKind::BothChanged => {
+            tr!("core.merge.both_changed", place = place, fields = fields)
+        }
+        ConflictKind::DeletedVsChanged => tr!("core.merge.deleted_vs_changed", place = place),
+        ConflictKind::DanglingReference => tr!("core.merge.dangling", place = place),
+    };
+    let (Place::Element(id), Some(model)) = (&conflict.place, &conflict.model) else {
+        return text;
+    };
+    let Some(element) = theirs.model(model).and_then(|m| m.diagram.get(*id)) else {
+        return text;
+    };
+    // An element that does not serialize only loses the quote.
+    let Ok(value) = serde_json::to_value(element) else {
+        return text;
+    };
+    for field in &conflict.fields {
+        let pointer = format!("/{}", field.replace('.', "/"));
+        let Some(found) = value.pointer(&pointer) else {
+            continue;
+        };
+        let quoted: String = found.to_string().chars().take(QUOTE_CHARS).collect();
+        text.push('\n');
+        text.push_str(&tr!("core.merge.theirs", field = field, value = quoted));
+    }
+    text
 }
 
 /// The projects could not be merged: the combined result is not a valid project, so neither side may be replaced by it.

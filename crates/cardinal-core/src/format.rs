@@ -67,6 +67,14 @@ pub fn write(project: &Project) -> Result<String, FormatError> {
             }
         }
     }
+    if let Some(fields) = tree.as_object_mut() {
+        for (key, value) in fields.iter_mut() {
+            // Settings are arbitrary JSON, whose numbers are not known to come from an `f32`.
+            if key != "settings" {
+                shorten_floats(value);
+            }
+        }
+    }
     let mut env = Map::new();
     env.insert("format".into(), FORMAT_MARKER.into());
     env.insert("version".into(), SCHEMA_VERSION.into());
@@ -136,6 +144,29 @@ pub fn from_str(text: &str) -> Result<Diagram, FormatError> {
         .ok_or_else(|| FormatError::Corrupt(tr!("core.format.no_models").into()))
 }
 
+/// Writes an `f32` as its shortest decimal (`100.3`) instead of the digits of its `f64` widening
+/// (`100.30000305175781`); reading it back gives the same `f32`.
+fn shorten_floats(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(shorten_floats),
+        Value::Object(fields) => fields.values_mut().for_each(shorten_floats),
+        Value::Number(number) if number.is_f64() => {
+            let Some(wide) = number.as_f64() else {
+                return;
+            };
+            let narrow = wide as f32;
+            if f64::from(narrow) != wide {
+                return;
+            }
+            let short = narrow.to_string().parse().ok();
+            if let Some(short) = short.and_then(serde_json::Number::from_f64) {
+                *number = short;
+            }
+        }
+        _ => {}
+    }
+}
+
 fn split_layout(value: &mut Value) {
     let Some(elems) = value.get_mut("elements").and_then(Value::as_array_mut) else {
         return;
@@ -150,7 +181,7 @@ fn split_layout(value: &mut Value) {
         };
         let mut place = Map::new();
         for k in LAYOUT_KEYS {
-            if let Some(v) = obj.remove(k) {
+            if let Some(v) = obj.shift_remove(k) {
                 place.insert(k.into(), v);
             }
         }
@@ -283,6 +314,49 @@ mod tests {
         assert_eq!(first["layout"]["1"]["bounds"]["x"], 10.0);
         assert!(first["layout"]["3"].get("points").is_some());
         assert_eq!(read(&text).unwrap(), project);
+    }
+
+    /// The file text without the line that names the version of the app, and with the line ends of this checkout
+    /// undone.
+    fn comparable(text: &str) -> String {
+        text.replace('\r', "")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("\"app\""))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    const FIXTURE: &str = include_str!("../tests/fixtures/stable.cardinal");
+
+    #[test]
+    fn writing_twice_gives_the_same_bytes() {
+        let project = read(FIXTURE).unwrap();
+        let first = write(&project).unwrap();
+        assert_eq!(first, write(&project).unwrap());
+        assert_eq!(first, write(&read(&first).unwrap()).unwrap());
+    }
+
+    #[test]
+    fn loading_and_saving_a_file_leaves_it_as_it_was() {
+        let text = write(&read(FIXTURE).unwrap()).unwrap();
+        assert_eq!(comparable(&text), comparable(FIXTURE));
+    }
+
+    #[test]
+    fn numbers_and_keys_are_written_the_way_they_read() {
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "d");
+        diagram.add(
+            ElementKind::Entity,
+            Rect::new(100.3, -0.1, 120.0, 56.7),
+            "Student",
+        );
+        let text = to_string(&diagram).unwrap();
+        assert!(text.contains("\"x\": 100.3,"), "{text}");
+        assert!(text.contains("\"y\": -0.1,"), "{text}");
+        assert!(text.contains("\"h\": 56.7\n"), "{text}");
+        assert_eq!(from_str(&text).unwrap(), diagram);
+        let id = text.find("\"id\": 1").unwrap();
+        assert!(id < text.find("\"text\": \"Student\"").unwrap(), "{text}");
     }
 
     #[test]

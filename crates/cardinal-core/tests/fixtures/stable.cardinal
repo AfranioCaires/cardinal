@@ -1,0 +1,79 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "School",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "logical",
+          "name": "School",
+          "elements": [
+            {
+              "id": 1,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "id",
+                  "data_type": "bigint",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "email",
+                  "data_type": "text",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [],
+              "show_constraints": false,
+              "text": "Student"
+            },
+            {
+              "id": 3,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "id",
+                  "data_type": "int",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [],
+              "show_constraints": false,
+              "text": "Teacher"
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 40.0,
+                "y": 40.0,
+                "w": 160.0,
+                "h": 80.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 40.0,
+                "y": 240.0,
+                "w": 160.0,
+                "h": 60.0
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

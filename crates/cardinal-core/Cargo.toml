@@ -10,7 +10,9 @@ repository.workspace = true
 cardinal-i18n.workspace = true
 base64 = "=0.22.1"
 serde.workspace = true
-serde_json.workspace = true
+# Keys are written in declaration order whichever binary writes the file, not only in those where some other
+# dependency happens to turn the feature on.
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 unicode-segmentation = "1.13"
 
