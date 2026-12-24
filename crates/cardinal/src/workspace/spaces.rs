@@ -285,6 +285,41 @@ mod tests {
     }
 
     #[gpui::test]
+    fn ctrl_alt_number_makes_a_heading_instead_while_writing_a_document(cx: &mut TestAppContext) {
+        let (cx, workspace, base) = two_spaces(cx, "ctrl-alt-paper");
+        cx.update(|_, cx| {
+            workspace.update(cx, |this, cx| {
+                this.new_doc(cardinal_core::DiagramKind::Logical, cx);
+                this.add_paper(cx);
+            })
+        });
+        settle(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                let first = this
+                    .doc()
+                    .and_then(|d| d.paper()?.blocks.first().map(|b| b.id));
+                if let Some(first) = first {
+                    this.paper_edit_block(first, Some(0), window, cx);
+                }
+            })
+        });
+        settle(cx);
+        cx.simulate_keystrokes("ctrl-alt-2");
+        settle(cx);
+        assert_eq!(current(cx, &workspace), "A");
+        let kind = workspace.read_with(cx, |this, _| {
+            this.doc()
+                .and_then(|d| d.paper()?.blocks.first().map(|b| b.kind.clone()))
+        });
+        assert!(matches!(
+            kind,
+            Some(cardinal_core::paper::BlockKind::Heading { level: 2, .. })
+        ));
+        std::fs::remove_dir_all(base).ok();
+    }
+
+    #[gpui::test]
     fn switching_brings_the_preferences_of_the_workspace(cx: &mut TestAppContext) {
         let (cx, workspace, base) = two_spaces(cx, "switch-prefs");
         workspace.update(cx, |this, _| {
