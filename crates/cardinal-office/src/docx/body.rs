@@ -2,8 +2,8 @@
 
 use cardinal_core::paper::Align;
 
-use super::parts::{hex, running_ids, BULLET_NUMBERING, FIRST_IMAGE_ID, NS_MAIN};
-use super::{Block, Caption, Document, Image, Run};
+use super::parts::{fonts, hex, running_ids, size, BULLET_NUMBERING, FIRST_IMAGE_ID, NS_MAIN};
+use super::{Block, Caption, Document, Image, Part, Run, RunningPart, Words};
 use crate::xml::Xml;
 
 const NS_RELATIONSHIPS: &str =
@@ -13,6 +13,9 @@ const NS_PICTURE: &str = "http://schemas.openxmlformats.org/drawingml/2006/pictu
 const NS_WORD_DRAWING: &str =
     "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 const EMU_PER_MM: f32 = 36_000.0;
+const MM_PER_POINT: f32 = 25.4 / 72.0;
+/// Drawing ids of header and footer pictures count from here, clear of those of the body.
+const RUNNING_DRAWINGS: usize = 1000;
 const TWIPS_PER_MM: f32 = 1440.0 / 25.4;
 /// Word limits a bookmark name to 40 characters.
 const BOOKMARK_LENGTH: usize = 40;
@@ -87,37 +90,29 @@ pub(super) fn footnotes(document: &Document, footnotes: &[Vec<Run>]) -> Vec<u8> 
     writer.xml.finish()
 }
 
-/// `word/header1.xml`, when the document has a header.
-pub(super) fn header(document: &Document) -> Option<Vec<u8>> {
-    let [left, right] = document.running.header.as_ref()?;
-    Some(running_part(document, "w:hdr", "Header", |writer| {
-        writer.text_run(left);
-        writer.tab();
-        writer.text_run(right);
-    }))
+/// A header or footer part and the pictures it shows, by file name under `word/media`.
+pub(super) struct RunningXml {
+    pub xml: Vec<u8>,
+    pub images: Vec<(String, Image)>,
 }
 
-/// `word/footer1.xml`, when the document has a footer.
-pub(super) fn footer(document: &Document) -> Option<Vec<u8>> {
-    let left = document.running.footer.as_ref()?;
-    Some(running_part(document, "w:ftr", "Footer", |writer| {
-        writer.text_run(left);
-        writer.tab();
-        writer.field(" PAGE \\# \"00\" ", "01");
-        writer.text_run(" / ");
-        writer.field(" NUMPAGES \\# \"00\" ", "01");
-    }))
-}
-
-/// A header or footer part of one paragraph, with a tab stop at the right edge of the text.
-fn running_part(
-    document: &Document,
-    root: &str,
-    style: &str,
-    content: impl FnOnce(&mut Writer),
-) -> Vec<u8> {
+/// The XML of one header or footer: one paragraph, with a tab stop at the right edge of the text.
+pub(super) fn running_part(document: &Document, part: &RunningPart) -> RunningXml {
+    let (root, style) = match part.kind {
+        "header" => ("w:hdr", "Header"),
+        _ => ("w:ftr", "Footer"),
+    };
     let mut writer = Writer::new(document);
-    writer.xml.start(root, &[("xmlns:w", NS_MAIN)]);
+    writer.xml.start(
+        root,
+        &[
+            ("xmlns:w", NS_MAIN),
+            ("xmlns:r", NS_RELATIONSHIPS),
+            ("xmlns:a", NS_DRAWING),
+            ("xmlns:pic", NS_PICTURE),
+            ("xmlns:wp", NS_WORD_DRAWING),
+        ],
+    );
     writer.xml.start("w:p", &[]);
     writer.xml.start("w:pPr", &[]);
     writer.xml.empty("w:pStyle", &[("w:val", style)]);
@@ -127,9 +122,40 @@ fn running_part(
         "w:tab",
         &[("w:val", "right"), ("w:pos", &right.to_string())],
     );
-    writer.xml.end().end();
-    content(&mut writer);
-    writer.xml.finish()
+    writer.xml.end();
+    for property in align_property(part.line.align) {
+        if let Property::Justify(value) = property {
+            writer.xml.empty("w:jc", &[("w:val", value)]);
+        }
+    }
+    writer.xml.end();
+    let mut images = Vec::new();
+    for piece in &part.line.parts {
+        match piece {
+            Part::Text(words) => writer.words(words),
+            Part::Tab => writer.tab(),
+            Part::Page { padded } => writer.number(" PAGE ", *padded),
+            Part::Pages { padded } => writer.number(" NUMPAGES ", *padded),
+            Part::Date { format } => writer.field(&format!(" DATE \\@ \"{format}\" "), ""),
+            Part::Picture { image, height } => {
+                let tall = height * MM_PER_POINT;
+                let wide = tall * image.width as f32 / image.height.max(1) as f32;
+                let number = images.len() + 1;
+                let name = format!("{}-image{number}.{}", part.name, image.format.extension());
+                images.push((name, image.clone()));
+                writer.drawing(
+                    (wide, tall),
+                    RUNNING_DRAWINGS + number,
+                    &format!("rId{number}"),
+                    "",
+                );
+            }
+        }
+    }
+    RunningXml {
+        xml: writer.xml.finish(),
+        images,
+    }
 }
 
 struct Writer<'a> {
@@ -158,6 +184,38 @@ impl<'a> Writer<'a> {
     fn tab(&mut self) {
         self.xml.start("w:r", &[]);
         self.xml.empty("w:tab", &[]).end();
+    }
+
+    /// A page count field, its digits padded to two when `padded`.
+    fn number(&mut self, field: &str, padded: bool) {
+        if padded {
+            self.field(&format!("{field}\\# \"00\" "), "01");
+        } else {
+            self.field(field, "1");
+        }
+    }
+
+    /// A run of header or footer text with what it sets over its paragraph's style.
+    fn words(&mut self, words: &Words) {
+        self.xml.start("w:r", &[]);
+        if words.bold || words.size.is_some() || words.color.is_some() || words.font.is_some() {
+            self.xml.start("w:rPr", &[]);
+            if let Some(font) = &words.font {
+                fonts(&mut self.xml, font);
+            }
+            if words.bold {
+                self.xml.empty("w:b", &[]);
+            }
+            if let Some(color) = words.color {
+                self.xml.empty("w:color", &[("w:val", &hex(color))]);
+            }
+            if let Some(points) = words.size {
+                size(&mut self.xml, points);
+            }
+            self.xml.end();
+        }
+        self.lines(&words.text);
+        self.xml.end();
     }
 
     /// `numbering` is the numbered list the previous items belong to, if the last block was a list item.
@@ -535,19 +593,35 @@ impl<'a> Writer<'a> {
             width_mm *= tallest / height_mm;
             height_mm = tallest;
         }
-        let (cx, cy) = (
-            (width_mm * EMU_PER_MM).round().to_string(),
-            (height_mm * EMU_PER_MM).round().to_string(),
-        );
         self.drawings += 1;
         self.images.push((
             format!("image{}.{}", self.drawings, image.format.extension()),
             image.clone(),
         ));
         let relationship = format!("rId{}", FIRST_IMAGE_ID + self.images.len() - 1);
-        let id = self.drawings.to_string();
-        let name = format!("Picture {id}");
         let description = caption.map(|c| c.text.as_str()).unwrap_or_default();
+        self.drawing(
+            (width_mm, height_mm),
+            self.drawings,
+            &relationship,
+            description,
+        );
+    }
+
+    /// An inline picture of `size` millimetres that shows the media of `relationship`.
+    fn drawing(
+        &mut self,
+        (width, height): (f32, f32),
+        id: usize,
+        relationship: &str,
+        description: &str,
+    ) {
+        let (cx, cy) = (
+            (width * EMU_PER_MM).round().to_string(),
+            (height * EMU_PER_MM).round().to_string(),
+        );
+        let id = id.to_string();
+        let name = format!("Picture {id}");
         self.xml.start("w:r", &[]);
         self.xml.start("w:drawing", &[]);
         self.xml.start(
@@ -575,7 +649,7 @@ impl<'a> Writer<'a> {
         self.xml.empty("pic:cNvPr", &[("id", &id), ("name", &name)]);
         self.xml.empty("pic:cNvPicPr", &[]).end();
         self.xml.start("pic:blipFill", &[]);
-        self.xml.empty("a:blip", &[("r:embed", &relationship)]);
+        self.xml.empty("a:blip", &[("r:embed", relationship)]);
         self.xml.start("a:stretch", &[]);
         self.xml.empty("a:fillRect", &[]).end().end();
         self.xml.start("pic:spPr", &[]);
@@ -637,12 +711,16 @@ impl<'a> Writer<'a> {
         let page = self.document.page;
         let twips = |mm: f32| (mm * TWIPS_PER_MM).round().to_string();
         self.xml.start("w:sectPr", &[]);
-        let (header, footer) = running_ids(self.images.len(), &self.document.running);
-        let repeats = header.is_some() || footer.is_some();
-        for (tag, id) in [("w:headerReference", header), ("w:footerReference", footer)] {
-            if let Some(id) = id {
-                self.xml.empty(tag, &[("w:type", "default"), ("r:id", &id)]);
-            }
+        let running = &self.document.running;
+        let ids = running_ids(self.images.len(), running);
+        let mut references: Vec<_> = running.parts().into_iter().zip(ids).collect();
+        // The schema lists every header reference before the footer references.
+        references.sort_by_key(|(part, _)| part.kind != "header");
+        for (part, id) in references {
+            self.xml.empty(
+                &format!("w:{}Reference", part.kind),
+                &[("w:type", part.pages), ("r:id", &id)],
+            );
         }
         self.xml.empty(
             "w:pgSz",
@@ -660,8 +738,7 @@ impl<'a> Writer<'a> {
                 ("w:gutter", "0"),
             ],
         );
-        // The first page is the cover, which repeats nothing.
-        if repeats {
+        if running.title_page() {
             self.xml.empty("w:titlePg", &[]);
         }
         self.xml.end();

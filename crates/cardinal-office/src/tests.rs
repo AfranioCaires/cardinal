@@ -5,7 +5,7 @@ use cardinal_readers::zip;
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
-use crate::docx::{Document, Page, Run, Running, Theme};
+use crate::docx::{Document, Line as RunningLine, Page, Part, Run, Running, Theme, Words};
 use crate::pptx::{Deck, DeckSlide, Item, Paragraph, Table};
 use crate::{write_docx, write_pptx, write_pptx_deck, write_pptx_slides, write_vsdx, Scene};
 
@@ -516,19 +516,42 @@ fn plain_document(running: Running) -> Vec<u8> {
     })
 }
 
+fn line(parts: Vec<Part>, first_page: bool) -> RunningLine {
+    RunningLine {
+        parts,
+        align: cardinal_core::paper::Align::Start,
+        font: "Inter".into(),
+        italic: false,
+        color: cardinal_core::Color(0, 0, 0, 255),
+        rule: None,
+        first_page,
+    }
+}
+
 #[test]
 fn a_docx_header_and_footer_are_parts_the_section_refers_to_after_the_cover() {
     let package = plain_document(Running {
-        header: Some(["TITLE".into(), "KIND".into()]),
-        footer: Some("AUTHOR".into()),
+        header: Some(line(
+            vec![
+                Part::Text(Words::plain("TITLE")),
+                Part::Tab,
+                Part::Date {
+                    format: "dd/MM/yyyy".into(),
+                },
+            ],
+            false,
+        )),
+        footer: Some(line(
+            vec![Part::Page { padded: true }, Part::Pages { padded: false }],
+            false,
+        )),
     });
-    assert_eq!(
-        texts(&part(&package, "word/header1.xml"), "w:t"),
-        ["TITLE", "KIND"]
-    );
+    let header = part(&package, "word/header1.xml");
+    assert_eq!(texts(&header, "w:t")[0], "TITLE");
+    assert_eq!(texts(&header, "w:instrText"), [" DATE \\@ \"dd/MM/yyyy\" "]);
     let footer = part(&package, "word/footer1.xml");
     let fields = texts(&footer, "w:instrText");
-    assert_eq!(fields, [" PAGE \\# \"00\" ", " NUMPAGES \\# \"00\" "]);
+    assert_eq!(fields, [" PAGE \\# \"00\" ", " NUMPAGES "]);
     let document = part(&package, "word/document.xml");
     let relationships = elements(
         &part(&package, "word/_rels/document.xml.rels"),
@@ -545,6 +568,34 @@ fn a_docx_header_and_footer_are_parts_the_section_refers_to_after_the_cover() {
         assert!(types.contains(&format!("/word/{target}")));
     }
     assert_eq!(elements(&document, "w:titlePg").len(), 1);
+}
+
+#[test]
+fn a_docx_line_the_first_page_repeats_gets_a_part_of_its_own_beside_one_it_leaves_out() {
+    let package = plain_document(Running {
+        header: Some(line(Vec::new(), false)),
+        footer: Some(line(vec![Part::Page { padded: false }], true)),
+    });
+    let document = part(&package, "word/document.xml");
+    let footers = elements(&document, "w:footerReference");
+    assert_eq!(footers.len(), 2);
+    assert_eq!(footers[1]["w:type"], "first");
+    assert_eq!(elements(&document, "w:headerReference").len(), 1);
+    assert_eq!(
+        texts(&part(&package, "word/footer2.xml"), "w:instrText"),
+        [" PAGE "]
+    );
+}
+
+#[test]
+fn a_docx_first_page_like_the_others_has_no_title_page() {
+    let package = plain_document(Running {
+        header: Some(line(Vec::new(), true)),
+        footer: None,
+    });
+    let document = part(&package, "word/document.xml");
+    assert!(elements(&document, "w:titlePg").is_empty());
+    assert_eq!(elements(&document, "w:headerReference").len(), 1);
 }
 
 #[test]

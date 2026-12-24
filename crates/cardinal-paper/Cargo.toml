@@ -11,7 +11,10 @@ cardinal-analysis.workspace = true
 cardinal-core.workspace = true
 cardinal-office.workspace = true
 cardinal-sql.workspace = true
+# The same versions as the app: they turn the picture formats Office files do not take into PNG.
+image = { version = "=0.25.10", default-features = false, features = ["png", "gif", "webp", "bmp"] }
 markdown = "1.0.0"
+resvg = "=0.45.1"
 serde.workspace = true
 thiserror.workspace = true
 toml = "0.8"

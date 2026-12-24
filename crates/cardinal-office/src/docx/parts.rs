@@ -2,7 +2,7 @@
 
 use cardinal_core::Color;
 
-use super::{Image, Running, Theme};
+use super::{Image, Line, Running, Theme};
 use crate::xml::{Xml, NS_PACKAGE_RELATIONSHIPS, RELATIONSHIP};
 
 pub(super) const NS_MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -24,8 +24,8 @@ pub(super) fn half_points(points: f32) -> String {
     format!("{}", (points.max(0.0) * 2.0).round() as u32)
 }
 
-pub(super) fn content_types(
-    images: &[(String, Image)],
+pub(super) fn content_types<'a>(
+    images: impl Iterator<Item = &'a Image>,
     running: &Running,
     footnotes: bool,
 ) -> Vec<u8> {
@@ -46,7 +46,7 @@ pub(super) fn content_types(
         &[("Extension", "xml"), ("ContentType", "application/xml")],
     );
     let mut seen: Vec<&str> = Vec::new();
-    for (_, image) in images {
+    for image in images {
         let extension = image.format.extension();
         if seen.contains(&extension) {
             continue;
@@ -87,31 +87,49 @@ pub(super) fn content_types(
             ],
         );
     }
-    for (present, name) in [
-        (running.header.is_some(), "header"),
-        (running.footer.is_some(), "footer"),
-    ] {
-        if !present {
-            continue;
-        }
+    for part in running.parts() {
         xml.empty(
             "Override",
             &[
-                ("PartName", &format!("/word/{name}1.xml")),
-                ("ContentType", &format!("{WORD_ML}.{name}+xml")),
+                ("PartName", &format!("/word/{}.xml", part.name)),
+                ("ContentType", &format!("{WORD_ML}.{}+xml", part.kind)),
             ],
         );
     }
     xml.finish()
 }
 
-/// The relationship ids of the header and the footer, which come after the font table.
-pub(super) fn running_ids(images: usize, running: &Running) -> (Option<String>, Option<String>) {
+/// The relationship ids of [`Running::parts`], which come after the font table.
+pub(super) fn running_ids(images: usize, running: &Running) -> Vec<String> {
     let first = FIRST_IMAGE_ID + images + 1;
-    let header = running.header.as_ref().map(|_| format!("rId{first}"));
-    let after = first + usize::from(header.is_some());
-    let footer = running.footer.as_ref().map(|_| format!("rId{after}"));
-    (header, footer)
+    (first..)
+        .take(running.parts().len())
+        .map(|id| format!("rId{id}"))
+        .collect()
+}
+
+/// The relationships of a header or footer that shows pictures, numbered from `rId1`.
+pub(super) fn picture_relationships(images: &[(String, Image)]) -> Vec<u8> {
+    let targets = images
+        .iter()
+        .map(|(name, _)| ("image", format!("media/{name}")));
+    relationships_part(targets)
+}
+
+fn relationships_part<'a>(targets: impl Iterator<Item = (&'a str, String)>) -> Vec<u8> {
+    let mut xml = Xml::new();
+    xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
+    for (i, (kind, target)) in targets.enumerate() {
+        xml.empty(
+            "Relationship",
+            &[
+                ("Id", &format!("rId{}", i + 1)),
+                ("Type", &format!("{RELATIONSHIP}/{kind}")),
+                ("Target", &target),
+            ],
+        );
+    }
+    xml.finish()
 }
 
 pub(super) fn document_relationships(
@@ -119,8 +137,6 @@ pub(super) fn document_relationships(
     running: &Running,
     footnotes: bool,
 ) -> Vec<u8> {
-    let mut xml = Xml::new();
-    xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
     let mut targets: Vec<(&str, String)> = vec![
         ("styles", "styles.xml".to_string()),
         ("numbering", "numbering.xml".to_string()),
@@ -132,27 +148,17 @@ pub(super) fn document_relationships(
             .map(|(name, _)| ("image", format!("media/{name}"))),
     );
     targets.push(("fontTable", "fontTable.xml".to_string()));
-    if running.header.is_some() {
-        targets.push(("header", "header1.xml".to_string()));
-    }
-    if running.footer.is_some() {
-        targets.push(("footer", "footer1.xml".to_string()));
-    }
-    // Last, so that the ids of the header and footer stay where `running_ids` counts them.
+    targets.extend(
+        running
+            .parts()
+            .iter()
+            .map(|part| (part.kind, format!("{}.xml", part.name))),
+    );
+    // Last, so that the ids of the headers and footers stay where `running_ids` counts them.
     if footnotes {
         targets.push(("footnotes", "footnotes.xml".to_string()));
     }
-    for (i, (kind, target)) in targets.iter().enumerate() {
-        xml.empty(
-            "Relationship",
-            &[
-                ("Id", &format!("rId{}", i + 1)),
-                ("Type", &format!("{RELATIONSHIP}/{kind}")),
-                ("Target", target),
-            ],
-        );
-    }
-    xml.finish()
+    relationships_part(targets.into_iter())
 }
 
 /// Declares every font of the theme with its family and pitch, so that a viewer without the font substitutes a
@@ -261,7 +267,7 @@ pub(super) fn numbering(ordered_lists: usize) -> Vec<u8> {
 
 /// The styles of the document: the three heading levels, the cover, quotes, code, captions, the table of contents,
 /// lists and tables, all from the theme.
-pub(super) fn styles(theme: &Theme) -> Vec<u8> {
+pub(super) fn styles(theme: &Theme, running: &Running) -> Vec<u8> {
     let mut xml = Xml::new();
     xml.start("w:styles", &[("xmlns:w", NS_MAIN)]);
     let line = (240.0 * (1.0 + theme.leading.clamp(0.0, 2.0)))
@@ -545,34 +551,13 @@ pub(super) fn styles(theme: &Theme) -> Vec<u8> {
             xml.end();
         },
     );
-    for (id, name, side) in [
-        ("Header", "header", "w:bottom"),
-        ("Footer", "footer", "w:top"),
+    for (id, name, side, line) in [
+        ("Header", "header", "w:bottom", &running.header),
+        ("Footer", "footer", "w:top", &running.footer),
     ] {
-        paragraph_style(&mut xml, id, name, Some("Normal"), false, |xml| {
-            xml.start("w:pPr", &[]);
-            xml.start("w:pBdr", &[]);
-            xml.empty(
-                side,
-                &[
-                    ("w:val", "single"),
-                    ("w:sz", &rule_size),
-                    ("w:space", "4"),
-                    ("w:color", &rule_color),
-                ],
-            );
-            xml.end();
-            xml.empty(
-                "w:spacing",
-                &[("w:after", "0"), ("w:line", "240"), ("w:lineRule", "auto")],
-            );
-            xml.end();
-            xml.start("w:rPr", &[]);
-            fonts(xml, &theme.mono_font);
-            xml.empty("w:color", &[("w:val", &muted)]);
-            size(xml, theme.small_size);
-            xml.end();
-        });
+        if let Some(line) = line {
+            running_style(&mut xml, (id, name, side), line, theme, &rule_size);
+        }
     }
     paragraph_style(
         &mut xml,
@@ -679,7 +664,45 @@ pub(super) fn styles(theme: &Theme) -> Vec<u8> {
     xml.finish()
 }
 
-fn fonts(xml: &mut Xml, family: &str) {
+fn running_style(
+    xml: &mut Xml,
+    (id, name, side): (&str, &str, &str),
+    line: &Line,
+    theme: &Theme,
+    rule_size: &str,
+) {
+    paragraph_style(xml, id, name, Some("Normal"), false, |xml| {
+        xml.start("w:pPr", &[]);
+        if let Some(rule) = line.rule {
+            xml.start("w:pBdr", &[]);
+            xml.empty(
+                side,
+                &[
+                    ("w:val", "single"),
+                    ("w:sz", rule_size),
+                    ("w:space", "4"),
+                    ("w:color", &hex(rule)),
+                ],
+            );
+            xml.end();
+        }
+        xml.empty(
+            "w:spacing",
+            &[("w:after", "0"), ("w:line", "240"), ("w:lineRule", "auto")],
+        );
+        xml.end();
+        xml.start("w:rPr", &[]);
+        fonts(xml, &line.font);
+        if line.italic {
+            xml.empty("w:i", &[]);
+        }
+        xml.empty("w:color", &[("w:val", &hex(line.color))]);
+        size(xml, theme.small_size);
+        xml.end();
+    });
+}
+
+pub(super) fn fonts(xml: &mut Xml, family: &str) {
     xml.empty(
         "w:rFonts",
         &[
@@ -691,7 +714,7 @@ fn fonts(xml: &mut Xml, family: &str) {
     );
 }
 
-fn size(xml: &mut Xml, points: f32) {
+pub(super) fn size(xml: &mut Xml, points: f32) {
     xml.empty("w:sz", &[("w:val", &half_points(points))]);
 }
 

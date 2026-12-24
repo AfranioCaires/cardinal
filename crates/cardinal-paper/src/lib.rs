@@ -14,6 +14,7 @@ mod links;
 mod live;
 mod markdown_out;
 mod markup;
+mod raster;
 pub mod slides;
 mod template;
 

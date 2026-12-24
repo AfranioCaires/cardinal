@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use cardinal_core::model::{Diagram, DiagramKind, RichText, Span};
+use cardinal_core::model::{Diagram, DiagramKind, Picture, RichText, Span};
 use cardinal_core::paper::{BlockKind, CalloutTone, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
@@ -571,6 +571,148 @@ fn the_running_header_and_footer_name_the_paper_in_capitals() {
         vec!["ARQUITETURA", "DOCUMENTO DE ARQUITETURA"]
     );
     assert!(texts(&part(&package, "word/footer1.xml"), "w:t").contains(&"DOC-14".to_string()));
+}
+
+/// The texts and fields of a header or footer part, in order, fields in braces.
+fn line(package: &[u8], name: &str) -> String {
+    let xml = part(package, name);
+    let texts = texts(&xml, "w:t");
+    let mut fields = self::texts(&xml, "w:instrText").into_iter();
+    let mut out = Vec::new();
+    let mut reader = Reader::from_str(&xml);
+    let (mut skipping, mut shown) = (false, texts.into_iter());
+    loop {
+        match reader.read_event().unwrap() {
+            Event::End(e) if e.name().as_ref() == "w:t" => {
+                let text = shown.next().unwrap_or_default();
+                if !skipping {
+                    out.push(text);
+                }
+            }
+            Event::Empty(e) if e.name().as_ref() == "w:fldChar" => {
+                let kind = e.attributes().next().unwrap().unwrap().value.into_owned();
+                if kind == "begin" {
+                    let field = fields.next().unwrap();
+                    out.push(format!("{{{}}}", field.split_whitespace().next().unwrap()));
+                }
+                skipping = kind != "end";
+            }
+            Event::Empty(e) if e.name().as_ref() == "w:tab" => {
+                // The tab stop of the paragraph has a position; a tab in the text has none.
+                if e.attributes().next().is_none() {
+                    out.push("|".to_string());
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    out.concat()
+}
+
+#[test]
+fn each_look_writes_the_header_and_footer_its_pages_print() {
+    let (mut project, mut paper) = setup(vec![]);
+    project.author = "Equipe".into();
+    paper.props.code = "DOC-1".into();
+    paper.props.date = "24.12.2026".into();
+    let mut labels = labels();
+    labels.look.page = "Página".into();
+    labels.look.of = "de".into();
+    labels.look.logo = "logo".into();
+    // The aesthetic, its header, its footer and whether the first page repeats them.
+    let looks = [
+        (
+            "especime",
+            Some("ARQUITETURA|DOCUMENTO DE ARQUITETURA"),
+            Some("DOC-1|{PAGE} / {NUMPAGES}"),
+            (false, false),
+        ),
+        (
+            "academico",
+            Some("Arquitetura|24.12.2026"),
+            Some("{PAGE}"),
+            (false, true),
+        ),
+        (
+            "corporativo",
+            Some("LOGO  ·  40 × 12 mm|DOC-1  ·  Arquitetura"),
+            Some("Equipe|Página {PAGE} de {NUMPAGES}"),
+            (false, false),
+        ),
+        (
+            "dither",
+            Some("Arquitetura|DOC-1"),
+            Some("DOC-1|{PAGE} / {NUMPAGES}"),
+            (false, false),
+        ),
+        (
+            "memorando",
+            Some("Equipe|DOC-1"),
+            Some("{PAGE}/{NUMPAGES}"),
+            (true, true),
+        ),
+        (
+            "caderno-tecnico",
+            Some("Arquitetura|p. {PAGE}"),
+            Some("DOC-1|24.12.2026"),
+            (false, false),
+        ),
+        (
+            "despojado",
+            Some("arquitetura|{PAGE}/{NUMPAGES}"),
+            None,
+            (false, false),
+        ),
+        (
+            "grade-suica",
+            None,
+            Some("Equipe|{PAGE} / {NUMPAGES}"),
+            (false, false),
+        ),
+    ];
+    for (name, header, footer, (header_first, footer_first)) in looks {
+        let aesthetic = Aesthetic::builtin(name).unwrap().unwrap();
+        let package = to_docx(&paper, &project, &aesthetic, &labels, &png_for);
+        let parts = parts(&package);
+        let found = |part: &str| parts.contains_key(part).then(|| line(&package, part));
+        assert_eq!(found("word/header1.xml").as_deref(), header, "{name}");
+        assert_eq!(found("word/footer1.xml").as_deref(), footer, "{name}");
+        let document = part(&package, "word/document.xml");
+        let first_page_alike =
+            (header.is_none() || header_first) && (footer.is_none() || footer_first);
+        assert_eq!(
+            elements(&document, "w:titlePg").is_empty(),
+            first_page_alike,
+            "{name}"
+        );
+        let firsts = ["w:headerReference", "w:footerReference"]
+            .iter()
+            .flat_map(|tag| elements(&document, tag))
+            .filter(|r| r["w:type"] == "first")
+            .count();
+        let expected = if first_page_alike {
+            0
+        } else {
+            usize::from(header_first) + usize::from(footer_first)
+        };
+        assert_eq!(firsts, expected, "{name}");
+    }
+}
+
+#[test]
+fn the_corporate_header_shows_the_logo() {
+    let (project, mut paper) = setup(vec![]);
+    paper.props.logo = Some(Picture::from_bytes("image/png", &png()));
+    let aesthetic = Aesthetic::builtin("corporativo").unwrap().unwrap();
+    let package = to_docx(&paper, &project, &aesthetic, &labels(), &png_for);
+    let parts = parts(&package);
+    assert!(parts.contains_key("word/media/header1-image1.png"));
+    let relationships = part(&package, "word/_rels/header1.xml.rels");
+    let target = &elements(&relationships, "Relationship")[0];
+    assert_eq!(target["Target"], "media/header1-image1.png");
+    let header = part(&package, "word/header1.xml");
+    assert_eq!(elements(&header, "a:blip")[0]["r:embed"], target["Id"]);
 }
 
 #[test]

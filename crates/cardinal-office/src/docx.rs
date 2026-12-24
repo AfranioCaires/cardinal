@@ -229,14 +229,120 @@ pub enum Block {
     },
 }
 
-/// What every page but the first repeats at its top and bottom.
+/// What the pages repeat at their top and bottom.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Running {
-    /// The texts at the left and right of the header; `None` writes no header.
-    pub header: Option<[String; 2]>,
-    /// The text at the left of the footer, whose right side reads the page out of the total; `None` writes no
-    /// footer.
-    pub footer: Option<String>,
+    pub header: Option<Line>,
+    pub footer: Option<Line>,
+}
+
+/// The one paragraph of a header or footer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    /// Laid out left to right; [`Part::Tab`] jumps to the right edge of the text.
+    pub parts: Vec<Part>,
+    pub align: Align,
+    pub font: String,
+    pub italic: bool,
+    pub color: Color,
+    /// The colour of the rule between the line and the text of the page.
+    pub rule: Option<Color>,
+    /// Whether the first page repeats it too.
+    pub first_page: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    Text(Words),
+    Tab,
+    /// The number of the page, `padded` to two digits.
+    Page {
+        padded: bool,
+    },
+    /// The number of pages, `padded` to two digits.
+    Pages {
+        padded: bool,
+    },
+    /// The day the file is opened, in a Word date picture such as `dd/MM/yyyy`.
+    Date {
+        format: String,
+    },
+    /// A picture `height` points tall.
+    Picture {
+        image: Image,
+        height: f32,
+    },
+}
+
+/// Text of a [`Line`] that takes the line's font, size and colour unless it sets its own.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Words {
+    pub text: String,
+    pub bold: bool,
+    /// Points.
+    pub size: Option<f32>,
+    pub color: Option<Color>,
+    pub font: Option<String>,
+}
+
+impl Words {
+    pub fn plain(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// A header or footer part of the package.
+struct RunningPart<'a> {
+    /// `header` or `footer`.
+    kind: &'static str,
+    /// The `w:type` of the section's reference: `default` or `first`.
+    pages: &'static str,
+    /// The file name under `word`, without its extension.
+    name: String,
+    line: &'a Line,
+}
+
+impl Running {
+    fn lines(&self) -> impl Iterator<Item = (&'static str, &Line)> {
+        [("header", &self.header), ("footer", &self.footer)]
+            .into_iter()
+            .filter_map(|(kind, line)| Some((kind, line.as_ref()?)))
+    }
+
+    /// Whether the first page differs from the others, leaving out some line.
+    fn title_page(&self) -> bool {
+        self.lines().any(|(_, line)| !line.first_page)
+    }
+
+    /// The parts the package holds, in the order their relationships are numbered. A line the first page repeats
+    /// while it leaves another out needs a second part of its own.
+    fn parts(&self) -> Vec<RunningPart<'_>> {
+        let mut parts: Vec<RunningPart> = self
+            .lines()
+            .map(|(kind, line)| RunningPart {
+                kind,
+                pages: "default",
+                name: format!("{kind}1"),
+                line,
+            })
+            .collect();
+        if self.title_page() {
+            parts.extend(
+                self.lines()
+                    .filter(|(_, line)| line.first_page)
+                    .map(|(kind, line)| RunningPart {
+                        kind,
+                        pages: "first",
+                        name: format!("{kind}2"),
+                        line,
+                    }),
+            );
+        }
+        parts
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -248,13 +354,30 @@ pub struct Document {
     pub blocks: Vec<Block>,
 }
 
+fn header_pictures(running: &Running) -> impl Iterator<Item = &Image> {
+    running
+        .lines()
+        .flat_map(|(_, line)| &line.parts)
+        .filter_map(|part| match part {
+            Part::Picture { image, .. } => Some(image),
+            _ => None,
+        })
+}
+
 /// Writes `document` as a `.docx` package. Fonts are named, not embedded: Word substitutes one it cannot find.
 pub fn write(document: &Document) -> Vec<u8> {
     let body = body::write(document);
     let mut entries: Vec<(&str, Vec<u8>)> = vec![
         (
             "[Content_Types].xml",
-            parts::content_types(&body.images, &document.running, !body.footnotes.is_empty()),
+            parts::content_types(
+                body.images
+                    .iter()
+                    .map(|(_, image)| image)
+                    .chain(header_pictures(&document.running)),
+                &document.running,
+                !body.footnotes.is_empty(),
+            ),
         ),
         (
             "_rels/.rels",
@@ -277,7 +400,10 @@ pub fn write(document: &Document) -> Vec<u8> {
                 !body.footnotes.is_empty(),
             ),
         ),
-        ("word/styles.xml", parts::styles(&document.theme)),
+        (
+            "word/styles.xml",
+            parts::styles(&document.theme, &document.running),
+        ),
         ("word/numbering.xml", parts::numbering(body.ordered_lists)),
         ("word/settings.xml", parts::settings()),
         ("word/fontTable.xml", parts::font_table(&document.theme)),
@@ -288,11 +414,35 @@ pub fn write(document: &Document) -> Vec<u8> {
             body::footnotes(document, &body.footnotes),
         ));
     }
-    if let Some(header) = body::header(document) {
-        entries.push(("word/header1.xml", header));
+    let running: Vec<(String, body::RunningXml)> = document
+        .running
+        .parts()
+        .iter()
+        .map(|part| (part.name.clone(), body::running_part(document, part)))
+        .collect();
+    let names: Vec<(String, String)> = running
+        .iter()
+        .map(|(name, _)| {
+            (
+                format!("word/{name}.xml"),
+                format!("word/_rels/{name}.xml.rels"),
+            )
+        })
+        .collect();
+    let mut pictures: Vec<(String, &Image)> = Vec::new();
+    for ((part, rels), (_, xml)) in names.iter().zip(&running) {
+        entries.push((part.as_str(), xml.xml.clone()));
+        if !xml.images.is_empty() {
+            entries.push((rels.as_str(), parts::picture_relationships(&xml.images)));
+        }
+        pictures.extend(
+            xml.images
+                .iter()
+                .map(|(name, image)| (format!("word/media/{name}"), image)),
+        );
     }
-    if let Some(footer) = body::footer(document) {
-        entries.push(("word/footer1.xml", footer));
+    for (name, image) in &pictures {
+        entries.push((name.as_str(), image.bytes.clone()));
     }
     let media: Vec<(String, &Image)> = body
         .images

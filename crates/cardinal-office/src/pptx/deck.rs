@@ -23,6 +23,10 @@ const NOTES_HEIGHT: i64 = 9_144_000;
 
 const TABLE_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/table";
 
+/// The Office 2016 extension that gives a picture its SVG drawing, and its namespace.
+const SVG_EXTENSION: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+const NS_SVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+
 /// Space between a table cell's edge and its text, in pixels.
 pub const CELL_INSET: f32 = 6.0;
 
@@ -62,6 +66,8 @@ pub enum Item {
     Picture {
         bounds: Rect,
         image: Image,
+        /// The drawing `image` rasterizes, which newer PowerPoint shows in its place.
+        svg: Option<Vec<u8>>,
     },
     /// A straight line, `width` in pixels.
     Rule {
@@ -140,7 +146,7 @@ pub fn write_deck(deck: &Deck) -> Vec<u8> {
         .map(|s| !s.notes.trim().is_empty())
         .collect();
     let any_notes = with_notes.iter().any(|n| *n);
-    let images: Vec<Vec<&Image>> = deck.slides.iter().map(slide_images).collect();
+    let images: Vec<Vec<Media>> = deck.slides.iter().map(slide_media).collect();
 
     let mut entries: Vec<(String, Vec<u8>)> = vec![
         (
@@ -201,10 +207,10 @@ pub fn write_deck(deck: &Deck) -> Vec<u8> {
         let n = index + 1;
         let pictures = images.get(index).map_or(&[][..], Vec::as_slice);
         let mut media = Vec::new();
-        for image in pictures {
+        for (extension, bytes) in pictures {
             picture += 1;
-            let name = format!("image{picture}.{}", image.format.extension());
-            entries.push((format!("ppt/media/{name}"), image.bytes.clone()));
+            let name = format!("image{picture}.{extension}");
+            entries.push((format!("ppt/media/{name}"), bytes.to_vec()));
             media.push(format!("../media/{name}"));
         }
         let notes = with_notes.get(index).copied().unwrap_or(false);
@@ -248,15 +254,19 @@ pub fn write_deck(deck: &Deck) -> Vec<u8> {
     zip::pack(&entries)
 }
 
-fn slide_images(slide: &DeckSlide) -> Vec<&Image> {
-    slide
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            Item::Picture { image, .. } => Some(image),
-            _ => None,
-        })
-        .collect()
+/// The extension and bytes of a media file.
+type Media<'a> = (&'static str, &'a [u8]);
+
+/// The media of a slide in the order of its relationships: each picture, then its SVG if it has one.
+fn slide_media(slide: &DeckSlide) -> Vec<Media<'_>> {
+    let mut media = Vec::new();
+    for item in &slide.items {
+        if let Item::Picture { image, svg, .. } = item {
+            media.push((image.format.extension(), image.bytes.as_slice()));
+            media.extend(svg.as_ref().map(|svg| ("svg", svg.as_slice())));
+        }
+    }
+    media
 }
 
 fn content_types(slides: usize, with_notes: &[bool], any_notes: bool) -> Vec<u8> {
@@ -276,6 +286,7 @@ fn content_types(slides: usize, with_notes: &[bool], any_notes: bool) -> Vec<u8>
             ImageFormat::Jpeg.extension(),
             ImageFormat::Jpeg.content_type(),
         ),
+        ("svg", "image/svg+xml"),
     ];
     for (extension, kind) in defaults {
         xml.empty(
@@ -419,9 +430,14 @@ fn slide_part(deck: &Deck, slide: &DeckSlide, emu: Emu) -> Vec<u8> {
                 text_box(&mut xml, text, next_id, emu);
                 next_id += 1;
             }
-            Item::Picture { bounds, .. } => {
+            Item::Picture { bounds, svg, .. } => {
                 picture += 1;
-                picture_part(&mut xml, *bounds, next_id, picture, emu);
+                let raster = picture;
+                let vector = svg.as_ref().map(|_| {
+                    picture += 1;
+                    picture
+                });
+                picture_part(&mut xml, *bounds, next_id, (raster, vector), emu);
                 next_id += 1;
             }
             Item::Rule {
@@ -821,7 +837,14 @@ fn write_paragraph(xml: &mut Xml, paragraph: &Paragraph) {
     xml.empty("a:endParaRPr", &[("sz", &size)]).end();
 }
 
-fn picture_part(xml: &mut Xml, bounds: Rect, id: u32, relationship: usize, emu: Emu) {
+/// `raster` and `vector` are the numbers of the slide's relationships to the picture and to its SVG.
+fn picture_part(
+    xml: &mut Xml,
+    bounds: Rect,
+    id: u32,
+    (raster, vector): (usize, Option<usize>),
+    emu: Emu,
+) {
     xml.start("p:pic", &[]).start("p:nvPicPr", &[]);
     xml.empty(
         "p:cNvPr",
@@ -832,7 +855,17 @@ fn picture_part(xml: &mut Xml, bounds: Rect, id: u32, relationship: usize, emu: 
         .end();
     xml.empty("p:nvPr", &[]).end();
     xml.start("p:blipFill", &[]);
-    xml.empty("a:blip", &[("r:embed", &format!("rId{relationship}"))]);
+    xml.start("a:blip", &[("r:embed", &format!("rId{raster}"))]);
+    if let Some(vector) = vector {
+        xml.start("a:extLst", &[]);
+        xml.start("a:ext", &[("uri", SVG_EXTENSION)]);
+        xml.empty(
+            "asvg:svgBlip",
+            &[("xmlns:asvg", NS_SVG), ("r:embed", &format!("rId{vector}"))],
+        );
+        xml.end().end();
+    }
+    xml.end();
     xml.start("a:stretch", &[]).empty("a:fillRect", &[]).end();
     xml.end();
     xml.start("p:spPr", &[]);

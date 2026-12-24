@@ -7,14 +7,16 @@ use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::Color;
-use cardinal_office::docx::{self, Caption, Image, Page, Run, Running, Theme};
+use cardinal_office::docx::{self, Caption, Image, Page, Run, Theme};
 
 use crate::aesthetic::hex;
 use crate::html::cover_tags;
 use crate::links::{self, Index, Resolved};
-use crate::markup::{footer, runs_at};
+use crate::markup::runs_at;
 use crate::slides::DiagramArt;
 use crate::{live, Aesthetic, Labels};
+
+mod running;
 
 /// Millimetres of the paper sizes Typst names that a Word page can take.
 const PAPER_SIZES: &[(&str, f32, f32)] = &[
@@ -56,16 +58,7 @@ pub fn to_docx(
         title: paper.name.clone(),
         theme: theme(aesthetic),
         page: page(aesthetic),
-        running: Running {
-            header: aesthetic
-                .running
-                .header
-                .then(|| [paper.name.to_uppercase(), labels.kind.to_uppercase()]),
-            footer: aesthetic
-                .running
-                .footer
-                .then(|| footer(paper, project, labels).to_uppercase()),
-        },
+        running: running::running(paper, project, aesthetic, labels),
         blocks,
     })
 }

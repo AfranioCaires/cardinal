@@ -24,6 +24,7 @@ use crate::aesthetic::hex;
 use crate::docx::styled;
 use crate::links::{self, Index};
 use crate::markup::{runs_at, string, Writer};
+use crate::raster::{raster, Raster};
 use crate::{live, Aesthetic, Labels, Markup};
 
 /// Points per pixel at 96 pixels to the inch.
@@ -301,14 +302,14 @@ enum Piece {
 }
 
 enum Art {
-    Picture(Image),
+    Picture(Raster),
     Shapes(Scene),
 }
 
 impl Art {
     fn size(&self) -> (f32, f32) {
         match self {
-            Art::Picture(image) => (image.width as f32, image.height as f32),
+            Art::Picture(raster) => (raster.image.width as f32, raster.image.height as f32),
             Art::Shapes(scene) => (scene.width, scene.height),
         }
     }
@@ -316,11 +317,12 @@ impl Art {
     /// The art centred in `bounds`, keeping its proportions.
     fn item(self, bounds: Rect, builds: Vec<Vec<ElementId>>) -> Item {
         match self {
-            Art::Picture(image) => {
+            Art::Picture(Raster { image, svg }) => {
                 let content = Rect::new(0.0, 0.0, image.width as f32, image.height as f32);
                 Item::Picture {
                     bounds: fit(content, bounds),
                     image,
+                    svg,
                 }
             }
             Art::Shapes(scene) => Item::Shapes {
@@ -434,7 +436,7 @@ impl Builder<'_> {
 
     fn art(&self, model: &ModelId, diagram: &Diagram, crop: DiagramCrop) -> Art {
         match (self.diagram_png)(model, &crop).and_then(Image::from_bytes) {
-            Some(image) => Art::Picture(image),
+            Some(image) => Art::Picture(Raster { image, svg: None }),
             None => Art::Shapes(scene_of(diagram, crop)),
         }
     }
@@ -544,10 +546,9 @@ impl Builder<'_> {
                     .collect(),
             )],
             BlockKind::Image { picture, caption } => {
-                let image = picture.bytes().and_then(Image::from_bytes);
                 let mut pieces = Vec::new();
-                pieces.extend(image.map(|image| Piece::Art {
-                    art: Art::Picture(image),
+                pieces.extend(raster(picture).map(|raster| Piece::Art {
+                    art: Art::Picture(raster),
                     width: 1.0,
                 }));
                 if !caption.is_empty() {

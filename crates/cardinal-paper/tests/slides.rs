@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use cardinal_core::edit::{connect_shapes, create_shape};
-use cardinal_core::model::{Diagram, DiagramKind, ElementId, RichText};
+use cardinal_core::model::{Diagram, DiagramKind, ElementId, Picture, RichText};
 use cardinal_core::paper::BlockKind;
 use cardinal_core::presentation::{
     edit, Aspect, DiagramCrop, RevealStep, SlideDiagram, SlideId, SlideLayout, Transition,
@@ -603,4 +603,52 @@ fn pptx_keeps_the_pictures_and_diagrams_of_a_text_layout() {
     assert!(slide.contains("Emissor NF-e"));
     assert!(slide.contains("<p:cxnSp>"));
     assert!(slide.contains("Diagrama 1"));
+}
+
+/// The deck with `picture` added to its third slide, as `.pptx` parts.
+fn with_picture(mime: &str, bytes: &[u8]) -> HashMap<String, String> {
+    let (mut project, id) = faturamento();
+    let presentation = project.presentation_mut(&id).unwrap();
+    let slide = presentation.slides[2].id;
+    presentation
+        .slide_mut(slide)
+        .unwrap()
+        .push(BlockKind::Image {
+            picture: Picture::from_bytes(mime, bytes),
+            caption: "Figura".into(),
+        });
+    parts(&pptx(&project, &id))
+}
+
+#[test]
+fn pptx_shows_an_svg_picture_as_a_png_that_carries_the_drawing() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/><text y="10">oi</text></svg>"##;
+    let parts = with_picture("image/svg+xml", svg);
+    assert!(parts["ppt/media/image1.png"].contains("PNG"));
+    assert_eq!(parts["ppt/media/image2.svg"].as_bytes(), svg);
+    let relationships = &parts["ppt/slides/_rels/slide3.xml.rels"];
+    assert!(relationships.contains(r#"Id="rId2""#) && relationships.contains("media/image1.png"));
+    assert!(relationships.contains(r#"Id="rId3""#) && relationships.contains("media/image2.svg"));
+    let slide = &parts["ppt/slides/slide3.xml"];
+    assert!(slide.contains(r#"<a:blip r:embed="rId2"><a:extLst>"#));
+    assert!(slide.contains("asvg:svgBlip"));
+    assert!(slide.contains(r#"r:embed="rId3""#));
+    assert!(parts["[Content_Types].xml"].contains("image/svg+xml"));
+}
+
+#[test]
+fn pptx_turns_gif_webp_and_bmp_pictures_into_png() {
+    for (mime, format) in [
+        ("image/gif", image::ImageFormat::Gif),
+        ("image/webp", image::ImageFormat::WebP),
+        ("image/bmp", image::ImageFormat::Bmp),
+    ] {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(6, 3, image::Rgba([10, 20, 30, 255]))
+            .write_to(&mut bytes, format)
+            .unwrap();
+        let parts = with_picture(mime, bytes.get_ref());
+        assert!(parts.contains_key("ppt/media/image1.png"), "{mime}");
+        assert!(parts["ppt/slides/slide3.xml"].contains("<p:pic>"), "{mime}");
+    }
 }
