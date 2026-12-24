@@ -108,7 +108,7 @@ yourdon = "Yourdon"
 level = "Nível {number}"
 
 [space]
-unreadable = "Não foi possível ler o arquivo do workspace {path}. Corrija ou apague o arquivo e tente de novo."
+unreadable = "Não foi possível ler o arquivo do workspace {path}. Corrija ou exclua o arquivo e tente de novo."
 not_writable = "Não foi possível gravar na pasta do workspace {path}. Confira se ela existe e se você pode salvar lá."
 transfer_failed = "Não foi possível levar {path} para o outro workspace. Nada foi alterado."
 

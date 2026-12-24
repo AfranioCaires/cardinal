@@ -28,7 +28,7 @@ column_renamed = "Column \"{table}.{from}\" renamed to \"{to}\"."
 column_type_changed = "Type of \"{table}.{column}\" changed from {from} to {to}."
 column_complement_changed = "Modifiers of \"{table}.{column}\" changed from \"{from}\" to \"{to}\"."
 constraint_added = "{kind} added to \"{table}\"."
-constraint_removed = "{kind} removed from \"{table}\"."
+constraint_removed = "{kind} dropped from \"{table}\"."
 
 [manual]
 auto_increment = "Auto-increment"

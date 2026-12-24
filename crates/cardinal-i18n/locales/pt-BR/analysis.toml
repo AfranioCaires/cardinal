@@ -220,4 +220,4 @@ why = "Uma entidade que nenhum relacionamento alcança vira uma tabela que ningu
 [rules.foreign_key_without_index]
 title = "Chave estrangeira sem índice"
 description = "As colunas de uma chave estrangeira deveriam ter índice, a não ser que uma chave primária ou única comece por elas."
-why = "Junções e as verificações que o banco faz ao apagar uma linha referenciada procuram linhas pela chave estrangeira. Sem índice, cada uma dessas buscas lê a tabela inteira."
+why = "Junções e as verificações que o banco faz ao excluir uma linha referenciada procuram linhas pela chave estrangeira. Sem índice, cada uma dessas buscas lê a tabela inteira."

@@ -28,7 +28,7 @@ column_renamed = "Coluna \"{table}.{from}\" renomeada para \"{to}\"."
 column_type_changed = "Tipo de \"{table}.{column}\" alterado de {from} para {to}."
 column_complement_changed = "Complemento de \"{table}.{column}\" alterado de \"{from}\" para \"{to}\"."
 constraint_added = "{kind} adicionada em \"{table}\"."
-constraint_removed = "{kind} removida de \"{table}\"."
+constraint_removed = "{kind} excluída de \"{table}\"."
 
 [manual]
 auto_increment = "O auto-incremento"
