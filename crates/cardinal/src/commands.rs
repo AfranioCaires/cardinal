@@ -209,6 +209,27 @@ pub enum Cmd {
 }
 
 impl Workspace {
+    /// Whether to list `cmd` in the menus and the palette: a document and a presentation hide the diagram, so the
+    /// commands that would export it are left out over them.
+    pub(crate) fn offers(&self, cmd: &Cmd) -> bool {
+        let (paper, slides) = (self.paper_is_open(), self.slides_open());
+        match cmd {
+            Cmd::ExportPng
+            | Cmd::ExportSvg
+            | Cmd::ExportDrawio
+            | Cmd::ExportVisio
+            | Cmd::ExportExcalidraw
+            | Cmd::ExportText(_)
+            | Cmd::SaveTemplate
+            | Cmd::CopySvg
+            | Cmd::CopyDrawio
+            | Cmd::CopyExcalidraw => !paper && !slides,
+            Cmd::ExportPowerPoint => !paper,
+            Cmd::CopyImage => !slides,
+            _ => true,
+        }
+    }
+
     /// Executes `cmd` against the workspace.
     /// Side-panel commands also unhide the side panel.
     pub fn run_cmd(&mut self, cmd: Cmd, window: &mut Window, cx: &mut Context<Self>) {
@@ -229,12 +250,18 @@ impl Workspace {
             Cmd::RemoveSlide => self.remove_slide(cx),
             Cmd::Present(from_start) => self.present(from_start, window, cx),
             Cmd::PresentWithNotes => self.present_with_notes(window, cx),
-            Cmd::ExportPdf if self.slides_open() => {
+            Cmd::ExportPng | Cmd::ExportSvg | Cmd::ExportPdf | Cmd::Print
+                if self.paper_is_open() =>
+            {
+                self.export_paper_pdf(window, cx)
+            }
+            Cmd::ExportPng | Cmd::ExportSvg | Cmd::ExportPdf | Cmd::Print if self.slides_open() => {
                 self.export_slides(crate::slides::SlidesFormat::Pdf, cx)
             }
             Cmd::ExportPowerPoint if self.slides_open() => {
                 self.export_slides(crate::slides::SlidesFormat::PowerPoint, cx)
             }
+            _ if !self.offers(&cmd) => {}
             Cmd::SwitchModel(id) => self.switch_model(&id, cx),
             Cmd::RemoveModel => self.remove_active_model(window, cx),
             Cmd::OpenRecent(path) => self.open_path(&path, cx),
@@ -290,9 +317,6 @@ impl Workspace {
             Cmd::NewView => self.add_view_from_selection(cx),
             Cmd::View(id) => self.set_view(id, cx),
             Cmd::RemoveView => self.remove_active_view(window, cx),
-            Cmd::ExportPng | Cmd::ExportSvg | Cmd::ExportPdf if self.paper_is_open() => {
-                self.export_paper_pdf(window, cx)
-            }
             Cmd::ExportPng => self.open_export(true, window, cx),
             Cmd::ExportSvg => self.open_export(false, window, cx),
             Cmd::ExportPdf => self.export_pdf(cx),

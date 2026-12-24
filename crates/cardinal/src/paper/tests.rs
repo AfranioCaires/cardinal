@@ -1507,3 +1507,27 @@ fn escape_closes_the_box_over_the_cover_and_keeps_the_text(cx: &mut TestAppConte
     assert_eq!(cover_editing(cx, &workspace), None);
     assert_eq!(paper_name(cx, &workspace), "Notes");
 }
+
+#[gpui::test]
+fn a_document_offers_no_export_of_the_diagram_behind_it(cx: &mut TestAppContext) {
+    use crate::commands::Cmd;
+    let (cx, workspace) = window(cx);
+    three_paragraphs(cx, &workspace);
+    workspace.read_with(cx, |this, _| {
+        for cmd in [
+            Cmd::ExportPng,
+            Cmd::ExportSvg,
+            Cmd::ExportDrawio,
+            Cmd::ExportVisio,
+            Cmd::ExportPowerPoint,
+            Cmd::ExportExcalidraw,
+            Cmd::SaveTemplate,
+            Cmd::CopySvg,
+        ] {
+            assert!(!this.offers(&cmd));
+        }
+        for cmd in [Cmd::ExportPdf, Cmd::Print, Cmd::CopyImage] {
+            assert!(this.offers(&cmd));
+        }
+    });
+}

@@ -92,6 +92,15 @@ impl Workspace {
             add!(tr!("palette.find_replace"), Cmd::Find(true));
             add!(tr!("palette.export_svg"), Cmd::ExportSvg);
             add!(tr!("palette.export_pdf"), Cmd::ExportPdf);
+            for (title, cmd) in [
+                (tr!("workspace.export_drawio"), Cmd::ExportDrawio),
+                (tr!("workspace.export_visio"), Cmd::ExportVisio),
+                (tr!("workspace.export_powerpoint"), Cmd::ExportPowerPoint),
+                (tr!("workspace.export_excalidraw"), Cmd::ExportExcalidraw),
+            ] {
+                add!(&format!("{title}…"), cmd);
+            }
+            add!(tr!("menu.save_template"), Cmd::SaveTemplate);
             add!(tr!("palette.print"), Cmd::Print);
             if kind.is_some_and(DiagramKind::is_relational) {
                 add!(tr!("palette.normalize"), Cmd::Normalize);
@@ -368,6 +377,7 @@ impl Workspace {
                 Cmd::OpenRecent(recent.path.clone()),
             );
         }
+        v.retain(|item| self.offers(&item.cmd));
         v
     }
 

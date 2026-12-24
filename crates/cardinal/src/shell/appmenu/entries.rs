@@ -228,10 +228,12 @@ impl Workspace {
             v.push(Entry::Rule);
             v.push(Entry::item(tr!("menu.save"), Cmd::Save));
             v.push(Entry::item(tr!("menu.save_as"), Cmd::SaveAs));
-            v.push(Entry::item(tr!("menu.save_template"), Cmd::SaveTemplate));
+            if self.offers(&Cmd::SaveTemplate) {
+                v.push(Entry::item(tr!("menu.save_template"), Cmd::SaveTemplate));
+            }
             v.push(Entry::Sub {
                 label: tr!("menu.export_image"),
-                items: vec![
+                items: [
                     (tr!("menu.export_png").to_string(), Cmd::ExportPng),
                     (tr!("menu.export_svg").to_string(), Cmd::ExportSvg),
                     (tr!("menu.export_pdf").to_string(), Cmd::ExportPdf),
@@ -245,12 +247,16 @@ impl Workspace {
                         tr!("menu.export_excalidraw").to_string(),
                         Cmd::ExportExcalidraw,
                     ),
-                ],
+                ]
+                .into_iter()
+                .filter(|(_, cmd)| self.offers(cmd))
+                .collect(),
             });
             let texts: Vec<_> =
                 crate::workspace::exports::TextExport::all(self.doc().map(|d| d.diagram.kind))
                     .into_iter()
                     .map(|f| (format!("{}…", f.label()), Cmd::ExportText(f)))
+                    .filter(|(_, cmd)| self.offers(cmd))
                     .collect();
             if !texts.is_empty() {
                 v.push(Entry::Sub {

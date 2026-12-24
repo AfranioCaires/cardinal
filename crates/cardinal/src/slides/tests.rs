@@ -361,3 +361,27 @@ fn a_project_diagram_stays_untouched_by_slide_edits(cx: &mut TestAppContext) {
     assert_eq!(slides, 1);
     assert_eq!(now, diagram);
 }
+
+#[gpui::test]
+fn a_presentation_offers_no_export_of_the_diagram_behind_it(cx: &mut TestAppContext) {
+    use crate::commands::Cmd;
+    let (cx, workspace) = window(cx);
+    new_presentation(cx, &workspace);
+    workspace.read_with(cx, |this, _| {
+        for cmd in [
+            Cmd::ExportPng,
+            Cmd::ExportSvg,
+            Cmd::ExportDrawio,
+            Cmd::ExportVisio,
+            Cmd::ExportExcalidraw,
+            Cmd::SaveTemplate,
+            Cmd::CopyImage,
+            Cmd::CopySvg,
+        ] {
+            assert!(!this.offers(&cmd));
+        }
+        for cmd in [Cmd::ExportPdf, Cmd::ExportPowerPoint, Cmd::Print] {
+            assert!(this.offers(&cmd));
+        }
+    });
+}
