@@ -3,8 +3,8 @@
 use cardinal_core::paper::Align;
 
 use super::parts::{fonts, hex, running_ids, size, BULLET_NUMBERING, FIRST_IMAGE_ID, NS_MAIN};
-use super::{Block, Caption, Document, Image, Part, Run, RunningPart, Words};
-use crate::xml::Xml;
+use super::{Block, Caption, Document, Image, ImageFormat, Part, Run, RunningPart, Words};
+use crate::xml::{svg_blip, Xml};
 
 const NS_RELATIONSHIPS: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -146,7 +146,7 @@ pub(super) fn running_part(document: &Document, part: &RunningPart) -> RunningXm
                 writer.drawing(
                     (wide, tall),
                     RUNNING_DRAWINGS + number,
-                    &format!("rId{number}"),
+                    (&format!("rId{number}"), None),
                     "",
                 );
             }
@@ -306,11 +306,15 @@ impl<'a> Writer<'a> {
             Block::Table { rows } => self.table(rows),
             Block::Figure {
                 image,
+                svg,
                 missing,
                 width,
                 caption,
                 bookmark,
-            } => self.figure(image.as_ref(), missing, *width, caption.as_ref(), bookmark),
+            } => {
+                let picture = image.as_ref().map(|image| (image, svg.as_deref()));
+                self.figure(picture, missing, *width, caption.as_ref(), bookmark);
+            }
             Block::Divider => {
                 self.paragraph_start("Divider", &[]);
                 self.xml.end();
@@ -526,15 +530,15 @@ impl<'a> Writer<'a> {
 
     fn figure(
         &mut self,
-        image: Option<&Image>,
+        picture: Option<(&Image, Option<&[u8]>)>,
         missing: &str,
         width: f32,
         caption: Option<&Caption>,
         bookmark: &Option<String>,
     ) {
         self.paragraph_start("Figure", &[]);
-        self.bookmarked(bookmark.as_deref(), |writer| match image {
-            Some(image) => writer.picture(image, width, caption),
+        self.bookmarked(bookmark.as_deref(), |writer| match picture {
+            Some((image, svg)) => writer.picture(image, svg, width, caption),
             None => writer.text_run(missing),
         });
         self.xml.end();
@@ -579,7 +583,13 @@ impl<'a> Writer<'a> {
         self.xml.text(text).end().end();
     }
 
-    fn picture(&mut self, image: &Image, width: f32, caption: Option<&Caption>) {
+    fn picture(
+        &mut self,
+        image: &Image,
+        svg: Option<&[u8]>,
+        width: f32,
+        caption: Option<&Caption>,
+    ) {
         let page = self.document.page;
         let fraction = if width.is_finite() {
             width.clamp(0.05, 1.0)
@@ -594,26 +604,38 @@ impl<'a> Writer<'a> {
             height_mm = tallest;
         }
         self.drawings += 1;
-        self.images.push((
-            format!("image{}.{}", self.drawings, image.format.extension()),
-            image.clone(),
-        ));
-        let relationship = format!("rId{}", FIRST_IMAGE_ID + self.images.len() - 1);
+        let relationship = self.media(image.clone());
+        let vector = svg.map(|svg| {
+            self.media(Image {
+                bytes: svg.to_vec(),
+                format: ImageFormat::Svg,
+                width: image.width,
+                height: image.height,
+            })
+        });
         let description = caption.map(|c| c.text.as_str()).unwrap_or_default();
         self.drawing(
             (width_mm, height_mm),
             self.drawings,
-            &relationship,
+            (&relationship, vector.as_deref()),
             description,
         );
     }
 
-    /// An inline picture of `size` millimetres that shows the media of `relationship`.
+    /// Adds `image` to the media of the current drawing and returns its relationship id.
+    fn media(&mut self, image: Image) -> String {
+        let name = format!("image{}.{}", self.drawings, image.format.extension());
+        self.images.push((name, image));
+        format!("rId{}", FIRST_IMAGE_ID + self.images.len() - 1)
+    }
+
+    /// An inline picture of `size` millimetres that shows the media of `relationship`, and of `vector` where Word
+    /// reads SVG.
     fn drawing(
         &mut self,
         (width, height): (f32, f32),
         id: usize,
-        relationship: &str,
+        (relationship, vector): (&str, Option<&str>),
         description: &str,
     ) {
         let (cx, cy) = (
@@ -649,7 +671,11 @@ impl<'a> Writer<'a> {
         self.xml.empty("pic:cNvPr", &[("id", &id), ("name", &name)]);
         self.xml.empty("pic:cNvPicPr", &[]).end();
         self.xml.start("pic:blipFill", &[]);
-        self.xml.empty("a:blip", &[("r:embed", relationship)]);
+        self.xml.start("a:blip", &[("r:embed", relationship)]);
+        if let Some(vector) = vector {
+            svg_blip(&mut self.xml, vector);
+        }
+        self.xml.end();
         self.xml.start("a:stretch", &[]);
         self.xml.empty("a:fillRect", &[]).end().end();
         self.xml.start("pic:spPr", &[]);

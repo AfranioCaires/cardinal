@@ -5,6 +5,21 @@ pub(crate) const RELATIONSHIP: &str =
 pub(crate) const NS_PACKAGE_RELATIONSHIPS: &str =
     "http://schemas.openxmlformats.org/package/2006/relationships";
 
+/// The Office 2016 extension that gives a picture its SVG drawing, and its namespace.
+const SVG_EXTENSION: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+const NS_SVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+
+/// The `a:extLst` of an `a:blip` whose SVG is the media of `relationship`.
+pub(crate) fn svg_blip(xml: &mut Xml, relationship: &str) {
+    xml.start("a:extLst", &[]);
+    xml.start("a:ext", &[("uri", SVG_EXTENSION)]);
+    xml.empty(
+        "asvg:svgBlip",
+        &[("xmlns:asvg", NS_SVG), ("r:embed", relationship)],
+    );
+    xml.end().end();
+}
+
 /// The `_rels/.rels` of a package: its main part `target`, of relationship type `kind`, and both property parts.
 pub(crate) fn package_relationships(kind: &str, target: &str) -> Vec<u8> {
     let mut xml = Xml::new();

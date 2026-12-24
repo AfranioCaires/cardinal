@@ -77,7 +77,7 @@ impl Run {
     }
 }
 
-/// A PNG or JPEG picture with its size in pixels.
+/// A picture with its size in pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     pub bytes: Vec<u8>,
@@ -90,6 +90,8 @@ pub struct Image {
 pub enum ImageFormat {
     Png,
     Jpeg,
+    /// Only beside the raster of a drawing: [`Image::from_bytes`] does not read it.
+    Svg,
 }
 
 impl ImageFormat {
@@ -97,6 +99,7 @@ impl ImageFormat {
         match self {
             ImageFormat::Png => "png",
             ImageFormat::Jpeg => "jpeg",
+            ImageFormat::Svg => "svg",
         }
     }
 
@@ -104,6 +107,7 @@ impl ImageFormat {
         match self {
             ImageFormat::Png => "image/png",
             ImageFormat::Jpeg => "image/jpeg",
+            ImageFormat::Svg => "image/svg+xml",
         }
     }
 }
@@ -216,6 +220,8 @@ pub enum Block {
     /// A picture, or `missing` in its place, and its caption. `width` is a fraction of the text width.
     Figure {
         image: Option<Image>,
+        /// The drawing `image` rasterizes, which newer Word shows in its place.
+        svg: Option<Vec<u8>>,
         missing: String,
         width: f32,
         caption: Option<Caption>,

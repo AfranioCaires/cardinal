@@ -10,7 +10,7 @@ use super::{
 };
 use crate::docx::{Image, ImageFormat, Run};
 use crate::scene::Scene;
-use crate::xml::{num, Xml};
+use crate::xml::{num, svg_blip, Xml};
 use crate::zip;
 
 /// Hundredths of a point per point, the unit of DrawingML font sizes.
@@ -22,10 +22,6 @@ const NOTES_WIDTH: i64 = 6_858_000;
 const NOTES_HEIGHT: i64 = 9_144_000;
 
 const TABLE_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/table";
-
-/// The Office 2016 extension that gives a picture its SVG drawing, and its namespace.
-const SVG_EXTENSION: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
-const NS_SVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
 
 /// Space between a table cell's edge and its text, in pixels.
 pub const CELL_INSET: f32 = 6.0;
@@ -263,7 +259,10 @@ fn slide_media(slide: &DeckSlide) -> Vec<Media<'_>> {
     for item in &slide.items {
         if let Item::Picture { image, svg, .. } = item {
             media.push((image.format.extension(), image.bytes.as_slice()));
-            media.extend(svg.as_ref().map(|svg| ("svg", svg.as_slice())));
+            media.extend(
+                svg.as_ref()
+                    .map(|svg| (ImageFormat::Svg.extension(), svg.as_slice())),
+            );
         }
     }
     media
@@ -286,7 +285,10 @@ fn content_types(slides: usize, with_notes: &[bool], any_notes: bool) -> Vec<u8>
             ImageFormat::Jpeg.extension(),
             ImageFormat::Jpeg.content_type(),
         ),
-        ("svg", "image/svg+xml"),
+        (
+            ImageFormat::Svg.extension(),
+            ImageFormat::Svg.content_type(),
+        ),
     ];
     for (extension, kind) in defaults {
         xml.empty(
@@ -857,13 +859,7 @@ fn picture_part(
     xml.start("p:blipFill", &[]);
     xml.start("a:blip", &[("r:embed", &format!("rId{raster}"))]);
     if let Some(vector) = vector {
-        xml.start("a:extLst", &[]);
-        xml.start("a:ext", &[("uri", SVG_EXTENSION)]);
-        xml.empty(
-            "asvg:svgBlip",
-            &[("xmlns:asvg", NS_SVG), ("r:embed", &format!("rId{vector}"))],
-        );
-        xml.end().end();
+        svg_blip(xml, &format!("rId{vector}"));
     }
     xml.end();
     xml.start("a:stretch", &[]).empty("a:fillRect", &[]).end();

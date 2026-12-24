@@ -701,6 +701,64 @@ fn each_look_writes_the_header_and_footer_its_pages_print() {
 }
 
 #[test]
+fn an_svg_picture_block_is_a_png_that_carries_the_drawing() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#f00"/></svg>"##;
+    let (project, paper) = setup(vec![BlockKind::Image {
+        picture: Picture::from_bytes("image/svg+xml", svg),
+        caption: "Figura".into(),
+    }]);
+    let package = docx(&project, &paper);
+    let parts = parts(&package);
+    assert!(parts["word/media/image1.png"].starts_with(b"\x89PNG"));
+    assert_eq!(parts["word/media/image1.svg"], svg);
+    let relationships = elements(
+        &part(&package, "word/_rels/document.xml.rels"),
+        "Relationship",
+    );
+    let target = |id: &str| {
+        relationships
+            .iter()
+            .find(|r| r["Id"] == id)
+            .map(|r| r["Target"].clone())
+            .unwrap()
+    };
+    let document = part(&package, "word/document.xml");
+    let blip = &elements(&document, "a:blip")[0];
+    assert_eq!(target(&blip["r:embed"]), "media/image1.png");
+    let vector = &elements(&document, "asvg:svgBlip")[0];
+    assert_eq!(target(&vector["r:embed"]), "media/image1.svg");
+    // The header's relationship ids still follow those of both pictures.
+    let header = &elements(&document, "w:headerReference")[0];
+    assert_eq!(target(&header["r:id"]), "header1.xml");
+    assert!(part(&package, "[Content_Types].xml").contains("image/svg+xml"));
+}
+
+#[test]
+fn gif_webp_and_bmp_picture_blocks_become_png() {
+    for (mime, format) in [
+        ("image/gif", image::ImageFormat::Gif),
+        ("image/webp", image::ImageFormat::WebP),
+        ("image/bmp", image::ImageFormat::Bmp),
+    ] {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(6, 3, image::Rgba([10, 20, 30, 255]))
+            .write_to(&mut bytes, format)
+            .unwrap();
+        let (project, paper) = setup(vec![BlockKind::Image {
+            picture: Picture::from_bytes(mime, bytes.get_ref()),
+            caption: String::new(),
+        }]);
+        let package = docx(&project, &paper);
+        assert!(
+            parts(&package).contains_key("word/media/image1.png"),
+            "{mime}"
+        );
+        let document = part(&package, "word/document.xml");
+        assert_eq!(elements(&document, "a:blip").len(), 1, "{mime}");
+    }
+}
+
+#[test]
 fn the_corporate_header_shows_the_logo() {
     let (project, mut paper) = setup(vec![]);
     paper.props.logo = Some(Picture::from_bytes("image/png", &png()));

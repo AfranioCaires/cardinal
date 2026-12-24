@@ -13,6 +13,7 @@ use crate::aesthetic::hex;
 use crate::html::cover_tags;
 use crate::links::{self, Index, Resolved};
 use crate::markup::runs_at;
+use crate::raster::{raster, Raster};
 use crate::slides::DiagramArt;
 use crate::{live, Aesthetic, Labels};
 
@@ -29,7 +30,7 @@ const PAPER_SIZES: &[(&str, f32, f32)] = &[
 
 /// Turns `paper` into the bytes of a `.docx` file styled by `aesthetic`. Diagram blocks are embedded as the PNG
 /// that `diagram_png` returns for their model; a diagram it cannot draw, or whose bytes are not a PNG or JPEG, is
-/// left as a placeholder under its caption.
+/// left as a placeholder under its caption, as is a picture that cannot be decoded.
 pub fn to_docx(
     paper: &Paper,
     project: &Project,
@@ -163,9 +164,13 @@ impl Writer<'_> {
                 title: self.labels.contents.clone(),
             }],
             BlockKind::Image { picture, caption } => {
-                let image = picture.bytes().and_then(Image::from_bytes);
+                let (image, svg) = match raster(picture) {
+                    Some(Raster { image, svg }) => (Some(image), svg),
+                    None => (None, None),
+                };
                 vec![docx::Block::Figure {
                     image,
+                    svg,
                     missing: caption.clone(),
                     width: 1.0,
                     caption: (!caption.is_empty()).then(|| Caption {
@@ -208,6 +213,7 @@ impl Writer<'_> {
         };
         vec![docx::Block::Figure {
             image: (self.diagram_png)(model, crop).and_then(Image::from_bytes),
+            svg: None,
             missing: self.labels.missing_diagram.clone(),
             width,
             caption: Some(Caption {
