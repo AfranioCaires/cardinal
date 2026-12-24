@@ -374,6 +374,7 @@ impl Workspace {
             v.push(Entry::item(tr!("menu.organize"), Cmd::Organize));
             v.push(Entry::item(tr!("menu.fit"), Cmd::Fit));
             v.push(Entry::item(tr!("menu.copy_image_all"), Cmd::CopyImage));
+            v.push(Entry::item(tr!("menu.copy_svg_all"), Cmd::CopySvg));
             if doc.diagram.elements.iter().any(|e| e.locked) {
                 v.push(Entry::item(tr!("menu.unlock_all"), Cmd::Unlock(None)));
             }
@@ -417,6 +418,7 @@ impl Workspace {
             Cmd::CopyExcalidraw,
         ));
         v.push(Entry::item(tr!("menu.copy_image"), Cmd::CopyImage));
+        v.push(Entry::item(tr!("menu.copy_svg"), Cmd::CopySvg));
         v.push(Entry::item(tr!("menu.export_selection"), Cmd::ExportPng));
         v.push(Entry::item(tr!("menu.duplicate"), Cmd::Duplicate));
         if picked.iter().any(|e| cardinal_core::layout::turns(e)) {

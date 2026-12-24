@@ -176,6 +176,26 @@ impl Workspace {
         self.copy_image_with(&image_options, cx);
     }
 
+    /// Puts the SVG code of the selection, or of the whole diagram, on the clipboard as text.
+    pub fn copy_svg(&mut self, cx: &mut Context<Self>) {
+        if self.paper_is_open() {
+            return;
+        }
+        let Some(doc) = self.doc() else { return };
+        let image_options = ImageOptions {
+            only: doc.selection.clone(),
+            transparent: true,
+            embed: false,
+        };
+        let svg = export::svg_with(&doc.diagram, &image_options);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(svg));
+        self.say(
+            crate::workspace::said!(tr!("workspace.svg_copied")),
+            Tone::Ok,
+        );
+        cx.notify();
+    }
+
     fn copy_image_with(&mut self, image_options: &ImageOptions, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let scale = self.settings.export.scale as f32;
