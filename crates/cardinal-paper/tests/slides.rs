@@ -545,3 +545,61 @@ fn writes_the_sample_outputs() {
     std::fs::write(format!("{folder}/sample.pdf"), pdf).unwrap();
     std::fs::write(format!("{folder}/sample.pptx"), pptx(&project, &id)).unwrap();
 }
+
+#[test]
+fn pptx_writes_a_table_as_a_table() {
+    let (project, id) = faturamento();
+    let parts = parts(&pptx(&project, &id));
+    let risks = parts.get("ppt/slides/slide9.xml").unwrap();
+    assert_eq!(risks.matches("<a:tbl>").count(), 1);
+    assert_eq!(risks.matches("<a:gridCol ").count(), 2);
+    assert_eq!(risks.matches("<a:tr ").count(), 3);
+    assert!(risks.contains("Certificado vence"));
+}
+
+#[test]
+fn pptx_builds_the_reveal_steps_on_click_even_with_a_picture_at_hand() {
+    let (project, id) = faturamento();
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x90\0\0\0\xc8\x08\x06\0\0\0".to_vec();
+    let package = slides_pptx(
+        project.presentation(&id).unwrap(),
+        &project,
+        &especime(),
+        &labels(),
+        DATE,
+        Transition::Cut,
+        &|_, _| Some(png.clone()),
+    );
+    let parts = parts(&package);
+    let containers = parts.get("ppt/slides/slide5.xml").unwrap();
+    // The first of the three steps shows from the start, so the other two take a click each.
+    assert_eq!(containers.matches("nodeType=\"clickEffect\"").count(), 2);
+    assert!(containers.contains("<p:timing>"));
+    assert!(!containers.contains("<p:pic>"));
+    assert!(!parts
+        .get("ppt/slides/slide4.xml")
+        .unwrap()
+        .contains("<p:timing>"));
+}
+
+#[test]
+fn pptx_keeps_the_pictures_and_diagrams_of_a_text_layout() {
+    let (mut project, id) = faturamento();
+    let model = project.models[0].id.clone();
+    let presentation = project.presentation_mut(&id).unwrap();
+    let slide = presentation.slides[2].id;
+    presentation
+        .slide_mut(slide)
+        .unwrap()
+        .push(BlockKind::Diagram {
+            model,
+            width: 0.5,
+            crop: DiagramCrop::Whole,
+        });
+    let slide = parts(&pptx(&project, &id))
+        .remove("ppt/slides/slide3.xml")
+        .unwrap();
+    assert!(slide.contains("Emissor NF-e"));
+    assert!(slide.contains("<p:cxnSp>"));
+    assert!(slide.contains("Diagrama 1"));
+}

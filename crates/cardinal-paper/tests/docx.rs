@@ -543,3 +543,15 @@ fn the_architecture_template_becomes_a_document_with_its_headings_and_diagrams()
     assert!(!values(&document, "a:blip", "r:embed").is_empty());
     assert!(!texts(&document, "w:instrText").is_empty());
 }
+
+#[test]
+fn the_running_header_and_footer_name_the_paper_in_capitals() {
+    let (project, mut paper) = setup(vec![]);
+    paper.props.code = "doc-14".into();
+    let package = docx(&project, &paper);
+    assert_eq!(
+        texts(&part(&package, "word/header1.xml"), "w:t"),
+        vec!["ARQUITETURA", "DOCUMENTO DE ARQUITETURA"]
+    );
+    assert!(texts(&part(&package, "word/footer1.xml"), "w:t").contains(&"DOC-14".to_string()));
+}

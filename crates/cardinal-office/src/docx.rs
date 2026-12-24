@@ -220,11 +220,22 @@ pub enum Block {
     },
 }
 
+/// What every page but the first repeats at its top and bottom.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Running {
+    /// The texts at the left and right of the header; `None` writes no header.
+    pub header: Option<[String; 2]>,
+    /// The text at the left of the footer, whose right side reads the page out of the total; `None` writes no
+    /// footer.
+    pub footer: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     pub title: String,
     pub theme: Theme,
     pub page: Page,
+    pub running: Running,
     pub blocks: Vec<Block>,
 }
 
@@ -232,7 +243,10 @@ pub struct Document {
 pub fn write(document: &Document) -> Vec<u8> {
     let body = body::write(document);
     let mut entries: Vec<(&str, Vec<u8>)> = vec![
-        ("[Content_Types].xml", parts::content_types(&body.images)),
+        (
+            "[Content_Types].xml",
+            parts::content_types(&body.images, &document.running),
+        ),
         (
             "_rels/.rels",
             package_relationships(
@@ -248,13 +262,19 @@ pub fn write(document: &Document) -> Vec<u8> {
         ("word/document.xml", body.document),
         (
             "word/_rels/document.xml.rels",
-            parts::document_relationships(&body.images),
+            parts::document_relationships(&body.images, &document.running),
         ),
         ("word/styles.xml", parts::styles(&document.theme)),
         ("word/numbering.xml", parts::numbering(body.ordered_lists)),
         ("word/settings.xml", parts::settings()),
         ("word/fontTable.xml", parts::font_table(&document.theme)),
     ];
+    if let Some(header) = body::header(document) {
+        entries.push(("word/header1.xml", header));
+    }
+    if let Some(footer) = body::footer(document) {
+        entries.push(("word/footer1.xml", footer));
+    }
     let media: Vec<(String, &Image)> = body
         .images
         .iter()

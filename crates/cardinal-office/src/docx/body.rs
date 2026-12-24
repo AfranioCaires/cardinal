@@ -2,7 +2,7 @@
 
 use cardinal_core::paper::Align;
 
-use super::parts::{hex, BULLET_NUMBERING, FIRST_IMAGE_ID, NS_MAIN};
+use super::parts::{hex, running_ids, BULLET_NUMBERING, FIRST_IMAGE_ID, NS_MAIN};
 use super::{Block, Caption, Document, Image, Run};
 use crate::xml::Xml;
 
@@ -28,14 +28,7 @@ pub(super) struct Body {
 }
 
 pub(super) fn write(document: &Document) -> Body {
-    let mut writer = Writer {
-        xml: Xml::new(),
-        document,
-        images: Vec::new(),
-        ordered_lists: 0,
-        bookmarks: 0,
-        drawings: 0,
-    };
+    let mut writer = Writer::new(document);
     writer.xml.start(
         "w:document",
         &[
@@ -62,6 +55,51 @@ pub(super) fn write(document: &Document) -> Body {
     }
 }
 
+/// `word/header1.xml`, when the document has a header.
+pub(super) fn header(document: &Document) -> Option<Vec<u8>> {
+    let [left, right] = document.running.header.as_ref()?;
+    Some(running_part(document, "w:hdr", "Header", |writer| {
+        writer.text_run(left);
+        writer.tab();
+        writer.text_run(right);
+    }))
+}
+
+/// `word/footer1.xml`, when the document has a footer.
+pub(super) fn footer(document: &Document) -> Option<Vec<u8>> {
+    let left = document.running.footer.as_ref()?;
+    Some(running_part(document, "w:ftr", "Footer", |writer| {
+        writer.text_run(left);
+        writer.tab();
+        writer.field(" PAGE \\# \"00\" ", "01");
+        writer.text_run(" / ");
+        writer.field(" NUMPAGES \\# \"00\" ", "01");
+    }))
+}
+
+/// A header or footer part of one paragraph, with a tab stop at the right edge of the text.
+fn running_part(
+    document: &Document,
+    root: &str,
+    style: &str,
+    content: impl FnOnce(&mut Writer),
+) -> Vec<u8> {
+    let mut writer = Writer::new(document);
+    writer.xml.start(root, &[("xmlns:w", NS_MAIN)]);
+    writer.xml.start("w:p", &[]);
+    writer.xml.start("w:pPr", &[]);
+    writer.xml.empty("w:pStyle", &[("w:val", style)]);
+    let right = (document.page.text_width() * TWIPS_PER_MM).round();
+    writer.xml.start("w:tabs", &[]);
+    writer.xml.empty(
+        "w:tab",
+        &[("w:val", "right"), ("w:pos", &right.to_string())],
+    );
+    writer.xml.end().end();
+    content(&mut writer);
+    writer.xml.finish()
+}
+
 struct Writer<'a> {
     xml: Xml,
     document: &'a Document,
@@ -71,7 +109,23 @@ struct Writer<'a> {
     drawings: usize,
 }
 
-impl Writer<'_> {
+impl<'a> Writer<'a> {
+    fn new(document: &'a Document) -> Self {
+        Self {
+            xml: Xml::new(),
+            document,
+            images: Vec::new(),
+            ordered_lists: 0,
+            bookmarks: 0,
+            drawings: 0,
+        }
+    }
+
+    fn tab(&mut self) {
+        self.xml.start("w:r", &[]);
+        self.xml.empty("w:tab", &[]).end();
+    }
+
     /// `numbering` is the numbered list the previous items belong to, if the last block was a list item.
     fn block(&mut self, block: &Block, numbering: &mut Option<usize>) {
         match block {
@@ -509,6 +563,13 @@ impl Writer<'_> {
         let page = self.document.page;
         let twips = |mm: f32| (mm * TWIPS_PER_MM).round().to_string();
         self.xml.start("w:sectPr", &[]);
+        let (header, footer) = running_ids(self.images.len(), &self.document.running);
+        let repeats = header.is_some() || footer.is_some();
+        for (tag, id) in [("w:headerReference", header), ("w:footerReference", footer)] {
+            if let Some(id) = id {
+                self.xml.empty(tag, &[("w:type", "default"), ("r:id", &id)]);
+            }
+        }
         self.xml.empty(
             "w:pgSz",
             &[("w:w", &twips(page.width)), ("w:h", &twips(page.height))],
@@ -525,6 +586,10 @@ impl Writer<'_> {
                 ("w:gutter", "0"),
             ],
         );
+        // The first page is the cover, which repeats nothing.
+        if repeats {
+            self.xml.empty("w:titlePg", &[]);
+        }
         self.xml.end();
     }
 }

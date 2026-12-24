@@ -52,6 +52,8 @@ pub enum Arrow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub id: u32,
+    /// The diagram element the shape draws.
+    pub source: ElementId,
     pub form: Form,
     pub bounds: Rect,
     pub text: String,
@@ -68,6 +70,8 @@ pub struct Node {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Connector {
     pub id: u32,
+    /// The diagram element the connector draws.
+    pub source: ElementId,
     pub from: Option<u32>,
     pub to: Option<u32>,
     /// The route, at least two points, the first at the start.
@@ -318,6 +322,7 @@ fn node_of(diagram: &Diagram, element: &Element, id: u32) -> Option<Node> {
     });
     let mut node = Node {
         id,
+        source: element.id,
         form: form_of(element),
         bounds: layout::drawn_bounds(element),
         text: text_of(element),
@@ -425,6 +430,7 @@ fn connector_of(
     };
     Some(Connector {
         id,
+        source: element.id,
         from: glued(&line.a),
         to: glued(&line.line_end),
         points,

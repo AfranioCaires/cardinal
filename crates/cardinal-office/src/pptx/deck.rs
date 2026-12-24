@@ -1,8 +1,8 @@
-//! A slide deck: slides of positioned text boxes, pictures, rules and editable diagrams, with speaker notes and
-//! transitions. Whoever builds a [`Deck`] decides what it says and where; this module only writes PresentationML.
+//! A slide deck: slides of positioned text boxes, tables, pictures, rules and editable diagrams, with speaker notes,
+//! transitions and click builds. Whoever builds a [`Deck`] decides what it says and where; this module only writes PresentationML.
 
 use cardinal_core::paper::Align;
-use cardinal_core::{Color, Point, Rect};
+use cardinal_core::{Color, ElementId, Point, Rect};
 
 use super::{
     package_relationships, relationships, solid_fill, transform, tree_group, Emu, LAYOUT, MASTER,
@@ -20,6 +20,11 @@ const EMU_PER_POINT: f32 = 12_700.0;
 /// The notes page, portrait letter-like, in EMU: what PowerPoint itself writes.
 const NOTES_WIDTH: i64 = 6_858_000;
 const NOTES_HEIGHT: i64 = 9_144_000;
+
+const TABLE_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/table";
+
+/// Space between a table cell's edge and its text, in pixels.
+pub const CELL_INSET: f32 = 6.0;
 
 /// A whole presentation. Lengths are pixels at 96 to the inch.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +71,21 @@ pub enum Item {
         width: f32,
     },
     /// Editable shapes and connectors already placed on the slide, such as [`Scene::fitted`] makes.
-    Shapes(Scene),
+    Shapes {
+        scene: Scene,
+        /// The elements that appear on each click, in order; those no click names show from the start.
+        builds: Vec<Vec<ElementId>>,
+    },
+    Table(Table),
+}
+
+/// A table with columns of equal width and rows that share the height of `bounds`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Table {
+    pub bounds: Rect,
+    /// Cells by row, the first row the header. Short rows are filled with empty cells.
+    pub rows: Vec<Vec<Paragraph>>,
+    pub rule: Color,
 }
 
 /// A box of paragraphs with no inset.
@@ -393,6 +412,7 @@ fn slide_part(deck: &Deck, slide: &DeckSlide, emu: Emu) -> Vec<u8> {
     let mut next_id: u32 = 2;
     // The slide's relationships list the layout as rId1 and then its pictures in order.
     let mut picture = 1;
+    let mut clicks: Vec<Vec<Target>> = Vec::new();
     for item in &slide.items {
         match item {
             Item::Text(text) => {
@@ -413,9 +433,19 @@ fn slide_part(deck: &Deck, slide: &DeckSlide, emu: Emu) -> Vec<u8> {
                 rule(&mut xml, (*from, *to), *color, *width, next_id, emu);
                 next_id += 1;
             }
-            Item::Shapes(scene) => {
+            Item::Table(table) => {
+                table_frame(&mut xml, table, next_id, emu);
+                next_id += 1;
+            }
+            Item::Shapes { scene, builds } => {
                 let scene = scene.renumbered(next_id - 1);
                 super::draw_scene(&mut xml, &scene, emu);
+                clicks.extend(
+                    builds
+                        .iter()
+                        .map(|elements| targets(&scene, elements))
+                        .filter(|targets| !targets.is_empty()),
+                );
                 let used = u32::try_from(scene.connectors.len()).unwrap_or(u32::MAX);
                 next_id = (scene.last_id().max(next_id - 1))
                     .saturating_add(used)
@@ -428,7 +458,220 @@ fn slide_part(deck: &Deck, slide: &DeckSlide, emu: Emu) -> Vec<u8> {
         .empty("a:masterClrMapping", &[])
         .end();
     transition(&mut xml, slide.transition);
+    if !clicks.is_empty() {
+        timing(&mut xml, &clicks);
+    }
     xml.finish()
+}
+
+/// A shape of a slide that a click reveals.
+struct Target {
+    id: u32,
+    /// Whether it is a `p:sp`, which the build list names; a connector is not.
+    shape: bool,
+}
+
+/// The shapes of `scene` that draw `elements`, numbered as [`super::draw_scene`] numbers them.
+fn targets(scene: &Scene, elements: &[ElementId]) -> Vec<Target> {
+    let shape = |id| Target {
+        id: super::slide_id(id),
+        shape: true,
+    };
+    let mut found: Vec<Target> = scene
+        .nodes
+        .iter()
+        .filter(|node| elements.contains(&node.source))
+        .map(|node| shape(node.id))
+        .collect();
+    for (connector, label) in scene.connectors.iter().zip(scene.last_id() + 1..) {
+        if !elements.contains(&connector.source) {
+            continue;
+        }
+        found.push(Target {
+            id: super::slide_id(connector.id),
+            shape: false,
+        });
+        if !connector.label.trim().is_empty() {
+            found.push(shape(label));
+        }
+    }
+    found
+}
+
+/// The main sequence of a slide: on each click its shapes appear together.
+fn timing(xml: &mut Xml, clicks: &[Vec<Target>]) {
+    let mut ids = 1_u32..;
+    let mut next = move || ids.next().unwrap_or(u32::MAX).to_string();
+    let begin = |xml: &mut Xml, delay: &str| {
+        xml.start("p:stCondLst", &[])
+            .empty("p:cond", &[("delay", delay)])
+            .end();
+    };
+    xml.start("p:timing", &[]).start("p:tnLst", &[]);
+    xml.start("p:par", &[]);
+    xml.start(
+        "p:cTn",
+        &[
+            ("id", &next()),
+            ("dur", "indefinite"),
+            ("restart", "never"),
+            ("nodeType", "tmRoot"),
+        ],
+    );
+    xml.start("p:childTnLst", &[]);
+    xml.start("p:seq", &[("concurrent", "1"), ("nextAc", "seek")]);
+    xml.start(
+        "p:cTn",
+        &[
+            ("id", &next()),
+            ("dur", "indefinite"),
+            ("nodeType", "mainSeq"),
+        ],
+    );
+    xml.start("p:childTnLst", &[]);
+    for click in clicks {
+        // The click waits, its group starts at once, and each effect of the group runs with the first.
+        for delay in ["indefinite", "0"] {
+            xml.start("p:par", &[]);
+            xml.start("p:cTn", &[("id", &next()), ("fill", "hold")]);
+            begin(xml, delay);
+            xml.start("p:childTnLst", &[]);
+        }
+        for (i, target) in click.iter().enumerate() {
+            let node = if i == 0 { "clickEffect" } else { "withEffect" };
+            xml.start("p:par", &[]);
+            xml.start(
+                "p:cTn",
+                &[
+                    ("id", &next()),
+                    ("presetID", "1"),
+                    ("presetClass", "entr"),
+                    ("presetSubtype", "0"),
+                    ("fill", "hold"),
+                    ("grpId", "0"),
+                    ("nodeType", node),
+                ],
+            );
+            begin(xml, "0");
+            xml.start("p:childTnLst", &[]).start("p:set", &[]);
+            xml.start("p:cBhvr", &[]);
+            xml.start("p:cTn", &[("id", &next()), ("dur", "1"), ("fill", "hold")]);
+            begin(xml, "0");
+            xml.end();
+            xml.start("p:tgtEl", &[])
+                .empty("p:spTgt", &[("spid", &target.id.to_string())])
+                .end();
+            xml.start("p:attrNameLst", &[])
+                .start("p:attrName", &[])
+                .text("style.visibility")
+                .end()
+                .end();
+            xml.end();
+            xml.start("p:to", &[])
+                .empty("p:strVal", &[("val", "visible")])
+                .end();
+            xml.end().end().end().end();
+        }
+        for _ in 0..2 {
+            xml.end().end().end();
+        }
+    }
+    xml.end().end();
+    for (list, event) in [("p:prevCondLst", "onPrev"), ("p:nextCondLst", "onNext")] {
+        xml.start(list, &[]);
+        xml.start("p:cond", &[("evt", event), ("delay", "0")]);
+        xml.start("p:tgtEl", &[]).empty("p:sldTgt", &[]).end();
+        xml.end().end();
+    }
+    xml.end().end().end().end().end();
+    let shapes: Vec<&Target> = clicks.iter().flatten().filter(|t| t.shape).collect();
+    if !shapes.is_empty() {
+        xml.start("p:bldLst", &[]);
+        for target in shapes {
+            xml.empty(
+                "p:bldP",
+                &[
+                    ("spid", &target.id.to_string()),
+                    ("grpId", "0"),
+                    ("animBg", "1"),
+                ],
+            );
+        }
+        xml.end();
+    }
+    xml.end();
+}
+
+fn table_frame(xml: &mut Xml, table: &Table, id: u32, emu: Emu) {
+    let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
+    if columns == 0 {
+        return;
+    }
+    let bounds = table.bounds;
+    xml.start("p:graphicFrame", &[])
+        .start("p:nvGraphicFramePr", &[]);
+    xml.empty(
+        "p:cNvPr",
+        &[("id", &id.to_string()), ("name", &format!("Table {id}"))],
+    );
+    xml.start("p:cNvGraphicFramePr", &[])
+        .empty("a:graphicFrameLocks", &[("noGrp", "1")])
+        .end();
+    xml.empty("p:nvPr", &[]).end();
+    xml.start("p:xfrm", &[]);
+    xml.empty(
+        "a:off",
+        &[("x", &emu.text(bounds.x)), ("y", &emu.text(bounds.y))],
+    );
+    xml.empty(
+        "a:ext",
+        &[("cx", &emu.text(bounds.w)), ("cy", &emu.text(bounds.h))],
+    );
+    xml.end();
+    xml.start("a:graphic", &[])
+        .start("a:graphicData", &[("uri", TABLE_URI)]);
+    xml.start("a:tbl", &[]);
+    xml.empty("a:tblPr", &[("firstRow", "1")]);
+    let width = emu.text(bounds.w / columns as f32);
+    xml.start("a:tblGrid", &[]);
+    for _ in 0..columns {
+        xml.empty("a:gridCol", &[("w", &width)]);
+    }
+    xml.end();
+    let height = emu.text(bounds.h / table.rows.len() as f32);
+    let side = emu.text(CELL_INSET);
+    for row in &table.rows {
+        xml.start("a:tr", &[("h", &height)]);
+        for column in 0..columns {
+            xml.start("a:tc", &[]).start("a:txBody", &[]);
+            xml.empty("a:bodyPr", &[]).empty("a:lstStyle", &[]);
+            match row.get(column) {
+                Some(cell) => write_paragraph(xml, cell),
+                None => {
+                    xml.start("a:p", &[]).empty("a:endParaRPr", &[]).end();
+                }
+            }
+            xml.end();
+            xml.start(
+                "a:tcPr",
+                &[
+                    ("marL", &side),
+                    ("marR", &side),
+                    ("marT", &side),
+                    ("marB", &side),
+                ],
+            );
+            for line in ["a:lnL", "a:lnR", "a:lnT", "a:lnB"] {
+                xml.start(line, &[("w", &emu.text(1.0))]);
+                solid_fill(xml, table.rule);
+                xml.end();
+            }
+            xml.empty("a:noFill", &[]);
+            xml.end().end();
+        }
+        xml.end();
+    }
+    xml.end().end().end().end();
 }
 
 fn transition(xml: &mut Xml, transition: Transition) {

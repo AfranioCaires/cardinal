@@ -2,18 +2,22 @@
 //! ([`slides_pptx`]). Both lay the slides out with [`place`], so their regions match the screen's, and both draw
 //! each slide in its final state: every reveal step shown.
 //!
-//! The PowerPoint file keeps titles, text, lists, quotes, code and the tables' text as editable text boxes; images
-//! and diagram blocks inside the text are left out, and a table becomes one line per row. A linked diagram is the
-//! PNG the caller draws, or, without one, the diagram's own shapes and connectors, editable.
+//! The PowerPoint file keeps titles, text, lists, quotes and code as editable text boxes and tables as editable
+//! tables. A linked diagram, the slide's or a block's, is the PNG the caller draws, or, without one, the diagram's
+//! own shapes and connectors, editable. A slide whose reveal steps hide parts of its diagram always draws them as
+//! shapes, which appear on click as they do in the presenter. A picture block that is not a PNG or JPEG keeps only
+//! its caption. Text is not measured, so what follows a table or picture is placed by estimate.
 
 use cardinal_core::model::RichText;
 use cardinal_core::paper::{Block, BlockId, BlockKind, Paper};
 use cardinal_core::presentation::place::{fit, place, DiagramSlot, Placed};
-use cardinal_core::presentation::{DiagramCrop, Presentation, Transition};
+use cardinal_core::presentation::{DiagramCrop, Presentation, Slide, Transition};
 use cardinal_core::project::{ModelId, Project};
-use cardinal_core::{Color, Point, Rect};
+use cardinal_core::{Color, Diagram, ElementId, Point, Rect};
 use cardinal_office::docx::{Image, Run};
-use cardinal_office::pptx::{self, Anchor, Bullet, Deck, DeckSlide, Item, Paragraph, TextBox};
+use cardinal_office::pptx::{
+    self, Anchor, Bullet, Deck, DeckSlide, Item, Paragraph, Table, TextBox, CELL_INSET,
+};
 use cardinal_office::Scene;
 
 use crate::aesthetic::hex;
@@ -34,6 +38,13 @@ pub const LARGE_TITLE: f32 = 60.0;
 pub const RULE_GAP: f32 = 12.0;
 /// Block ids of slide `n` are moved up by `n × BLOCK_SPACE` so the blocks of every slide can share one paper.
 const BLOCK_SPACE: u32 = 10_000;
+
+/// The average width of a character as a fraction of the type size, to estimate how text wraps.
+const CHARACTER: f32 = 0.5;
+const MONO_CHARACTER: f32 = 0.6;
+const LINE_HEIGHT: f32 = 1.2;
+/// Space between the text, tables and pictures stacked in a column, in pixels.
+const PIECE_GAP: f32 = 12.0;
 
 /// Draws the diagram of a slide, cut to its crop, or `None` when it cannot.
 pub type DiagramArt<'a> = &'a dyn Fn(&ModelId, &DiagramCrop) -> Option<Vec<u8>>;
@@ -227,7 +238,7 @@ pub fn slides_pptx(
         .filter_map(|(index, slide)| {
             let placed = place(project, presentation, index, date)?;
             Some(DeckSlide {
-                items: builder.items(&placed, index),
+                items: builder.items(&placed, slide, index),
                 notes: slide.notes.clone(),
                 transition: match slide.transition.unwrap_or(transition) {
                     Transition::Smooth { ms } => pptx::Transition::Fade { ms },
@@ -277,6 +288,48 @@ impl Look {
     }
 }
 
+/// One thing stacked in a text column.
+enum Piece {
+    Text(Vec<Paragraph>),
+    Table(Vec<Vec<Paragraph>>),
+    /// A picture or diagram taking `width` of the column, its height following its proportions.
+    Art {
+        art: Art,
+        width: f32,
+    },
+}
+
+enum Art {
+    Picture(Image),
+    Shapes(Scene),
+}
+
+impl Art {
+    fn size(&self) -> (f32, f32) {
+        match self {
+            Art::Picture(image) => (image.width as f32, image.height as f32),
+            Art::Shapes(scene) => (scene.width, scene.height),
+        }
+    }
+
+    /// The art centred in `bounds`, keeping its proportions.
+    fn item(self, bounds: Rect, builds: Vec<Vec<ElementId>>) -> Item {
+        match self {
+            Art::Picture(image) => {
+                let content = Rect::new(0.0, 0.0, image.width as f32, image.height as f32);
+                Item::Picture {
+                    bounds: fit(content, bounds),
+                    image,
+                }
+            }
+            Art::Shapes(scene) => Item::Shapes {
+                scene: scene.fitted(bounds),
+                builds,
+            },
+        }
+    }
+}
+
 struct Builder<'a> {
     look: Look,
     labels: &'a Labels,
@@ -287,7 +340,7 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn items(&self, placed: &Placed, slide: usize) -> Vec<Item> {
+    fn items(&self, placed: &Placed, source: &Slide, slide: usize) -> Vec<Item> {
         let look = &self.look;
         let mut items = Vec::new();
         if let Some(title) = &placed.title {
@@ -313,15 +366,10 @@ impl Builder<'_> {
         }
         for column in &placed.columns {
             let blocks = moved(column.blocks, slide);
-            items.push(Item::Text(TextBox {
-                bounds: column.bounds,
-                paragraphs: blocks.iter().flat_map(|b| self.block(b)).collect(),
-                anchor: Anchor::Top,
-                frame: None,
-            }));
+            items.extend(self.column(column.bounds, &blocks));
         }
         if let Some(diagram) = &placed.diagram {
-            items.push(self.diagram(diagram.bounds, diagram.slot));
+            items.push(self.diagram(diagram.bounds, diagram.slot, source));
         }
         if let Some(footer) = &placed.footer {
             let bounds = footer.bounds;
@@ -357,7 +405,7 @@ impl Builder<'_> {
         }
     }
 
-    fn diagram(&self, bounds: Rect, slot: DiagramSlot) -> Item {
+    fn diagram(&self, bounds: Rect, slot: DiagramSlot, slide: &Slide) -> Item {
         let DiagramSlot::Shown { model, crop } = slot else {
             let label = match slot {
                 DiagramSlot::Empty => &self.labels.empty_diagram,
@@ -373,18 +421,198 @@ impl Builder<'_> {
                 frame: Some(self.look.rule),
             });
         };
-        if let Some(image) = (self.diagram_png)(&model.id, &crop).and_then(Image::from_bytes) {
-            let content = Rect::new(0.0, 0.0, image.width as f32, image.height as f32);
-            return Item::Picture {
-                bounds: fit(content, bounds),
-                image,
-            };
-        }
-        let scene = match crop {
-            DiagramCrop::Whole => Scene::of(&model.diagram),
-            DiagramCrop::Area(area) => Scene::of_area(&model.diagram, area),
+        let builds = builds(slide, &model.diagram);
+        // A picture cannot be revealed in parts.
+        let art = if builds.is_empty() {
+            self.art(&model.id, &model.diagram, crop)
+        } else {
+            Art::Shapes(scene_of(&model.diagram, crop))
         };
-        Item::Shapes(scene.fitted(bounds))
+        art.item(bounds, builds)
+    }
+
+    fn art(&self, model: &ModelId, diagram: &Diagram, crop: DiagramCrop) -> Art {
+        match (self.diagram_png)(model, &crop).and_then(Image::from_bytes) {
+            Some(image) => Art::Picture(image),
+            None => Art::Shapes(scene_of(diagram, crop)),
+        }
+    }
+
+    /// The blocks of a column: one text box for text alone, else text, tables and pictures stacked from the top,
+    /// with the pictures shrunk to what the rest leaves.
+    fn column(&self, bounds: Rect, blocks: &[Block]) -> Vec<Item> {
+        let mut pieces: Vec<Piece> = Vec::new();
+        for block in blocks {
+            for piece in self.pieces(block) {
+                match (pieces.last_mut(), piece) {
+                    (Some(Piece::Text(before)), Piece::Text(more)) => before.extend(more),
+                    (_, piece) => pieces.push(piece),
+                }
+            }
+        }
+        if pieces.is_empty() {
+            pieces.push(Piece::Text(Vec::new()));
+        }
+        let height = |piece: &Piece| match piece {
+            Piece::Text(paragraphs) => paragraphs
+                .iter()
+                .map(|p| self.height(p, bounds.w) + p.space_after / POINTS)
+                .sum(),
+            Piece::Table(rows) => self.row_height(rows, bounds.w) * rows.len() as f32,
+            Piece::Art { art, width } => {
+                let (w, h) = art.size();
+                bounds.w * width * h / w.max(1.0)
+            }
+        };
+        let (mut art, mut other) = (0.0, PIECE_GAP * (pieces.len() - 1) as f32);
+        for piece in &pieces {
+            match piece {
+                Piece::Art { .. } => art += height(piece),
+                _ => other += height(piece),
+            }
+        }
+        // Even a crowded column leaves its pictures a fifth of its height.
+        let room = (bounds.h - other).max(bounds.h * 0.2);
+        let shrink = if art > room { room / art } else { 1.0 };
+        let alone = pieces.len() == 1 && matches!(pieces.first(), Some(Piece::Text(_)));
+        let mut top = bounds.y;
+        pieces
+            .into_iter()
+            .map(|piece| {
+                let tall = match &piece {
+                    _ if alone => bounds.h,
+                    Piece::Art { .. } => height(&piece) * shrink,
+                    _ => height(&piece),
+                };
+                let region = Rect::new(bounds.x, top, bounds.w, tall);
+                top += tall + PIECE_GAP;
+                match piece {
+                    Piece::Text(paragraphs) => Item::Text(TextBox {
+                        bounds: region,
+                        paragraphs,
+                        anchor: Anchor::Top,
+                        frame: None,
+                    }),
+                    Piece::Table(rows) => Item::Table(Table {
+                        bounds: region,
+                        rows,
+                        rule: self.look.rule,
+                    }),
+                    Piece::Art { art, .. } => art.item(region, Vec::new()),
+                }
+            })
+            .collect()
+    }
+
+    /// How tall `paragraph` is when wrapped to `width` pixels.
+    fn height(&self, paragraph: &Paragraph, width: f32) -> f32 {
+        let size = paragraph.size / POINTS;
+        let character = if paragraph.font == self.look.mono {
+            MONO_CHARACTER
+        } else {
+            CHARACTER
+        };
+        let text: String = paragraph.runs.iter().map(|r| r.text.as_str()).collect();
+        let lines: f32 = text
+            .split('\n')
+            .map(|line| {
+                (line.chars().count() as f32 * size * character / width.max(1.0))
+                    .ceil()
+                    .max(1.0)
+            })
+            .sum();
+        lines * size * LINE_HEIGHT
+    }
+
+    /// The height every row of a table takes: that of its tallest cell.
+    fn row_height(&self, rows: &[Vec<Paragraph>], width: f32) -> f32 {
+        let columns = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let cell = width / columns as f32 - 2.0 * CELL_INSET;
+        rows.iter()
+            .flatten()
+            .map(|p| self.height(p, cell))
+            .fold(BODY / POINTS * LINE_HEIGHT, f32::max)
+            + 2.0 * CELL_INSET
+    }
+
+    fn pieces(&self, block: &Block) -> Vec<Piece> {
+        match &block.kind {
+            BlockKind::Table { rows } => vec![self.table(
+                rows.iter()
+                    .map(|row| row.iter().map(|cell| self.runs(cell)).collect())
+                    .collect(),
+            )],
+            BlockKind::Image { picture, caption } => {
+                let image = picture.bytes().and_then(Image::from_bytes);
+                let mut pieces = Vec::new();
+                pieces.extend(image.map(|image| Piece::Art {
+                    art: Art::Picture(image),
+                    width: 1.0,
+                }));
+                if !caption.is_empty() {
+                    pieces.push(self.caption(caption.clone()));
+                }
+                pieces
+            }
+            BlockKind::Diagram { model, width, crop } => {
+                let found = self.project.model(model).filter(|_| !model.0.is_empty());
+                let Some(found) = found else {
+                    let label = if model.0.is_empty() {
+                        &self.labels.empty_diagram
+                    } else {
+                        &self.labels.missing_diagram
+                    };
+                    return vec![self.caption(label.to_uppercase())];
+                };
+                let width = if width.is_finite() {
+                    width.clamp(0.05, 1.0)
+                } else {
+                    1.0
+                };
+                let mut pieces = vec![Piece::Art {
+                    art: self.art(model, &found.diagram, *crop),
+                    width,
+                }];
+                if let Some((number, name)) = self.paper.diagram_caption(self.project, block.id) {
+                    let label = &self.labels.diagram;
+                    pieces.push(self.caption(format!("{label} {number} \u{2014} {name}")));
+                }
+                pieces
+            }
+            BlockKind::Dictionary { .. }
+            | BlockKind::Ddl { .. }
+            | BlockKind::Check { .. }
+            | BlockKind::Entities { .. }
+            | BlockKind::Adr => self.live(&block.kind),
+            _ => vec![Piece::Text(self.block(block))],
+        }
+    }
+
+    fn caption(&self, text: String) -> Piece {
+        let mut paragraph = self.paragraph(&self.look.mono, SMALL, self.look.muted);
+        paragraph.runs = vec![Run::plain(text)];
+        paragraph.align = cardinal_core::paper::Align::Center;
+        Piece::Text(vec![paragraph])
+    }
+
+    /// A table of cells of styled runs, the first row in bold.
+    fn table(&self, rows: Vec<Vec<Vec<Run>>>) -> Piece {
+        let rows = rows
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                row.into_iter()
+                    .map(|runs| {
+                        let mut paragraph = self.paragraph(&self.look.body, BODY, self.look.ink);
+                        paragraph.bold = i == 0;
+                        paragraph.space_after = 0.0;
+                        paragraph.runs = runs;
+                        paragraph
+                    })
+                    .collect()
+            })
+            .collect();
+        Piece::Table(rows)
     }
 
     fn paragraph(&self, font: &str, size: f32, color: Color) -> Paragraph {
@@ -446,56 +674,34 @@ impl Builder<'_> {
                 paragraph.runs = vec![Run::plain(code.clone())];
                 vec![paragraph]
             }
-            BlockKind::Table { rows } => rows
-                .iter()
-                .enumerate()
-                .map(|(i, row)| {
-                    let cells: Vec<String> = row
-                        .iter()
-                        .map(|cell| links::plain_text(&cell.text))
-                        .collect();
-                    let mut paragraph = self.paragraph(&look.body, BODY, look.ink);
-                    paragraph.bold = i == 0;
-                    paragraph.runs = vec![Run::plain(cells.join("  ·  "))];
-                    paragraph
-                })
-                .collect(),
-            BlockKind::Dictionary { .. }
-            | BlockKind::Ddl { .. }
-            | BlockKind::Check { .. }
-            | BlockKind::Entities { .. }
-            | BlockKind::Adr => self.live(&block.kind),
-            BlockKind::Divider
-            | BlockKind::PageBreak
-            | BlockKind::Toc
-            | BlockKind::Image { .. }
-            | BlockKind::Diagram { .. } => Vec::new(),
+            // Tables, pictures, diagrams and live blocks are laid out by `pieces`; the rest print nothing.
+            _ => Vec::new(),
         }
     }
 
-    fn live(&self, kind: &BlockKind) -> Vec<Paragraph> {
+    fn live(&self, kind: &BlockKind) -> Vec<Piece> {
         let look = &self.look;
         let parts = live::resolve(kind, self.paper, self.project, self.labels).unwrap_or_default();
         let line = |font: &str, size: f32, color: Color, content: String, bold: bool| {
             let mut paragraph = self.paragraph(font, size, color);
             paragraph.runs = vec![Run::plain(content)];
             paragraph.bold = bold;
-            paragraph
+            Piece::Text(vec![paragraph])
         };
         parts
             .into_iter()
-            .flat_map(|part| match part {
-                live::Part::Placeholder(label) => {
-                    vec![line(&look.mono, SMALL, look.muted, label, false)]
-                }
-                live::Part::Title(content) => vec![line(&look.body, BODY, look.ink, content, true)],
-                live::Part::Text(content) => vec![line(&look.body, BODY, look.ink, content, false)],
-                live::Part::Table { header, rows } => std::iter::once((header, true))
-                    .chain(rows.into_iter().map(|row| (row, false)))
-                    .map(|(row, bold)| line(&look.body, BODY, look.ink, row.join("  ·  "), bold))
-                    .collect(),
+            .map(|part| match part {
+                live::Part::Placeholder(label) => line(&look.mono, SMALL, look.muted, label, false),
+                live::Part::Title(content) => line(&look.body, BODY, look.ink, content, true),
+                live::Part::Text(content) => line(&look.body, BODY, look.ink, content, false),
+                live::Part::Table { header, rows } => self.table(
+                    std::iter::once(header)
+                        .chain(rows)
+                        .map(|row| row.into_iter().map(|cell| vec![Run::plain(cell)]).collect())
+                        .collect(),
+                ),
                 live::Part::Code { text, .. } => {
-                    vec![line(&look.mono, SMALL + 2.0, look.ink, text, false)]
+                    line(&look.mono, SMALL + 2.0, look.ink, text, false)
                 }
             })
             .collect()
@@ -517,4 +723,36 @@ impl Builder<'_> {
         }
         out
     }
+}
+
+fn scene_of(diagram: &Diagram, crop: DiagramCrop) -> Scene {
+    match crop {
+        DiagramCrop::Whole => Scene::of(diagram),
+        DiagramCrop::Area(area) => Scene::of_area(diagram, area),
+    }
+}
+
+/// The elements of `diagram` that each click of `slide`'s reveal brings in, as the presenter does: a line waits for
+/// both of its ends. Empty when every step shows the same.
+fn builds(slide: &Slide, diagram: &Diagram) -> Vec<Vec<ElementId>> {
+    let mut builds = vec![Vec::new(); slide.stops() - 1];
+    let hidden: Vec<_> = (0..slide.stops())
+        .map(|step| slide.hidden_at(step))
+        .collect();
+    for element in &diagram.elements {
+        let ends = element.line().map(|line| {
+            [line.a.element, line.line_end.element].map(|id| id.and_then(|id| diagram.get(id)))
+        });
+        let shown = hidden.iter().position(|hidden| {
+            !hidden.hides(element) && !ends.iter().flatten().flatten().any(|end| hidden.hides(end))
+        });
+        let Some(click) = shown.and_then(|step| step.checked_sub(1)) else {
+            continue;
+        };
+        if let Some(build) = builds.get_mut(click) {
+            build.push(element.id);
+        }
+    }
+    builds.retain(|build| !build.is_empty());
+    builds
 }

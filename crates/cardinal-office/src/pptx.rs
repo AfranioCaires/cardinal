@@ -3,7 +3,10 @@
 
 mod deck;
 
-pub use deck::{write_deck, Anchor, Bullet, Deck, DeckSlide, Item, Paragraph, TextBox, Transition};
+pub use deck::{
+    write_deck, Anchor, Bullet, Deck, DeckSlide, Item, Paragraph, Table, TextBox, Transition,
+    CELL_INSET,
+};
 
 use cardinal_core::{Color, Diagram, Point, Rect};
 
@@ -448,6 +451,7 @@ pub(crate) fn label_node(connector: &Connector, id: u32) -> Node {
     let height = connector.label.lines().count().max(1) as f32 * LABEL_HEIGHT;
     Node {
         id,
+        source: connector.source,
         form: Form::Text,
         bounds: Rect::new(
             middle.x - width / 2.0,

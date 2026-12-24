@@ -5,8 +5,9 @@ use cardinal_readers::zip;
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 
-use crate::docx::{Document, Page, Theme};
-use crate::{write_docx, write_pptx, write_pptx_slides, write_vsdx, Scene};
+use crate::docx::{Document, Page, Run, Running, Theme};
+use crate::pptx::{Deck, DeckSlide, Item, Paragraph, Table};
+use crate::{write_docx, write_pptx, write_pptx_deck, write_pptx_slides, write_vsdx, Scene};
 
 /// Every part of a package as `(name, text)`.
 fn parts(package: &[u8]) -> Vec<(String, String)> {
@@ -470,6 +471,7 @@ fn the_font_table_gives_every_font_a_family_so_substitutes_are_not_serif() {
         title: String::new(),
         theme,
         page,
+        running: Default::default(),
         blocks: Vec::new(),
     });
     let table = part(&bytes, "word/fontTable.xml");
@@ -479,4 +481,158 @@ fn the_font_table_gives_every_font_a_family_so_substitutes_are_not_serif() {
         .collect();
     assert_eq!(families, ["swiss", "roman", "modern"]);
     assert_eq!(elements(&table, "w:pitch")[2]["w:val"], "fixed");
+}
+
+fn plain_document(running: Running) -> Vec<u8> {
+    let ink = cardinal_core::Color(0, 0, 0, 255);
+    write_docx(&Document {
+        title: String::new(),
+        theme: Theme {
+            body_font: "Inter".into(),
+            heading_font: "Inter".into(),
+            display_font: "Inter".into(),
+            mono_font: "JetBrains Mono".into(),
+            body_size: 11.0,
+            small_size: 9.0,
+            heading_sizes: [20.0, 16.0, 13.0],
+            title_size: 28.0,
+            leading: 0.4,
+            ink,
+            muted: ink,
+            rule: ink,
+            fill: ink,
+            hairline: 0.5,
+        },
+        page: Page {
+            width: 210.0,
+            height: 297.0,
+            margin_top: 20.0,
+            margin_bottom: 20.0,
+            margin_left: 20.0,
+            margin_right: 20.0,
+        },
+        running,
+        blocks: Vec::new(),
+    })
+}
+
+#[test]
+fn a_docx_header_and_footer_are_parts_the_section_refers_to_after_the_cover() {
+    let package = plain_document(Running {
+        header: Some(["TITLE".into(), "KIND".into()]),
+        footer: Some("AUTHOR".into()),
+    });
+    assert_eq!(
+        texts(&part(&package, "word/header1.xml"), "w:t"),
+        ["TITLE", "KIND"]
+    );
+    let footer = part(&package, "word/footer1.xml");
+    let fields = texts(&footer, "w:instrText");
+    assert_eq!(fields, [" PAGE \\# \"00\" ", " NUMPAGES \\# \"00\" "]);
+    let document = part(&package, "word/document.xml");
+    let relationships = elements(
+        &part(&package, "word/_rels/document.xml.rels"),
+        "Relationship",
+    );
+    let types = part(&package, "[Content_Types].xml");
+    for (reference, target) in [
+        ("w:headerReference", "header1.xml"),
+        ("w:footerReference", "footer1.xml"),
+    ] {
+        let id = &elements(&document, reference)[0]["r:id"];
+        let found = relationships.iter().find(|r| &r["Id"] == id);
+        assert_eq!(found.map(|r| r["Target"].as_str()), Some(target));
+        assert!(types.contains(&format!("/word/{target}")));
+    }
+    assert_eq!(elements(&document, "w:titlePg").len(), 1);
+}
+
+#[test]
+fn a_docx_without_running_texts_has_no_header_parts() {
+    let package = plain_document(Running::default());
+    let names: Vec<String> = parts(&package).into_iter().map(|(n, _)| n).collect();
+    assert!(!names
+        .iter()
+        .any(|n| n.starts_with("word/header") || n.starts_with("word/footer")));
+    let document = part(&package, "word/document.xml");
+    assert!(elements(&document, "w:titlePg").is_empty());
+}
+
+fn deck_slide(items: Vec<Item>) -> String {
+    let package = write_pptx_deck(&Deck {
+        title: String::new(),
+        width: 960.0,
+        height: 540.0,
+        background: cardinal_core::Color(255, 255, 255, 255),
+        slides: vec![DeckSlide {
+            items,
+            ..DeckSlide::default()
+        }],
+    });
+    part(&package, "ppt/slides/slide1.xml")
+}
+
+#[test]
+fn a_deck_table_is_a_table_frame_with_its_rows_and_columns() {
+    let cell = |text: &str| Paragraph {
+        runs: vec![Run::plain(text)],
+        font: "Inter".into(),
+        size: 18.0,
+        color: cardinal_core::Color(0, 0, 0, 255),
+        bold: false,
+        italic: false,
+        align: cardinal_core::paper::Align::Start,
+        bullet: None,
+        level: 0,
+        space_after: 0.0,
+    };
+    let slide = deck_slide(vec![Item::Table(Table {
+        bounds: Rect::new(0.0, 0.0, 600.0, 150.0),
+        rows: vec![
+            vec![cell("a"), cell("b")],
+            vec![cell("c"), cell("d")],
+            vec![cell("e")],
+        ],
+        rule: cardinal_core::Color(0, 0, 0, 255),
+    })]);
+    assert_eq!(slide.matches("<a:tbl>").count(), 1);
+    assert_eq!(elements(&slide, "a:gridCol").len(), 2);
+    assert_eq!(elements(&slide, "a:tr").len(), 3);
+    assert_eq!(slide.matches("<a:tc>").count(), 6);
+    assert_eq!(texts(&slide, "a:t"), ["a", "b", "c", "d", "e"]);
+}
+
+#[test]
+fn deck_builds_appear_on_one_click_each() {
+    let diagram = labelled();
+    let ids: Vec<ElementId> = diagram.elements.iter().map(|e| e.id).collect();
+    let slide = deck_slide(vec![Item::Shapes {
+        scene: Scene::of(&diagram),
+        builds: vec![vec![ids[1]], vec![ids[2]]],
+    }]);
+    let effects: Vec<_> = elements(&slide, "p:cTn")
+        .into_iter()
+        .filter(|c| c.get("nodeType").is_some_and(|t| t == "clickEffect"))
+        .collect();
+    assert_eq!(effects.len(), 2);
+    let targets: Vec<String> = elements(&slide, "p:spTgt")
+        .iter()
+        .map(|t| t["spid"].clone())
+        .collect();
+    // The second box, then the line and its label.
+    assert_eq!(targets.len(), 3);
+    let shapes: Vec<String> = elements(&slide, "p:cNvPr")
+        .iter()
+        .map(|s| s["id"].clone())
+        .collect();
+    assert!(targets.iter().all(|id| shapes.contains(id)), "{targets:?}");
+    assert_eq!(elements(&slide, "p:bldP").len(), 2);
+    let mut seen: Vec<String> = elements(&slide, "p:cTn")
+        .iter()
+        .map(|c| c["id"].clone())
+        .collect();
+    let all = seen.len();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), all);
 }

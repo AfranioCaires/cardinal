@@ -596,7 +596,7 @@ fn look_labels(labels: &LookLabels, version: &str) -> String {
 
 /// What the footer of every page but the cover says: the code, version and status the paper gives, or the
 /// project's author when it gives none of them.
-fn footer(paper: &Paper, project: &Project, labels: &Labels) -> String {
+pub(crate) fn footer(paper: &Paper, project: &Project, labels: &Labels) -> String {
     let props = &paper.props;
     let version = (!props.version.is_empty()).then(|| {
         if labels.version.is_empty() {

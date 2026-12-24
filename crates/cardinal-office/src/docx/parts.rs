@@ -2,7 +2,7 @@
 
 use cardinal_core::Color;
 
-use super::{Image, Theme};
+use super::{Image, Running, Theme};
 use crate::xml::{Xml, NS_PACKAGE_RELATIONSHIPS, RELATIONSHIP};
 
 pub(super) const NS_MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -24,7 +24,7 @@ pub(super) fn half_points(points: f32) -> String {
     format!("{}", (points.max(0.0) * 2.0).round() as u32)
 }
 
-pub(super) fn content_types(images: &[(String, Image)]) -> Vec<u8> {
+pub(super) fn content_types(images: &[(String, Image)], running: &Running) -> Vec<u8> {
     let mut xml = Xml::new();
     xml.start("Types", &[("xmlns", NS_CONTENT_TYPES)]);
     xml.empty(
@@ -74,10 +74,34 @@ pub(super) fn content_types(images: &[(String, Image)]) -> Vec<u8> {
     for (part, kind) in &fixed {
         xml.empty("Override", &[("PartName", part), ("ContentType", kind)]);
     }
+    for (present, name) in [
+        (running.header.is_some(), "header"),
+        (running.footer.is_some(), "footer"),
+    ] {
+        if !present {
+            continue;
+        }
+        xml.empty(
+            "Override",
+            &[
+                ("PartName", &format!("/word/{name}1.xml")),
+                ("ContentType", &format!("{WORD_ML}.{name}+xml")),
+            ],
+        );
+    }
     xml.finish()
 }
 
-pub(super) fn document_relationships(images: &[(String, Image)]) -> Vec<u8> {
+/// The relationship ids of the header and the footer, which come after the font table.
+pub(super) fn running_ids(images: usize, running: &Running) -> (Option<String>, Option<String>) {
+    let first = FIRST_IMAGE_ID + images + 1;
+    let header = running.header.as_ref().map(|_| format!("rId{first}"));
+    let after = first + usize::from(header.is_some());
+    let footer = running.footer.as_ref().map(|_| format!("rId{after}"));
+    (header, footer)
+}
+
+pub(super) fn document_relationships(images: &[(String, Image)], running: &Running) -> Vec<u8> {
     let mut xml = Xml::new();
     xml.start("Relationships", &[("xmlns", NS_PACKAGE_RELATIONSHIPS)]);
     let mut targets: Vec<(&str, String)> = vec![
@@ -91,6 +115,12 @@ pub(super) fn document_relationships(images: &[(String, Image)]) -> Vec<u8> {
             .map(|(name, _)| ("image", format!("media/{name}"))),
     );
     targets.push(("fontTable", "fontTable.xml".to_string()));
+    if running.header.is_some() {
+        targets.push(("header", "header1.xml".to_string()));
+    }
+    if running.footer.is_some() {
+        targets.push(("footer", "footer1.xml".to_string()));
+    }
     for (i, (kind, target)) in targets.iter().enumerate() {
         xml.empty(
             "Relationship",
@@ -479,6 +509,35 @@ pub(super) fn styles(theme: &Theme) -> Vec<u8> {
             xml.end();
         },
     );
+    for (id, name, side) in [
+        ("Header", "header", "w:bottom"),
+        ("Footer", "footer", "w:top"),
+    ] {
+        paragraph_style(&mut xml, id, name, Some("Normal"), false, |xml| {
+            xml.start("w:pPr", &[]);
+            xml.start("w:pBdr", &[]);
+            xml.empty(
+                side,
+                &[
+                    ("w:val", "single"),
+                    ("w:sz", &rule_size),
+                    ("w:space", "4"),
+                    ("w:color", &rule_color),
+                ],
+            );
+            xml.end();
+            xml.empty(
+                "w:spacing",
+                &[("w:after", "0"), ("w:line", "240"), ("w:lineRule", "auto")],
+            );
+            xml.end();
+            xml.start("w:rPr", &[]);
+            fonts(xml, &theme.mono_font);
+            xml.empty("w:color", &[("w:val", &muted)]);
+            size(xml, theme.small_size);
+            xml.end();
+        });
+    }
     paragraph_style(
         &mut xml,
         "Divider",
