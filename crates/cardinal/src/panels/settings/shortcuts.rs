@@ -5,63 +5,27 @@ use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, St
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_kit_assets::IconName;
 
-use crate::commands::Cmd;
 use crate::shell::start::parts::{empty, Illustration};
 use crate::theme::Tokens;
 use crate::ui;
+use crate::workspace::actions::{self, Area};
 use crate::workspace::Workspace;
 
-/// The shortcuts the page lists, by area.
-fn areas() -> Vec<(&'static str, Vec<(&'static str, Cmd)>)> {
-    vec![
-        (
-            tr!("settings.keys.general"),
-            vec![
-                (tr!("settings.keys.open"), Cmd::Open),
-                (tr!("settings.keys.save"), Cmd::Save),
-                (tr!("settings.keys.palette"), Cmd::Palette),
-                (tr!("settings.keys.menu"), Cmd::AppMenu),
-                (tr!("settings.keys.export"), Cmd::ExportPng),
-            ],
-        ),
-        (
-            tr!("settings.keys.editing"),
-            vec![
-                (tr!("settings.keys.undo"), Cmd::Undo),
-                (tr!("settings.keys.redo"), Cmd::Redo),
-                (tr!("settings.keys.copy"), Cmd::Copy),
-                (tr!("settings.keys.paste"), Cmd::Paste),
-                (tr!("settings.keys.duplicate"), Cmd::Duplicate),
-                (tr!("settings.keys.delete"), Cmd::Delete),
-            ],
-        ),
-        (
-            tr!("settings.keys.canvas"),
-            vec![
-                (tr!("settings.keys.zoom_in"), Cmd::ZoomIn),
-                (tr!("settings.keys.zoom_out"), Cmd::ZoomOut),
-                (tr!("settings.keys.fit"), Cmd::Fit),
-                (tr!("settings.keys.zoom_reset"), Cmd::ZoomReset),
-            ],
-        ),
-    ]
-}
-
 /// The areas with the shortcuts whose name or keys contain `query`, ignoring case and accents; empty areas drop out.
-fn listed(query: &str) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
+fn listed(query: &str) -> Vec<(&'static str, Vec<(String, String)>)> {
     let query = fold(query.trim());
-    areas()
+    let all = actions::listing();
+    Area::ALL
         .into_iter()
-        .map(|(area, entries)| {
-            let entries = entries
-                .into_iter()
-                .map(|(label, cmd)| (label, crate::workspace::actions::hint(&cmd)))
-                .filter(|(label, keys)| {
-                    !keys.is_empty()
-                        && (fold(label).contains(&query) || fold(keys).contains(&query))
+        .map(|area| {
+            let entries = all
+                .iter()
+                .filter(|(of, label, keys)| {
+                    *of == area && (fold(label).contains(&query) || fold(keys).contains(&query))
                 })
+                .map(|(_, label, keys)| (label.clone(), keys.clone()))
                 .collect::<Vec<_>>();
-            (area, entries)
+            (area.label(), entries)
         })
         .filter(|(_, entries)| !entries.is_empty())
         .collect()
@@ -172,7 +136,7 @@ mod tests {
     fn the_search_matches_names_and_keys_and_drops_empty_areas() {
         let _language = crate::shell::modal::tests::english();
         let all: usize = listed("").iter().map(|(_, e)| e.len()).sum();
-        assert_eq!(all, 15);
+        assert_eq!(all, actions::listing().len());
         let zoom = listed("zoom");
         assert_eq!(zoom.len(), 1);
         assert!(zoom[0].1.iter().all(|(label, _)| label.contains("Zoom")));
