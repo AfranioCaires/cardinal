@@ -2,7 +2,7 @@ use crate::theme::tokens::{inset, space};
 use crate::ui;
 use cardinal_core::diff::{Aspect, Change};
 use cardinal_core::{Diagram, Element, ElementKind};
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use gpui::{div, list, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString};
 use gpui_component::scroll::Scrollbar;
 
@@ -102,7 +102,7 @@ impl Workspace {
             let heading = if compare.changes.is_empty() {
                 tr!("compare.no_changes").to_string()
             } else {
-                tr!("compare.changes_heading", count = compare.changes.len())
+                tr_n!("compare.changes_heading", compare.changes.len())
             };
             return div()
                 .px(px(inset::PANEL))
