@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 96] = [
+pub const NAMES: [&str; 97] = [
     "start",
     "onboarding",
     "crash",
@@ -250,6 +250,7 @@ pub const NAMES: [&str; 96] = [
     "film-cover-empty",
     "legend-anchors",
     "flow-shapes",
+    "organize",
 ];
 
 const PASTE_PLANTUML: &str = "@startuml\nclass Pedido {\n  +id: int\n  +feito_em: date\n}\nclass Cliente {\n  +nome: string\n}\nclass Item\nCliente \"1\" --> \"*\" Pedido\nPedido *-- Item\n@enduml\n";
@@ -2033,6 +2034,30 @@ fn shots(name: &str) -> Vec<Shot> {
                 show_side(ws, Side::Inspector, cx);
                 ws.zoom_fit(cx);
             })
+        })
+        .collect(),
+        "organize" => [
+            "Flowchart",
+            "PasswordReset",
+            "Dfd",
+            "Payroll",
+            "C4",
+            "Banking",
+            "Network",
+            "HomeNetwork",
+        ]
+        .into_iter()
+        .flat_map(|id| {
+            [
+                shot(format!("organize-{id}-before"), move |ws, _, cx| {
+                    open(ws, id, cx)
+                }),
+                shot(format!("organize-{id}-after"), move |ws, _, cx| {
+                    open(ws, id, cx);
+                    ws.organize(cx);
+                    ws.zoom_fit(cx);
+                }),
+            ]
         })
         .collect(),
         "flow-shapes" => vec![shot("flow-shapes", |ws, _, cx| {

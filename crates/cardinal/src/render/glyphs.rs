@@ -634,12 +634,7 @@ pub fn label_rect(glyph: Glyph, bounds: Rect) -> Option<Rect> {
                 band,
             ))
         }
-        Glyph::Service => Some(Rect::new(
-            bounds.x - 40.0,
-            bounds.bottom() + 4.0,
-            bounds.w + 80.0,
-            18.0,
-        )),
+        Glyph::Service => Glyph::Service.caption(bounds),
         Glyph::Package => Some(Rect::new(
             bounds.x + 8.0,
             bounds.y + package_tab(bounds) + 4.0,

@@ -133,6 +133,7 @@ impl DiagramKind {
                 label: || tr!("core.diagram_kind.flowchart"),
                 brmodelo: "tpFluxo",
                 routing: Routing::AroundShapes,
+                layout: Layout::OnRequest,
                 ..SHAPES
             },
             K::Activity => KindSpec {
@@ -200,15 +201,18 @@ impl DiagramKind {
                 new_line: NewLine::Plain,
                 routing: Routing::AroundShapes,
                 tree_axis: TreeAxis::Sideways,
+                layout: Layout::OnRequest,
                 ..SHAPES
             },
             K::C4 => KindSpec {
                 label: || tr!("core.diagram_kind.c4"),
+                layout: Layout::OnRequest,
                 ..SHAPES
             },
             K::Dfd => KindSpec {
                 label: || tr!("core.diagram_kind.dfd"),
                 routing: Routing::AroundShapes,
+                layout: Layout::OnRequest,
                 ..SHAPES
             },
             K::EventStorming => KindSpec {

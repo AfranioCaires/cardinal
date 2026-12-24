@@ -274,6 +274,22 @@ pub struct ShapeDef {
 }
 
 impl Glyph {
+    /// The box of the caption a device or a service writes under its icon, for an icon filling `bounds`: wider than
+    /// the icon on both sides.
+    pub fn caption(self, bounds: crate::Rect) -> Option<crate::Rect> {
+        let height = match self {
+            Glyph::Device(_) => 30.0,
+            Glyph::Service => 18.0,
+            _ => return None,
+        };
+        Some(crate::Rect::new(
+            bounds.x - 40.0,
+            bounds.bottom() + 4.0,
+            bounds.w + 80.0,
+            height,
+        ))
+    }
+
     /// Whether the glyph's label is a bold title: the name of a lane, package, fragment, boundary or class.
     pub fn bold_label(self) -> bool {
         matches!(

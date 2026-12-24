@@ -340,9 +340,13 @@ impl Template {
     }
 
     /// A fresh copy of the template's diagram, named after it, in the current language.
+    /// The template's diagram, organized when its kind is laid out on request, so organizing it moves nothing.
     pub fn build(self) -> Diagram {
         let mut diagram = (self.make)();
         diagram.name = self.label().to_string();
+        if diagram.kind.spec().layout == cardinal_core::kinds::Layout::OnRequest {
+            cardinal_layout::arrange(&mut diagram, &cardinal_layout::LayoutOptions::default());
+        }
         diagram
     }
 }

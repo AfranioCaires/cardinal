@@ -304,3 +304,114 @@ fn every_kind_that_is_laid_out_has_an_engine() {
         );
     }
 }
+
+#[test]
+fn a_flowchart_is_laid_out_along_its_direction_from_where_it_was() {
+    use cardinal_core::extra::{set_flow_direction, FlowDirection};
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "f");
+    let shape = |name: &str| ElementKind::Shape { shape: name.into() };
+    let start = diagram.add(
+        shape("flow_terminator"),
+        Rect::new(300.0, 500.0, 120.0, 58.0),
+        "Start",
+    );
+    let step = diagram.add(
+        shape("flow_process"),
+        Rect::new(100.0, 100.0, 120.0, 58.0),
+        "Step",
+    );
+    let end = diagram.add(
+        shape("flow_terminator"),
+        Rect::new(500.0, 120.0, 120.0, 58.0),
+        "End",
+    );
+    cardinal_core::edit::add_line(&mut diagram, start, step, true);
+    cardinal_core::edit::add_line(&mut diagram, step, end, true);
+    set_flow_direction(&mut diagram.extra, Some(FlowDirection::Down));
+    arrange(&mut diagram, &LayoutOptions::default());
+    let at = |id| diagram.get(id).unwrap().bounds;
+    assert!(at(start).bottom() < at(step).y && at(step).bottom() < at(end).y);
+    assert_eq!(at(start).center().x, at(end).center().x);
+    let first = [at(start), at(step), at(end)]
+        .into_iter()
+        .reduce(|a, b| a.union(&b))
+        .unwrap();
+    assert_eq!((first.x, first.y), (100.0, 100.0));
+    set_flow_direction(&mut diagram.extra, Some(FlowDirection::Left));
+    arrange(&mut diagram, &LayoutOptions::default());
+    let at = |id| diagram.get(id).unwrap().bounds;
+    assert!(at(start).x > at(step).right() && at(step).x > at(end).right());
+}
+
+#[test]
+fn a_container_holds_its_members_after_layout() {
+    let mut diagram = Diagram::new(DiagramKind::C4, "c");
+    let shape = |name: &str| ElementKind::Shape { shape: name.into() };
+    let boundary = diagram.add(
+        shape("free_rectangle"),
+        Rect::new(0.0, 0.0, 100.0, 100.0),
+        "System",
+    );
+    let api = diagram.add(
+        shape("free_rectangle"),
+        Rect::new(600.0, 600.0, 120.0, 60.0),
+        "API",
+    );
+    let db = diagram.add(
+        shape("free_rectangle"),
+        Rect::new(900.0, 50.0, 120.0, 60.0),
+        "DB",
+    );
+    let user = diagram.add(
+        shape("free_rectangle"),
+        Rect::new(50.0, 400.0, 120.0, 60.0),
+        "User",
+    );
+    for id in [api, db] {
+        diagram.get_mut(id).unwrap().owner = Some(boundary);
+    }
+    diagram.get_mut(boundary).unwrap().container = true;
+    cardinal_core::edit::add_line(&mut diagram, user, api, true);
+    cardinal_core::edit::add_line(&mut diagram, api, db, true);
+    arrange(&mut diagram, &LayoutOptions::default());
+    let at = |id| diagram.get(id).unwrap().bounds;
+    for id in [api, db] {
+        assert_eq!(at(boundary).union(&at(id)), at(boundary));
+    }
+    assert!(!at(boundary).intersects(&at(user)));
+}
+
+#[test]
+fn without_a_direction_the_layout_keeps_the_way_the_drawing_ran() {
+    let mut diagram = Diagram::new(DiagramKind::Dfd, "d");
+    let shape = || ElementKind::Shape {
+        shape: "free_rectangle".into(),
+    };
+    let ids: Vec<ElementId> = [0.0, 250.0, 500.0]
+        .into_iter()
+        .map(|x| diagram.add(shape(), Rect::new(x, (x / 5.0).round(), 100.0, 50.0), "N"))
+        .collect();
+    for pair in ids.windows(2) {
+        cardinal_core::edit::add_line(&mut diagram, pair[0], pair[1], true);
+    }
+    arrange(&mut diagram, &LayoutOptions::default());
+    let at = |i: usize| diagram.get(ids[i]).unwrap().bounds;
+    assert!(at(0).right() < at(1).x && at(1).right() < at(2).x);
+    assert_eq!(at(0).y, at(2).y);
+}
+
+#[test]
+fn layers_leave_room_for_a_long_connection_label() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "f");
+    let shape = || ElementKind::Shape {
+        shape: "flow_process".into(),
+    };
+    let from = diagram.add(shape(), Rect::new(0.0, 0.0, 120.0, 58.0), "A");
+    let to = diagram.add(shape(), Rect::new(300.0, 0.0, 120.0, 58.0), "B");
+    let line = cardinal_core::edit::add_line(&mut diagram, from, to, true);
+    diagram.get_mut(line).unwrap().text = "a rather long connection label".into();
+    arrange(&mut diagram, &LayoutOptions::default());
+    let gap = diagram.get(to).unwrap().bounds.x - diagram.get(from).unwrap().bounds.right();
+    let label = "a rather long connection label".len() as f32 * 12.0 * 0.6;
+    assert!(gap >= label, "{gap} < {label}");
+}

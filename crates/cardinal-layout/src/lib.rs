@@ -10,6 +10,8 @@
 //!   the blocks are arranged with [`sugiyama`];
 //! * logical models: the same for tables, using foreign keys as edges;
 //! * org charts and trees: tidy trees; mind maps: branches grown sideways from their central topics;
+//! * flowcharts, data flow, C4 and network diagrams: [`layered`] layers along the diagram's flow direction, with
+//!   containers sized around their members;
 //! * every other kind: only overlap removal ([`tidy`]), which also serves to tidy a selection.
 //!
 //! [`sugiyama`] is the layered graph drawing engine shared by the first two. It works on plain sizes and edge
@@ -19,6 +21,7 @@
 
 mod common;
 mod conceptual;
+pub mod layered;
 mod logical;
 mod mind;
 pub mod sugiyama;
@@ -29,12 +32,14 @@ pub use common::{is_node, LayoutOptions};
 pub use tidy::tidy;
 
 use conceptual::layout_conceptual;
+use layered::layout_layered;
 use logical::layout_logical;
 use mind::layout_mind;
 use tree::layout_tree;
 
-/// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models, tidy trees
-/// and mind maps for theirs, and only overlap removal ([`tidy`]) for every other kind, whose drawings are left in
+/// Organizes `d` with the engine for its kind: the layered layouts for conceptual and logical models and for flowcharts,
+/// data flow, C4 and network diagrams, tidy trees and mind maps for theirs, and only overlap removal ([`tidy`]) for
+/// every other kind, whose drawings are left in
 /// the shape they were made.
 pub fn arrange(diagram: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
     match engine(diagram.kind) {
@@ -42,6 +47,7 @@ pub fn arrange(diagram: &mut cardinal_core::Diagram, opts: &LayoutOptions) {
         Engine::Conceptual => layout_conceptual(diagram, opts),
         Engine::Tree => layout_tree(diagram),
         Engine::Mind => layout_mind(diagram),
+        Engine::Layered => layout_layered(diagram),
         Engine::Tidy => tidy(diagram, &[]),
     }
 }
@@ -53,6 +59,8 @@ enum Engine {
     Conceptual,
     Tree,
     Mind,
+    /// Layers along the flow, containers around their members.
+    Layered,
     /// Only overlap removal, for kinds laid out by hand.
     Tidy,
 }
@@ -66,6 +74,7 @@ fn engine(kind: cardinal_core::DiagramKind) -> Engine {
         K::Conceptual => Engine::Conceptual,
         K::OrgChart | K::Tree => Engine::Tree,
         K::MindMap => Engine::Mind,
+        K::Flowchart | K::Dfd | K::C4 | K::Network => Engine::Layered,
         _ => Engine::Tidy,
     }
 }

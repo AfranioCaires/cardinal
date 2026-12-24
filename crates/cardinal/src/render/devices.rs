@@ -214,7 +214,9 @@ pub fn zone(bounds: Rect) -> Vec<Part> {
 
 /// Where the name and address of a device drawn in `rect` go: below it, wider than it.
 pub fn device_label(rect: Rect) -> Rect {
-    Rect::new(rect.x - 40.0, rect.bottom() + 4.0, rect.w + 80.0, 30.0)
+    cardinal_core::shapes::Glyph::Device(Device::Router)
+        .caption(rect)
+        .unwrap_or(rect)
 }
 
 /// Where the name and address block of a zone filling `rect` go: along its top left.
