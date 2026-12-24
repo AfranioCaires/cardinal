@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use cardinal_core::*;
 
-use super::naming::{field_ident, pascal, quote, RESERVED_MODELS};
+use super::naming::{field_ident, pascal, quote, singular, RESERVED_MODELS};
 use super::schema::{Model, Scalar};
 use super::types::map_type;
 use super::PrismaProvider;
@@ -34,7 +34,7 @@ pub(super) fn build_models<'a>(
             skipped.push(element.text.clone());
             continue;
         }
-        let name = model_namer.unique(&pascal(&element.text));
+        let name = model_namer.unique(&singular(&pascal(&element.text)));
         let mut namer = Namer::folding();
         let mut scalars = Vec::new();
         let mut of_field = Vec::new();

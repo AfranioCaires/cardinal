@@ -673,7 +673,7 @@ fn prisma8_export_follows_the_new_syntax() {
     }
     for want in [
         "@@map(\"users\")",
-        "@@id([A, B]",
+        "@@id([a, b]",
         "String(storage: varchar, length: 120)",
         "@onCreate(uuid())",
     ] {
@@ -691,4 +691,55 @@ fn prisma8_export_follows_the_new_syntax() {
         assert!(next.contains(want), "missing {want:?} in\n{next}");
     }
     println!("{next}");
+}
+
+#[test]
+fn prisma_exports_name_models_and_fields_the_prisma_way() {
+    let schema = r#"model users {
+  id Int @id
+  authored posts[] @relation("a")
+  edited posts[] @relation("e")
+}
+
+model posts {
+  id        Int   @id
+  author_id Int
+  editor_id Int
+  author    users @relation("a", fields: [author_id], references: [id])
+  editor    users @relation("e", fields: [editor_id], references: [id])
+  order_items order_items[]
+}
+
+model order_items {
+  id      Int   @id
+  post_id Int
+  post    posts @relation(fields: [post_id], references: [id])
+}
+"#;
+    let diagram = import_prisma(schema).unwrap().diagram;
+    let seven = cardinal_interop::prisma(&diagram, cardinal_interop::PrismaProvider::Postgresql);
+    for text in [seven, cardinal_interop::prisma8(&diagram)] {
+        let squeezed = text.split(' ').filter(|w| !w.is_empty());
+        let squeezed = squeezed.collect::<Vec<_>>().join(" ");
+        for want in [
+            "model User {",
+            "model Post {",
+            "model OrderItem {",
+            "@@map(\"order_items\")",
+            "authorId Int @map(\"author_id\")",
+            "author User @relation(",
+            "editor User @relation(",
+            "authorPosts Post[] @relation(",
+            "editorPosts Post[] @relation(",
+            "post Post @relation(",
+            "orderItems OrderItem[]",
+        ] {
+            assert!(squeezed.contains(want), "missing {want:?} in\n{text}");
+        }
+        let back = import_prisma(&text).unwrap().diagram;
+        let (_, posts) = table(&back, "posts");
+        assert_eq!(column(posts, "author_id").data_type, "INTEGER");
+        assert_eq!(fk_to(&back, posts, "users").len(), 2);
+    }
+    assert_stable(&diagram);
 }

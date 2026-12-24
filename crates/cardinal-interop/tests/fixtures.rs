@@ -115,13 +115,14 @@ fn prisma_on_converted_rich_fixture() {
     let text = cardinal_interop::prisma(&diagram, cardinal_interop::PrismaProvider::Postgresql);
     for want in [
         "model Cliente {",
-        "  Codigo       Int        @id",
+        "  codigo      Int        @id @map(\"Codigo\")",
         "@db.VarChar(80)",
-        "pedidos      Pedido[]",
-        "cliente           Cliente?  @relation(fields: [fk_Cliente_Codigo], references: [Codigo], onDelete: Cascade)",
+        "pedidos     Pedido[]",
+        "cliente         Cliente?  @relation(fields: [fkClienteCodigo], references: [codigo], onDelete: Cascade)",
         "model Contem {",
-        "@@id([fk_Pedido_Numero, fk_Produto_Codigo])",
-        "@relation(\"Funcionario_FkFuncionarioGerenciaMatricula\", fields: [fk_Funcionario_Gerencia_Matricula], references: [Matricula], onDelete: SetNull)",
+        "@@id([fkPedidoNumero, fkProdutoCodigo])",
+        "@relation(\"Funcionario_FkFuncionarioGerenciaMatricula\", fields: [fkFuncionarioGerenciaMatricula], references: [matricula], onDelete: SetNull)",
+        "funcionarioGerenciaFuncionarios Funcionario[]",
         "Funcionario[] @relation(\"Funcionario_FkFuncionarioGerenciaMatricula\")",
     ] {
         assert!(text.contains(want), "missing {want:?} in\n{text}");

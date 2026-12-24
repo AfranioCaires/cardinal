@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use cardinal_core::*;
 
-use super::naming::{lcfirst, pascal, plural};
+use super::naming::{lcfirst, pascal, plural, relation_stem};
 use super::schema::{Model, Rel};
 use super::types::PType;
 use super::PrismaProvider;
@@ -257,21 +257,28 @@ pub(super) fn name_relations(models: &[Model], rels: &mut [Rel]) {
         }
         let pname = &models[rel.parent].name;
         let cname = &models[rel.child].name;
-        let child_base = if ambiguous {
-            format!("{}{}", lcfirst(pname), cols)
-        } else {
-            lcfirst(pname)
+        let stem = match (rel.fields.as_slice(), rel.refs.as_slice()) {
+            ([field], [reference]) => relation_stem(
+                &models[rel.child].scalars[*field].name,
+                &models[rel.parent].scalars[*reference].name,
+            ),
+            _ => None,
+        };
+        let child_base = match stem {
+            Some(stem) => lcfirst(stem),
+            None if ambiguous => format!("{}{cols}", lcfirst(pname)),
+            None => lcfirst(pname),
         };
         rel.child_field = field_namers[rel.child].unique(&child_base);
-        let back = if rel.one_to_one {
-            lcfirst(cname)
+        let many = if rel.one_to_one {
+            cname.clone()
         } else {
-            plural(&lcfirst(cname))
+            plural(cname)
         };
         let parent_base = if ambiguous {
-            format!("{back}{cols}")
+            format!("{}{many}", rel.child_field)
         } else {
-            back
+            lcfirst(&many)
         };
         rel.parent_field = field_namers[rel.parent].unique(&parent_base);
     }

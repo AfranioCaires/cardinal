@@ -1,6 +1,6 @@
 //! Tests for Prisma naming and type mapping.
 
-use super::naming::{field_ident, pascal, plural};
+use super::naming::{field_ident, pascal, plural, relation_stem, singular};
 use super::types::map_type;
 use super::PrismaProvider;
 
@@ -15,7 +15,33 @@ fn names() {
     assert_eq!(plural("category"), "categories");
     assert_eq!(plural("day"), "days");
     assert_eq!(plural("address"), "addresses");
-    assert_eq!(field_ident("Customér code"), "Customer_code");
+    assert_eq!(plural("news"), "news");
+    for (many, one) in [
+        ("Posts", "Post"),
+        ("OrderItems", "OrderItem"),
+        ("Categories", "Category"),
+        ("Addresses", "Address"),
+        ("Address", "Address"),
+        ("Statuses", "Status"),
+        ("Status", "Status"),
+        ("News", "News"),
+        ("Series", "Series"),
+        ("Courses", "Course"),
+        ("Boxes", "Box"),
+        ("UserMovies", "UserMovie"),
+        ("Analysis", "Analysis"),
+    ] {
+        assert_eq!(singular(many), one, "{many}");
+    }
+    assert_eq!(field_ident("Customér code"), "customerCode");
+    assert_eq!(field_ident("USER_ID"), "userId");
+    assert_eq!(field_ident("createdAt"), "createdAt");
+    assert_eq!(field_ident("1st"), "c1st");
+    assert_eq!(relation_stem("authorId", "id"), Some("author"));
+    assert_eq!(relation_stem("fkClienteCodigo", "codigo"), Some("Cliente"));
+    assert_eq!(relation_stem("fkOwner", "id"), Some("Owner"));
+    assert_eq!(relation_stem("id", "id"), None);
+    assert_eq!(relation_stem("email", "id"), None);
 }
 
 #[test]
