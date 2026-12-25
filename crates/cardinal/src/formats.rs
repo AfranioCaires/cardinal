@@ -58,6 +58,46 @@ pub const CARDINAL_NAME: &str = "Cardinal";
 /// The id of Cardinal's own format.
 pub const NATIVE_ID: &str = "cardinal";
 
+/// The parts of `project` that a file in the format with id `format` cannot hold, named for the user; empty when it
+/// keeps them all.
+pub fn left_out(format: &str, project: &Project) -> Vec<String> {
+    let other_diagrams = match format {
+        "excalidraw" => project.models.len() > 1,
+        "drawio" => false,
+        _ => return Vec::new(),
+    };
+    [
+        (other_diagrams, tr!("files.part.other_diagrams")),
+        (!project.papers.is_empty(), tr!("files.part.documents")),
+        (
+            !project.presentations.is_empty(),
+            tr!("files.part.presentations"),
+        ),
+        (!project.comments.is_empty(), tr!("files.part.comments")),
+    ]
+    .into_iter()
+    .filter(|(lost, _)| *lost)
+    .map(|(_, part)| part.to_string())
+    .collect()
+}
+
+/// The status message for a save to `path` in the format with id `format` that left parts of `project` out.
+pub fn left_out_message(format: &str, project: &Project, path: &std::path::Path) -> Option<String> {
+    let parts = left_out(format, project);
+    if parts.is_empty() {
+        return None;
+    }
+    let name = registry()
+        .by_id(format)
+        .map_or_else(|| format.to_string(), |f| f.name());
+    Some(tr!(
+        "files.left_out",
+        path = path.display(),
+        format = name,
+        parts = parts.join(", ")
+    ))
+}
+
 /// Cardinal's own files.
 struct Native;
 
@@ -603,5 +643,24 @@ mod tests {
                 .map(|f| f.id()),
             Some(NATIVE_ID)
         );
+    }
+
+    #[test]
+    fn a_save_to_another_tools_format_names_what_it_leaves_out() {
+        let mut project = Project::new("p");
+        project.add_model(Diagram::new(cardinal_core::DiagramKind::Flowchart, "a"));
+        assert!(left_out("drawio", &project).is_empty());
+        assert!(left_out("excalidraw", &project).is_empty());
+        project.add_model(Diagram::new(cardinal_core::DiagramKind::Flowchart, "b"));
+        project.add_paper("notes");
+        assert_eq!(
+            left_out("drawio", &project),
+            vec![tr!("files.part.documents").to_string()]
+        );
+        assert_eq!(left_out("excalidraw", &project).len(), 2);
+        assert!(left_out(NATIVE_ID, &project).is_empty());
+        let message =
+            left_out_message("drawio", &project, std::path::Path::new("a.drawio")).unwrap();
+        assert!(message.contains("draw.io"), "{message}");
     }
 }

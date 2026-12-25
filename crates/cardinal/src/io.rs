@@ -378,6 +378,14 @@ impl SaveJob {
 
 #[cfg(not(target_family = "wasm"))]
 impl Saved {
+    /// The status message when the format written cannot hold every part of the document.
+    pub fn left_out(&self) -> Option<String> {
+        crate::formats::left_out_message(self.format.as_deref()?, &self.project, &self.path)
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Saved {
     /// Records the write in `doc`, which may have been edited since the snapshot: it stays dirty then. Returns
     /// whether the file was replaced.
     pub fn apply(self, doc: &mut Document) -> bool {

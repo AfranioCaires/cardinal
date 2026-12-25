@@ -340,11 +340,17 @@ impl Workspace {
         let kind = doc.diagram.kind;
         match io::save(doc, &path) {
             Ok(()) => {
+                let left_out = doc.format.as_deref().and_then(|format| {
+                    crate::formats::left_out_message(format, &doc.project(), &path)
+                });
                 self.settings.push_recent(&path, false, kind);
-                self.say(
-                    crate::workspace::said!(tr!("workspace.downloaded", path = path.display())),
-                    Tone::Ok,
-                );
+                match left_out {
+                    Some(message) => self.say(message, Tone::Info),
+                    None => self.say(
+                        crate::workspace::said!(tr!("workspace.downloaded", path = path.display())),
+                        Tone::Ok,
+                    ),
+                }
                 after(self, cx);
             }
             Err(error) => {

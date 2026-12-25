@@ -200,6 +200,7 @@ impl Workspace {
         let path = saved.path.clone();
         let guarded = saved.guarded;
         let error = saved.result.as_ref().err().map(|e| format!("{e:#}"));
+        let left_out = saved.left_out();
         let skipped = matches!(saved.result, Ok(io::Replaced::Skipped));
         let current_rev = self.docs.iter().find(|d| d.id == id).map(|d| d.rev);
         let kind = self
@@ -246,11 +247,14 @@ impl Workspace {
                 self.settings.push_recent(&path, false, kind);
             }
             let written_to = path.clone();
-            self.say_written(
-                written_to,
-                crate::workspace::said!(tr!("workspace.saved_to", path = path.display())),
-                Tone::Ok,
-            );
+            match left_out {
+                Some(message) => self.say_written(written_to, message, Tone::Info),
+                None => self.say_written(
+                    written_to,
+                    crate::workspace::said!(tr!("workspace.saved_to", path = path.display())),
+                    Tone::Ok,
+                ),
+            }
         }
         for after in after_ready {
             after(self, cx);
