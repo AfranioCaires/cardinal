@@ -914,13 +914,18 @@ impl Workspace {
         self.theme.tokens
     }
 
-    /// The active document, if any.
+    /// The document on screen, if any. None while a start tab is shown, so commands never reach the document
+    /// hidden behind it.
     pub fn doc(&self) -> Option<&Document> {
-        self.active.and_then(|i| self.docs.get(i))
+        self.active
+            .filter(|_| self.home.is_none())
+            .and_then(|i| self.docs.get(i))
     }
-    /// The active document, mutably.
+    /// The document on screen, mutably.
     pub fn doc_mut(&mut self) -> Option<&mut Document> {
-        self.active.and_then(|i| self.docs.get_mut(i))
+        self.active
+            .filter(|_| self.home.is_none())
+            .and_then(|i| self.docs.get_mut(i))
     }
 
     /// Clears the status message if it is a plain hint, keeping successes and errors.

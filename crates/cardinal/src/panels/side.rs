@@ -79,7 +79,7 @@ impl Workspace {
     }
 
     /// The panels the rail offers for what the editor shows: a paper's, or those of the active diagram's kind.
-    fn side_panels(&self) -> Vec<Side> {
+    pub(crate) fn side_panels(&self) -> Vec<Side> {
         if self.slides_open() {
             return vec![Side::Inspector];
         }

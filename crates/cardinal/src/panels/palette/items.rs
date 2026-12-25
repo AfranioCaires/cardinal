@@ -48,13 +48,24 @@ impl Workspace {
         if let Some(label) = self.primary_label() {
             add!(label, Cmd::Primary);
         }
-        if kind.is_some_and(DiagramKind::is_relational) {
-            add!(tr!("palette.check_model"), Cmd::Side(Side::Check));
+        let panels = if doc.is_some() && !self.paper_is_open() && !self.slides_open() {
+            self.side_panels()
+        } else {
+            Vec::new()
+        };
+        if panels.contains(&Side::Check) {
+            if kind.is_some_and(DiagramKind::is_relational) {
+                add!(tr!("palette.check_model"), Cmd::Side(Side::Check));
+            } else {
+                add!(tr!("palette.check_diagram"), Cmd::Side(Side::Check));
+            }
+        }
+        if panels.contains(&Side::Text) {
             add!(tr!("palette.edit_as_text"), Cmd::Side(Side::Text));
             add!(tr!("palette.edit_as_mermaid"), Cmd::SideMermaid);
+        }
+        if panels.contains(&Side::Comments) {
             add!(tr!("palette.comments"), Cmd::Side(Side::Comments));
-        } else if kind.is_some_and(DiagramKind::is_checked) {
-            add!(tr!("palette.check_diagram"), Cmd::Side(Side::Check));
         }
         for diagram_kind in DiagramKind::ALL {
             add!(

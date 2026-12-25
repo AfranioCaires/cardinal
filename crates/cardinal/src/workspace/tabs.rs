@@ -830,4 +830,38 @@ mod tests {
         assert_eq!(tabs.get(2), Some(&Tab::Doc(ids[1])));
         assert_eq!(tabs.len(), 5);
     }
+
+    #[gpui::test]
+    fn closing_from_a_start_tab_closes_it_and_leaves_the_documents(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace, ids, home) = three_and_home(cx);
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| this.run_cmd(Cmd::Close, window, cx))
+        });
+        settle(cx);
+        let tabs = strip(cx, &workspace);
+        assert!(!tabs.contains(&Tab::Home(home)));
+        assert_eq!(tabs, ids.iter().map(|id| Tab::Doc(*id)).collect::<Vec<_>>());
+        let behind = workspace.read_with(cx, |this, _| this.doc().map(|doc| doc.id));
+        assert!(behind.is_some());
+    }
+
+    #[gpui::test]
+    fn a_start_tab_hides_the_document_behind_it_from_commands(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace, _, _) = three_and_home(cx);
+        let behind = workspace.read_with(cx, |this, _| this.doc().map(|doc| doc.id));
+        assert_eq!(behind, None);
+    }
+
+    #[gpui::test]
+    fn ctrl_tab_walks_the_strip_through_the_start_tabs(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace, ids, home) = three_and_home(cx);
+        workspace.update(cx, |this, cx| this.switch_tab(1, cx));
+        settle(cx);
+        let shown = workspace.read_with(cx, |this, _| this.doc().map(|doc| doc.id));
+        assert_eq!(shown, ids.first().copied());
+        workspace.update(cx, |this, cx| this.switch_tab(-1, cx));
+        settle(cx);
+        let back = workspace.read_with(cx, |this, _| this.home);
+        assert_eq!(back, Some(home));
+    }
 }

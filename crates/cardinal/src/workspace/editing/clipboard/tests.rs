@@ -122,3 +122,22 @@ fn pasted_sql_beside_a_diagram_opens_a_new_tab_and_plain_text_opens_nothing(
         assert_eq!(this.doc().unwrap().diagram.kind, DiagramKind::Logical);
     });
 }
+
+#[gpui::test]
+fn duplicate_keeps_what_the_system_clipboard_held(cx: &mut TestAppContext) {
+    let (cx, workspace) = window(cx);
+    workspace.update(cx, |this, cx| this.open_blank(DiagramKind::Flowchart, cx));
+    workspace.update(cx, |this, cx| this.paste_text(FLOW.to_string(), 0.0, cx));
+    settle(cx);
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("kept".into())));
+    let before = workspace.update(cx, |this, cx| {
+        this.select_all(cx);
+        this.doc().unwrap().diagram.elements.len()
+    });
+    workspace.update(cx, |this, cx| this.duplicate(cx));
+    settle(cx);
+    let after = workspace.read_with(cx, |this, _| this.doc().unwrap().diagram.elements.len());
+    assert!(after > before);
+    let held = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(held.as_deref(), Some("kept"));
+}

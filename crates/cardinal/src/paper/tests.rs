@@ -1531,3 +1531,39 @@ fn a_document_offers_no_export_of_the_diagram_behind_it(cx: &mut TestAppContext)
         }
     });
 }
+
+#[gpui::test]
+fn diagram_commands_leave_the_hidden_diagram_alone_while_a_paper_is_open(cx: &mut TestAppContext) {
+    use crate::commands::Cmd;
+    use cardinal_core::{ElementKind, Rect};
+    let (cx, workspace) = window(cx);
+    let mut project = Project::new("Notes");
+    project
+        .papers
+        .push(Paper::new(ModelId("m1".into()), "Notes"));
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Flow");
+    diagram.add(ElementKind::Text, Rect::new(0.0, 0.0, 120.0, 60.0), "A");
+    diagram.add(ElementKind::Text, Rect::new(300.0, 0.0, 120.0, 60.0), "B");
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            let mut doc = Document::from_project(this.new_doc_id(), project);
+            doc.diagram = diagram;
+            this.add_doc(doc, cx);
+            this.open_paper(&ModelId("m1".into()), cx);
+        })
+    });
+    settle(cx);
+    let before = workspace.read_with(cx, |this, _| this.doc().map(|doc| doc.diagram.clone()));
+    for cmd in [
+        Cmd::SelectAll,
+        Cmd::Delete,
+        Cmd::Organize,
+        Cmd::Cut,
+        Cmd::Duplicate,
+    ] {
+        cx.update(|window, cx| workspace.update(cx, |this, cx| this.run_cmd(cmd, window, cx)));
+        settle(cx);
+    }
+    let after = workspace.read_with(cx, |this, _| this.doc().map(|doc| doc.diagram.clone()));
+    assert_eq!(after, before);
+}

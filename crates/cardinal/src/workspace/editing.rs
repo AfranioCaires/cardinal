@@ -153,8 +153,7 @@ impl Workspace {
         if self.doc().is_none_or(|d| d.selection.is_empty()) {
             return;
         }
-        self.copy(false, cx);
-        if let Some(text) = self.clipboard_cache.clone() {
+        if let Some((text, _)) = self.selection_payload() {
             self.paste_text(text, 24.0, cx);
         }
     }
@@ -415,13 +414,29 @@ impl Workspace {
         }
     }
 
-    /// Activates the open project `delta` places away, wrapping around.
+    /// Shows the tab `delta` places away in the strip, start tabs included, wrapping around.
     pub(crate) fn switch_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.docs.is_empty() {
+        use crate::workspace::tabs::Tab;
+        let strip = self.strip();
+        if strip.is_empty() {
             return;
         }
-        let count = self.docs.len() as isize;
-        let i = self.active.unwrap_or(0) as isize;
-        self.activate(Some(((i + delta).rem_euclid(count)) as usize), cx);
+        let current = match self.home {
+            Some(home) => Tab::Home(home),
+            None => match self.active.and_then(|i| self.docs.get(i)) {
+                Some(doc) => Tab::Doc(doc.id),
+                None => Tab::Home(0),
+            },
+        };
+        let i = strip.iter().position(|tab| *tab == current).unwrap_or(0) as isize;
+        let next = (i + delta).rem_euclid(strip.len() as isize) as usize;
+        match strip.get(next) {
+            Some(Tab::Home(home)) => self.open_home(*home, cx),
+            Some(Tab::Doc(id)) => {
+                let at = self.docs.iter().position(|doc| doc.id == *id);
+                self.activate(at, cx);
+            }
+            None => {}
+        }
     }
 }

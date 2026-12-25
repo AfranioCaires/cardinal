@@ -11,22 +11,11 @@ use gpui::{ClipboardEntry, ClipboardItem, Context};
 impl Workspace {
     /// Puts the selection and everything attached to it on the clipboard; with `cut`, also deletes it.
     pub fn copy(&mut self, cut: bool, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc() else { return };
-        if doc.selection.is_empty() {
-            return;
-        }
-        let ids = layout::closure(&doc.diagram, &doc.selection);
-        let els: Vec<_> = ids
-            .iter()
-            .filter_map(|id| doc.diagram.get(*id).cloned())
-            .collect();
-        let Ok(json) = serde_json::to_string(&els) else {
+        let Some((payload, count)) = self.selection_payload() else {
             return;
         };
-        let payload = format!("{CLIP_MARK}{json}");
         cx.write_to_clipboard(ClipboardItem::new_string(payload.clone()));
         self.clipboard_cache = Some(payload);
-        let count = els.len();
         if cut {
             if let Some(doc) = self.doc_mut() {
                 doc.field = None;
@@ -43,6 +32,22 @@ impl Workspace {
             );
         }
         cx.notify();
+    }
+
+    /// The selection and everything it needs (lines, labels), as the text Copy puts on the clipboard, with how
+    /// many elements it holds.
+    pub(crate) fn selection_payload(&self) -> Option<(String, usize)> {
+        let doc = self.doc()?;
+        if doc.selection.is_empty() {
+            return None;
+        }
+        let ids = layout::closure(&doc.diagram, &doc.selection);
+        let els: Vec<_> = ids
+            .iter()
+            .filter_map(|id| doc.diagram.get(*id).cloned())
+            .collect();
+        let json = serde_json::to_string(&els).ok()?;
+        Some((format!("{CLIP_MARK}{json}"), els.len()))
     }
 
     /// Pastes clipboard content `offset` diagram units from the original position.

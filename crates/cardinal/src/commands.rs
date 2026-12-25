@@ -240,6 +240,36 @@ impl Workspace {
             | Cmd::CopyExcalidraw => !paper && !slides,
             Cmd::ExportPowerPoint => !paper,
             Cmd::CopyImage => !slides,
+            Cmd::Copy
+            | Cmd::Cut
+            | Cmd::Paste
+            | Cmd::PastePlain
+            | Cmd::SelectAll
+            | Cmd::Delete
+            | Cmd::Duplicate
+            | Cmd::Indent(_)
+            | Cmd::Format(_)
+            | Cmd::Rotate(_)
+            | Cmd::Find(_)
+            | Cmd::Normalize
+            | Cmd::Rename
+            | Cmd::InsertAt(..)
+            | Cmd::Insert(..)
+            | Cmd::Tool(_)
+            | Cmd::CopyStyle(_)
+            | Cmd::PasteStyle
+            | Cmd::ApplyStyleToKind
+            | Cmd::Lock
+            | Cmd::Unlock(_)
+            | Cmd::Group
+            | Cmd::Ungroup
+            | Cmd::Container(_)
+            | Cmd::SaveToLibrary
+            | Cmd::Arrange(_)
+            | Cmd::Organize
+            | Cmd::Tidy
+            | Cmd::CopyDescription
+            | Cmd::Branch => !paper && !slides,
             _ => true,
         }
     }
@@ -299,7 +329,9 @@ impl Workspace {
                 self.save(true, cx);
             }
             Cmd::Close => {
-                if let Some(i) = self.active {
+                if let Some(home) = self.home {
+                    self.close_home(home, cx)
+                } else if let Some(i) = self.active {
                     self.close_tab(i, window, cx)
                 }
             }
