@@ -153,7 +153,7 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 104] = [
+pub const NAMES: [&str; 105] = [
     "start",
     "onboarding",
     "crash",
@@ -171,6 +171,7 @@ pub const NAMES: [&str; 104] = [
     "rail",
     "rail-wide",
     "floating",
+    "frame-meter",
     "sides",
     "lists",
     "drawers",
@@ -1127,6 +1128,17 @@ fn shots(name: &str) -> Vec<Shot> {
                 open(ws, "Flowchart", cx);
                 ws.appearance_open = true;
                 ws.rail_scroll.set_offset(point(px(0.0), px(-10_000.0)));
+            }),
+        ],
+        "frame-meter" => vec![
+            shot("frame-meter", |ws, _, cx| {
+                ws.settings.frame_meter = true;
+                open(ws, "Architecture", cx);
+            }),
+            shot("frame-meter-no-minimap", |ws, _, cx| {
+                ws.settings.frame_meter = true;
+                ws.settings.hide_minimap = true;
+                open(ws, "Architecture", cx);
             }),
         ],
         "floating" => vec![

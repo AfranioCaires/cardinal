@@ -11,6 +11,7 @@ pub fn overlay(
     _visible: bool,
     _tokens: &Tokens,
     _status_shown: bool,
+    _minimap_shown: bool,
     _canvas: Bounds<Pixels>,
     _window_size: Size<Pixels>,
     _cx: &App,

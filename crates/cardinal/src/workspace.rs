@@ -600,6 +600,7 @@ impl Render for Workspace {
             self.settings.frame_meter,
             &tokens,
             self.active.is_some() && !self.home_tab() && self.onboarding.is_none(),
+            self.minimap_shown() && !self.paper_is_open() && !self.slides_open(),
             self.canvas_bounds.get(),
             window.viewport_size(),
             cx,
