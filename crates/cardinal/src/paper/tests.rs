@@ -881,7 +881,7 @@ fn the_start_screen_is_not_the_editor_of_the_document_left_open(cx: &mut TestApp
     });
     settle(cx);
     assert!(workspace.read_with(cx, |this, _| this.editor_shown()));
-    workspace.update(cx, |this, _| this.home_tab = true);
+    workspace.update(cx, |this, cx| this.show_home(cx));
     assert!(!workspace.read_with(cx, |this, _| this.editor_shown()));
 }
 

@@ -161,7 +161,7 @@ fn main() {
         workspace::actions::bind_keys(cx);
         #[cfg(feature = "perf")]
         perf::startup::mark("keys");
-        if let Err(error) = open_main_window(cx, files, Vec::new(), None) {
+        if let Err(error) = open_main_window(cx, files, Torn::Nothing, None) {
             eprintln!("Cardinal: {error}");
             cx.quit();
         }
@@ -205,7 +205,7 @@ fn open_forwarded(paths: instance::Paths, cx: &mut App) {
                 .find_map(|(handle, ws)| ws.upgrade().map(|ws| (*handle, ws)))
         });
     let Some((handle, ws)) = target else {
-        if let Err(error) = open_main_window(cx, paths, Vec::new(), None) {
+        if let Err(error) = open_main_window(cx, paths, Torn::Nothing, None) {
             eprintln!("Cardinal: {error}");
         }
         return;
@@ -264,7 +264,7 @@ fn main() {
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            if let Err(error) = open_main_window(cx, Vec::new(), Vec::new(), None) {
+            if let Err(error) = open_main_window(cx, Vec::new(), Torn::Nothing, None) {
                 web_sys::console::error_1(&format!("Cardinal: {error}").into());
             }
         });
@@ -276,14 +276,20 @@ fn main() {
 /// as-is (used when a tab is torn off into its own window). When `docs` is not
 /// empty the crash-recovery count is cleared so the window does not offer to
 /// recover work that was never lost. `bounds` defaults to a centered 1360x840 window.
+/// What a new window starts with besides its files: nothing, or a tab torn off another window.
+pub(crate) enum Torn {
+    Nothing,
+    Docs(Vec<doc::Document>),
+    Home,
+}
+
 fn open_main_window(
     cx: &mut App,
     files: Vec<std::path::PathBuf>,
-    docs: Vec<doc::Document>,
+    torn: Torn,
     bounds: Option<Bounds<gpui::Pixels>>,
 ) -> anyhow::Result<gpui::AnyWindowHandle> {
     let bounds = bounds.unwrap_or_else(|| Bounds::centered(None, size(px(1360.0), px(840.0)), cx));
-    let torn = !docs.is_empty();
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(880.0), px(560.0))),
@@ -295,11 +301,18 @@ fn open_main_window(
         window.set_window_title("Cardinal");
         let ws = cx.new(|cx| {
             let mut ws = workspace::Workspace::new(window, cx, files);
-            if torn {
-                ws.recovered = 0;
-            }
-            for doc in docs {
-                ws.adopt(doc, cx);
+            match torn {
+                Torn::Nothing => {}
+                Torn::Docs(docs) => {
+                    ws.recovered = 0;
+                    for doc in docs {
+                        ws.adopt(doc, cx);
+                    }
+                }
+                Torn::Home => {
+                    ws.recovered = 0;
+                    ws.new_home(cx);
+                }
             }
             ws.status = None;
             ws

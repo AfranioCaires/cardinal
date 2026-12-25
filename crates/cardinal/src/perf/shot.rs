@@ -376,7 +376,8 @@ fn reset(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Worksp
     workspace.settings.tool_rail = crate::settings::RailMode::Compact;
     workspace.settings.side_hidden = true;
     workspace.side = Side::Inspector;
-    workspace.home_tab = false;
+    workspace.home = None;
+    workspace.homes.clear();
     workspace.find = None;
     workspace.settings.project_panel = crate::settings::ProjectPanel::Closed;
     workspace.onboarding = None;
@@ -623,7 +624,7 @@ fn start(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    workspace.home_tab = true;
+    workspace.show_home(cx);
     workspace.set_start_tab(tab, window, cx);
 }
 
@@ -1057,9 +1058,9 @@ fn shots(name: &str) -> Vec<Shot> {
             }),
             shot("home-tab-between", |ws, window, cx| {
                 open(ws, "Delivery", cx);
-                start(StartTab::All, ws, window, cx);
                 open(ws, "Flowchart", cx);
-                ws.home_at = Some(1);
+                ws.activate(Some(0), cx);
+                start(StartTab::All, ws, window, cx);
                 ws.activate(Some(0), cx);
             }),
         ],

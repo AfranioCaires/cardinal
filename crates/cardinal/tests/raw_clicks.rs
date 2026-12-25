@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// project ones tear off into other windows.
 const ALLOWED: [(&str, &str); 2] = [
     ("shell/titlebar.rs", "\"tab-{}\""),
-    ("shell/titlebar.rs", "\"tab-home\""),
+    ("shell/titlebar.rs", "\"tab-home-{home}\""),
 ];
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {

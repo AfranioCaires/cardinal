@@ -144,6 +144,22 @@ impl Workspace {
     ) {
         let slot = x.map(|x| super::tabs::drop_slot(&self.tab_edges.borrow(), x));
         let me = cx.entity_id();
+        // A window holding only a start screen brings a start screen tab.
+        if docs.is_empty() {
+            self.new_home(cx);
+            let (Some(slot), Some(id)) = (slot, self.home) else {
+                return;
+            };
+            let drag = super::tabs::TabDrag {
+                from: me,
+                tab: super::tabs::Tab::Home(id),
+            };
+            let Some(from) = self.strip().iter().position(|t| *t == drag.tab) else {
+                return;
+            };
+            self.tab_drop_on(&drag, super::tabs::drop_index(from, slot), cx);
+            return;
+        }
         for (k, doc) in docs.into_iter().enumerate() {
             self.adopt(doc, cx);
             let (Some(slot), Some(id)) = (slot, self.doc().map(|d| d.id)) else {

@@ -18,10 +18,11 @@ pub(crate) mod dialogs;
 mod export;
 
 impl Workspace {
-    /// Appends `doc` as the active tab.
+    /// Adds `doc` as the active tab: in place of the start tab shown, or after the last tab.
     pub fn add_doc(&mut self, doc: Document, cx: &mut Context<Self>) {
-        self.docs.push(doc);
-        self.activate(Some(self.docs.len() - 1), cx);
+        let at = self.take_shown_home().unwrap_or(self.docs.len());
+        self.docs.insert(at, doc);
+        self.activate(Some(at), cx);
     }
 
     /// Gives a new document the workspace's preferences for projects: the SQL dialect.
@@ -50,7 +51,7 @@ impl Workspace {
     /// Resets per-document UI state (tool, gesture, review) after the active document or model changes.
     pub fn after_switch(&mut self, cx: &mut Context<Self>) {
         // Opening, creating or picking a document leaves the start tab and the gallery.
-        self.home_tab = false;
+        self.home = None;
         self.gallery_open = false;
         self.close_peek(cx);
         self.commit_text(cx);

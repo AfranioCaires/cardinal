@@ -189,7 +189,8 @@ impl Workspace {
             );
         }
         self.docs.clear();
-        self.home_at = None;
+        self.homes.clear();
+        self.home = None;
         self.active = None;
         self.add_doc(doc, cx);
         self.status = None;

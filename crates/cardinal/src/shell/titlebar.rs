@@ -345,16 +345,17 @@ impl Workspace {
         )
     }
 
-    /// The start screen's tab at place `at` of the strip: drawn as the active tab while the start screen shows, and
-    /// dragged along the strip like the others.
+    /// Start screen tab `home` at place `at` of the strip: drawn as the active tab while it shows, and dragged like
+    /// the others.
     fn home_tab_element(
         &self,
         tokens: &Tokens,
+        home: u64,
         at: usize,
         draggable: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let shown = self.home_tab;
+        let shown = self.home == Some(home);
         let hov = tokens.hover;
         let color = if shown {
             tokens.text
@@ -368,7 +369,7 @@ impl Workspace {
             self.tab_edges.clone(),
         );
         div()
-            .id("tab-home")
+            .id(SharedString::from(format!("tab-home-{home}")))
             .debug_selector(move || format!("tab-at-{at}"))
             .relative()
             .h(ui::height(ui::Control::Tab))
@@ -386,21 +387,21 @@ impl Workspace {
                 s.hover_transition(ui::hover_fade())
                     .hover(move |s| s.bg(hov))
             })
-            .on_click(cx.listener(|this, _, _, cx| this.show_home(cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.open_home(home, cx)))
             .on_mouse_up(
                 gpui::MouseButton::Middle,
-                cx.listener(|this, _, _, cx| this.close_home(cx)),
+                cx.listener(move |this, _, _, cx| this.close_home(home, cx)),
             )
             .when(draggable, |d| {
                 d.on_drag(
                     crate::workspace::tabs::TabDrag {
                         from: me,
-                        tab: Tab::Home,
+                        tab: Tab::Home(home),
                     },
                     move |_, _, _, cx| {
                         if let Some(ws) = ws.upgrade() {
                             ws.update(cx, |w, cx| {
-                                w.tab_drag = Some(Tab::Home);
+                                w.tab_drag = Some(Tab::Home(home));
                                 cx.notify();
                             });
                         }
@@ -444,10 +445,10 @@ impl Workspace {
                     .child(tr!("shell.home_tab")),
             )
             .child(
-                tab_close("close-home")
-                    .on_click(cx.listener(|this, _, _, cx| {
+                tab_close(SharedString::from(format!("close-home-{home}")))
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.close_home(cx);
+                        this.close_home(home, cx);
                     }))
                     .child(ui::icon_sized(
                         IconName::X,
@@ -491,8 +492,8 @@ impl Workspace {
         self.tab_edges.borrow_mut().resize(tabs.len(), (0.0, 0.0));
         for (at, tab) in tabs.iter().enumerate() {
             let id = match *tab {
-                Tab::Home => {
-                    strip = strip.child(self.home_tab_element(tokens, at, draggable, cx));
+                Tab::Home(home) => {
+                    strip = strip.child(self.home_tab_element(tokens, home, at, draggable, cx));
                     continue;
                 }
                 Tab::Doc(id) => id,
@@ -503,7 +504,7 @@ impl Workspace {
             let Some(document) = self.docs.get(i) else {
                 continue;
             };
-            let active = self.active == Some(i) && !self.home_tab;
+            let active = self.active == Some(i) && !self.home_tab();
             let hov = tokens.hover;
             let tag = document.open_chip();
             let (ws, title, tokens) = (ws.clone(), document.title(), *tokens);
@@ -731,8 +732,8 @@ impl Workspace {
             .children(marker)
             .when(scrolled > 0.5, |d| d.child(fade(true)))
             .when(room - scrolled > 0.5, |d| d.child(fade(false)));
-        // On the start screen the button would open the screen already shown.
-        let home = self.docs.is_empty() || self.home_tab;
+        // The start screen alone in the window, with no tab of its own, is already what the button would open.
+        let home = self.docs.is_empty() && self.homes.is_empty();
         div()
             .flex()
             .items_center()
@@ -747,10 +748,10 @@ impl Workspace {
                         .when(self.app_menu.is_none(), |b| {
                             b.tooltip(tr!("shell.new_tab_tip"))
                         })
-                        // Like a browser's new tab: the start screen, where every kind and template is.
+                        // Like a browser's new tab: a start screen, where every kind and template is.
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.app_menu = None;
-                            this.show_home(cx);
+                            this.new_home(cx);
                         })),
                 )
             })

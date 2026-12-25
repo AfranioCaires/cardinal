@@ -14,11 +14,11 @@ pub mod actions;
 pub mod editing;
 pub mod exports;
 pub mod files;
+/// The places visited, for the mouse's Back and Forward buttons.
+mod history;
 /// The editor embedded in a host page: file in, save and export out.
 #[cfg(target_family = "wasm")]
 mod host;
-/// The places visited, for the mouse's Back and Forward buttons.
-mod history;
 pub mod imports;
 /// Links on elements: following them and pointing them at other diagrams.
 pub mod links;
@@ -320,10 +320,10 @@ pub struct Workspace {
     pub my_templates: Vec<crate::templates::mine::Mine>,
     /// Whether the gallery of kinds and templates is open over the editor.
     pub gallery_open: bool,
-    /// The start screen is open in a tab of its own, like a browser's new tab, while documents stay open.
-    pub home_tab: bool,
-    /// How many document tabs come before the start screen's tab, while that tab is open.
-    pub home_at: Option<usize>,
+    /// The start screen tab shown, if any. Start screens open in tabs of their own, like a browser's new tabs.
+    pub home: Option<u64>,
+    /// The start screen tabs, by id, each with how many document tabs come before it.
+    pub homes: Vec<(u64, usize)>,
     /// The drawer open beside the tool rail, if any.
     pub drawer: Option<crate::panels::drawer::Drawer>,
     /// The SQL panel shows a migration from the last marked version instead of a full script.
@@ -599,7 +599,7 @@ impl Render for Workspace {
         let meter = crate::devmeter::overlay(
             self.settings.frame_meter,
             &tokens,
-            self.active.is_some() && !self.home_tab && self.onboarding.is_none(),
+            self.active.is_some() && !self.home_tab() && self.onboarding.is_none(),
             self.canvas_bounds.get(),
             window.viewport_size(),
             cx,
@@ -617,7 +617,7 @@ impl Render for Workspace {
             })
             .when(
                 // A file that fails to open from the start screen still needs somewhere to say so.
-                (self.active.is_some() && !self.home_tab || self.failure.is_some())
+                (self.active.is_some() && !self.home_tab() || self.failure.is_some())
                     && self.onboarding.is_none(),
                 |d| d.child(self.render_status(&tokens, cx)),
             )
@@ -750,8 +750,8 @@ impl Workspace {
             drawer: None,
             my_templates,
             gallery_open: false,
-            home_tab: false,
-            home_at: None,
+            home: None,
+            homes: Vec::new(),
             minimap_drag: false,
             merge_hint: false,
             history: history::History::default(),
@@ -1037,7 +1037,7 @@ impl Workspace {
         if self.compare.is_some() {
             return Screen::Compare;
         }
-        if self.docs.is_empty() || self.home_tab {
+        if self.docs.is_empty() || self.home_tab() {
             return Screen::Start;
         }
         Screen::Editor

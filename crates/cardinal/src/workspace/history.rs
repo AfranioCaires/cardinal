@@ -6,7 +6,8 @@ use super::Workspace;
 /// How many places Back remembers.
 const DEPTH: usize = 50;
 
-/// What the window shows: the start screen, or a document's model, paper or presentation.
+/// What the window shows: a start screen (its tab's id, or none for the start screen that fills the window), or a
+/// document's model, paper or presentation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Place {
     doc: Option<u64>,
@@ -62,9 +63,9 @@ impl History {
 impl Workspace {
     /// What the window shows now.
     fn place(&self) -> Place {
-        let Some(doc) = self.doc().filter(|_| !self.home_tab) else {
+        let Some(doc) = self.doc().filter(|_| !self.home_tab()) else {
             return Place {
-                doc: None,
+                doc: self.home,
                 item: None,
             };
         };
@@ -83,7 +84,9 @@ impl Workspace {
     /// links, the palette) lands in the history without each one telling it.
     pub(crate) fn track_place(&mut self) {
         let place = self.place();
-        let open = |id: u64| self.docs.iter().any(|d| d.id == id);
+        let open = |id: u64| {
+            self.docs.iter().any(|d| d.id == id) || self.homes.iter().any(|(h, _)| *h == id)
+        };
         let closed: Vec<u64> = self
             .history
             .back
@@ -120,10 +123,14 @@ impl Workspace {
             self.show_home(cx);
             return;
         };
+        if self.homes.iter().any(|(id, _)| *id == doc) {
+            self.open_home(doc, cx);
+            return;
+        }
         let Some(i) = self.docs.iter().position(|d| d.id == doc) else {
             return;
         };
-        if self.active != Some(i) || self.home_tab {
+        if self.active != Some(i) || self.home_tab() {
             self.activate(Some(i), cx);
         }
         if let Some(item) = place

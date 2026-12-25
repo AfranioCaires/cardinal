@@ -47,11 +47,11 @@ pub(crate) fn register(window: &Window, ws: WeakEntity<Workspace>, cx: &mut App)
     list.push((window.window_handle(), ws));
 }
 
-/// A tab of the strip: a document's, by id, or the start screen's.
+/// A tab of the strip: a document's, or a start screen's, like a browser's new tab; each by its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Doc(u64),
-    Home,
+    Home(u64),
 }
 
 #[derive(Clone)]
@@ -174,51 +174,105 @@ pub(crate) fn drop_index(from: usize, slot: usize) -> usize {
 }
 
 impl Workspace {
-    /// Where the start screen's tab sits among the document tabs, if it shows: it has no tab while no document is
-    /// open, since the start screen is then the whole window.
-    pub(crate) fn home_slot(&self) -> Option<usize> {
-        if self.docs.is_empty() {
-            return None;
-        }
-        let len = self.docs.len();
-        self.home_at
-            .or(self.home_tab.then_some(len))
-            .map(|at| at.min(len))
+    /// Whether one of the start screen's tabs is shown.
+    pub(crate) fn home_tab(&self) -> bool {
+        self.home.is_some()
     }
 
     /// The tabs of the strip, in order.
     pub(crate) fn strip(&self) -> Vec<Tab> {
-        let mut tabs: Vec<Tab> = self.docs.iter().map(|d| Tab::Doc(d.id)).collect();
-        if let Some(at) = self.home_slot() {
-            tabs.insert(at, Tab::Home);
+        let len = self.docs.len();
+        let mut tabs = Vec::with_capacity(len + self.homes.len());
+        for i in 0..=len {
+            tabs.extend(
+                self.homes
+                    .iter()
+                    .filter(|(_, at)| (*at).min(len) == i)
+                    .map(|(id, _)| Tab::Home(*id)),
+            );
+            if let Some(doc) = self.docs.get(i) {
+                tabs.push(Tab::Doc(doc.id));
+            }
         }
         tabs
     }
 
-    /// Shows the start screen, opening its tab after the others when it is closed.
+    /// Shows a start screen: the last one opened, or a new one when there is none.
     pub(crate) fn show_home(&mut self, cx: &mut Context<Self>) {
         self.gallery_open = false;
-        self.home_tab = true;
-        if self.home_at.is_none() {
-            self.home_at = Some(self.docs.len());
+        match self.homes.last() {
+            Some((id, _)) => self.home = Some(*id),
+            None if self.docs.is_empty() => {}
+            None => self.new_home(cx),
         }
         cx.notify();
     }
 
-    /// Closes the start screen's tab, showing the active document again.
-    pub(crate) fn close_home(&mut self, cx: &mut Context<Self>) {
-        self.home_tab = false;
-        self.home_at = None;
+    /// Opens a new start screen tab after the one shown, as a browser's new tab button does.
+    pub(crate) fn new_home(&mut self, cx: &mut Context<Self>) {
+        let id = self.new_doc_id();
+        let shown = self
+            .home
+            .and_then(|h| self.homes.iter().position(|(i, _)| *i == h));
+        let (place, at) = if let Some(k) = shown {
+            (k + 1, self.homes.get(k).map_or(0, |(_, at)| *at))
+        } else {
+            let at = self.active.map_or(self.docs.len(), |i| i + 1);
+            let place = self.homes.iter().take_while(|(_, a)| *a <= at).count();
+            (place, at)
+        };
+        self.homes.insert(place.min(self.homes.len()), (id, at));
+        self.home = Some(id);
+        self.gallery_open = false;
         cx.notify();
     }
 
-    /// Keeps the start screen's tab beside the same neighbours after document `i` left the strip.
+    /// Shows start screen tab `id`.
+    pub(crate) fn open_home(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.home = Some(id);
+        self.gallery_open = false;
+        cx.notify();
+    }
+
+    /// Closes start screen tab `id`; while it was shown, the active document shows again, or the next start tab
+    /// when no document is open.
+    pub(crate) fn close_home(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.homes.retain(|(i, _)| *i != id);
+        if self.home == Some(id) {
+            self.home = self
+                .docs
+                .is_empty()
+                .then(|| self.homes.first().map(|(i, _)| *i))
+                .flatten();
+        }
+        cx.notify();
+    }
+
+    /// Takes the shown start tab out of the strip for a document opened from it, returning where the document goes
+    /// so it takes the tab's place, as a page opened from a browser's new tab does.
+    pub(crate) fn take_shown_home(&mut self) -> Option<usize> {
+        let id = self.home.take()?;
+        let k = self.homes.iter().position(|(i, _)| *i == id)?;
+        let (_, at) = self.homes.remove(k);
+        let at = at.min(self.docs.len());
+        for (place, (_, other)) in self.homes.iter_mut().enumerate() {
+            if *other > at || (*other == at && place >= k) {
+                *other += 1;
+            }
+        }
+        Some(at)
+    }
+
+    /// Keeps the start screen tabs beside the same neighbours after document `i` left the strip.
     pub(crate) fn doc_removed(&mut self, i: usize) {
-        self.home_at = match self.home_at {
-            _ if self.docs.is_empty() => None,
-            Some(at) if at > i => Some(at - 1),
-            at => at,
-        };
+        for (_, at) in &mut self.homes {
+            if *at > i {
+                *at -= 1;
+            }
+        }
+        if self.docs.is_empty() && self.home.is_none() {
+            self.home = self.homes.first().map(|(id, _)| *id);
+        }
     }
 
     /// Moves the dragged tab to the slot under the pointer at window x `x`, as browsers do.
@@ -246,10 +300,10 @@ impl Workspace {
         strip.insert(at.min(strip.len()), tab);
         let shown = self.doc().map(|d| d.id);
         let mut left = std::mem::take(&mut self.docs);
-        self.home_at = None;
+        self.homes.clear();
         for tab in &strip {
             match tab {
-                Tab::Home => self.home_at = Some(self.docs.len()),
+                Tab::Home(id) => self.homes.push((*id, self.docs.len())),
                 Tab::Doc(id) => {
                     if let Some(i) = left.iter().position(|d| d.id == *id) {
                         self.docs.push(left.remove(i));
@@ -264,9 +318,9 @@ impl Workspace {
                 let i = find(id, &self.docs);
                 self.activate(i, cx);
             }
-            Tab::Home => {
+            Tab::Home(id) => {
                 self.active = shown.and_then(|id| find(id, &self.docs));
-                self.show_home(cx);
+                self.open_home(id, cx);
             }
         }
     }
@@ -274,16 +328,15 @@ impl Workspace {
     /// Tears the dragged tab off as soon as the pointer leaves the tab strip, as browsers do.
     ///
     /// The tab becomes a new window under the pointer, and the system then moves that window until the button is
-    /// released. The only tab of a window moves the window itself instead. Either way, a window released over another
-    /// window's tab strip joins it.
+    /// released; a start screen tab becomes a window showing the start screen. The only tab of a window moves the
+    /// window itself instead. Either way, a window that rests on another window's tab strip joins it.
     pub(crate) fn tab_dragged(
         &mut self,
         point: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // The start screen's tab only moves along the strip: it has no document to carry to another window.
-        let Some(Tab::Doc(doc)) = self.tab_drag else {
+        let Some(tab) = self.tab_drag else {
             return;
         };
         let size = window.viewport_size();
@@ -296,22 +349,21 @@ impl Workspace {
         }
         self.tab_drag = None;
         cx.stop_active_drag(window);
-        if self.docs.len() < 2 {
+        if self.strip().len() < 2 {
             if super::window_move::follow_pointer(window) {
                 super::merge::watch(window.window_handle(), point, cx);
             }
             return;
         }
-        let Some(i) = self.docs.iter().position(|d| d.id == doc) else {
+        let Some(torn) = self.take_tab(tab, cx) else {
             return;
         };
-        let doc = self.take_doc(i, cx);
         let origin = window.bounds().origin + point - GRIP;
         let bounds = Bounds {
             origin,
             size: window.bounds().size,
         };
-        let handle = match crate::open_main_window(cx, Vec::new(), vec![doc], Some(bounds)) {
+        let handle = match crate::open_main_window(cx, Vec::new(), torn, Some(bounds)) {
             Ok(handle) => handle,
             Err(error) => {
                 self.say(error.to_string(), Tone::Error);
@@ -334,7 +386,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(Tab::Doc(doc)) = self.tab_drag.take() else {
+        let Some(tab) = self.tab_drag.take() else {
             return;
         };
         let size = window.viewport_size();
@@ -346,20 +398,34 @@ impl Workspace {
             return;
         }
         let screen = window.bounds().origin + point;
-        self.tear_off(doc, screen, inside, window, cx);
+        self.tear_off(tab, screen, inside, window, cx);
+    }
+
+    /// Takes tab `tab` out of this window, for another one: a document, or the start screen.
+    fn take_tab(&mut self, tab: Tab, cx: &mut Context<Self>) -> Option<crate::Torn> {
+        match tab {
+            Tab::Doc(doc) => {
+                let i = self.docs.iter().position(|d| d.id == doc)?;
+                Some(crate::Torn::Docs(vec![self.take_doc(i, cx)]))
+            }
+            Tab::Home(id) => {
+                self.close_home(id, cx);
+                Some(crate::Torn::Home)
+            }
+        }
     }
 
     fn tear_off(
         &mut self,
-        doc: u64,
+        tab: Tab,
         screen: Point<Pixels>,
         inside: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(i) = self.docs.iter().position(|d| d.id == doc) else {
+        if !self.strip().contains(&tab) {
             return;
-        };
+        }
         // A release over this window is a tear-off, never a move to a window hidden behind it.
         let others = if inside {
             Vec::new()
@@ -374,13 +440,20 @@ impl Workspace {
             if !hit {
                 continue;
             }
-            let doc = self.take_doc(i, cx);
-            ws.update(cx, |target, cx| target.adopt(doc, cx));
+            match self.take_tab(tab, cx) {
+                Some(crate::Torn::Docs(docs)) => ws.update(cx, |target, cx| {
+                    for doc in docs {
+                        target.adopt(doc, cx);
+                    }
+                }),
+                Some(crate::Torn::Home) => ws.update(cx, |target, cx| target.new_home(cx)),
+                Some(crate::Torn::Nothing) | None => {}
+            }
             // A window that closed meanwhile has nothing to bring forward.
             h.update(cx, |_, w, _| w.activate_window()).ok();
             return;
         }
-        if self.docs.len() < 2 {
+        if self.strip().len() < 2 {
             if !inside {
                 self.say(
                     crate::workspace::said!(tr!("workspace.only_tab")),
@@ -389,12 +462,14 @@ impl Workspace {
             }
             return;
         }
-        let doc = self.take_doc(i, cx);
+        let Some(torn) = self.take_tab(tab, cx) else {
+            return;
+        };
         let size = window.bounds().size;
         if let Err(error) = crate::open_main_window(
             cx,
             Vec::new(),
-            vec![doc],
+            torn,
             Some(Bounds {
                 origin: screen - GRIP,
                 size,
@@ -436,6 +511,8 @@ impl Workspace {
         doc.id = id;
         doc.autosaved_rev = 0;
         let title = doc.title();
+        // A tab brought from another window opens beside the start tab shown, never in its place.
+        self.home = None;
         self.add_doc(doc, cx);
         self.say(
             crate::workspace::said!(tr!("workspace.tab_moved", title = title)),
@@ -625,6 +702,7 @@ mod tests {
         &mut gpui::VisualTestContext,
         gpui::Entity<crate::workspace::Workspace>,
         Vec<u64>,
+        u64,
     ) {
         let (cx, workspace) = window(cx);
         cx.simulate_resize(gpui::size(gpui::px(1360.0), gpui::px(840.0)));
@@ -633,15 +711,16 @@ mod tests {
             workspace.update(cx, |this, cx| this.run_cmd(Cmd::Home, window, cx))
         });
         settle(cx);
-        (cx, workspace, ids)
+        let home = workspace.read_with(cx, |this, _| this.home.unwrap_or_default());
+        (cx, workspace, ids, home)
     }
 
     #[gpui::test]
     fn the_start_tab_stays_in_the_strip_when_a_document_is_shown(cx: &mut gpui::TestAppContext) {
-        let (cx, workspace, ids) = three_and_home(cx);
+        let (cx, workspace, ids, home) = three_and_home(cx);
         workspace.update(cx, |this, cx| this.activate(Some(0), cx));
         settle(cx);
-        let shown = workspace.read_with(cx, |this, _| this.home_tab);
+        let shown = workspace.read_with(cx, |this, _| this.home_tab());
         assert!(!shown);
         assert_eq!(
             strip(cx, &workspace),
@@ -649,67 +728,106 @@ mod tests {
                 Tab::Doc(ids[0]),
                 Tab::Doc(ids[1]),
                 Tab::Doc(ids[2]),
-                Tab::Home
+                Tab::Home(home)
             ]
         );
     }
 
     #[gpui::test]
     fn the_start_tab_dragged_between_two_documents_stays_there(cx: &mut gpui::TestAppContext) {
-        let (cx, workspace, ids) = three_and_home(cx);
+        let (cx, workspace, ids, home) = three_and_home(cx);
         drag_tab(cx, 3, 1, 0.25);
         assert_eq!(
             strip(cx, &workspace),
             vec![
                 Tab::Doc(ids[0]),
-                Tab::Home,
+                Tab::Home(home),
                 Tab::Doc(ids[1]),
                 Tab::Doc(ids[2])
             ]
         );
-        let shown = workspace.read_with(cx, |this, _| this.home_tab);
+        let shown = workspace.read_with(cx, |this, _| this.home_tab());
         assert!(shown);
     }
 
     #[gpui::test]
     fn a_document_dragged_past_the_start_tab_lands_after_it(cx: &mut gpui::TestAppContext) {
-        let (cx, workspace, ids) = three_and_home(cx);
+        let (cx, workspace, ids, home) = three_and_home(cx);
         drag_tab(cx, 3, 0, 0.25);
         drag_tab(cx, 1, 3, 0.75);
         assert_eq!(
             strip(cx, &workspace),
             vec![
-                Tab::Home,
+                Tab::Home(home),
                 Tab::Doc(ids[1]),
                 Tab::Doc(ids[2]),
                 Tab::Doc(ids[0])
             ]
         );
-        let (shown, active) = workspace.read_with(cx, |this, _| (this.home_tab, this.active));
+        let (shown, active) = workspace.read_with(cx, |this, _| (this.home_tab(), this.active));
         assert!(!shown);
         assert_eq!(active, Some(2));
     }
 
     #[gpui::test]
     fn closing_a_document_before_the_start_tab_keeps_its_neighbours(cx: &mut gpui::TestAppContext) {
-        let (cx, workspace, ids) = three_and_home(cx);
+        let (cx, workspace, ids, home) = three_and_home(cx);
         drag_tab(cx, 3, 2, 0.25);
         workspace.update(cx, |this, cx| this.force_close(0, cx));
         settle(cx);
         assert_eq!(
             strip(cx, &workspace),
-            vec![Tab::Doc(ids[1]), Tab::Home, Tab::Doc(ids[2])]
+            vec![Tab::Doc(ids[1]), Tab::Home(home), Tab::Doc(ids[2])]
         );
     }
 
     #[gpui::test]
     fn closing_the_start_tab_takes_it_out_of_the_strip(cx: &mut gpui::TestAppContext) {
-        let (cx, workspace, ids) = three_and_home(cx);
-        workspace.update(cx, |this, cx| this.close_home(cx));
+        let (cx, workspace, ids, home) = three_and_home(cx);
+        workspace.update(cx, |this, cx| this.close_home(home, cx));
         settle(cx);
         assert_eq!(
             strip(cx, &workspace),
             ids.into_iter().map(Tab::Doc).collect::<Vec<_>>()
         );
+    }
+
+    #[gpui::test]
+    fn each_new_tab_opens_another_start_tab_after_the_one_shown(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace, ids, first) = three_and_home(cx);
+        workspace.update(cx, |this, cx| this.new_home(cx));
+        settle(cx);
+        let second = workspace.read_with(cx, |this, _| this.home.unwrap_or_default());
+        assert_ne!(first, second);
+        assert_eq!(
+            strip(cx, &workspace),
+            vec![
+                Tab::Doc(ids[0]),
+                Tab::Doc(ids[1]),
+                Tab::Doc(ids[2]),
+                Tab::Home(first),
+                Tab::Home(second)
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_document_opened_from_a_start_tab_takes_its_place(cx: &mut gpui::TestAppContext) {
+        let (cx, workspace, ids, _) = three_and_home(cx);
+        workspace.update(cx, |this, cx| this.activate(Some(0), cx));
+        workspace.update(cx, |this, cx| this.new_home(cx));
+        cx.update(|window, cx| {
+            workspace.update(cx, |this, cx| {
+                this.run_cmd(Cmd::New(DiagramKind::Flowchart), window, cx)
+            })
+        });
+        settle(cx);
+        let (tabs, active, shown) =
+            workspace.read_with(cx, |this, _| (this.strip(), this.active, this.home_tab()));
+        assert!(!shown);
+        assert_eq!(active, Some(1));
+        assert!(matches!(tabs.get(1), Some(Tab::Doc(id)) if !ids.contains(id)));
+        assert_eq!(tabs.get(2), Some(&Tab::Doc(ids[1])));
+        assert_eq!(tabs.len(), 5);
     }
 }
