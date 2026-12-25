@@ -4,3 +4,11 @@ cells.other = "{n} células"
 linked_image = "imagem vinculada desenhada como retângulo"
 shape_as = "forma \"{name}\" desenhada como {shape}"
 arrow_as = "seta \"{name}\" aproximada"
+
+[error]
+xml = "XML inválido: {reason}"
+not_drawio = "não é um documento do draw.io (elemento raiz <{root}>)"
+compressed = "não deu para descompactar a página \"{page}\": {reason}"
+library = "biblioteca de formas inválida: {reason}"
+not_bpmn = "não é um documento BPMN (elemento raiz <{root}>)"
+no_bpmn_drawing = "o documento BPMN não tem desenho (BPMNDI)"

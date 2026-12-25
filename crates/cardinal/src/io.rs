@@ -156,6 +156,8 @@ pub fn open_as(
             match o.origin {
                 Origin::Own => {
                     doc.path = path.map(Path::to_path_buf);
+                    doc.format =
+                        Some(format.id().to_string()).filter(|id| id != crate::formats::NATIVE_ID);
                     if path.is_none() && doc.diagram.name.trim().is_empty() {
                         doc.diagram.name = name.clone();
                     }
@@ -196,10 +198,18 @@ pub fn write_back(doc: &mut Document, path: &Path) -> Result<bool> {
     save_with(doc, path, true)
 }
 
-/// The file text of `project` for the extension `ext`: the writer of that format, or the native one.
-fn encode(project: &Project, diagram: &Diagram, ext: &str) -> Result<Vec<u8>> {
-    crate::formats::registry()
-        .writer(ext)
+/// The file text of `project` in the format with id `format`, else the one of the extension `ext`, else the native
+/// one.
+fn encode(
+    project: &Project,
+    diagram: &Diagram,
+    format: Option<&str>,
+    ext: &str,
+) -> Result<Vec<u8>> {
+    let registry = crate::formats::registry();
+    format
+        .and_then(|id| registry.by_id(id))
+        .or_else(|| registry.writer(ext))
         .and_then(|f| f.write(project, diagram))
         .unwrap_or_else(|| {
             format::write(project)
@@ -217,7 +227,13 @@ fn extension_of(path: &Path) -> String {
 
 fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
     let project = doc.project();
-    let text = encode(&project, &doc.diagram, &extension_of(path))?;
+    let format = written_format(doc, path);
+    let text = encode(
+        &project,
+        &doc.diagram,
+        format.as_deref(),
+        &extension_of(path),
+    )?;
     #[cfg(not(target_family = "wasm"))]
     {
         let guard = guarded.then_some(&doc.disk);
@@ -243,10 +259,23 @@ fn save_with(doc: &mut Document, path: &Path, guarded: bool) -> Result<bool> {
         write_file(path, &text)?;
     }
     doc.path = Some(path.to_path_buf());
+    doc.format = format;
     doc.dirty = false;
     doc.set_base(project);
     clear_autosave(doc.id);
     Ok(true)
+}
+
+/// The format `doc` is written in at `path`: the one its file was read in when `path` is that file, else the one of
+/// the extension; `None` for Cardinal's own.
+fn written_format(doc: &Document, path: &Path) -> Option<String> {
+    if doc.path.as_deref() == Some(path) && doc.format.is_some() {
+        return doc.format.clone();
+    }
+    crate::formats::registry()
+        .writer(&extension_of(path))
+        .map(|f| f.id().to_string())
+        .filter(|id| id != crate::formats::NATIVE_ID)
 }
 
 /// A copy of a document taken on the UI thread, to be written to its file elsewhere with [`SaveJob::run`].
@@ -258,6 +287,8 @@ pub struct SaveJob {
     rev: u64,
     path: PathBuf,
     guarded: bool,
+    /// The format to write, as [`written_format`] chose it.
+    format: Option<String>,
     project: Project,
     active_model: cardinal_core::project::ModelId,
     /// The diagram to write when the project has no model for the active one.
@@ -277,6 +308,7 @@ pub struct Saved {
     pub path: PathBuf,
     /// Whether it was the unattended write of edits to the document's own file ([`write_back`]).
     pub guarded: bool,
+    format: Option<String>,
     project: Project,
     pub result: Result<Replaced>,
 }
@@ -295,6 +327,7 @@ impl SaveJob {
             rev: doc.rev,
             path: path.to_path_buf(),
             guarded,
+            format: written_format(doc, path),
             project,
             active_model: doc.active_model.clone(),
             orphan,
@@ -312,6 +345,7 @@ impl SaveJob {
             rev: self.rev,
             path: self.path,
             guarded: self.guarded,
+            format: self.format,
             project: self.project,
             result,
         }
@@ -324,7 +358,12 @@ impl SaveJob {
             .map(|model| &model.diagram)
             .or(self.orphan.as_ref())
             .ok_or_else(|| anyhow!("{}", tr!("files.nothing_recoverable")))?;
-        let text = encode(&self.project, diagram, &extension_of(&self.path))?;
+        let text = encode(
+            &self.project,
+            diagram,
+            self.format.as_deref(),
+            &extension_of(&self.path),
+        )?;
         replace_file(
             &self.path,
             &text,
@@ -347,6 +386,7 @@ impl Saved {
         };
         doc.disk.synced(own_stamp);
         doc.path = Some(self.path);
+        doc.format = self.format;
         doc.set_base(self.project);
         if doc.rev == self.rev {
             doc.dirty = false;
@@ -1007,6 +1047,30 @@ table u { id: INT pk; t_id: INT; }
         .unwrap()
         .diagram;
         Document::new(3, diagram)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_drawio_file_named_xml_is_saved_back_as_drawio() {
+        let dir = std::env::temp_dir().join(format!("cardinal-xmlsave-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.xml");
+        let text = crate::formats::drawio_text(&bench_document().project());
+        std::fs::write(&path, &text).unwrap();
+        let mut next_id = 0;
+        let mut docs =
+            open_bytes(text.into_bytes(), "board.xml", Some(&path), &mut next_id).unwrap();
+        let mut doc = docs.remove(0);
+        assert_eq!(doc.path.as_deref(), Some(path.as_path()));
+        doc.touch();
+        SaveJob::new(&doc, &path, false).run().apply(&mut doc);
+        let written = std::fs::read(&path).unwrap();
+        assert!(cardinal_drawio::looks_like_drawio(&written));
+        save(&mut doc, &path).unwrap();
+        assert!(cardinal_drawio::looks_like_drawio(
+            std::fs::read(&path).unwrap()
+        ));
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[cfg(not(target_family = "wasm"))]

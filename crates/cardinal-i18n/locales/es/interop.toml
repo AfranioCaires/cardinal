@@ -144,6 +144,7 @@ no_entity = "no hay ninguna entidad en el texto"
 unsupported_type = "el tipo de Mermaid \"{kind}\" aún no es compatible"
 
 [nosql]
+expected_documents = "se esperaba un objeto JSON o una lista de objetos"
 references = "Referencia a la colección {name}."
 validator_header = "Validadores de MongoDB generados por Cardinal a partir de \"{name}\". Ejecútalos con mongosh."
 

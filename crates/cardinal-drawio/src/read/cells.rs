@@ -206,6 +206,11 @@ impl Cells {
     }
 
     fn bounds_at(&self, cell: &Cell, depth: usize) -> Rect {
+        // A cell relative to itself, or to a ring of parents, would otherwise recurse until the stack overflows. Each
+        // call recurses once, so the depth bounds the work too.
+        if depth > 64 {
+            return Rect::default();
+        }
         let Some(node) = &cell.geometry else {
             return Rect::default();
         };
@@ -219,14 +224,12 @@ impl Cells {
         let parent_vertex = parent
             .and_then(|p| self.get(p))
             .filter(|p| !p.edge && p.parent.is_some());
-        let origin = self.origin_at(parent, depth + 1);
-        match (cell.relative(), parent_vertex) {
-            (true, Some(vertex)) => {
-                let pr = self.bounds_at(vertex, depth + 1);
-                let off = cell.geometry_point("offset").unwrap_or_default();
-                Rect::new(pr.x + x * pr.w + off.x, pr.y + y * pr.h + off.y, w, h)
-            }
-            _ => Rect::new(origin.x + x, origin.y + y, w, h),
+        if let Some(vertex) = parent_vertex.filter(|_| cell.relative()) {
+            let pr = self.bounds_at(vertex, depth + 1);
+            let off = cell.geometry_point("offset").unwrap_or_default();
+            return Rect::new(pr.x + x * pr.w + off.x, pr.y + y * pr.h + off.y, w, h);
         }
+        let origin = self.origin_at(parent, depth + 1);
+        Rect::new(origin.x + x, origin.y + y, w, h)
     }
 }

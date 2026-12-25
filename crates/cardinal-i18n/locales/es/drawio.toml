@@ -4,3 +4,11 @@ cells.other = "{n} celdas"
 linked_image = "imagen vinculada dibujada como rectángulo"
 shape_as = "forma \"{name}\" dibujada como {shape}"
 arrow_as = "flecha \"{name}\" aproximada"
+
+[error]
+xml = "XML no válido: {reason}"
+not_drawio = "no es un documento de draw.io (elemento raíz <{root}>)"
+compressed = "no se pudo descomprimir la página \"{page}\": {reason}"
+library = "biblioteca de formas no válida: {reason}"
+not_bpmn = "no es un documento BPMN (elemento raíz <{root}>)"
+no_bpmn_drawing = "el documento BPMN no tiene dibujo (BPMNDI)"

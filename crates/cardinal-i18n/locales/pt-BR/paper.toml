@@ -254,3 +254,13 @@ note = "Nota"
 tip = "Dica"
 warning = "Atenção"
 danger = "Perigo"
+
+[aesthetic_name]
+academico = "Acadêmico"
+caderno_tecnico = "Caderno técnico"
+corporativo = "Corporativo com logo"
+despojado = "Despojado"
+dither = "Dither"
+especime = "Espécime"
+grade_suica = "Grade suíça"
+memorando = "Memorando"

@@ -420,3 +420,12 @@ fn rotation_comes_in_and_goes_back_out() {
     let again = one_page(&write(&[("Page", &page.diagram)]));
     assert_eq!(again.diagram.elements[0].rotation, 30.0);
 }
+
+#[test]
+fn a_cell_placed_relative_to_itself_reads_without_overflowing_the_stack() {
+    let xml = file(
+        r#"<mxCell id="a" value="A" vertex="1" parent="a"><mxGeometry x="0.5" y="0.5" width="40" height="20" relative="1" as="geometry" /></mxCell><mxCell id="b" value="B" vertex="1" parent="1"><mxGeometry x="10" y="10" width="80" height="40" as="geometry" /></mxCell>"#,
+    );
+    let pages = read(&xml);
+    assert!(pages.is_ok());
+}

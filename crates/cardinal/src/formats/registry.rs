@@ -102,6 +102,14 @@ impl Registry {
             .map(|f| f.as_ref())
     }
 
+    /// The format with id `id`.
+    pub fn by_id(&self, id: &str) -> Option<&dyn Format> {
+        self.formats
+            .iter()
+            .find(|f| f.id() == id)
+            .map(|f| f.as_ref())
+    }
+
     /// Every format, in the order they are tried.
     pub fn all(&self) -> impl Iterator<Item = &dyn Format> {
         self.formats.iter().map(|f| f.as_ref())

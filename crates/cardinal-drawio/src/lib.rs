@@ -83,22 +83,40 @@ pub struct Page {
     pub warnings: Vec<String>,
 }
 
-/// Why a draw.io document could not be read.
-#[derive(Debug, thiserror::Error)]
+/// Why a draw.io document could not be read. Displays as a translated message.
+#[derive(Debug)]
 pub enum Error {
     /// The text is not well-formed XML.
-    #[error("invalid XML: {0}")]
     Xml(String),
     /// The XML parsed but has no `<mxfile>`, `<diagram>` or `<mxGraphModel>` root.
-    #[error("not a draw.io document (root element <{0}>)")]
     NotDrawio(String),
     /// A compressed page could not be decoded.
-    #[error("cannot decode compressed page \"{page}\": {reason}")]
     Compressed { page: String, reason: String },
     /// An `<mxlibrary>` whose content is not the expected JSON list of shapes.
-    #[error("invalid shape library: {0}")]
     Library(String),
+    /// The XML parsed but its root is not a BPMN `<definitions>`.
+    NotBpmn(String),
+    /// A BPMN document with no BPMNDI shapes to draw.
+    NoBpmnDrawing,
 }
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use cardinal_i18n::tr;
+        f.write_str(&match self {
+            Error::Xml(reason) => tr!("drawio.error.xml", reason = reason),
+            Error::NotDrawio(root) => tr!("drawio.error.not_drawio", root = root),
+            Error::Compressed { page, reason } => {
+                tr!("drawio.error.compressed", page = page, reason = reason)
+            }
+            Error::Library(reason) => tr!("drawio.error.library", reason = reason),
+            Error::NotBpmn(root) => tr!("drawio.error.not_bpmn", root = root),
+            Error::NoBpmnDrawing => tr!("drawio.error.no_bpmn_drawing").to_string(),
+        })
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// Whether `input` looks like draw.io content: a file, a bare graph model or URL-encoded clipboard data.
 ///

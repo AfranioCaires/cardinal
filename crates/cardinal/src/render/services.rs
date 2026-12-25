@@ -255,11 +255,33 @@ impl ServiceIcon {
     }
 }
 
+/// A copy of `diagram` for tools without cardinality labels (draw.io, Excalidraw): each label becomes a text where the
+/// canvas prints it, with the text the canvas prints. A crow's-foot label without a role prints nothing and is left
+/// out, so no empty box is written.
+pub fn cards_as_text(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram {
+    use cardinal_core::ElementKind;
+    let notation = crate::render::notation::Notation::of(diagram);
+    let mut out = diagram.clone();
+    out.elements.retain_mut(|element| {
+        let ElementKind::Cardinality(card_label) = &element.kind else {
+            return true;
+        };
+        let Some(text) = crate::render::notation::card_text(card_label, notation) else {
+            return false;
+        };
+        element.bounds = cardinal_core::layout::card_rect(diagram, element);
+        element.kind = ElementKind::Text;
+        element.text = text;
+        true
+    });
+    out
+}
+
 /// A copy of `diagram` whose service icons carry a draw.io style showing the icon itself, so draw.io draws them and
-/// reading the file back restores them.
+/// reading the file back restores them, and whose cardinality labels are texts ([`cards_as_text`]).
 pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use base64::Engine as _;
-    let mut out = diagram.clone();
+    let mut out = cards_as_text(diagram);
     for element in &mut out.elements {
         let bare = matches!(&element.kind, cardinal_core::ElementKind::Shape { shape } if shape == cardinal_core::shapes::ICON_SHAPE);
         let Some(icon) = bound(element).filter(|_| bare) else {
@@ -284,6 +306,35 @@ pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cardinalities_reach_drawio_and_excalidraw_as_the_text_the_canvas_prints() {
+        let diagram = cardinal_brmodelo::open(
+            include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
+            "rich",
+        )
+        .expect("fixture")
+        .diagram;
+        let cards = diagram
+            .elements
+            .iter()
+            .filter(|e| matches!(e.kind, cardinal_core::ElementKind::Cardinality(_)))
+            .count();
+        assert!(cards > 0);
+        let ready = drawio_ready(&diagram);
+        assert!(!ready
+            .elements
+            .iter()
+            .any(|e| matches!(e.kind, cardinal_core::ElementKind::Cardinality(_))));
+        let texts = ready
+            .elements
+            .iter()
+            .filter(|e| e.text.starts_with('('))
+            .count();
+        assert_eq!(texts, cards);
+        let scene = cardinal_excalidraw::write(&cards_as_text(&diagram));
+        assert!(scene.contains("(0,n)") || scene.contains("(1,n)") || scene.contains("(1,1)"));
+    }
 
     #[test]
     fn every_icon_draws_and_ids_are_unique() {

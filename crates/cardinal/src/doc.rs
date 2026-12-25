@@ -94,6 +94,9 @@ pub struct Document {
     pub path: Option<PathBuf>,
     /// Imported file the content came from. Saving never writes back to it.
     pub source: Option<PathBuf>,
+    /// The format `path` is written in when it is not Cardinal's own, by format id, so saving writes the file back
+    /// in the format it was read in (`.xml` alone does not say whether it is draw.io or brModelo).
+    pub format: Option<String>,
     pub imported: Option<ImportOrigin>,
     /// True when there are changes not yet saved to `path`.
     pub dirty: bool,
@@ -172,6 +175,7 @@ impl Document {
             diagram,
             path: None,
             source: None,
+            format: None,
             imported: None,
             dirty: false,
             read_only: false,

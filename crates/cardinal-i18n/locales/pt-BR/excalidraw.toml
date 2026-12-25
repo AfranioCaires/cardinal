@@ -1,2 +1,6 @@
 left_out = "{n} elemento(s) {kind} deixado(s) de fora: o Cardinal não tem equivalente"
 upright = "linhas, textos e imagens girados foram importados sem rotação"
+
+[error]
+json = "JSON inválido: {reason}"
+not_excalidraw = "não é uma cena do Excalidraw"

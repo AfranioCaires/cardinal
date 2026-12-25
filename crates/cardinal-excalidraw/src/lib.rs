@@ -37,16 +37,26 @@ pub struct Scene {
     pub warnings: Vec<String>,
 }
 
-/// Why an Excalidraw document could not be read.
-#[derive(Debug, thiserror::Error)]
+/// Why an Excalidraw document could not be read. Displays as a translated message.
+#[derive(Debug)]
 pub enum Error {
     /// The text is not valid JSON.
-    #[error("invalid JSON: {0}")]
     Json(String),
     /// The JSON parsed but is not an Excalidraw scene or clipboard payload.
-    #[error("not an Excalidraw scene")]
     NotExcalidraw,
 }
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use cardinal_i18n::tr;
+        f.write_str(&match self {
+            Error::Json(reason) => tr!("excalidraw.error.json", reason = reason),
+            Error::NotExcalidraw => tr!("excalidraw.error.not_excalidraw").to_string(),
+        })
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// Whether `input` looks like an Excalidraw scene or clipboard payload.
 ///

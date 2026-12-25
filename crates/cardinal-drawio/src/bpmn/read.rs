@@ -76,19 +76,14 @@ fn child_text<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
 pub fn read_bpmn(xml: &str, name: &str) -> Result<Diagram, Error> {
     let root = crate::xml::parse(xml)?;
     if local(&root.name) != "definitions" {
-        return Err(Error::Xml(format!(
-            "not a BPMN document (root element <{}>)",
-            root.name
-        )));
+        return Err(Error::NotBpmn(root.name));
     }
     let mut by_id = HashMap::new();
     index(&root, &mut by_id);
     let mut drawn = Vec::new();
     all(&root, "BPMNShape", &mut drawn);
     if drawn.is_empty() {
-        return Err(Error::Xml(
-            "the BPMN document has no drawing (BPMNDI)".into(),
-        ));
+        return Err(Error::NoBpmnDrawing);
     }
     let mut diagram = Diagram::new(DiagramKind::Bpmn, name);
     let mut placed: HashMap<String, ElementId> = HashMap::new();

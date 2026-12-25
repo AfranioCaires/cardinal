@@ -1,2 +1,6 @@
 left_out = "{n} {kind} element(s) left out: Cardinal has no equivalent"
 upright = "rotated lines, texts and images were imported upright"
+
+[error]
+json = "invalid JSON: {reason}"
+not_excalidraw = "not an Excalidraw scene"

@@ -17,9 +17,10 @@ pub fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| {
         let mut registry = Registry::default();
         registry.register(Box::new(Picture));
+        // Before draw.io: a Cardinal file can quote draw.io markup in its text, and its own header is unambiguous.
+        registry.register(Box::new(Native));
         registry.register(Box::new(Excalidraw));
         registry.register(Box::new(Drawio));
-        registry.register(Box::new(Native));
         registry.register(Box::new(Recovery));
         registry.register(Box::new(TemplatePack));
         // Before the brModelo importer: Astah projects are Java serialization streams too.
@@ -54,12 +55,15 @@ fn one(project: Project) -> Result<Vec<Opened>, String> {
 /// The name of Cardinal's own format in file dialogs.
 pub const CARDINAL_NAME: &str = "Cardinal";
 
+/// The id of Cardinal's own format.
+pub const NATIVE_ID: &str = "cardinal";
+
 /// Cardinal's own files.
 struct Native;
 
 impl Format for Native {
     fn id(&self) -> &str {
-        "cardinal"
+        NATIVE_ID
     }
     fn name(&self) -> String {
         CARDINAL_NAME.into()
@@ -132,7 +136,8 @@ impl Format for Excalidraw {
         one(excalidraw_project(&String::from_utf8_lossy(bytes), name)?)
     }
     fn write(&self, _: &Project, active: &Diagram) -> Option<Result<Vec<u8>, String>> {
-        Some(Ok(cardinal_excalidraw::write(active).into_bytes()))
+        let ready = crate::render::services::cards_as_text(active);
+        Some(Ok(cardinal_excalidraw::write(&ready).into_bytes()))
     }
 }
 
@@ -232,6 +237,13 @@ impl Format for TemplatePack {
     }
     fn read(&self, bytes: &[u8], _: &str) -> Result<Vec<Opened>, String> {
         let pack = cardinal_brmodelo::read_templates(bytes).map_err(|e| e.to_string())?;
+        if pack.templates.is_empty() {
+            return Err(pack
+                .warnings
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| tr!("files.nothing_recoverable").into()));
+        }
         let mut skipped = Some(pack.warnings);
         Ok(pack
             .templates
@@ -503,7 +515,7 @@ pub fn readable_extensions() -> Vec<String> {
 pub fn tool_for_extension(ext: &str) -> Option<String> {
     let mut names = registry()
         .all()
-        .filter(|f| !matches!(f.id(), "cardinal" | "picture") && !f.id().starts_with("brmodelo"))
+        .filter(|f| !matches!(f.id(), NATIVE_ID | "picture") && !f.id().starts_with("brmodelo"))
         .filter(|f| f.extensions().iter().any(|e| e.eq_ignore_ascii_case(ext)))
         .map(|f| f.name());
     let first = names.next()?;
@@ -574,5 +586,22 @@ mod tests {
         assert_eq!(registry.detect(b"??", "").map(|f| f.id()), Some("brmodelo"));
         assert_eq!(registry.writer("drawio").map(|f| f.id()), Some("drawio"));
         assert!(registry.writer("xml").is_none());
+    }
+
+    #[test]
+    fn a_cardinal_file_quoting_drawio_markup_opens_as_cardinal() {
+        let mut project = Project::new("p");
+        project.add_model(Diagram::new(
+            cardinal_core::DiagramKind::Flowchart,
+            "<mxGraphModel>",
+        ));
+        let native = format::write(&project).unwrap();
+        assert!(cardinal_drawio::looks_like_drawio(native.as_bytes()));
+        assert_eq!(
+            registry()
+                .detect(native.as_bytes(), "cardinal")
+                .map(|f| f.id()),
+            Some(NATIVE_ID)
+        );
     }
 }

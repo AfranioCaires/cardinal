@@ -217,6 +217,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match res {
+            Ok(docs) if docs.is_empty() => {
+                self.say(tr!("files.nothing_recoverable").to_string(), Tone::Error);
+            }
             Ok(docs) => {
                 let count = docs.len();
                 let first = docs.first().map(|d| (d.imported.clone(), d.diagram.kind));

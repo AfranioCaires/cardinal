@@ -760,7 +760,9 @@ impl Workspace {
             .w_full()
             .h(px(158.0))
             .p_0()
-            .accessibility_label(SharedString::from(aesthetic.name.clone()))
+            .accessibility_label(SharedString::from(
+                aesthetic_label(slug, &aesthetic.name).to_string(),
+            ))
             .child(page)
             .on_click(cx.listener(move |this, _, _, cx| this.set_paper_aesthetic(slug, cx)));
             let label = div()
@@ -768,7 +770,9 @@ impl Workspace {
                 .items_center()
                 .gap(px(space::TIGHT))
                 .text_size(ui::text_size(ui::TextRole::Control))
-                .child(SharedString::from(aesthetic.name))
+                .child(SharedString::from(
+                    aesthetic_label(slug, &aesthetic.name).to_string(),
+                ))
                 .when(chosen, |label| {
                     label.child(ui::icon_sized(
                         IconName::Check,
@@ -787,5 +791,20 @@ impl Workspace {
             );
         }
         grid.into_any_element()
+    }
+}
+
+/// The name of the built-in aesthetic `slug` in the interface language; the file's own name for any other.
+fn aesthetic_label<'a>(slug: &str, name: &'a str) -> &'a str {
+    match slug {
+        "academico" => tr!("paper.aesthetic_name.academico"),
+        "caderno-tecnico" => tr!("paper.aesthetic_name.caderno_tecnico"),
+        "corporativo" => tr!("paper.aesthetic_name.corporativo"),
+        "despojado" => tr!("paper.aesthetic_name.despojado"),
+        "dither" => tr!("paper.aesthetic_name.dither"),
+        "especime" => tr!("paper.aesthetic_name.especime"),
+        "grade-suica" => tr!("paper.aesthetic_name.grade_suica"),
+        "memorando" => tr!("paper.aesthetic_name.memorando"),
+        _ => name,
     }
 }

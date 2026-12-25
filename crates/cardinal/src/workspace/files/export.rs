@@ -125,7 +125,9 @@ impl Workspace {
                 let Some(doc) = this.docs.iter().find(|d| d.id == id) else {
                     return;
                 };
-                let text = cardinal_excalidraw::write(&doc.diagram);
+                let text = cardinal_excalidraw::write(&crate::render::services::cards_as_text(
+                    &doc.diagram,
+                ));
                 match io::write_file(&path, text.as_bytes()) {
                     Ok(()) => this.say_written(
                         path.clone(),

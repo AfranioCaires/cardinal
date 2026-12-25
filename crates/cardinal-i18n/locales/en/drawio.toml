@@ -4,3 +4,11 @@ cells.other = "{n} cells"
 linked_image = "linked image drawn as a rectangle"
 shape_as = "shape \"{name}\" drawn as {shape}"
 arrow_as = "arrow \"{name}\" approximated"
+
+[error]
+xml = "invalid XML: {reason}"
+not_drawio = "not a draw.io document (root element <{root}>)"
+compressed = "cannot decode compressed page \"{page}\": {reason}"
+library = "invalid shape library: {reason}"
+not_bpmn = "not a BPMN document (root element <{root}>)"
+no_bpmn_drawing = "the BPMN document has no drawing (BPMNDI)"

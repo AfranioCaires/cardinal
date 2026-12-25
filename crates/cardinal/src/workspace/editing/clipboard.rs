@@ -292,7 +292,7 @@ impl Workspace {
     pub fn copy_excalidraw(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
         let ids = layout::closure(&doc.diagram, &doc.selection);
-        let mut part = doc.diagram.clone();
+        let mut part = crate::render::services::cards_as_text(&doc.diagram);
         if !ids.is_empty() {
             part.elements.retain(|e| ids.contains(&e.id));
         }

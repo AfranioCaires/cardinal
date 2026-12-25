@@ -1,5 +1,6 @@
 use cardinal_core::edit::{ARRAY, OBJECT, OBJECT_ID};
 use cardinal_core::Field;
+use cardinal_i18n::tr;
 
 use super::json::Json;
 
@@ -36,7 +37,7 @@ pub fn collections_from_json(text: &str, name: &str) -> Result<Vec<Sampled>, Str
             })
             .collect(),
         Ok(doc @ Json::Obj(_)) => vec![(name.to_string(), vec![doc])],
-        Ok(_) => return Err("expected a JSON object or an array of objects".into()),
+        Ok(_) => return Err(tr!("interop.nosql.expected_documents").into()),
         Err(whole) => {
             let lines: Result<Vec<Json>, String> = text
                 .lines()

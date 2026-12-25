@@ -254,3 +254,13 @@ note = "Note"
 tip = "Tip"
 warning = "Warning"
 danger = "Danger"
+
+[aesthetic_name]
+academico = "Academic"
+caderno_tecnico = "Engineering notebook"
+corporativo = "Corporate with logo"
+despojado = "Plain"
+dither = "Dither"
+especime = "Specimen"
+grade_suica = "Swiss grid"
+memorando = "Memo"
