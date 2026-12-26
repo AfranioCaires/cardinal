@@ -77,6 +77,8 @@ jobs:
         working-directory: crates/cardinal/web
         env:
           CARGO_PROFILE_RELEASE_LTO: 'thin'
+          # The address the site is served at, for the link-preview tags; vite.config.js has the default.
+          SITE_URL: ${{ vars.SITE_URL }}
         run: npm ci && npm run all
       - run: npm install --global vercel@69.10.0
       # dist/ holds its own vercel.json with the cache headers.

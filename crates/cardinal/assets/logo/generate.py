@@ -1,7 +1,7 @@
 """Rasterize the Cardinal crow's-foot mark to PNG/ICO and a social cover image.
 
 Geometry is in 64-unit space, identical to assets/logo/*.svg.
-Usage: python generate.py <out_dir> <inter_semibold_ttf>
+Usage: python generate.py <out_dir> <geist_semibold_ttf>
 
 Every PNG and the .ico in this folder come from this script; the SVGs are
 hand-written and must match SEGMENTS/BAR below.
@@ -16,8 +16,8 @@ SS = 8
 
 BG = (22, 24, 28, 255)
 LIGHT = (231, 233, 237, 255)
-BLUE = (36, 72, 216, 255)
-BLUE_D = (91, 124, 255, 255)
+ACCENT = (196, 30, 58, 255)
+ACCENT_D = (255, 92, 114, 255)
 INK = (23, 26, 33, 255)
 
 SEGMENTS = [((6, 32), (34, 32)), ((34, 32), (58, 12)), ((34, 32), (58, 32)), ((34, 32), (58, 52))]
@@ -55,7 +55,7 @@ def icon16():
     d.rectangle([2 * k, 7 * k, 8 * k, 9 * k - 1], fill=LIGHT)
     for end in [(13.5, 3.0), (13.5, 8.0), (13.5, 13.0)]:
         stroke(d, (8, 8), end, 1.6 * k, LIGHT, lambda p: (p[0] * k, p[1] * k))
-    d.rectangle([4 * k, 4 * k, 6 * k - 1, 12 * k - 1], fill=BLUE_D)
+    d.rectangle([4 * k, 4 * k, 6 * k - 1, 12 * k - 1], fill=ACCENT_D)
     return img.resize((16, 16), Image.LANCZOS)
 
 
@@ -69,7 +69,7 @@ def icon(size):
     d.rounded_rectangle([0, 0, big - 1, big - 1], radius=14 * k, fill=BG)
     off, sc, sw, bar = icon_params(size)
     tf = lambda p: ((off + p[0] * sc) * k, (off + p[1] * sc) * k)
-    draw_mark(d, tf, sw * sc * k, LIGHT, bar, BLUE_D)
+    draw_mark(d, tf, sw * sc * k, LIGHT, bar, ACCENT_D)
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -115,10 +115,10 @@ for s, im in icons.items():
     im.save(OUT / f"cardinal-icon-{s}.png")
 icons[256].save(OUT / "cardinal.ico", sizes=[(s, s) for s in [16, 24, 32, 48, 64, 128, 256]],
                 append_images=[icons[s] for s in [16, 24, 32, 48, 64, 128]])
-mark(512, INK, BLUE).save(OUT / "cardinal-mark-512.png")
+mark(512, INK, ACCENT).save(OUT / "cardinal-mark-512.png")
 mark(512, INK).save(OUT / "cardinal-mark-mono-512.png")
 mark(512, LIGHT).save(OUT / "cardinal-mark-mono-dark-512.png")
-mark(512, LIGHT, BLUE_D).save(OUT / "cardinal-mark-dark-512.png")
-cover(1200, 627, BG, LIGHT, BLUE_D).save(OUT / "cardinal-cover-dark-1200x627.png")
-cover(1200, 627, (255, 255, 255, 255), INK, BLUE).save(OUT / "cardinal-cover-light-1200x627.png")
+mark(512, LIGHT, ACCENT_D).save(OUT / "cardinal-mark-dark-512.png")
+cover(1200, 627, BG, LIGHT, ACCENT_D).save(OUT / "cardinal-cover-dark-1200x627.png")
+cover(1200, 627, (255, 255, 255, 255), INK, ACCENT).save(OUT / "cardinal-cover-light-1200x627.png")
 print("ok")
