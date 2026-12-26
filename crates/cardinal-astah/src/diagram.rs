@@ -1169,7 +1169,7 @@ fn communication_message(diagram: &mut Diagram, presentation: Obj) -> Option<Ele
         let (from, to) = if from_b { (cb, ca) } else { (ca, cb) };
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let len = (dx * dx + dy * dy).sqrt();
-        (len > 0.0).then(|| (dx / len, dy / len))
+        (len > 0.0).then_some((dx / len, dy / len))
     });
     let point = at.center();
     let (dx, dy) = dir.unwrap_or((1.0, 0.0));

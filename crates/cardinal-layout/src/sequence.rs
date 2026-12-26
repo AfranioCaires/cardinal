@@ -132,7 +132,7 @@ fn spacing(diagram: &Diagram, lifelines: &[(ElementId, Rect)]) -> f32 {
             let span = lane(line.a.element?)?.abs_diff(lane(line.line_end.element?)?);
             // Characters are estimated at 0.6 of a 12 unit font, as in the layered layout.
             let label = e.text.chars().count() as f32 * 7.2 + 2.0 * LABEL_MARGIN;
-            (span > 0).then(|| label / span as f32)
+            (span > 0).then_some(label / span as f32)
         })
         .fold(widest + H_GAP, f32::max)
         .ceil()
