@@ -1106,6 +1106,13 @@ impl TouchGestureRecognizer {
         self.momentum.is_some()
     }
 
+    /// Whether a finger rests on the screen and can still resolve into a tap:
+    /// it has not moved past the slop, been held into a long press or been
+    /// claimed as a drag.
+    pub(crate) fn pressing(&self) -> bool {
+        matches!(self.state, TouchGestureState::Pending { .. })
+    }
+
     /// Advances post-fling momentum by one frame, returning the scroll step
     /// to dispatch, or `None` when no momentum is in progress. The final step
     /// carries [`TouchPhase::Ended`] to close the synthetic scroll stream.

@@ -3722,8 +3722,9 @@ impl Interactivity {
                 style.refine(&group.style)
             }
 
+            let touched = window.touch_pressing() && hitbox.is_some_and(|h| h.is_hovered(window));
             if let Some(active_style) = self.active_style.as_ref()
-                && clicked_state.element
+                && (clicked_state.element || touched)
             {
                 style.refine(active_style)
             }

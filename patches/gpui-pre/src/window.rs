@@ -3847,6 +3847,12 @@ impl Window {
         self.last_input_modality == InputModality::Touch
     }
 
+    /// Whether a finger rests on the screen and can still become a tap. Elements under it show their active style
+    /// meanwhile, since the tap itself only arrives when the finger lifts.
+    pub fn touch_pressing(&self) -> bool {
+        self.touch_gestures.pressing()
+    }
+
     /// The current state of the keyboard's capslock
     pub fn capslock(&self) -> Capslock {
         self.capslock
@@ -6527,7 +6533,12 @@ impl Window {
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
         }
+        let was_pressing = self.touch_gestures.pressing();
         let recognized_gestures = self.touch_gestures.handle_event(&event);
+        if event.phase == crate::TouchPhase::Started {
+            self.mouse_position = event.position;
+            self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position);
+        }
         if event.phase == crate::TouchPhase::Started
             && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
         {
@@ -6558,6 +6569,9 @@ impl Window {
         }
         if self.touch_gestures.has_momentum() {
             self.schedule_touch_momentum_tick();
+        }
+        if self.touch_gestures.pressing() != was_pressing {
+            self.refresh();
         }
     }
 
