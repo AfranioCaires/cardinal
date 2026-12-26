@@ -9,11 +9,12 @@
 mod board;
 /// The phone's own files, kept in the app's storage.
 mod files;
+/// The fingers on the page, read from the browser's pointer events: the engine recognizes no pinch on the web and
+/// locks a pan to one axis.
+#[cfg(target_family = "wasm")]
+mod fingers;
 /// The start screen: the files and the way to make a new one.
 mod home;
-/// Two-finger pinches, read from the browser's pointer events because the engine does not recognize them on the web.
-#[cfg(target_family = "wasm")]
-mod pinch;
 /// The sheet of properties of the selection.
 mod props;
 /// The bar of tools under the canvas.
@@ -85,6 +86,7 @@ pub(crate) struct Phone {
     new_open: bool,
     /// Why the last file picked could not be opened, or the last document left could not be stored.
     failure: Option<Failure>,
+    _activation: gpui::Subscription,
 }
 
 impl Phone {
@@ -102,6 +104,13 @@ impl Phone {
         crate::theme::apply(&tokens, &settings.accessibility, cx);
         let docs = files::load();
         let next_id = files::largest_id();
+        // Another tab of the app may have changed the files while this one was in the background.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() && matches!(this.screen, Screen::Home) {
+                this.docs = files::load();
+                cx.notify();
+            }
+        });
         Self {
             settings,
             tokens,
@@ -110,26 +119,21 @@ impl Phone {
             next_id,
             new_open: false,
             failure: None,
+            _activation: activation,
         }
     }
 
+    /// A number no stored file has, even one another tab of the app stored after this one loaded.
     fn next_id(&mut self) -> u64 {
-        self.next_id += 1;
+        self.next_id = self.next_id.max(files::largest_id()) + 1;
         self.next_id
     }
 
-    /// Starts a diagram of `kind` and opens it: a copy of the kind's first ready-made diagram, because the phone has
-    /// no tools to add shapes yet, or a blank one for a kind without any.
+    /// Starts a blank diagram of `kind` and opens it.
     fn start(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
         let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
         let id = self.next_id();
-        let doc = match crate::templates::Template::ALL
-            .iter()
-            .find(|template| template.kind == kind)
-        {
-            Some(template) => Document::new(id, template.build()),
-            None => Document::blank(id, kind, number),
-        };
+        let doc = Document::blank(id, kind, number);
         self.new_open = false;
         self.failure = Self::store(&doc).err();
         self.open(doc, cx);
@@ -152,6 +156,7 @@ impl Phone {
         cx.subscribe(&board, |this, board, _: &board::Closed, cx| {
             let doc = board.update(cx, |board, _| board.take());
             this.failure = Self::store(&doc).err();
+            this.docs = files::load();
             this.keep(doc);
             this.screen = Screen::Home;
             cx.notify();
@@ -200,7 +205,7 @@ impl Phone {
     }
 
     fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Context<Self>) {
-        let mut next_id = self.next_id;
+        let mut next_id = self.next_id.max(files::largest_id());
         match crate::io::open_bytes(bytes, name, None, &mut next_id) {
             Ok(docs) => {
                 self.next_id = next_id;

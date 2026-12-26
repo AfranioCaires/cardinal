@@ -2,6 +2,7 @@
 
 use cardinal_i18n::tr;
 use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString};
+use gpui_component::Disableable as _;
 use gpui_kit_assets::IconName;
 
 use super::board::Board;
@@ -54,14 +55,16 @@ impl Board {
         face: Face,
         label: SharedString,
         on: bool,
+        enabled: bool,
     ) -> gpui_component::button::Button {
-        let color = if on {
-            self.tokens.accent_text
-        } else {
-            self.tokens.text_muted
+        let color = match (enabled, on) {
+            (false, _) => self.tokens.text_faint,
+            (true, true) => self.tokens.accent_text,
+            (true, false) => self.tokens.text_muted,
         };
         let wash = self.tokens.accent_wash;
         ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
+            .disabled(!enabled)
             .flex_1()
             .when(on, |button| button.bg(wash))
             .h(ui::height(Control::TouchRow))
@@ -81,9 +84,13 @@ impl Board {
                         )
                         .size(px(GLYPH))
                         .into_any_element(),
-                        Face::Icon(icon) => {
-                            ui::icon_sized(icon, color, ui::Region::Rail).into_any_element()
-                        }
+                        Face::Icon(icon) => div()
+                            .size(px(GLYPH))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(ui::icon_sized(icon, color, ui::Region::Rail))
+                            .into_any_element(),
                     })
                     .child(
                         div()
@@ -97,11 +104,6 @@ impl Board {
     /// The bar of tools docked under the canvas.
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let selecting = !self.link_tool;
-        let shape = self
-            .placeable()
-            .into_iter()
-            .find(|tool| tool.shape().is_some())
-            .unwrap_or(Tool::Text);
         div()
             .flex()
             .px(px(space::RELATED))
@@ -114,6 +116,7 @@ impl Board {
                     Face::Tool(Tool::Select),
                     tr!("tools.label.select").into(),
                     selecting,
+                    true,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.link_tool = false;
@@ -124,9 +127,10 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-shape",
-                    Face::Tool(shape),
+                    Face::Icon(IconName::Square),
                     tr!("phone.shape").into(),
                     self.shapes_open,
+                    true,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.shapes_open = !this.shapes_open;
@@ -139,6 +143,7 @@ impl Board {
                     Face::Tool(Tool::Link),
                     tr!("tools.label.link").into(),
                     self.link_tool,
+                    true,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.link_tool = !this.link_tool;
@@ -152,29 +157,28 @@ impl Board {
                     Face::Tool(Tool::Text),
                     tr!("tools.label.text").into(),
                     false,
+                    true,
                 )
                 .on_click(
                     cx.listener(|this, _: &ClickEvent, window, cx| this.write_new(window, cx)),
                 ),
             )
-            .when(!self.doc.selection.is_empty(), |bar| {
-                bar.child(
-                    self.tool_button(
-                        "phone-tool-props",
-                        Face::Icon(IconName::SlidersHorizontal),
-                        tr!("side.properties").into(),
-                        self.props.is_some(),
-                    )
-                    .on_click(cx.listener(
-                        |this, _: &ClickEvent, window, cx| {
-                            if this.props.take().is_none() {
-                                this.open_props(window, cx);
-                            }
-                            cx.notify();
-                        },
-                    )),
+            // Always in its place, dimmed without a selection, so selecting does not shift the other tools.
+            .child(
+                self.tool_button(
+                    "phone-tool-props",
+                    Face::Icon(IconName::SlidersHorizontal),
+                    tr!("side.properties").into(),
+                    self.props.is_some(),
+                    !self.doc.selection.is_empty(),
                 )
-            })
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    if this.props.take().is_none() {
+                        this.open_props(window, cx);
+                    }
+                    cx.notify();
+                })),
+            )
             .into_any_element()
     }
 
@@ -188,11 +192,13 @@ impl Board {
         let cells = self.placeable().into_iter().enumerate().map(|(i, tool)| {
             ui::plain_button(SharedString::from(format!("phone-place-{i}")))
                 .w(px(88.0))
+                .px(px(space::INSIDE))
                 .h(ui::height(Control::TouchRow))
                 .accessibility_label(tool.label())
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.place(tool, cx)))
                 .child(
                     div()
+                        .w_full()
                         .flex()
                         .flex_col()
                         .items_center()
@@ -213,7 +219,8 @@ impl Board {
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .whitespace_nowrap()
-                                .max_w(px(80.0))
+                                .w_full()
+                                .text_center()
                                 .child(tool.label()),
                         ),
                 )

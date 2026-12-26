@@ -118,3 +118,26 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 }
+
+#[cfg(test)]
+mod roundtrip {
+    use super::*;
+
+    #[test]
+    fn every_template_reads_back_after_it_is_stored() {
+        let failed: Vec<String> = crate::templates::Template::ALL
+            .iter()
+            .filter_map(|template| {
+                let doc = Document::new(1, template.build());
+                let text = match format::write(&doc.project()) {
+                    Ok(text) => text,
+                    Err(error) => return Some(format!("{template:?} write: {error}")),
+                };
+                format::read(&text)
+                    .err()
+                    .map(|error| format!("{template:?} read: {error}"))
+            })
+            .collect();
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+}

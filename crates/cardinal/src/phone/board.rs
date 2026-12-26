@@ -61,6 +61,28 @@ struct PinchStart {
     oy: f32,
 }
 
+/// The view gliding on after a finger threw it, in pixels per millisecond, as of `at`.
+#[cfg(target_family = "wasm")]
+#[derive(Clone, Copy)]
+struct Glide {
+    vx: f32,
+    vy: f32,
+    at: Instant,
+}
+
+/// How much of its speed a thrown view keeps after each millisecond: UIKit's fast deceleration, which canvases use
+/// so a throw does not carry the drawing off screen as a list's would.
+#[cfg(target_family = "wasm")]
+const GLIDE_KEPT_PER_MS: f32 = 0.99;
+
+/// The fastest a throw starts, in pixels per millisecond.
+#[cfg(target_family = "wasm")]
+const GLIDE_MOST: f32 = 6.0;
+
+/// Below this speed, in pixels per millisecond, a glide stops; a throw slower than it does not start one.
+#[cfg(target_family = "wasm")]
+const GLIDE_LEAST: f32 = 0.05;
+
 /// The canvas screen of the phone app: one document full screen.
 pub(crate) struct Board {
     pub(super) doc: Document,
@@ -77,6 +99,8 @@ pub(crate) struct Board {
     /// new pan starts, so the view does not drift as the fingers lift one after the other.
     #[cfg(target_family = "wasm")]
     pan_muted: bool,
+    #[cfg(target_family = "wasm")]
+    glide: Option<Glide>,
     /// Until when the zoom percentage stays on screen.
     zoom_shown: Option<Instant>,
     /// Why the document could not be stored the last time it changed, until it can.
@@ -119,7 +143,7 @@ impl Board {
         background: (Background, Rgba),
     ) -> Self {
         #[cfg(target_family = "wasm")]
-        super::pinch::install();
+        super::fingers::install();
         doc.needs_fit = true;
         Self {
             doc,
@@ -133,6 +157,8 @@ impl Board {
             pinch: None,
             #[cfg(target_family = "wasm")]
             pan_muted: false,
+            #[cfg(target_family = "wasm")]
+            glide: None,
             zoom_shown: None,
             unsaved: None,
             before_move: None,
@@ -350,7 +376,7 @@ impl Board {
         // frame this asks for.
         #[cfg(target_family = "wasm")]
         {
-            let pinching = super::pinch::current().is_some() || self.pinch.is_some();
+            let pinching = super::fingers::current().is_some() || self.pinch.is_some();
             if pinching {
                 self.pan_muted = true;
             } else if event.touch_phase == gpui::TouchPhase::Started
@@ -360,6 +386,10 @@ impl Board {
             }
             if self.pan_muted {
                 cx.notify();
+                return;
+            }
+            if event.source == gpui::ScrollSource::Touch {
+                self.pan_by_finger(event.touch_phase, cx);
                 return;
             }
         }
@@ -374,10 +404,59 @@ impl Board {
         cx.notify();
     }
 
+    /// Moves the view by the finger's real travel, on any diagonal, for a pan the engine saw on the canvas. The
+    /// engine's own momentum after the finger lifts is locked to one axis too, so it is dropped for a glide of the
+    /// app's own.
+    #[cfg(target_family = "wasm")]
+    fn pan_by_finger(&mut self, phase: TouchPhase, cx: &mut Context<Self>) {
+        if super::fingers::down() == 0 && phase != TouchPhase::Ended {
+            return;
+        }
+        self.glide = None;
+        let (dx, dy) = super::fingers::take_pan();
+        self.doc.ox += dx;
+        self.doc.oy += dy;
+        if phase == TouchPhase::Ended {
+            self.glide = super::fingers::take_thrown()
+                .filter(|(vx, vy)| vx.hypot(*vy) >= GLIDE_LEAST)
+                .map(|(vx, vy)| {
+                    let slower = (GLIDE_MOST / vx.hypot(vy)).min(1.0);
+                    Glide {
+                        vx: vx * slower,
+                        vy: vy * slower,
+                        at: Instant::now(),
+                    }
+                });
+        }
+        cx.notify();
+    }
+
+    /// Carries a thrown view on, slowing down, and keeps drawing frames while it moves; a finger on the page stops it.
+    #[cfg(target_family = "wasm")]
+    fn follow_glide(&mut self, window: &mut Window) {
+        let Some(glide) = self.glide else {
+            return;
+        };
+        if super::fingers::down() > 0 {
+            self.glide = None;
+            return;
+        }
+        let now = Instant::now();
+        let ms = now.duration_since(glide.at).as_secs_f32() * 1000.0;
+        let kept = GLIDE_KEPT_PER_MS.powf(ms);
+        // The distance covered over `ms` of exponential decay: v * (k^t - 1) / ln k.
+        let travel = (kept - 1.0) / GLIDE_KEPT_PER_MS.ln();
+        self.doc.ox += glide.vx * travel;
+        self.doc.oy += glide.vy * travel;
+        let (vx, vy) = (glide.vx * kept, glide.vy * kept);
+        self.glide = (vx.hypot(vy) >= GLIDE_LEAST * 0.4).then_some(Glide { vx, vy, at: now });
+        window.request_animation_frame();
+    }
+
     /// Follows the pinch of two fingers on the page, if one is in progress, and keeps drawing frames while it lasts.
     #[cfg(target_family = "wasm")]
     fn follow_pinch(&mut self, window: &mut Window) {
-        let Some(pinch) = super::pinch::current() else {
+        let Some(pinch) = super::fingers::current() else {
             if self.pinch.take().is_some() {
                 self.zoom_shown = Some(Instant::now() + ZOOM_SHOWN);
             }
@@ -654,12 +733,7 @@ impl Board {
         if right < 0.0 || bottom < 0.0 || left > w || top > h {
             return None;
         }
-        let row_w = (w - 2.0 * space::RELATED).min(380.0);
         let row_h = TAP;
-        let x = (self.doc.ox + (rect.x + rect.w / 2.0) * self.doc.zoom - row_w / 2.0).clamp(
-            space::RELATED,
-            (w - row_w - space::RELATED).max(space::RELATED),
-        );
         let above = self.doc.oy + rect.y * self.doc.zoom - row_h - space::ROWS;
         let below = self.doc.oy + (rect.y + rect.h) * self.doc.zoom + space::ROWS;
         let y = if above >= space::RELATED {
@@ -675,64 +749,73 @@ impl Board {
         Some(
             div()
                 .absolute()
-                .left(px(x))
+                .left_0()
+                .right_0()
                 .top(px(y))
-                .w(px(row_w))
-                .h(px(row_h))
-                .rounded(ui::radius(ui::Component::Menu))
-                .bg(tokens.raised)
-                .border_1()
-                .border_color(tokens.hairline)
-                .shadow(ui::shadow(
-                    &tokens,
-                    crate::theme::tokens::Elevation::Floating,
-                ))
                 .flex()
-                .items_center()
                 .justify_center()
-                .gap(px(space::TIGHT))
                 .child(
-                    touch(ui::control(
-                        "phone-edit-text",
-                        ButtonVariant::Ghost,
-                        ButtonSize::Default,
-                    ))
-                    .caption(tr!("phone.edit_text"))
-                    .on_click(cx.listener(
-                        |this, _: &ClickEvent, window, cx| this.start_writing(window, cx),
-                    )),
-                )
-                .child(
-                    touch(ui::control(
-                        "phone-link",
-                        ButtonVariant::Ghost,
-                        ButtonSize::Default,
-                    ))
-                    .toggled(self.linking.is_some())
-                    .selected(self.linking.is_some())
-                    .caption(tr!("phone.link"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_link(cx))),
-                )
-                .child(
-                    touch(ui::control(
-                        "phone-duplicate",
-                        ButtonVariant::Ghost,
-                        ButtonSize::Default,
-                    ))
-                    .caption(tr!("phone.duplicate"))
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.duplicate_selection(cx)),
-                    ),
-                )
-                .child(
-                    touch(ui::control(
-                        "phone-delete",
-                        ButtonVariant::Ghost,
-                        ButtonSize::Default,
-                    ))
-                    .text_color(tokens.danger)
-                    .caption(tr!("phone.delete"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.delete_selection(cx))),
+                    div()
+                        .flex_none()
+                        .rounded(ui::radius(ui::Component::Menu))
+                        .bg(tokens.raised)
+                        .border_1()
+                        .border_color(tokens.hairline)
+                        .shadow(ui::shadow(
+                            &tokens,
+                            crate::theme::tokens::Elevation::Floating,
+                        ))
+                        .flex()
+                        .items_center()
+                        .child(
+                            pill_button(ui::control(
+                                "phone-edit-text",
+                                ButtonVariant::Ghost,
+                                ButtonSize::Default,
+                            ))
+                            .caption(tr!("phone.edit_text"))
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, window, cx| this.start_writing(window, cx),
+                            )),
+                        )
+                        .child(
+                            pill_button(ui::control(
+                                "phone-link",
+                                ButtonVariant::Ghost,
+                                ButtonSize::Default,
+                            ))
+                            .toggled(self.linking.is_some())
+                            .selected(self.linking.is_some())
+                            .caption(tr!("phone.link"))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.start_link(cx)),
+                            ),
+                        )
+                        .child(
+                            pill_button(ui::control(
+                                "phone-duplicate",
+                                ButtonVariant::Ghost,
+                                ButtonSize::Default,
+                            ))
+                            .caption(tr!("phone.duplicate"))
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| this.duplicate_selection(cx),
+                            )),
+                        )
+                        .child(
+                            pill_button(ui::control(
+                                "phone-delete",
+                                ButtonVariant::Ghost,
+                                ButtonSize::Default,
+                            ))
+                            .text_color(tokens.danger)
+                            .caption(tr!("phone.delete"))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.delete_selection(cx)
+                                }),
+                            ),
+                        ),
                 )
                 .into_any_element(),
         )
@@ -773,6 +856,8 @@ impl Render for Board {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(target_family = "wasm")]
         self.follow_pinch(window);
+        #[cfg(target_family = "wasm")]
+        self.follow_glide(window);
         self.fill_props(window, cx);
         let canvas_size = self.bounds.get().size;
         if self.doc.needs_fit && f32::from(canvas_size.width) > 50.0 {
@@ -856,6 +941,14 @@ impl Render for Board {
             .children(self.render_shapes(cx))
             .children(self.render_props(insets.bottom, cx))
     }
+}
+
+/// A button of the row over the selection: a finger's height, in the list text, its inset trimmed so four fit across.
+fn pill_button(button: gpui_component::button::Button) -> gpui_component::button::Button {
+    button
+        .h(ui::height(crate::theme::tokens::Control::Touch))
+        .px(px(space::ROWS))
+        .text_size(ui::text_size(TextRole::Body))
 }
 
 /// Registers the canvas's listeners for one painted frame.

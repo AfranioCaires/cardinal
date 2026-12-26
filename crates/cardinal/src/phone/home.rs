@@ -26,6 +26,12 @@ const KINDS: [DiagramKind; 9] = [
 /// Side margin of the phone screens.
 pub(super) const MARGIN: f32 = 16.0;
 
+/// The height of the picture of a tile in the sheet of new diagrams, about the shape of a phone's diagram.
+const TILE_PICTURE_H: f32 = 64.0;
+
+/// The side of the miniature of a diagram in the list of files.
+const ROW_PICTURE: f32 = 44.0;
+
 impl Phone {
     pub(super) fn render_home(
         &mut self,
@@ -175,41 +181,70 @@ impl Phone {
 
     fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
-        let rows = self.docs.iter().map(|doc| {
+        let last = self.docs.len().saturating_sub(1);
+        let rows = self.docs.iter().enumerate().map(|(i, doc)| {
             let id = doc.id;
-            let detail = doc.diagram.kind.label();
-            ui::plain_button(SharedString::from(format!("phone-doc-{id}")))
+            let button = ui::plain_button(SharedString::from(format!("phone-doc-{id}")))
                 .w_full()
                 .h(ui::height(Control::TouchRow))
                 .px(px(MARGIN))
                 .justify_start()
-                .border_b_1()
-                .border_color(tokens.hairline)
                 .accessibility_label(doc.title())
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.0))
                         .flex()
-                        .flex_col()
-                        .items_start()
+                        .items_center()
+                        .gap(px(space::ROWS))
                         .child(
                             div()
-                                .text_size(ui::text_size(TextRole::Title))
-                                .text_color(tokens.text)
+                                .flex_none()
+                                .size(px(ROW_PICTURE))
+                                .p(px(space::INSIDE))
+                                .rounded(ui::radius(ui::Component::Control))
+                                .border_1()
+                                .border_color(tokens.hairline)
+                                .bg(tokens.sheet)
                                 .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(doc.title()),
+                                .child(crate::starters::picture(&doc.diagram, &tokens)),
                         )
                         .child(
                             div()
-                                .text_size(ui::text_size(TextRole::Label))
-                                .text_color(tokens.text_muted)
-                                .child(detail),
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .flex()
+                                .flex_col()
+                                .items_start()
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .text_size(ui::text_size(TextRole::Body))
+                                        .text_color(tokens.text)
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .whitespace_nowrap()
+                                        .child(doc.title()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(ui::text_size(TextRole::Label))
+                                        .text_color(tokens.text_muted)
+                                        .child(doc.diagram.kind.label()),
+                                ),
                         ),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.reopen(id, cx)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.reopen(id, cx)));
+            // The line between rows starts under the names, as iOS and Android lists draw it; a colored border on the
+            // kit button would outline the whole row instead, since its focus border takes that color.
+            div().child(button).when(i < last, |row| {
+                row.child(
+                    div()
+                        .ml(px(MARGIN + ROW_PICTURE + space::ROWS))
+                        .h(px(1.0))
+                        .bg(tokens.hairline),
+                )
+            })
         });
         div()
             .id("phone-docs")
@@ -221,25 +256,88 @@ impl Phone {
             .into_any_element()
     }
 
-    /// The sheet that rises from the bottom with the kinds of diagram to start.
+    /// One choice of the sheet of new diagrams: a picture of what it starts with, and its name under it.
+    fn tile(
+        &self,
+        id: SharedString,
+        label: &'static str,
+        picture: AnyElement,
+    ) -> gpui_component::button::Button {
+        let tokens = self.tokens;
+        ui::plain_button(id)
+            .w_full()
+            .accessibility_label(label)
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::LABEL))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(TILE_PICTURE_H))
+                            .p(px(space::INSIDE))
+                            .rounded(ui::radius(ui::Component::Control))
+                            .border_1()
+                            .border_color(tokens.hairline)
+                            .bg(tokens.sheet)
+                            .overflow_hidden()
+                            .child(picture),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .text_center()
+                            .text_size(ui::text_size(TextRole::Label))
+                            .line_height(ui::line_height(TextRole::Label))
+                            .text_color(tokens.text)
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .child(label),
+                    ),
+            )
+    }
+
+    fn section(&self, label: &'static str, tiles: Vec<AnyElement>) -> gpui::Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::RELATED))
+            .child(
+                div()
+                    .text_size(ui::text_size(TextRole::Label))
+                    .text_color(self.tokens.text_muted)
+                    .child(label),
+            )
+            .child(
+                div()
+                    .grid()
+                    .grid_cols(3)
+                    .gap_x(px(space::RELATED))
+                    .gap_y(px(space::ROWS))
+                    .children(tiles),
+            )
+    }
+
+    /// The sheet that rises from the bottom with the kinds of diagram to start blank.
     fn render_new_sheet(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
         let insets = window.insets().effective();
-        let rows = KINDS.into_iter().map(|kind| {
-            ui::plain_button(SharedString::from(format!("phone-kind-{}", kind as usize)))
-                .w_full()
-                .h(ui::height(Control::Touch))
-                .px(px(MARGIN))
-                .justify_start()
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(ui::text_size(TextRole::Title))
-                        .text_color(tokens.text)
-                        .child(kind.label()),
+        let blank = KINDS
+            .into_iter()
+            .map(|kind| {
+                self.tile(
+                    SharedString::from(format!("phone-kind-{}", kind as usize)),
+                    kind.label(),
+                    crate::thumb::thumbnail(kind, tokens.text_muted, tokens.sheet)
+                        .into_any_element(),
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start(kind, cx)))
-        });
+                .into_any_element()
+            })
+            .collect();
         let sheet = div()
             .id("phone-new-sheet")
             .occlude()
@@ -247,7 +345,7 @@ impl Phone {
             .bottom_0()
             .left_0()
             .right_0()
-            .max_h(px(560.0))
+            .top(insets.top + px(space::SECTIONS))
             .pb(insets.bottom)
             .bg(tokens.raised)
             .rounded_t(ui::radius(ui::Component::Dialog))
@@ -290,12 +388,15 @@ impl Phone {
             .child(
                 div()
                     .id("phone-kinds")
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_y_scroll()
+                    .px(px(MARGIN))
+                    .pb(px(MARGIN))
                     .flex()
                     .flex_col()
-                    .px(px(space::RELATED))
-                    .pb(px(space::RELATED))
-                    .overflow_y_scroll()
-                    .children(rows),
+                    .gap(px(space::SECTIONS))
+                    .child(self.section(tr!("phone.blank"), blank)),
             );
         div()
             .absolute()

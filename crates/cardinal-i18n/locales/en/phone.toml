@@ -1,5 +1,6 @@
 align = "Text alignment"
 back = "Back"
+blank = "Blank"
 close = "Close"
 dash_dashed = "Dashed"
 dash_dotted = "Dotted"

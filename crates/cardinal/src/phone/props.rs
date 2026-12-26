@@ -229,7 +229,12 @@ impl Board {
     }
 
     /// Runs `change` on every selected element as one undo step named `label`.
-    pub(super) fn restyle(&mut self, label: &str, cx: &mut Context<Self>, change: impl Fn(&mut Element)) {
+    pub(super) fn restyle(
+        &mut self,
+        label: &str,
+        cx: &mut Context<Self>,
+        change: impl Fn(&mut Element),
+    ) {
         let ids = self.doc.selection.clone();
         if ids.is_empty() {
             return;
