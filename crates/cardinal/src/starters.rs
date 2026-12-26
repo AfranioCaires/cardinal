@@ -51,7 +51,7 @@ fn built() -> Rc<Vec<(Template, Diagram)>> {
 
 /// The cover of template `template`: its diagram drawn small in the three tones of theme `tokens`, whatever its own
 /// colors. `large` is for the preview, which keeps its own paths because it draws the cover at another size.
-pub(super) fn cover(template: Template, tokens: &Tokens, large: bool) -> AnyElement {
+pub(crate) fn cover(template: Template, tokens: &Tokens, large: bool) -> AnyElement {
     let tones = mono::Tones::of(tokens);
     let key = (
         format!("{template:?}"),
@@ -76,7 +76,7 @@ pub(super) fn cover(template: Template, tokens: &Tokens, large: bool) -> AnyElem
 }
 
 /// How many shapes and how many lines starter `template` holds, counted on the diagram built for the covers.
-pub(super) fn counts(template: Template) -> (usize, usize) {
+pub(crate) fn counts(template: Template) -> (usize, usize) {
     let all = built();
     let Some((_, diagram)) = all.iter().find(|(x, _)| *x == template) else {
         return (0, 0);

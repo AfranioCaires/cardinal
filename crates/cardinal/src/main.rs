@@ -72,12 +72,16 @@ mod settings;
 mod shell;
 /// The editor of presentations: the filmstrip, the slide written in place, its inspector and the show.
 mod slides;
+/// The covers of the ready-made diagrams, drawn small, for the start screens of both apps.
+mod starters;
 mod store;
 /// Ready-made diagrams to start from.
 mod templates;
 mod text_style;
 mod theme;
 mod themes;
+/// Small sketches of what a diagram of each kind looks like, for the start screens of both apps.
+mod thumb;
 mod tools;
 mod ui;
 /// Looking for, downloading and installing new releases from GitHub.

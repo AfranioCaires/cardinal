@@ -127,7 +127,7 @@ impl RecentRow {
     pub(super) fn picture(&self, tokens: &Tokens) -> gpui::AnyElement {
         match self.kind {
             Some(kind) => {
-                super::thumb::thumbnail(kind, tokens.text_muted, tokens.panel).into_any_element()
+                crate::thumb::thumbnail(kind, tokens.text_muted, tokens.panel).into_any_element()
             }
             None => div().into_any_element(),
         }

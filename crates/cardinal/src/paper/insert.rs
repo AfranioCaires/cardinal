@@ -479,7 +479,7 @@ impl Workspace {
                                 .border_1()
                                 .border_color(tokens.hairline)
                                 .overflow_hidden()
-                                .child(crate::shell::start::starters::picture(&diagram, tokens)),
+                                .child(crate::starters::picture(&diagram, tokens)),
                         )
                         .child(
                             div()

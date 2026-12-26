@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use super::parts::{middle, tag};
-use super::starters::{counts, cover};
+use crate::starters::{counts, cover};
 use crate::templates::Template;
 use crate::theme::tokens::{PREVIEW_CLOSE_DELAY, PREVIEW_DELAY, PREVIEW_GRACE};
 use crate::theme::{Tokens, MONO_FONT};

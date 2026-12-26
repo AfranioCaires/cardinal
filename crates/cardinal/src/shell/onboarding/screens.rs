@@ -12,9 +12,9 @@ use super::{cap, kind_groups, preview, Path};
 use crate::commands::Cmd;
 use crate::settings::Background;
 use crate::shell::start::catalog;
-use crate::shell::start::thumb::thumbnail;
 use crate::theme::{Tokens, DISPLAY_FONT};
 use crate::themes::Mode;
+use crate::thumb::thumbnail;
 use crate::ui;
 use crate::workspace::Workspace;
 

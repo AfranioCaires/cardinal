@@ -28,12 +28,8 @@ pub(crate) mod parts;
 pub(crate) mod peek;
 /// The recent files, as cards or a list.
 mod recent;
-/// The covers of the examples, drawn small and monochrome.
-pub(crate) mod starters;
 /// The settings shortcut at the foot of the sidebar.
 mod status;
-/// Small sketches of each diagram kind for the blank tiles.
-pub(crate) mod thumb;
 
 pub use catalog::StartTab;
 pub use peek::{Peek, PeekPointer};

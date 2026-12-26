@@ -12,10 +12,10 @@ use gpui_component::button::Button;
 
 use super::parts::{self, thumb};
 use super::peek::{anchor_for, PeekKey};
-use super::starters::{cover, picture};
-use super::thumb::thumbnail;
+use crate::starters::{cover, picture};
 use crate::templates::Template;
 use crate::theme::Tokens;
+use crate::thumb::thumbnail;
 use crate::ui;
 use crate::workspace::Workspace;
 
