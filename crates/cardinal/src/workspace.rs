@@ -255,40 +255,8 @@ pub struct Workspace {
     pub canvas_bounds: Rc<Cell<Bounds<Pixels>>>,
     /// The width the floating format bar was drawn at, measured so the bar can be kept inside the canvas.
     pub format_bar_width: Rc<Cell<f32>>,
-    pub(crate) scene_cache: std::cell::RefCell<
-        Option<(
-            u64,
-            Rc<Vec<crate::render::scene::Prim>>,
-            Rc<Vec<crate::render::scene::Part>>,
-        )>,
-    >,
-    /// The band of zoom the scene was last drawn in ([`cardinal_core::lod::Band`]).
-    pub(crate) lod_band: std::cell::Cell<Option<cardinal_core::lod::Band>>,
-    /// The scene with the detail of a band: the scene's key, the band, its primitives and their parts.
-    pub(crate) lod_cache: std::cell::RefCell<
-        Option<(
-            u64,
-            cardinal_core::lod::Band,
-            Rc<Vec<crate::render::scene::Prim>>,
-            Rc<Vec<crate::render::scene::Part>>,
-        )>,
-    >,
-    /// The cached view that paints the scene, replaced when the scene, the viewport or the background changes.
-    pub(crate) scene_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
-    /// Whether the view is being panned or zoomed, so the scene's paths are shifted and scaled rather than binned
-    /// again, and the selection's outlines are kept.
-    pub(crate) motion: cardinal_core::lod::Motion,
-    /// The paths of the scene and of the selection shifted and scaled while the view moves.
-    pub(crate) moving_paths: [Option<crate::canvas::layer::MovingPaths>; 2],
-    /// Paints the scene and the selection afresh once the view stops.
-    pub(crate) motion_rest: Option<gpui::Task<()>>,
-    /// The lock badges and selection outlines, the key they were built for and the zoom they were sized for.
-    pub(crate) selection_cache:
-        std::cell::RefCell<Option<(u64, f32, Rc<Vec<crate::render::scene::Prim>>)>>,
-    /// The cached view that paints them.
-    pub(crate) selection_layer: Option<gpui::Entity<crate::canvas::layer::SceneLayer>>,
-    /// The scene split for the move of the selection in progress, if one is.
-    pub(crate) travel: Option<crate::canvas::moving::Travel>,
+    /// What paints the active diagram on the canvas.
+    pub(crate) surface: crate::canvas::surface::Surface,
     /// The last validation behind the canvas's model-check badge.
     pub(crate) lint_cache: std::cell::RefCell<crate::panels::check::LintCache>,
     /// Message in the status bar, its tone and when it was set.
@@ -724,16 +692,7 @@ impl Workspace {
             canvas_focus: cx.focus_handle(),
             canvas_bounds: Rc::new(Cell::new(Bounds::default())),
             format_bar_width: Rc::new(Cell::new(0.0)),
-            scene_cache: Default::default(),
-            lod_band: Default::default(),
-            lod_cache: Default::default(),
-            scene_layer: None,
-            motion: Default::default(),
-            moving_paths: Default::default(),
-            motion_rest: None,
-            selection_cache: Default::default(),
-            selection_layer: None,
-            travel: None,
+            surface: Default::default(),
             lint_cache: Default::default(),
             status: None,
             status_path: None,

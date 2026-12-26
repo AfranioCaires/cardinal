@@ -3,17 +3,14 @@
 //! These are the pure-ish builders [`Workspace::render_canvas`] calls before it assembles the element tree.
 
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use cardinal_core::layout::{self, Hit};
-use cardinal_core::lod::Band;
 use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
 use super::{grips_fit, handle_cursor, handle_points, ports, push_outline, HANDLE, KNOB, PORT_R};
 use crate::doc::Document;
-use crate::render::lod;
-use crate::render::scene::{self, Paint, Prim, Stroke, DASH};
+use crate::render::scene::{Prim, Stroke, DASH};
 use crate::theme::Tokens;
 use crate::tools::Tool;
 use crate::workspace::{Drag, Workspace};
@@ -29,135 +26,6 @@ const GRAB: CursorStyle = CursorStyle::OpenHand;
 const GRABBING: CursorStyle = CursorStyle::ClosedHand;
 
 impl Workspace {
-    /// The diagram's primitives for the current frame, reusing the cached scene while `key` matches.
-    ///
-    /// Every gesture that changes the diagram bumps its revision, so panning, banding, linking and drawing reuse the scene.
-    pub(super) fn scene_prims(
-        &self,
-        doc: &Document,
-        tokens: &Tokens,
-        view: Option<&HashSet<ElementId>>,
-        key: u64,
-    ) -> Rc<Vec<Prim>> {
-        self.scene_parts(doc, tokens, view, key).0
-    }
-
-    /// [`Self::scene_prims`] with the range of them each element drew, with the detail of the zoom's band
-    /// ([`crate::render::lod`]).
-    pub(super) fn scene_parts(
-        &self,
-        doc: &Document,
-        tokens: &Tokens,
-        view: Option<&HashSet<ElementId>>,
-        key: u64,
-    ) -> (Rc<Vec<Prim>>, Rc<Vec<scene::Part>>) {
-        let (prims, parts) = self.full_scene_parts(doc, tokens, view, key);
-        let band = Band::of(self.lod_band.get(), doc.zoom);
-        self.lod_band.set(band);
-        let Some(band) = band else {
-            return (prims, parts);
-        };
-        let cached = self
-            .lod_cache
-            .borrow()
-            .clone()
-            .filter(|(k, b, _, _)| *k == key && *b == band)
-            .map(|(_, _, prims, parts)| (prims, parts));
-        let (prims, parts) = cached.unwrap_or_else(|| {
-            let connectors: HashSet<ElementId> = doc
-                .diagram
-                .elements
-                .iter()
-                .filter(|e| e.kind.is_connector())
-                .map(|e| e.id)
-                .collect();
-            let (prims, parts) = lod::reduce(&prims, &parts, band, lod::Sizes::default(), |id| {
-                !connectors.contains(&id)
-            });
-            (Rc::new(prims), Rc::new(parts))
-        });
-        *self.lod_cache.borrow_mut() = Some((key, band, prims.clone(), parts.clone()));
-        (prims, parts)
-    }
-
-    /// The whole scene and its parts, built again only when `key` changes.
-    fn full_scene_parts(
-        &self,
-        doc: &Document,
-        tokens: &Tokens,
-        view: Option<&HashSet<ElementId>>,
-        key: u64,
-    ) -> (Rc<Vec<Prim>>, Rc<Vec<scene::Part>>) {
-        let cached = self
-            .scene_cache
-            .borrow()
-            .clone()
-            .filter(|(k, _, _)| *k == key)
-            .map(|(_, prims, parts)| (prims, parts));
-        let (prims, parts) = cached.unwrap_or_else(|| {
-            let (prims, parts) = self.with_scene_paint(tokens, view, |paint| {
-                scene::build_parts(&doc.diagram, paint, None)
-            });
-            (Rc::new(prims), Rc::new(parts))
-        });
-        *self.scene_cache.borrow_mut() = Some((key, prims.clone(), parts.clone()));
-        (prims, parts)
-    }
-
-    /// Runs `run` with how the canvas paints its scene: highlighting `view` when given, for the screen and the
-    /// accessibility settings.
-    pub(super) fn with_scene_paint<R>(
-        &self,
-        tokens: &Tokens,
-        view: Option<&HashSet<ElementId>>,
-        run: impl FnOnce(&Paint) -> R,
-    ) -> R {
-        let none = HashSet::new();
-        run(&Paint {
-            tokens,
-            highlight: view.unwrap_or(&none),
-            dim_others: view.is_some(),
-            keep_ink: true,
-            ..Paint::plain(tokens)
-        }
-        .for_screen(
-            self.settings.accessibility.stroke_scale(),
-            self.settings.accessibility.color_vision,
-        ))
-    }
-
-    /// The lock badges and the outlines of the selection, for the current frame, reusing the cached ones while the
-    /// scene, the selection and the zoom stay the same, or at a zoom near theirs while the view is `moving`.
-    ///
-    /// They are painted by a cached layer between the scene and the rest of the overlay: with all 1 600 elements of
-    /// flowchart-800 selected, building them took 10 ms and painting them 4 ms of every frame of a drag, and
-    /// building them again took 4–5 ms of every step of a zoom while their outlines were only a little off in width.
-    pub(super) fn selection_prims(
-        &self,
-        doc: &Document,
-        tokens: &Tokens,
-        scene_key: u64,
-        moving: bool,
-    ) -> Rc<Vec<Prim>> {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (scene_key, &doc.selection).hash(&mut hasher);
-        let key = hasher.finish();
-        if let Some((_, _, prims)) = self
-            .selection_cache
-            .borrow()
-            .as_ref()
-            .filter(|(cached, zoom, _)| outlines_fit(*cached, *zoom, key, doc.zoom, moving))
-        {
-            return prims.clone();
-        }
-        let prims = Rc::new(cardinal_core::route::with_routes(&doc.diagram, || {
-            selection_outlines(doc, tokens)
-        }));
-        *self.selection_cache.borrow_mut() = Some((key, doc.zoom, prims.clone()));
-        prims
-    }
-
     /// Hover outline, link ports, resize handles, snap guides, the rubber band and the pending link line, in diagram coordinates and drawn above the scene and the selection.
     pub(super) fn overlay_prims(&self, doc: &Document, tokens: &Tokens) -> Vec<Prim> {
         cardinal_core::route::with_routes(&doc.diagram, || self.overlay_prims_routed(doc, tokens))
@@ -546,14 +414,20 @@ const OUTLINES_RESCALE_WITHIN: f32 = std::f32::consts::SQRT_2;
 
 /// Whether outlines built for `cached` at `built_zoom` still serve `key` at `zoom`: the same scene and selection, at the
 /// zoom their widths were sized for, or near it while the view is `moving`, to be built again at rest.
-fn outlines_fit(cached: u64, built_zoom: f32, key: u64, zoom: f32, moving: bool) -> bool {
+pub(super) fn outlines_fit(
+    cached: u64,
+    built_zoom: f32,
+    key: u64,
+    zoom: f32,
+    moving: bool,
+) -> bool {
     let near =
         (1.0 / OUTLINES_RESCALE_WITHIN..=OUTLINES_RESCALE_WITHIN).contains(&(zoom / built_zoom));
     cached == key && (built_zoom == zoom || (moving && near))
 }
 
 /// The lock badges of locked shapes, then the outlines of the selected elements.
-fn selection_outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+pub(super) fn selection_outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
     let mut over = lock_badges(doc, tokens, |_| true);
     over.extend(outlines(doc, tokens));
     over

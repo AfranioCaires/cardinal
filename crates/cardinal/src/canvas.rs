@@ -40,12 +40,12 @@ pub mod pins;
 mod replace;
 /// Clicking a port to add a linked copy of the shape on that side.
 pub(crate) mod sprout;
+/// What paints a diagram, apart from the editor around it.
+pub(crate) mod surface;
 /// Writing text straight on the canvas.
 pub(crate) mod text_edit;
 /// The eraser and the lasso: trails dragged over the canvas that remove or select what they pass.
 mod trace;
-
-use std::collections::HashSet;
 
 use gpui::{
     canvas, div, prelude::*, px, Context, DispatchPhase, HitboxBehavior, IntoElement,
@@ -55,6 +55,7 @@ use gpui::{
 use crate::render::paint::{self, View};
 use crate::theme::Tokens;
 use crate::workspace::{fit, Drag, Workspace};
+use surface::{HostsSurface, Look, Surface};
 
 mod geometry;
 mod grid;
@@ -67,7 +68,7 @@ impl Workspace {
     /// Builds the canvas element for the active document, or an empty filler when none is open.
     ///
     /// On the first paint with a real size it fits the diagram into view, as requested by
-    /// `Document::needs_fit`. The scene is rebuilt only when [`scene_key`] changes; while the selection moves it is
+    /// `Document::needs_fit`. The scene is rebuilt only when [`surface::scene_key`] changes; while the selection moves it is
     /// split once and shifted instead (see [`moving`]).
     /// Mouse and scroll listeners are registered at paint time and ignore events outside the canvas,
     /// except moves and releases while a drag is active so a drag can leave the window.
@@ -110,10 +111,7 @@ impl Workspace {
         let (dox, doy, zoom) = (doc.ox, doc.oy, doc.zoom);
         let cursor = self.canvas_cursor();
         let background = Some((self.settings.background(), tokens.grid));
-        let layers = match self.travel_layers(tokens, background, cx) {
-            Some(layers) => layers,
-            None => self.scene_layers(tokens, background, cx),
-        };
+        let layers = self.canvas_layers(tokens, background, cx);
 
         div()
             .id("canvas")
@@ -194,77 +192,35 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// The cached layers of the scene with `background` under it, then of the selection over it.
-    fn scene_layers(
+    /// The cached layers that paint the active diagram over `background`, from the bottom.
+    fn canvas_layers(
         &mut self,
         tokens: &Tokens,
         background: Option<(crate::settings::Background, gpui::Rgba)>,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::Entity<layer::SceneLayer>> {
-        let Some(doc) = self.doc() else {
+        let moved = self.moved();
+        let highlight = self.find_set().or_else(|| self.view_set());
+        let Some(doc) = self
+            .active
+            .filter(|_| self.home.is_none())
+            .and_then(|i| self.docs.get(i))
+        else {
             return Vec::new();
         };
-        let view = self.find_set().or_else(|| self.view_set());
-        let key = scene_key(doc, tokens, view.as_ref(), &self.settings.accessibility);
-        let prims = self.scene_prims(doc, tokens, view.as_ref(), key);
-        let (ox, oy, zoom) = (doc.ox, doc.oy, doc.zoom);
-        let moving = self.motion.frame(zoom, cardinal_core::Point::new(ox, oy));
-        if moving {
-            self.rest_after_motion(cx);
-        }
-        let Some(doc) = self.doc() else {
-            return Vec::new();
-        };
-        let selection_prims = self.selection_prims(doc, tokens, key, moving);
-        // Above zoom 1 the whole scene seldom fits on screen, and a cached path is binned whole rather than cut to
-        // the screen: a large one off to the side would cost more than painting it cut.
-        let reuse = moving && zoom < 1.0;
-        let [scene_paths, selection_paths] = &mut self.moving_paths;
-        let paths = layer::moving_paths(scene_paths, &prims, reuse);
-        let outline_paths = layer::moving_paths(selection_paths, &selection_prims, reuse);
-        let sheet = layer::Sheet {
-            prims,
-            ox,
-            oy,
-            zoom,
+        let look = Look {
+            tokens,
+            highlight: highlight.as_ref(),
+            access: &self.settings.accessibility,
             background,
-            paths,
         };
-        let selection = layer::Sheet {
-            prims: selection_prims,
-            background: None,
-            ox: sheet.ox,
-            oy: sheet.oy,
-            zoom: sheet.zoom,
-            paths: outline_paths,
-        };
-        let scene_layer = layer::layer_for(self.scene_layer.as_ref(), sheet, cx);
-        self.scene_layer = Some(scene_layer.clone());
-        let selection_layer = layer::layer_for(self.selection_layer.as_ref(), selection, cx);
-        self.selection_layer = Some(selection_layer.clone());
-        vec![scene_layer, selection_layer]
+        self.surface.layers(doc, &look, moved, cx)
     }
 }
 
-/// How long the view stays still before a scene panned or zoomed, painted with shifted and scaled paths and the
-/// selection outlines of an earlier zoom, is painted afresh.
-const MOTION_REST: std::time::Duration = std::time::Duration::from_millis(150);
-
-impl Workspace {
-    /// Paints the scene and the selection afresh once the view has not moved for [`MOTION_REST`]. Shifted and scaled
-    /// paths can differ from fresh ones by a level of antialiasing, scaled strokes are a little off in width, and
-    /// the outlines were sized for another zoom, so a view at rest is always painted the plain way.
-    fn rest_after_motion(&mut self, cx: &mut Context<Self>) {
-        self.motion_rest = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(MOTION_REST).await;
-            if let Some(this) = this.upgrade() {
-                this.update(cx, |this, cx| {
-                    if this.motion.rest() {
-                        cx.notify();
-                    }
-                });
-            }
-        }));
+impl HostsSurface for Workspace {
+    fn surface(&mut self) -> &mut Surface {
+        &mut self.surface
     }
 }
 
@@ -365,32 +321,4 @@ impl Workspace {
         })
         .detach_and_log_err(cx);
     }
-}
-
-/// Hash that identifies a rendered scene: document, revision, active model, element count, theme and the highlighted view,
-/// and the routings that arrived since.
-///
-/// Two calls return the same key only when the cached primitives are still valid.
-fn scene_key(
-    doc: &crate::doc::Document,
-    tokens: &Tokens,
-    view: Option<&HashSet<cardinal_core::ElementId>>,
-    access: &crate::settings::Accessibility,
-) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut default_hasher = std::collections::hash_map::DefaultHasher::new();
-    doc.id.hash(&mut default_hasher);
-    doc.rev.hash(&mut default_hasher);
-    doc.active_model.hash(&mut default_hasher);
-    doc.diagram.elements.len().hash(&mut default_hasher);
-    cardinal_core::route::settled().hash(&mut default_hasher);
-    format!("{tokens:?}").hash(&mut default_hasher);
-    (access.thick_lines, access.color_vision).hash(&mut default_hasher);
-    let members = view.into_iter().flatten().fold(0u64, |acc, id| {
-        let mut one = std::collections::hash_map::DefaultHasher::new();
-        id.hash(&mut one);
-        acc ^ one.finish()
-    });
-    (view.is_some(), members).hash(&mut default_hasher);
-    default_hasher.finish()
 }

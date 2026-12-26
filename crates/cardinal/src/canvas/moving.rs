@@ -15,6 +15,8 @@ use cardinal_core::{Diagram, ElementId, Point, Rect};
 use gpui::{App, Entity};
 
 use super::layer::{self, SceneLayer, Sheet};
+use super::surface::{with_paint, Look};
+use crate::doc::Document;
 use crate::render::paint;
 use crate::render::scene::{self, Prim};
 use crate::theme::Tokens;
@@ -25,7 +27,7 @@ pub(crate) struct Travel {
     doc: u64,
     model: ModelId,
     /// The revision the diagram reached with the last step of the move.
-    rev: u64,
+    pub(super) rev: u64,
     zoom: f32,
     /// The scene of what stays, with the lock badges of what stays.
     still: Rc<Vec<Prim>>,
@@ -66,17 +68,15 @@ impl Travel {
     }
 }
 
-impl Workspace {
-    /// Splits the scene of the active diagram for a move of the selection that is about to take its first step.
-    pub(crate) fn begin_travel(&mut self) {
-        self.travel = None;
-        let tokens = self.tokens();
-        let Some(doc) = self.doc() else {
-            return;
-        };
-        let view = self.find_set().or_else(|| self.view_set());
-        let key = super::scene_key(doc, &tokens, view.as_ref(), &self.settings.accessibility);
-        let (prims, parts) = self.scene_parts(doc, &tokens, view.as_ref(), key);
+impl Travel {
+    /// Splits the scene of `doc`, `prims` with the `parts` each element drew, for a move of the selection that is
+    /// about to take its first step.
+    pub(super) fn begin(
+        doc: &Document,
+        tokens: &Tokens,
+        prims: &[Prim],
+        parts: &[scene::Part],
+    ) -> Self {
         let reach = layout::move_reach(&doc.diagram, &doc.selection);
         let mut still = Vec::new();
         let mut carried = Vec::new();
@@ -90,13 +90,13 @@ impl Workspace {
                 still.extend_from_slice(piece);
             }
         }
-        still.extend(super::overlay::lock_badges(doc, &tokens, |id| {
+        still.extend(super::overlay::lock_badges(doc, tokens, |id| {
             !reach.carried.contains(&id)
         }));
         let mut outlines =
-            super::overlay::lock_badges(doc, &tokens, |id| reach.carried.contains(&id));
+            super::overlay::lock_badges(doc, tokens, |id| reach.carried.contains(&id));
         outlines.extend(cardinal_core::route::with_routes(&doc.diagram, || {
-            super::overlay::outlines(doc, &tokens)
+            super::overlay::outlines(doc, tokens)
         }));
         let extents = cardinal_core::route::unrouted(|| {
             let (mut still, mut carried) = (None, None);
@@ -114,7 +114,7 @@ impl Workspace {
             }
             (still, carried)
         });
-        self.travel = Some(Travel {
+        Travel {
             doc: doc.id,
             model: doc.active_model.clone(),
             rev: doc.rev,
@@ -127,53 +127,32 @@ impl Workspace {
             extents,
             nothing: Rc::new(Vec::new()),
             layers: Vec::new(),
-        });
-    }
-
-    /// Records that a step of the move took the diagram from revision `from` to the active one.
-    pub(crate) fn travel_stepped(&mut self, from: u64) {
-        let rev = self.doc().map(|doc| doc.rev);
-        match (self.travel.as_mut(), rev) {
-            (Some(travel), Some(rev)) if travel.rev == from => travel.rev = rev,
-            _ => self.travel = None,
         }
     }
 
-    /// The layers that paint the scene while the selection moves, from the bottom: what stays with the background,
-    /// what is reshaped, what is carried and the outlines. `None`, and the split forgotten, when no move is in
-    /// progress or the diagram changed otherwise since it began.
-    pub(crate) fn travel_layers(
+    /// Whether the split still matches `doc`: the same diagram, at the revision the last step reached, at the same zoom.
+    pub(super) fn follows(&self, doc: &Document) -> bool {
+        self.doc == doc.id
+            && self.model == doc.active_model
+            && self.rev == doc.rev
+            && self.zoom == doc.zoom
+    }
+
+    /// The layers that paint the scene of `doc` while the selection moves by `moved`, from the bottom: what stays
+    /// with the background, what is reshaped, what is carried and the outlines.
+    pub(super) fn layers(
         &mut self,
-        tokens: &Tokens,
-        background: Option<(crate::settings::Background, gpui::Rgba)>,
+        doc: &Document,
+        look: &Look,
+        moved: Point,
         cx: &mut App,
     ) -> Option<Vec<Entity<SceneLayer>>> {
-        let Drag::Move { moved, .. } = self.drag else {
-            self.travel = None;
-            return None;
-        };
-        let current = match (self.doc(), self.travel.as_ref()) {
-            (Some(doc), Some(travel)) => {
-                travel.doc == doc.id
-                    && travel.model == doc.active_model
-                    && travel.rev == doc.rev
-                    && travel.zoom == doc.zoom
-            }
-            _ => false,
-        };
-        if !current {
-            self.travel = None;
-            return None;
-        }
-        let doc = self.doc()?;
-        let travel = self.travel.as_ref()?;
-        let reshaped = if travel.reshaped.is_empty() {
-            travel.nothing.clone()
+        let reshaped = if self.reshaped.is_empty() {
+            self.nothing.clone()
         } else {
-            let view = self.find_set().or_else(|| self.view_set());
             Rc::new(cardinal_core::route::unrouted(|| {
-                self.with_scene_paint(tokens, view.as_ref(), |paint| {
-                    scene::build_parts(&doc.diagram, paint, Some(&travel.reshaped)).0
+                with_paint(look, |paint| {
+                    scene::build_parts(&doc.diagram, paint, Some(&self.reshaped)).0
                 })
             }))
         };
@@ -185,30 +164,94 @@ impl Workspace {
             background: None,
             paths: None,
         };
-        let [carried_paths, outline_paths] = travel.paths.clone();
+        let [carried_paths, outline_paths] = self.paths.clone();
         let sheets = [
             Sheet {
-                background,
-                ..at(&travel.still, 0.0, 0.0)
+                background: look.background,
+                ..at(&self.still, 0.0, 0.0)
             },
             at(&reshaped, 0.0, 0.0),
             Sheet {
                 paths: Some(carried_paths),
-                ..at(&travel.carried, moved.x, moved.y)
+                ..at(&self.carried, moved.x, moved.y)
             },
             Sheet {
                 paths: Some(outline_paths),
-                ..at(&travel.outlines, moved.x, moved.y)
+                ..at(&self.outlines, moved.x, moved.y)
             },
         ];
-        let travel = self.travel.as_mut()?;
         let layers: Vec<Entity<SceneLayer>> = sheets
             .into_iter()
             .enumerate()
-            .map(|(i, sheet)| layer::layer_for(travel.layers.get(i), sheet, cx))
+            .map(|(i, sheet)| layer::layer_for(self.layers.get(i), sheet, cx))
             .collect();
-        travel.layers = layers.clone();
+        self.layers = layers.clone();
         Some(layers)
+    }
+}
+
+impl Workspace {
+    /// Splits the scene of the active diagram for a move of the selection that is about to take its first step.
+    pub(crate) fn begin_travel(&mut self) {
+        let tokens = self.tokens();
+        let highlight = self.find_set().or_else(|| self.view_set());
+        let Some(doc) = self
+            .active
+            .filter(|_| self.home.is_none())
+            .and_then(|i| self.docs.get(i))
+        else {
+            self.surface.end_travel();
+            return;
+        };
+        let look = Look {
+            tokens: &tokens,
+            highlight: highlight.as_ref(),
+            access: &self.settings.accessibility,
+            background: None,
+        };
+        self.surface.begin_travel(doc, &look);
+    }
+
+    /// The layers that paint the active diagram while its selection moves, over `background`; `None` when no move is
+    /// in progress.
+    #[cfg(test)]
+    pub(crate) fn travel_layers(
+        &mut self,
+        tokens: &Tokens,
+        background: Option<(crate::settings::Background, gpui::Rgba)>,
+        cx: &mut App,
+    ) -> Option<Vec<Entity<SceneLayer>>> {
+        let moved = self.moved();
+        let highlight = self.find_set().or_else(|| self.view_set());
+        let Some(doc) = self
+            .active
+            .filter(|_| self.home.is_none())
+            .and_then(|i| self.docs.get(i))
+        else {
+            self.surface.end_travel();
+            return None;
+        };
+        let look = Look {
+            tokens,
+            highlight: highlight.as_ref(),
+            access: &self.settings.accessibility,
+            background,
+        };
+        self.surface.travel_layers(doc, &look, moved, cx)
+    }
+
+    /// Records that a step of the move took the diagram from revision `from` to the active one.
+    pub(crate) fn travel_stepped(&mut self, from: u64) {
+        let rev = self.doc().map(|doc| doc.rev);
+        self.surface.travel_stepped(from, rev);
+    }
+
+    /// How far the selection has moved, while a move of it is in progress.
+    pub(crate) fn moved(&self) -> Option<Point> {
+        match self.drag {
+            Drag::Move { moved, .. } => Some(moved),
+            _ => None,
+        }
     }
 }
 
@@ -280,7 +323,7 @@ mod tests {
         let layers = cx.update(|_, cx| {
             workspace.update(cx, |this, cx| {
                 let tokens = this.tokens();
-                let travel = this.travel.as_ref().expect("the move split the scene");
+                let travel = this.surface.travel().expect("the move split the scene");
                 assert_eq!(travel.reshaped, [line].into_iter().collect());
                 assert!(!travel.carried.is_empty() && !travel.still.is_empty());
                 this.travel_layers(&tokens, None, cx)
@@ -297,6 +340,6 @@ mod tests {
             })
         });
         assert_eq!(layers, None);
-        assert!(workspace.read_with(cx, |this, _| this.travel.is_none()));
+        assert!(workspace.read_with(cx, |this, _| this.surface.travel().is_none()));
     }
 }

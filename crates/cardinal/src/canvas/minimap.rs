@@ -148,7 +148,7 @@ impl Workspace {
                 recorded: true,
                 moved,
                 ..
-            } => Some((self.travel.as_ref()?, moved)),
+            } => Some((self.surface.travel()?, moved)),
             _ => None,
         }
     }
