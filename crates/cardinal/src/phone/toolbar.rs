@@ -22,11 +22,12 @@ enum Face {
 const GLYPH: f32 = 20.0;
 
 impl Board {
-    /// The tools of the diagram's kind that one tap places on their own, in the desktop rail's order.
+    /// The tools of the diagram's kind that one tap places on their own, in the desktop rail's order. The note is
+    /// left out: it has its own button in the bar.
     pub(super) fn placeable(&self) -> Vec<Tool> {
         Tool::for_kind(self.doc().diagram.kind)
             .into_iter()
-            .filter(|tool| tool.places())
+            .filter(|tool| tool.places() && *tool != Tool::Text)
             .collect()
     }
 
