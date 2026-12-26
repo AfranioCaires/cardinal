@@ -2,12 +2,18 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <title>Cardinal</title>
-<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="theme-color" content="#16181C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f7f9; color: #535b69;
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #f6f7f9; color: #535b69;
     font: 14px system-ui, "Segoe UI", sans-serif; }
   @media (prefers-color-scheme: dark) { html, body { background: #1b1e23; color: #a3a9b4; } }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; }
@@ -15,7 +21,7 @@
 </style>
 </head>
 <body>
-<div id="loading">Carregando o Cardinal…</div>
+<div id="loading"></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -29,6 +29,26 @@ fn mime_of(name: &str) -> &'static str {
     }
 }
 
+/// Whether the page runs as the installed app (a PWA window) rather than in a browser tab.
+/// iOS reports it through `navigator.standalone` instead of the display-mode media query.
+pub fn installed() -> bool {
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let matches = |query: &str| {
+        window
+            .match_media(query)
+            .ok()
+            .flatten()
+            .is_some_and(|list| list.matches())
+    };
+    matches("(display-mode: standalone)")
+        || matches("(display-mode: window-controls-overlay)")
+        || js_sys::Reflect::get(&window.navigator(), &"standalone".into())
+            .ok()
+            .is_some_and(|value| value.is_truthy())
+}
+
 /// Starts a browser download of `bytes` named `name`. Errors with a message when the browser refuses the blob or there is no document.
 ///
 /// The object URL is deliberately never revoked, because the download may still be reading it.

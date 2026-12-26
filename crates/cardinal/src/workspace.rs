@@ -650,10 +650,11 @@ pub(crate) fn os_dark(window: &Window) -> bool {
 
 /// Whether the first-run onboarding covers the window.
 /// The editor embedded in a host page (`?host=1`) does not start it: the host owns the preferences, and the setup opens
-/// only when the host's copy arrives saying it never ran.
+/// only when the host's copy arrives saying it never ran. A browser tab opens straight on the start screen; only the
+/// installed app runs it, the way an installed desktop app does.
 fn show_onboarding(settings: &Settings) -> bool {
     #[cfg(target_family = "wasm")]
-    if crate::web::bridge::hosted() {
+    if crate::web::bridge::hosted() || !crate::web::installed() {
         return false;
     }
     !settings.onboarded
