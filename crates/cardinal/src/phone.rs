@@ -14,6 +14,8 @@ mod home;
 /// Two-finger pinches, read from the browser's pointer events because the engine does not recognize them on the web.
 #[cfg(target_family = "wasm")]
 mod pinch;
+/// The sheet of properties of the selection.
+mod props;
 /// The bar of tools under the canvas.
 mod toolbar;
 

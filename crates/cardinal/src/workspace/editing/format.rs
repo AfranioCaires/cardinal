@@ -2,15 +2,11 @@ use super::*;
 use cardinal_i18n::tr;
 use std::ops::Range;
 
-use cardinal_core::{Color, Element, ElementId, ElementKind, Flag, Font, Mark, TextAlign};
+use cardinal_core::{Color, Element, ElementId, ElementKind, Flag, Mark, TextAlign};
 use gpui::{App, Context};
 
 use crate::render::scene::label_is_bold;
-
-/// Font sizes the size buttons step through, within what the canvas draws.
-const SIZES: [f32; 14] = [
-    8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0,
-];
+use crate::text_style::{alignable, font_size, step_font_size};
 
 /// What the formatting controls show: the look of the text they would change, read from the first target.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,7 +22,7 @@ pub(crate) struct TextLook {
     pub wrap: bool,
     /// Whether the controls act on a stretch picked in the name box rather than on whole texts.
     pub stretch: bool,
-    /// Whether the alignment buttons apply, see [`alignable`].
+    /// Whether the alignment buttons apply, see [`crate::text_style::alignable`].
     pub alignable: bool,
 }
 
@@ -45,11 +41,6 @@ pub(crate) fn formattable(element: &Element) -> bool {
     }
 }
 
-/// Whether the alignment buttons apply to `element`: free shapes and text boxes.
-pub(crate) fn alignable(element: &Element) -> bool {
-    matches!(element.kind, ElementKind::Text | ElementKind::Shape { .. })
-}
-
 fn flag_base(element: &Element, flag: Flag) -> bool {
     match flag {
         Flag::Bold => label_is_bold(element),
@@ -64,10 +55,6 @@ fn has(element: &Element, range: Range<usize>, flag: Flag) -> bool {
         Some(rich) if rich.text == element.text => rich.has(range, flag, base),
         _ => base,
     }
-}
-
-fn size_of(element: &Element) -> f32 {
-    element.style.font.as_ref().map_or(12.0, |f| f.size)
 }
 
 impl Workspace {
@@ -114,7 +101,7 @@ impl Workspace {
             underline: has(element, range.clone(), Flag::Underline),
             strike: has(element, range.clone(), Flag::Strike),
             color: color.or(element.style.text_color),
-            size: size_of(element),
+            size: font_size(element),
             align: element.style.align,
             wrap,
             stretch: targets.len() == 1 && range.len() < element.text.len(),
@@ -173,26 +160,7 @@ impl Workspace {
 
     /// Makes the whole text of the selected elements one size step bigger, or smaller unless `up`.
     pub(crate) fn step_font_size(&mut self, up: bool, cx: &mut Context<Self>) {
-        self.format_with(cx, |element, _| {
-            let now = size_of(element);
-            let next = if up {
-                SIZES.iter().copied().find(|s| *s > now + 0.1)
-            } else {
-                SIZES.iter().rev().copied().find(|s| *s < now - 0.1)
-            };
-            let Some(size) = next else { return };
-            let bold = label_is_bold(element);
-            element
-                .style
-                .font
-                .get_or_insert_with(|| Font {
-                    family: Font::default().family,
-                    size,
-                    bold,
-                    italic: false,
-                })
-                .size = size;
-        });
+        self.format_with(cx, |element, _| step_font_size(element, up));
     }
 
     /// Sets how the label lines of the selected shapes and text boxes sit across them.

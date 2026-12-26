@@ -38,41 +38,6 @@ pub(super) fn index_of<T: PartialEq>(options: &[T], v: &T, fallback: usize) -> u
     options.iter().position(|o| o == v).unwrap_or(fallback)
 }
 
-/// The width of the outline of `element`, in diagram units.
-pub(super) fn width_of(element: &Element) -> f32 {
-    match element.line() {
-        Some(line) => line.width,
-        None => extra::stroke_width(&element.extra).unwrap_or(1.0),
-    }
-}
-
-pub(super) fn dash_of(element: &Element) -> StrokeStyle {
-    match StrokeStyle::of(&element.extra) {
-        StrokeStyle::Solid if element.line().is_some_and(|l| l.dashed) => StrokeStyle::Dashed,
-        s => s,
-    }
-}
-
-/// Sets the outline dash of `element`, keeping a line's own dashed flag in step.
-pub(super) fn set_dash(element: &mut Element, dash: StrokeStyle) {
-    dash.store(&mut element.extra);
-    if let Some(line) = element.line_mut() {
-        line.dashed = dash != StrokeStyle::Solid;
-    }
-}
-
-/// Sets the outline width of `element`.
-pub(super) fn set_width(element: &mut Element, w: f32) {
-    match element.line_mut() {
-        Some(line) => line.width = w,
-        None => {
-            element
-                .extra
-                .insert(extra::STROKE_WIDTH.into(), w.to_string());
-        }
-    }
-}
-
 /// Whether `element` is drawn as a rectangle, whose corners can be rounded.
 fn has_corners(element: &Element) -> bool {
     element.glyph() == Some(cardinal_core::shapes::Glyph::Rect)
@@ -133,9 +98,9 @@ impl Workspace {
                     tr!("inspector.sketch.width_bold"),
                     tr!("inspector.sketch.width_extra"),
                 ],
-                index_of(&WIDTHS, &width_of(element), 1),
+                index_of(&WIDTHS, &element.stroke_width(), 1),
                 cx,
-                |e, i| set_width(e, WIDTHS[i]),
+                |e, i| e.set_stroke_width(WIDTHS[i]),
             ));
             out.push(self.sketch_pick(
                 tokens,
@@ -146,9 +111,9 @@ impl Workspace {
                     tr!("inspector.sketch.dash_dashed"),
                     tr!("inspector.sketch.dash_dotted"),
                 ],
-                index_of(&StrokeStyle::ALL, &dash_of(element), 0),
+                index_of(&StrokeStyle::ALL, &element.stroke_dash(), 0),
                 cx,
-                |e, i| set_dash(e, StrokeStyle::ALL[i]),
+                |e, i| e.set_stroke_dash(StrokeStyle::ALL[i]),
             ));
             let rough = extra::roughness(&element.extra).unwrap_or(1).min(2) as usize;
             out.push(self.sketch_pick(

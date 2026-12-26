@@ -98,6 +98,8 @@ pub(crate) struct Board {
     writing: Option<ElementId>,
     /// The field the text is typed in, made the first time it is needed (it needs a window).
     text_input: Option<Entity<TextareaState>>,
+    /// The sheet of properties, while it is open.
+    pub(super) props: Option<super::props::Props>,
 }
 
 impl EventEmitter<Closed> for Board {}
@@ -141,6 +143,7 @@ impl Board {
             shapes_open: false,
             writing: None,
             text_input: None,
+            props: None,
         }
     }
 
@@ -634,6 +637,7 @@ impl Board {
     /// The row of actions over the selection, while nothing is being dragged.
     fn render_selection_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.writing.is_some()
+            || self.props.is_some()
             || self.doc.selection.is_empty()
             || !matches!(self.gesture, Gesture::None)
         {
@@ -769,6 +773,7 @@ impl Render for Board {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(target_family = "wasm")]
         self.follow_pinch(window);
+        self.fill_props(window, cx);
         let canvas_size = self.bounds.get().size;
         if self.doc.needs_fit && f32::from(canvas_size.width) > 50.0 {
             crate::workspace::fit(
@@ -849,6 +854,7 @@ impl Render for Board {
                 this.child(self.render_toolbar(cx))
             })
             .children(self.render_shapes(cx))
+            .children(self.render_props(insets.bottom, cx))
     }
 }
 
@@ -1140,6 +1146,31 @@ mod tests {
         board.update(cx, |board, _| {
             assert_eq!(board.pick(point(px(108.0), px(30.0))), Some(id));
             assert_eq!(board.pick(point(px(130.0), px(30.0))), None);
+        });
+    }
+
+    #[gpui::test]
+    fn typed_sizes_and_a_new_dash_each_undo_in_one_step(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            board.doc.select(vec![id]);
+            board.measure(super::super::props::Measure::Width, "1", cx);
+            board.measure(super::super::props::Measure::Width, "15", cx);
+            board.measure(super::super::props::Measure::Width, "150,5", cx);
+            board.measure(super::super::props::Measure::X, "40", cx);
+            let bounds = board.doc.diagram.get(id).map(|e| e.bounds);
+            assert_eq!(bounds.map(|b| (b.x, b.w)), Some((40.0, 150.5)));
+            board.restyle("dash", cx, |element| {
+                element.set_stroke_dash(cardinal_core::extra::StrokeStyle::Dotted)
+            });
+            board.undo(cx);
+            assert_eq!(
+                board.doc.diagram.get(id).map(|e| e.stroke_dash()),
+                Some(cardinal_core::extra::StrokeStyle::Solid)
+            );
+            board.undo(cx);
+            let bounds = board.doc.diagram.get(id).map(|e| e.bounds);
+            assert_eq!(bounds.map(|b| (b.x, b.w)), Some((0.0, 100.0)));
         });
     }
 }

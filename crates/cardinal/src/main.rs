@@ -75,6 +75,7 @@ mod slides;
 mod store;
 /// Ready-made diagrams to start from.
 mod templates;
+mod text_style;
 mod theme;
 mod themes;
 mod tools;

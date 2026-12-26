@@ -2,11 +2,20 @@
 
 use cardinal_i18n::tr;
 use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString};
+use gpui_kit_assets::IconName;
 
 use super::board::Board;
 use crate::theme::tokens::{space, Control, TextRole};
 use crate::tools::Tool;
 use crate::ui::{self, ButtonSize, ButtonVariant};
+
+/// What a button of the bar shows over its name.
+#[derive(Clone, Copy)]
+enum Face {
+    /// The tool's glyph, drawn as on the desktop's rail.
+    Tool(Tool),
+    Icon(IconName),
+}
 
 /// The side of a tool's drawn glyph in the bar and in the sheet.
 const GLYPH: f32 = 20.0;
@@ -42,7 +51,7 @@ impl Board {
     fn tool_button(
         &self,
         id: &'static str,
-        tool: Tool,
+        face: Face,
         label: SharedString,
         on: bool,
     ) -> gpui_component::button::Button {
@@ -63,15 +72,19 @@ impl Board {
                     .flex_col()
                     .items_center()
                     .gap(px(space::INSIDE))
-                    .child(
-                        canvas(
+                    .child(match face {
+                        Face::Tool(tool) => canvas(
                             |_, _, _| {},
                             move |bounds, _, window, cx| {
                                 crate::tools::paint_glyph(tool, bounds, color, window, cx)
                             },
                         )
-                        .size(px(GLYPH)),
-                    )
+                        .size(px(GLYPH))
+                        .into_any_element(),
+                        Face::Icon(icon) => {
+                            ui::icon_sized(icon, color, ui::Region::Rail).into_any_element()
+                        }
+                    })
                     .child(
                         div()
                             .text_size(ui::text_size(TextRole::Label))
@@ -98,7 +111,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-select",
-                    Tool::Select,
+                    Face::Tool(Tool::Select),
                     tr!("tools.label.select").into(),
                     selecting,
                 )
@@ -111,7 +124,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-shape",
-                    shape,
+                    Face::Tool(shape),
                     tr!("phone.shape").into(),
                     self.shapes_open,
                 )
@@ -123,7 +136,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-link",
-                    Tool::Link,
+                    Face::Tool(Tool::Link),
                     tr!("tools.label.link").into(),
                     self.link_tool,
                 )
@@ -136,7 +149,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-text",
-                    Tool::Text,
+                    Face::Tool(Tool::Text),
                     tr!("tools.label.text").into(),
                     false,
                 )
@@ -144,6 +157,24 @@ impl Board {
                     cx.listener(|this, _: &ClickEvent, window, cx| this.write_new(window, cx)),
                 ),
             )
+            .when(!self.doc.selection.is_empty(), |bar| {
+                bar.child(
+                    self.tool_button(
+                        "phone-tool-props",
+                        Face::Icon(IconName::SlidersHorizontal),
+                        tr!("side.properties").into(),
+                        self.props.is_some(),
+                    )
+                    .on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| {
+                            if this.props.take().is_none() {
+                                this.open_props(window, cx);
+                            }
+                            cx.notify();
+                        },
+                    )),
+                )
+            })
             .into_any_element()
     }
 

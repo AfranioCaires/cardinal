@@ -4,7 +4,7 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
 
 use super::row;
-use super::sketch::{dash_of, index_of, set_dash, set_width, width_of, STROKES, WIDTHS};
+use super::sketch::{index_of, STROKES, WIDTHS};
 use crate::inspector::colors::swatch;
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
@@ -53,9 +53,9 @@ impl Workspace {
                     tr!("inspector.sketch.width_bold"),
                     tr!("inspector.sketch.width_extra"),
                 ],
-                index_of(&WIDTHS, &width_of(element), 1),
+                index_of(&WIDTHS, &element.stroke_width(), 1),
                 cx,
-                |e, i| set_width(e, WIDTHS[i]),
+                |e, i| e.set_stroke_width(WIDTHS[i]),
             ));
             out.push(self.sketch_pick(
                 tokens,
@@ -66,9 +66,9 @@ impl Workspace {
                     tr!("inspector.sketch.dash_dashed"),
                     tr!("inspector.sketch.dash_dotted"),
                 ],
-                index_of(&StrokeStyle::ALL, &dash_of(element), 0),
+                index_of(&StrokeStyle::ALL, &element.stroke_dash(), 0),
                 cx,
-                |e, i| set_dash(e, StrokeStyle::ALL[i]),
+                |e, i| e.set_stroke_dash(StrokeStyle::ALL[i]),
             ));
         }
         let round = extra::rounded(&element.extra);

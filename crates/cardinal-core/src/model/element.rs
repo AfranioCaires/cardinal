@@ -373,6 +373,38 @@ impl Element {
             _ => None,
         }
     }
+    /// The dash of the outline, or of the stroke of a line.
+    pub fn stroke_dash(&self) -> super::extra::StrokeStyle {
+        match super::extra::StrokeStyle::of(&self.extra) {
+            super::extra::StrokeStyle::Solid if self.line().is_some_and(|l| l.dashed) => {
+                super::extra::StrokeStyle::Dashed
+            }
+            dash => dash,
+        }
+    }
+    /// Sets the outline dash, keeping a line's own dashed flag in step.
+    pub fn set_stroke_dash(&mut self, dash: super::extra::StrokeStyle) {
+        dash.store(&mut self.extra);
+        if let Some(line) = self.line_mut() {
+            line.dashed = dash != super::extra::StrokeStyle::Solid;
+        }
+    }
+    /// The width of the outline, or of the stroke of a line, in diagram units.
+    pub fn stroke_width(&self) -> f32 {
+        match self.line() {
+            Some(line) => line.width,
+            None => super::extra::stroke_width(&self.extra).unwrap_or(1.0),
+        }
+    }
+    pub fn set_stroke_width(&mut self, width: f32) {
+        match self.line_mut() {
+            Some(line) => line.width = width,
+            None => {
+                self.extra
+                    .insert(super::extra::STROKE_WIDTH.into(), width.to_string());
+            }
+        }
+    }
     /// The catalogue entry of a shape, or `None` for other elements and unknown shape ids.
     pub fn shape_def(&self) -> Option<&'static crate::shapes::ShapeDef> {
         match &self.kind {
@@ -419,5 +451,38 @@ impl Element {
         if rich_text.spans.is_empty() {
             self.rich = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extra::StrokeStyle;
+
+    #[test]
+    fn a_dashed_stroke_keeps_a_lines_own_flag_in_step_and_a_shape_stores_its_width() {
+        let mut line = Element::new(
+            ElementId(1),
+            ElementKind::Line(Line::default()),
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            "",
+        );
+        line.set_stroke_dash(StrokeStyle::Dotted);
+        assert!(line.line().is_some_and(|l| l.dashed));
+        assert_eq!(line.stroke_dash(), StrokeStyle::Dotted);
+        line.set_stroke_dash(StrokeStyle::Solid);
+        assert!(line.line().is_some_and(|l| !l.dashed));
+
+        let mut shape = Element::new(
+            ElementId(2),
+            ElementKind::Shape {
+                shape: "rectangle".into(),
+            },
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            "",
+        );
+        assert_eq!(shape.stroke_width(), 1.0);
+        shape.set_stroke_width(2.5);
+        assert_eq!(shape.stroke_width(), 2.5);
     }
 }
