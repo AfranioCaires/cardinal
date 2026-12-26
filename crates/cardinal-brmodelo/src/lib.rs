@@ -15,8 +15,7 @@
 //! Entry points are [`open`], [`open_xml`], [`read_templates`] (the bundled
 //! template library) and [`read_autosave`] (the crash-recovery file). Problems that do not
 //! stop the import, such as a line with fewer than two vertices, are returned in
-//! [`Imported::warnings`] instead of failing. The field-by-field format is documented in
-//! `docs/brmodelo-inventory.md`.
+//! [`Imported::warnings`] instead of failing.
 
 mod from_serialized;
 mod from_xml;
