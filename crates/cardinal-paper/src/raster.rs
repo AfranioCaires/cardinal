@@ -70,7 +70,7 @@ fn fonts() -> Arc<usvg::fontdb::Database> {
             }
             database.set_sans_serif_family("Inter");
             database.set_serif_family("Source Serif 4");
-            database.set_monospace_family("Fragment Mono");
+            database.set_monospace_family("Ancolia Mono");
             Arc::new(database)
         })
         .clone()

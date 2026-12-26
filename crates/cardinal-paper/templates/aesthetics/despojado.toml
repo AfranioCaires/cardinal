@@ -16,7 +16,7 @@ margin_right = 24.0
 body = "Geist"
 heading = "Geist"
 display = "Geist"
-mono = "Fragment Mono"
+mono = "Ancolia Mono"
 
 [scale]
 # Points, except leading, which is in em.

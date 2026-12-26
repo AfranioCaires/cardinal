@@ -141,7 +141,7 @@ fn main() {
             include_bytes!("../assets/fonts/Geist-SemiBold.ttf")
                 .as_slice()
                 .into(),
-            include_bytes!("../assets/fonts/FragmentMono-Regular.ttf")
+            include_bytes!("../assets/fonts/AncoliaMono-Regular.ttf")
                 .as_slice()
                 .into(),
             render::CODE_FONT_DATA.into(),
@@ -246,7 +246,7 @@ fn main() {
                 include_bytes!("../assets/fonts/Geist-SemiBold.ttf")
                     .as_slice()
                     .into(),
-                include_bytes!("../assets/fonts/FragmentMono-Regular.ttf")
+                include_bytes!("../assets/fonts/AncoliaMono-Regular.ttf")
                     .as_slice()
                     .into(),
                 render::CODE_FONT_DATA.into(),

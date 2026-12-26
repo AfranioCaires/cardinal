@@ -514,7 +514,7 @@ mod tests {
         }
         let especime = Aesthetic::builtin("especime").unwrap().unwrap();
         assert_eq!(especime.page.paper, "a4");
-        assert_eq!(especime.fonts.mono, "Fragment Mono");
+        assert_eq!(especime.fonts.mono, "Ancolia Mono");
     }
 
     #[test]
@@ -559,7 +559,7 @@ mod tests {
     #[test]
     fn the_preamble_binds_the_values() {
         let preamble = Aesthetic::builtin("especime").unwrap().unwrap().preamble();
-        assert!(preamble.contains("#let mono-font = \"Fragment Mono\""));
+        assert!(preamble.contains("#let mono-font = \"Ancolia Mono\""));
         assert!(preamble.contains("#let ink = rgb(10, 10, 10)"));
         assert!(preamble.contains("#let margins = (top: 30mm"));
     }

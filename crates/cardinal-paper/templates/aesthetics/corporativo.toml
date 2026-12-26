@@ -16,7 +16,7 @@ margin_right = 22.0
 body = "Inter"
 heading = "Inter"
 display = "Inter"
-mono = "Fragment Mono"
+mono = "Ancolia Mono"
 
 [scale]
 # Points, except leading, which is in em.

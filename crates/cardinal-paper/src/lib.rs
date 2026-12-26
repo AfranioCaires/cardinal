@@ -147,7 +147,7 @@ pub struct CoverGhost {
 pub enum GhostShape {
     Text {
         text: String,
-        /// The font's typographic family, such as `Fragment Mono`.
+        /// The font's typographic family, such as `Ancolia Mono`.
         family: String,
         /// The font's weight, 100 to 900.
         weight: u16,
@@ -210,7 +210,7 @@ const FONTS: &[&[u8]] = &[
     GEIST_LIGHT,
     include_bytes!("../fonts/Geist-Regular.ttf"),
     include_bytes!("../fonts/Geist-SemiBold.ttf"),
-    include_bytes!("../fonts/FragmentMono-Regular.ttf"),
+    include_bytes!("../fonts/AncoliaMono-Regular.ttf"),
     SERIF,
     SERIF_ITALIC,
     SERIF_SEMIBOLD,

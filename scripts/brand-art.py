@@ -140,7 +140,7 @@ def share():
     lines = ["Diagrams and documents in one", "native app, on the desktop", "and in the browser."]
     tags = "".join(f'<path d="{text_path("Geist-Regular.ttf", line, 84, 318 + i * 42, 32)[0]}" fill="{t["muted"]}"/>'
                    for i, line in enumerate(lines))
-    kinds, _ = text_path("FragmentMono-Regular.ttf", "FLOWCHARTS · ARCHITECTURE · UML · BPMN · WHITEBOARDS · DOCUMENTS", 84, 540, 17)
+    kinds, _ = text_path("AncoliaMono-Regular.ttf", "FLOWCHARTS · ARCHITECTURE · UML · BPMN · WHITEBOARDS · DOCUMENTS", 84, 540, 17)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">'
             f'<rect width="{w}" height="{h}" fill="{t["bg"]}"/>{dots(w, h, t, 0.45)}'
             f'<g transform="translate(600 250) scale(0.82)">{diagram(0, 0, t)}</g>'

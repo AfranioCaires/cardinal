@@ -46,10 +46,10 @@ const FONTS: [Credit; 5] = [
         Some(include_str!("../../../assets/fonts/Geist-OFL.txt")),
     ),
     credit(
-        "Fragment Mono",
-        "OFL 1.1",
-        "github.com/weiweihuanghuang/fragment-mono",
-        Some(include_str!("../../../assets/fonts/FragmentMono-OFL.txt")),
+        "Ancolia Mono",
+        "MIT",
+        "github.com/AfranioCaires/ancolia",
+        Some(include_str!("../../../assets/fonts/AncoliaMono-LICENSE.txt")),
     ),
     credit(
         "Fira Mono",

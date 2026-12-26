@@ -98,8 +98,8 @@ pub struct Tokens {
 pub const UI_FONT: &str = "Inter";
 /// Family for titles from 28 px up: Geist, bundled on every platform (DESIGN.md, Brand).
 pub const DISPLAY_FONT: &str = "Geist";
-/// Monospace family for data, values, code and identifiers: Fragment Mono, bundled on every platform.
-pub const MONO_FONT: &str = "Fragment Mono";
+/// Monospace family for data, values, code and identifiers: Ancolia Mono, bundled on every platform.
+pub const MONO_FONT: &str = "Ancolia Mono";
 
 /// Height of the title bar, in pixels (the book's `.tbar`). The kit's `TITLE_BAR_HEIGHT` is patched to match.
 pub const TITLE_H: f32 = 44.0;
@@ -843,7 +843,7 @@ mod tests {
             [dark.hover, dark.pressed, dark.selected],
             [a(0xFFFFFF, 0.05), a(0xFFFFFF, 0.10), a(0xFFFFFF, 0.08)]
         );
-        assert_eq!(MONO_FONT, "Fragment Mono");
+        assert_eq!(MONO_FONT, "Ancolia Mono");
         assert_eq!(DISPLAY_FONT, "Geist");
     }
 
