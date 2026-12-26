@@ -93,6 +93,12 @@ mod imp {
         cardinal_core::atomic::write_atomic(&path(name), text.as_bytes()).ok();
     }
 
+    /// Stores `text` under `name` like [`write`], for data the user would lose: the error comes back.
+    pub fn write_checked(name: &str, text: &str) -> anyhow::Result<()> {
+        cardinal_core::atomic::write_atomic(&path(name), text.as_bytes())?;
+        Ok(())
+    }
+
     /// Deletes `name`; a missing key is not an error.
     pub fn remove(name: &str) {
         fs::remove_file(path(name)).ok();
@@ -152,6 +158,15 @@ mod imp {
         } else if let Some(storage) = storage() {
             storage.set_item(&format!("{PREFIX}{name}"), text).ok();
         }
+    }
+
+    /// Stores `text` under `name` like [`write`], for data the user would lose: the error comes back, as when the
+    /// browser's storage is full.
+    pub fn write_checked(name: &str, text: &str) -> anyhow::Result<()> {
+        let storage = storage().ok_or_else(|| anyhow::anyhow!("no localStorage"))?;
+        storage
+            .set_item(&format!("{PREFIX}{name}"), text)
+            .map_err(|error| anyhow::anyhow!("{error:?}"))
     }
 
     /// Deletes `name`; a missing key is not an error.

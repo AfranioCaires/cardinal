@@ -230,10 +230,14 @@ pub enum Control {
     RailTool,
     /// The least side of a click target that is not a text label: close buttons and dots.
     Target,
+    /// A control of the phone app: the least side a finger taps, which both iOS and Android ask for.
+    Touch,
+    /// A row of the phone app's lists, with a title and a line under it.
+    TouchRow,
 }
 
 impl Control {
-    pub const ALL: [Control; 14] = [
+    pub const ALL: [Control; 16] = [
         Control::Button,
         Control::Bar,
         Control::IconButton,
@@ -248,6 +252,8 @@ impl Control {
         Control::Tooltip,
         Control::RailTool,
         Control::Target,
+        Control::Touch,
+        Control::TouchRow,
     ];
 
     pub const fn height(self) -> f32 {
@@ -264,6 +270,8 @@ impl Control {
             Control::Tab | Control::Bar => 24.0,
             Control::Chip => 20.0,
             Control::Target => 24.0,
+            Control::Touch => 44.0,
+            Control::TouchRow => 56.0,
         }
     }
 }

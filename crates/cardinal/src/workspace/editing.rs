@@ -39,6 +39,16 @@ pub fn fit(doc: &mut Document, w: f32, h: f32) {
     fit_rect(doc, ext, w, h);
 }
 
+/// Zooms `doc` by `factor` around the canvas point (`ax`, `ay`) in pixels, which stays where it is on screen. The zoom
+/// stays between 10 % and 400 %.
+pub fn zoom_at(doc: &mut Document, factor: f32, ax: f32, ay: f32) {
+    let zoom = (doc.zoom * factor).clamp(0.1, 4.0);
+    let ratio = zoom / doc.zoom;
+    doc.ox = ax - (ax - doc.ox) * ratio;
+    doc.oy = ay - (ay - doc.oy) * ratio;
+    doc.zoom = zoom;
+}
+
 /// Fits `ext` into a `w` by `h` pixel viewport with a 48 px margin, zoom clamped to 0.15..=1.25.
 /// With no extent the view resets to zoom 1 and offset 40,40.
 pub fn fit_rect(doc: &mut Document, ext: Option<cardinal_core::Rect>, w: f32, h: f32) {
@@ -204,11 +214,7 @@ impl Workspace {
             f32::from(point.x - bounds.origin.x),
             f32::from(point.y - bounds.origin.y),
         );
-        let zoom = (doc.zoom * factor).clamp(0.1, 4.0);
-        let ratio = zoom / doc.zoom;
-        doc.ox = ax - (ax - doc.ox) * ratio;
-        doc.oy = ay - (ay - doc.oy) * ratio;
-        doc.zoom = zoom;
+        zoom_at(doc, factor, ax, ay);
         cx.notify();
     }
 

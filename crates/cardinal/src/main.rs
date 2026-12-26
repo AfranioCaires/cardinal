@@ -65,6 +65,8 @@ mod panels;
 mod paper;
 #[cfg(feature = "perf")]
 mod perf;
+/// The phone app, a root view of its own for small touch screens.
+mod phone;
 mod render;
 mod settings;
 mod shell;
@@ -161,7 +163,14 @@ fn main() {
         workspace::actions::bind_keys(cx);
         #[cfg(feature = "perf")]
         perf::startup::mark("keys");
-        if let Err(error) = open_main_window(cx, files, Torn::Nothing, None) {
+        // `CARDINAL_UI=phone` opens the phone app in a phone-sized window, to work on it without a phone. The phone app
+        // opens files from its own list, so files given on the command line are not opened there.
+        let opened = if std::env::var("CARDINAL_UI").is_ok_and(|ui| ui == "phone") {
+            open_phone_window(cx)
+        } else {
+            open_main_window(cx, files, Torn::Nothing, None)
+        };
+        if let Err(error) = opened {
             eprintln!("Cardinal: {error}");
             cx.quit();
         }
@@ -264,10 +273,30 @@ fn main() {
             }
             gpui_component::init(cx);
             workspace::actions::bind_keys(cx);
-            if let Err(error) = open_main_window(cx, Vec::new(), Torn::Nothing, None) {
+            let opened = if phone::wanted() {
+                open_phone_window(cx)
+            } else {
+                open_main_window(cx, Vec::new(), Torn::Nothing, None)
+            };
+            if let Err(error) = opened {
                 web_sys::console::error_1(&format!("Cardinal: {error}").into());
             }
         });
+}
+
+/// Opens a window with the phone app; on a desktop it is sized like a phone.
+fn open_phone_window(cx: &mut App) -> anyhow::Result<gpui::AnyWindowHandle> {
+    let bounds = Bounds::centered(None, size(px(390.0), px(844.0)), cx);
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..TitleBar::window_options()
+    };
+    cx.open_window(opts, |window, cx| {
+        window.set_window_title("Cardinal");
+        let phone = cx.new(|cx| phone::Phone::new(window, cx));
+        cx.new(|cx| Root::new(phone, window, cx))
+    })
+    .map(Into::into)
 }
 
 /// Opens a window with a fresh [`workspace::Workspace`].

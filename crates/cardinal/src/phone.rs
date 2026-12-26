@@ -1,0 +1,237 @@
+//! The phone app: a root view of its own for small touch screens, with screens drawn for a finger instead of the
+//! desktop window squeezed onto a phone.
+//!
+//! It shares the model, [`crate::doc::Document`], the drawing ([`crate::canvas::surface`]), the theme and the kit
+//! pieces with the desktop and nothing of the desktop's screens. Desktop code never asks whether it runs on a phone:
+//! what both apps need moves into a shared piece instead (see `.claude/rules/phone.md`).
+
+/// The canvas screen: one document full screen, moved and zoomed with the fingers.
+mod board;
+/// The phone's own files, kept in the app's storage.
+mod files;
+/// The start screen: the files and the way to make a new one.
+mod home;
+/// Two-finger pinches, read from the browser's pointer events because the engine does not recognize them on the web.
+#[cfg(target_family = "wasm")]
+mod pinch;
+
+use cardinal_core::DiagramKind;
+use cardinal_i18n::tr;
+use gpui::{div, prelude::*, px, AppContext, Context, Entity, Window};
+
+use crate::doc::Document;
+use crate::settings::Settings;
+use crate::theme::Tokens;
+
+pub(crate) use board::Board;
+
+/// The side of the area a finger taps.
+pub(crate) const TAP: f32 = crate::theme::tokens::Control::Touch.height();
+
+/// Whether this page should open the phone app instead of the desktop one.
+///
+/// `?ui=phone` and `?ui=desktop` in the address decide; otherwise a touch screen whose short side is under 600 px
+/// (phones, not tablets) gets the phone app.
+#[cfg(target_family = "wasm")]
+pub(crate) fn wanted() -> bool {
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let search = window.location().search().unwrap_or_default();
+    for pair in search.trim_start_matches('?').split('&') {
+        match pair {
+            "ui=phone" => return true,
+            "ui=desktop" => return false,
+            _ => {}
+        }
+    }
+    let coarse = window
+        .match_media("(pointer: coarse)")
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches());
+    let (Ok(w), Ok(h)) = (window.inner_width(), window.inner_height()) else {
+        return false;
+    };
+    let short = w.as_f64().unwrap_or(0.0).min(h.as_f64().unwrap_or(0.0));
+    coarse && short > 0.0 && short < 600.0
+}
+
+/// What the phone app shows.
+enum Screen {
+    Home,
+    Board(Entity<Board>),
+}
+
+/// Something that went wrong, as the start screen shows it.
+struct Failure {
+    title: String,
+    detail: String,
+}
+
+/// Root view of the phone app.
+pub(crate) struct Phone {
+    settings: Settings,
+    tokens: Tokens,
+    screen: Screen,
+    /// The stored documents, the last changed first, without the one on the canvas.
+    docs: Vec<Document>,
+    next_id: u64,
+    /// Whether the sheet of kinds to start a new diagram from is open.
+    new_open: bool,
+    /// Why the last file picked could not be opened, or the last document left could not be stored.
+    failure: Option<Failure>,
+}
+
+impl Phone {
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings = Settings::load();
+        crate::ui::set_language(
+            settings
+                .language
+                .as_deref()
+                .unwrap_or_else(|| cardinal_i18n::system_language()),
+        );
+        let appearance = crate::themes::Appearance::from_settings(&settings);
+        let tokens =
+            appearance.resolve_with(crate::workspace::os_dark(window), &settings.accessibility);
+        crate::theme::apply(&tokens, &settings.accessibility, cx);
+        let docs = files::load();
+        let next_id = files::largest_id();
+        Self {
+            settings,
+            tokens,
+            screen: Screen::Home,
+            docs,
+            next_id,
+            new_open: false,
+            failure: None,
+        }
+    }
+
+    fn next_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    /// Starts a diagram of `kind` and opens it: a copy of the kind's first ready-made diagram, because the phone has
+    /// no tools to add shapes yet, or a blank one for a kind without any.
+    fn start(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
+        let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
+        let id = self.next_id();
+        let doc = match crate::templates::Template::ALL
+            .iter()
+            .find(|template| template.kind == kind)
+        {
+            Some(template) => Document::new(id, template.build()),
+            None => Document::blank(id, kind, number),
+        };
+        self.new_open = false;
+        self.failure = Self::store(&doc).err();
+        self.open(doc, cx);
+    }
+
+    /// Stores `doc`, or says why it could not.
+    fn store(doc: &Document) -> Result<(), Failure> {
+        files::save(doc).map_err(|error| Failure {
+            title: tr!("phone.save_failed").to_string(),
+            detail: format!("{error:#}"),
+        })
+    }
+
+    /// Shows `doc` on the canvas screen.
+    pub(crate) fn open(&mut self, doc: Document, cx: &mut Context<Self>) {
+        let tokens = self.tokens;
+        let access = self.settings.accessibility;
+        let background = (self.settings.background(), tokens.grid);
+        let board = cx.new(|_| Board::new(doc, tokens, access, background));
+        cx.subscribe(&board, |this, board, _: &board::Closed, cx| {
+            let doc = board.update(cx, |board, _| board.take());
+            this.failure = Self::store(&doc).err();
+            this.keep(doc);
+            this.screen = Screen::Home;
+            cx.notify();
+        })
+        .detach();
+        cx.subscribe(&board, |_, board, _: &board::Edited, cx| {
+            board.update(cx, |board, cx| {
+                let unsaved = Self::store(board.doc()).err().map(|failure| failure.title);
+                board.set_unsaved(unsaved, cx);
+            });
+        })
+        .detach();
+        self.screen = Screen::Board(board);
+        cx.notify();
+    }
+
+    /// Puts `doc` first in the list of documents, replacing the copy that was there.
+    fn keep(&mut self, doc: Document) {
+        self.docs.retain(|kept| kept.id != doc.id);
+        self.docs.insert(0, doc);
+    }
+
+    /// Opens a document of the list again.
+    fn reopen(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(at) = self.docs.iter().position(|doc| doc.id == id) else {
+            return;
+        };
+        let doc = self.docs.remove(at);
+        self.failure = None;
+        self.open(doc, cx);
+    }
+
+    /// Asks for a file on the phone and opens what Cardinal reads in it.
+    fn pick_file(&mut self, cx: &mut Context<Self>) {
+        let dialog = rfd::AsyncFileDialog::new().set_title(tr!("phone.open_file"));
+        cx.spawn(async move |this, cx| {
+            let Some(handle) = dialog.pick_file().await else {
+                return;
+            };
+            let (name, bytes) = (handle.file_name(), handle.read().await);
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| this.open_bytes(&name, bytes, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        let mut next_id = self.next_id;
+        match crate::io::open_bytes(bytes, name, None, &mut next_id) {
+            Ok(docs) => {
+                self.next_id = next_id;
+                self.failure = docs.iter().rev().find_map(|doc| Self::store(doc).err());
+                let mut docs = docs.into_iter();
+                let first = docs.next();
+                for doc in docs {
+                    self.keep(doc);
+                }
+                if let Some(doc) = first {
+                    self.open(doc, cx);
+                }
+            }
+            Err(error) => {
+                self.failure = Some(Failure {
+                    title: tr!("phone.open_failed").to_string(),
+                    detail: format!("{error:#}"),
+                });
+                cx.notify();
+            }
+        }
+    }
+}
+
+impl Render for Phone {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = match &self.screen {
+            Screen::Board(board) => board.clone().into_any_element(),
+            Screen::Home => self.render_home(window, cx),
+        };
+        div()
+            .size_full()
+            .bg(self.tokens.chrome)
+            .text_color(self.tokens.text)
+            .child(body)
+            .min_w(px(0.0))
+    }
+}

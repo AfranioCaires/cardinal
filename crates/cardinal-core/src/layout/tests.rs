@@ -222,3 +222,21 @@ fn a_move_reshapes_the_group_around_a_moved_member() {
     assert_eq!(whole.carried, [group, member, other].into_iter().collect());
     assert!(whole.reshaped.is_empty());
 }
+
+#[test]
+fn a_finger_reaches_a_box_just_outside_its_edge_and_prefers_it_to_a_line() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Reach");
+    let shape = ElementKind::Shape {
+        shape: "rect".into(),
+    };
+    let top = diagram.add(shape, Rect::new(0.0, 0.0, 100.0, 60.0), "");
+    assert_eq!(
+        hit_within(&diagram, Point::new(108.0, 30.0), 12.0),
+        Some(Hit::Element(top))
+    );
+    assert_eq!(hit_within(&diagram, Point::new(130.0, 30.0), 12.0), None);
+    assert_eq!(
+        hit_within(&diagram, Point::new(50.0, 55.0), 12.0),
+        Some(Hit::Element(top))
+    );
+}

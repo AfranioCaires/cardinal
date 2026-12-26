@@ -35,8 +35,8 @@ pub mod tabs;
 /// Moving a window with the pointer, for torn-off tabs.
 pub(crate) mod window_move;
 
-pub use editing::fit;
 pub(crate) use editing::TextLook;
+pub use editing::{fit, zoom_at};
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;

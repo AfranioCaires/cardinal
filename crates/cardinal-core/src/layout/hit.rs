@@ -78,6 +78,34 @@ pub fn hit(diagram: &Diagram, point: Point, tol: f32) -> Option<Hit> {
     })
 }
 
+/// Like [`hit`], for a finger: what is right under `point` wins, then any element (lines included) within `reach`
+/// diagram units, the nearest one first. A tap just inside a box near its edge so picks the box, not a line leaving it.
+pub fn hit_within(diagram: &Diagram, point: Point, reach: f32) -> Option<Hit> {
+    if let Some(hit) = hit(diagram, point, 1.0) {
+        return Some(hit);
+    }
+    crate::route::with_routes(diagram, || {
+        let gap = |rect: Rect| {
+            let dx = (rect.x - point.x).max(point.x - (rect.x + rect.w)).max(0.0);
+            let dy = (rect.y - point.y).max(point.y - (rect.y + rect.h)).max(0.0);
+            (dx * dx + dy * dy).sqrt()
+        };
+        let line = hit_inner(diagram, point, reach, |e| {
+            diagram.pickable(e) && matches!(e.kind, ElementKind::Line(_))
+        });
+        let shape = diagram
+            .elements
+            .iter()
+            .filter(|e| diagram.pickable(e) && !crate::shapes::is_container(e))
+            .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Group))
+            .map(|e| (gap(element_rect(diagram, e)), e.id))
+            .filter(|(distance, _)| *distance <= reach)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, id)| Hit::Element(id));
+        shape.or(line)
+    })
+}
+
 /// Like [`hit`], but locked elements and locked layers count too, for the context menu that unlocks them.
 pub fn hit_any(diagram: &Diagram, point: Point, tol: f32) -> Option<Hit> {
     crate::route::with_routes(diagram, || {
