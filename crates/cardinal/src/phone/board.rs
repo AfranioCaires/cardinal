@@ -2,13 +2,15 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use cardinal_core::layout::{self, guides};
-use cardinal_core::{edit, Point};
+use cardinal_core::{edit, ElementId, Point};
 use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, prelude::*, px, AnyElement, Bounds, ClickEvent, Context, DispatchPhase,
+    canvas, div, prelude::*, px, AnyElement, Bounds, ClickEvent, Context, DispatchPhase, Entity,
     EventEmitter, FontWeight, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, PinchEvent, Pixels, Rgba, ScrollEvent, TouchDragEvent, TouchPhase, Window,
 };
+use gpui_component::input::TextareaState;
+use gpui_component::Selectable as _;
 use gpui_kit_assets::IconName;
 use web_time::{Duration, Instant};
 
@@ -84,6 +86,14 @@ pub(crate) struct Board {
     before_move: Option<cardinal_core::Diagram>,
     /// The repaint that hides the zoom percentage; each frame replaces it, which cancels the one before.
     zoom_hide: Option<gpui::Task<()>>,
+    /// The shape a line starts from, between a tap on Link and the tap on the shape it goes to.
+    linking: Option<ElementId>,
+    /// Why the last link could not be made, until the next touch.
+    refused: Option<String>,
+    /// The element whose text is being typed, while the keyboard is up.
+    writing: Option<ElementId>,
+    /// The field the text is typed in, made the first time it is needed (it needs a window).
+    text_input: Option<Entity<TextareaState>>,
 }
 
 impl EventEmitter<Closed> for Board {}
@@ -121,6 +131,10 @@ impl Board {
             unsaved: None,
             before_move: None,
             zoom_hide: None,
+            linking: None,
+            refused: None,
+            writing: None,
+            text_input: None,
         }
     }
 
@@ -162,6 +176,19 @@ impl Board {
     /// Starts a gesture at `point`: on a shape it selects the shape and starts moving the selection, elsewhere it
     /// starts moving the view.
     fn press(&mut self, point: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+        self.refused = None;
+        if self.writing.is_some() {
+            self.finish_writing(cx);
+            cx.notify();
+            return;
+        }
+        if let Some(from) = self.linking.take() {
+            if let Some(to) = self.pick(point).filter(|to| *to != from) {
+                self.link(from, to, cx);
+            }
+            cx.notify();
+            return;
+        }
         match self.pick(point) {
             Some(id) if !self.doc.read_only => {
                 if !self.doc.selection.contains(&id) {
@@ -385,9 +412,126 @@ impl Board {
         cx.notify();
     }
 
-    /// The line under the top bar saying the last change is not stored.
+    /// Copies the selection beside itself and selects the copies, as the desktop's duplicate does.
+    fn duplicate_selection(&mut self, cx: &mut Context<Self>) {
+        let ids = self.doc.selection.clone();
+        if ids.is_empty() {
+            return;
+        }
+        let mut copies = Vec::new();
+        self.doc.edit(tr!("phone.duplicate"), |diagram| {
+            copies = edit::duplicate(diagram, &ids, 24.0);
+        });
+        self.doc.select(copies);
+        cx.emit(Edited);
+        cx.notify();
+    }
+
+    /// Draws a line from `from` to `to` the way the diagram's kind links shapes, and selects what it made.
+    fn link(&mut self, from: ElementId, to: ElementId, cx: &mut Context<Self>) {
+        let mut next = self.doc.diagram.clone();
+        match edit::connect(&mut next, from, to) {
+            Ok(made) => {
+                self.doc.commit(tr!("phone.link"), next);
+                self.doc.select(made.into_iter().take(1).collect());
+                cx.emit(Edited);
+            }
+            Err(reason) => self.refused = Some(reason),
+        }
+    }
+
+    /// Opens the keyboard on the text of the one selected element.
+    fn start_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let [only] = self.doc.selection.as_slice() else {
+            return;
+        };
+        let Some(text) = self.doc.diagram.get(*only).map(|e| e.text.clone()) else {
+            return;
+        };
+        let input = self
+            .text_input
+            .get_or_insert_with(|| cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6)))
+            .clone();
+        input.update(cx, |state, cx| state.set_value(text, window, cx));
+        // Deferred: the tap that opened the field would hand the focus back to the canvas. The caret goes to the end, where
+        // a correction or an addition usually starts.
+        cx.defer_in(window, move |_, window, cx| {
+            input.update(cx, |state, cx| state.focus(window, cx));
+            window.dispatch_action(Box::new(gpui_component::input::MoveToEnd), cx);
+        });
+        self.writing = Some(*only);
+        cx.notify();
+    }
+
+    /// Keeps what was typed, as one undo step, and lowers the keyboard.
+    fn finish_writing(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.writing.take() else {
+            return;
+        };
+        let Some(input) = &self.text_input else {
+            return;
+        };
+        let text = input.read(cx).value().trim_end().to_string();
+        if self.doc.diagram.get(id).is_some_and(|e| e.text != text) {
+            self.doc.edit(tr!("canvas.edit.write_text"), |diagram| {
+                if let Some(element) = diagram.get_mut(id) {
+                    element.set_text(text);
+                }
+            });
+            cx.emit(Edited);
+        }
+        cx.notify();
+    }
+
+    /// The field over the keyboard where the selected element's text is typed.
+    fn render_writing(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.writing?;
+        let input = self.text_input.as_ref()?;
+        let tokens = self.tokens;
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .p(px(space::RELATED))
+                .flex()
+                .items_end()
+                .gap(px(space::RELATED))
+                .bg(tokens.raised)
+                .border_t_1()
+                .border_color(tokens.hairline)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(ui::textarea(input, ui::Lines::Auto)),
+                )
+                .child(
+                    touch(ui::control(
+                        "phone-text-done",
+                        ButtonVariant::Primary,
+                        ButtonSize::Default,
+                    ))
+                    .caption(tr!("phone.done"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.finish_writing(cx))),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Starts a line from the one selected shape; the next tap on a shape ends it, anywhere else cancels it.
+    fn start_link(&mut self, cx: &mut Context<Self>) {
+        self.linking = match self.doc.selection.as_slice() {
+            [only] if self.linking.is_none() => Some(*only),
+            _ => None,
+        };
+        cx.notify();
+    }
+
+    /// The line under the top bar saying the last change is not stored, or why a link could not be made.
     fn render_unsaved(&self) -> Option<AnyElement> {
-        let reason = self.unsaved.as_ref()?;
+        let reason = self.unsaved.as_ref().or(self.refused.as_ref())?;
         Some(
             div()
                 .px(px(space::INSIDE))
@@ -457,7 +601,10 @@ impl Board {
 
     /// The row of actions over the selection, while nothing is being dragged.
     fn render_selection_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.doc.selection.is_empty() || !matches!(self.gesture, Gesture::None) {
+        if self.writing.is_some()
+            || self.doc.selection.is_empty()
+            || !matches!(self.gesture, Gesture::None)
+        {
             return None;
         }
         let rect = guides::selection_bounds(&self.doc.diagram, &self.doc.selection)?;
@@ -471,7 +618,7 @@ impl Board {
         if right < 0.0 || bottom < 0.0 || left > w || top > h {
             return None;
         }
-        let row_w = 120.0;
+        let row_w = (w - 2.0 * space::RELATED).min(380.0);
         let row_h = TAP;
         let x = (self.doc.ox + (rect.x + rect.w / 2.0) * self.doc.zoom - row_w / 2.0).clamp(
             space::RELATED,
@@ -507,6 +654,40 @@ impl Board {
                 .flex()
                 .items_center()
                 .justify_center()
+                .gap(px(space::TIGHT))
+                .child(
+                    touch(ui::control(
+                        "phone-edit-text",
+                        ButtonVariant::Ghost,
+                        ButtonSize::Default,
+                    ))
+                    .caption(tr!("phone.edit_text"))
+                    .on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| this.start_writing(window, cx),
+                    )),
+                )
+                .child(
+                    touch(ui::control(
+                        "phone-link",
+                        ButtonVariant::Ghost,
+                        ButtonSize::Default,
+                    ))
+                    .toggled(self.linking.is_some())
+                    .selected(self.linking.is_some())
+                    .caption(tr!("phone.link"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_link(cx))),
+                )
+                .child(
+                    touch(ui::control(
+                        "phone-duplicate",
+                        ButtonVariant::Ghost,
+                        ButtonSize::Default,
+                    ))
+                    .caption(tr!("phone.duplicate"))
+                    .on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.duplicate_selection(cx)),
+                    ),
+                )
                 .child(
                     touch(ui::control(
                         "phone-delete",
@@ -619,7 +800,8 @@ impl Render for Board {
                 .size_full(),
             )
             .children(self.render_zoom())
-            .children(self.render_selection_actions(cx));
+            .children(self.render_selection_actions(cx))
+            .children(self.render_writing(cx));
         div()
             .size_full()
             .flex()
@@ -813,6 +995,63 @@ mod tests {
             let at = board.doc.diagram.get(id).map(|e| (e.bounds.x, e.bounds.y));
             assert_eq!(at, Some((0.0, 0.0)));
             assert_eq!(board.doc.undo(), None);
+        });
+    }
+
+    #[gpui::test]
+    fn duplicate_selects_the_copy_and_undoes_in_one_step(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            board.doc.select(vec![id]);
+            board.duplicate_selection(cx);
+            assert_eq!(board.doc.diagram.elements.len(), 2);
+            assert!(!board.doc.selection.contains(&id));
+            assert!(board.doc.undo().is_some());
+            assert_eq!(board.doc.diagram.elements.len(), 1);
+        });
+    }
+
+    #[gpui::test]
+    fn link_then_a_tap_on_another_shape_draws_a_line_between_them(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let below = board.doc.diagram.add(
+                ElementKind::Shape {
+                    shape: "rect".into(),
+                },
+                Rect::new(0.0, 160.0, 100.0, 60.0),
+                "",
+            );
+            board.doc.select(vec![id]);
+            board.start_link(cx);
+            board.press(point(px(50.0), px(190.0)), cx);
+            board.release(cx);
+            let line = board.doc.diagram.elements.iter().find_map(|e| e.line());
+            let ends = line.map(|line| (line.a.element, line.line_end.element));
+            assert_eq!(ends, Some((Some(id), Some(below))));
+            assert!(board.linking.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn typed_text_is_kept_in_one_undo_step_when_writing_ends(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                board.doc.select(vec![id]);
+                board.start_writing(window, cx);
+                if let Some(input) = board.text_input.clone() {
+                    input.update(cx, |state, cx| state.set_value("Approve", window, cx));
+                }
+                board.finish_writing(cx);
+                assert_eq!(
+                    board.doc.diagram.get(id).map(|e| e.text.as_str()),
+                    Some("Approve")
+                );
+                assert!(board.doc.undo().is_some());
+                assert_eq!(board.doc.diagram.get(id).map(|e| e.text.as_str()), Some(""));
+            });
         });
     }
 

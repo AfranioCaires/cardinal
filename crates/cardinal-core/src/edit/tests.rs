@@ -477,3 +477,34 @@ fn same_kind_finds_only_unlocked_elements_of_the_same_shape() {
     let look = style_of(diagram.get(first).unwrap());
     assert_eq!(same_kind(&diagram, &look), vec![first, second]);
 }
+
+#[test]
+fn duplicate_copies_the_shapes_and_the_line_between_them_beside_the_originals() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+    let shape = || ElementKind::Shape {
+        shape: "rect".into(),
+    };
+    let top = diagram.add(shape(), crate::geom::Rect::new(0.0, 0.0, 100.0, 60.0), "A");
+    let bottom = diagram.add(
+        shape(),
+        crate::geom::Rect::new(0.0, 160.0, 100.0, 60.0),
+        "B",
+    );
+    connect(&mut diagram, top, bottom).unwrap();
+    let before = diagram.elements.len();
+    let line = diagram.elements.last().unwrap().id;
+    let copies = duplicate(&mut diagram, &[top, bottom, line], 24.0);
+    assert_eq!(diagram.elements.len(), before * 2);
+    assert_eq!(copies.len(), 3);
+    let first = diagram.get(copies[0]).unwrap();
+    assert_eq!(
+        (first.bounds.x, first.bounds.y, first.text.as_str()),
+        (24.0, 24.0, "A")
+    );
+    let copied_line = copies
+        .iter()
+        .filter_map(|id| diagram.get(*id)?.line())
+        .next()
+        .unwrap();
+    assert!(copies.contains(&copied_line.a.element.unwrap()));
+}

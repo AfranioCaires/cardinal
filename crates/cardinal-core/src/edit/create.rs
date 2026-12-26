@@ -422,3 +422,20 @@ pub fn blank_copy(diagram: &mut Diagram, src: ElementId, bounds: Rect) -> Option
     }
     Some(id)
 }
+
+/// Copies `ids`, with what they hold, `offset` diagram units down and to the right, and returns the copies to select:
+/// every new element but the cardinality labels, which follow their line.
+pub fn duplicate(diagram: &mut Diagram, ids: &[ElementId], offset: f32) -> Vec<ElementId> {
+    let originals: Vec<Element> = layout::closure(diagram, ids)
+        .iter()
+        .filter_map(|id| diagram.get(*id).cloned())
+        .collect();
+    let copies = layout::clone_remapped(&originals, diagram.next_id().0, offset, offset);
+    let selected = copies
+        .iter()
+        .filter(|e| !matches!(e.kind, ElementKind::Cardinality(_)))
+        .map(|e| e.id)
+        .collect();
+    diagram.elements.extend(copies);
+    selected
+}
