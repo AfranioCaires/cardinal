@@ -367,34 +367,15 @@ impl Workspace {
                 self.inspector.invalidate();
                 self.inspector.focus_name_next(window, cx);
             }
-            Tool::Shape(_) => {
-                let Some(def) = tool.shape() else { return };
-                let Some(doc) = self.doc_mut() else {
-                    return;
-                };
-                let mut id = None;
-                doc.edit(
-                    &tr!("canvas.edit.create", kind = def.label().to_lowercase()),
-                    |d| id = Some(edit::create_shape(d, def, point)),
-                );
-                done(self, id.into_iter().collect());
-                self.inspector.focus_name_next(window, cx);
-            }
             _ => {
-                let kind = match tool {
-                    Tool::Entity => ElementKind::Entity,
-                    Tool::Relationship => ElementKind::Relationship,
-                    Tool::Associative => ElementKind::AssociativeEntity,
-                    Tool::Union => ElementKind::Union(Default::default()),
-                    Tool::Table | Tool::Collection => ElementKind::Table(Default::default()),
-                    _ => ElementKind::Text,
-                };
-                let label = tr!("canvas.edit.create", kind = kind.label().to_lowercase());
+                // Every other tool that reaches here makes one element; a note is the fallback, as it always was.
+                let tool = if tool.places() { tool } else { Tool::Text };
+                let label = tool.place_label();
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
                 let mut id = None;
-                doc.edit(&label, |d| id = Some(edit::create(d, kind, point)));
+                doc.edit(&label, |d| id = tool.place(d, point));
                 done(self, id.into_iter().collect());
                 self.inspector.focus_name_next(window, cx);
             }

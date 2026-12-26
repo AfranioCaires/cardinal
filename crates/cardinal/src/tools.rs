@@ -215,6 +215,50 @@ impl Tool {
         }
     }
 
+    /// What one tap with the tool makes on its own, centred on a point: a shape, an entity, a relationship, a table or
+    /// a note. `None` for the tools that attach to something, join two things, draw or only select.
+    fn element_kind(self) -> Option<cardinal_core::ElementKind> {
+        use cardinal_core::ElementKind;
+        match self {
+            Tool::Entity => Some(ElementKind::Entity),
+            Tool::Relationship => Some(ElementKind::Relationship),
+            Tool::Associative => Some(ElementKind::AssociativeEntity),
+            Tool::Union => Some(ElementKind::Union(Default::default())),
+            Tool::Table | Tool::Collection => Some(ElementKind::Table(Default::default())),
+            Tool::Text => Some(ElementKind::Text),
+            _ => None,
+        }
+    }
+
+    /// Whether [`Tool::place`] makes an element with this tool.
+    pub fn places(self) -> bool {
+        self.shape().is_some() || self.element_kind().is_some()
+    }
+
+    /// The undo step's name for what [`Tool::place`] makes.
+    pub fn place_label(self) -> String {
+        let kind = match (self.shape(), self.element_kind()) {
+            (Some(def), _) => def.label().to_lowercase(),
+            (None, Some(kind)) => kind.label().to_lowercase(),
+            (None, None) => self.label().to_lowercase(),
+        };
+        tr!("canvas.edit.create", kind = kind)
+    }
+
+    /// Makes the tool's element centred on `at`, as one tap on the canvas does, and returns it. `None` when the tool
+    /// does not make one on its own (see [`Tool::places`]).
+    pub fn place(
+        self,
+        diagram: &mut cardinal_core::Diagram,
+        at: cardinal_core::Point,
+    ) -> Option<cardinal_core::ElementId> {
+        use cardinal_core::edit;
+        if let Some(def) = self.shape() {
+            return Some(edit::create_shape(diagram, def, at));
+        }
+        Some(edit::create(diagram, self.element_kind()?, at))
+    }
+
     /// Localized tool name.
     pub fn label(self) -> &'static str {
         match self {

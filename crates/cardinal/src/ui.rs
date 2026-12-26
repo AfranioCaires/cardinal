@@ -314,6 +314,15 @@ pub fn textarea(state: &Entity<TextareaState>, lines: Lines) -> Textarea {
     }
 }
 
+/// A [`textarea`] for a finger: at least [`Control::Touch`] tall, so one line lines up with a touch button beside it,
+/// in the phone's list text; it grows with what is typed.
+pub fn touch_textarea(state: &Entity<TextareaState>) -> Textarea {
+    Textarea::new(state)
+        .min_h(height(Control::Touch))
+        .text_size(text_size(TextRole::Title))
+        .line_height(line_height(TextRole::Title))
+}
+
 /// A multi-line editor without a frame, for text typed in place over a canvas, a page or a slide, inside a container
 /// that draws the frame.
 pub fn inline_textarea(state: &Entity<TextareaState>) -> Textarea {

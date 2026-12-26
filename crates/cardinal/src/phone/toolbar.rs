@@ -1,0 +1,215 @@
+//! The bar under the canvas: select, add a shape, link two shapes, write text; and the sheet of shapes it opens.
+
+use cardinal_i18n::tr;
+use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString};
+
+use super::board::Board;
+use crate::theme::tokens::{space, Control, TextRole};
+use crate::tools::Tool;
+use crate::ui::{self, ButtonSize, ButtonVariant};
+
+/// The side of a tool's drawn glyph in the bar and in the sheet.
+const GLYPH: f32 = 20.0;
+
+impl Board {
+    /// The tools of the diagram's kind that one tap places on their own, in the desktop rail's order.
+    pub(super) fn placeable(&self) -> Vec<Tool> {
+        Tool::for_kind(self.doc().diagram.kind)
+            .into_iter()
+            .filter(|tool| tool.places())
+            .collect()
+    }
+
+    /// Places `tool`'s element in the middle of the view, selects it and closes the sheet.
+    pub(super) fn place(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        self.shapes_open = false;
+        let at = self.view_center();
+        let mut made = None;
+        self.doc.edit(&tool.place_label(), |diagram| {
+            made = tool.place(diagram, at)
+        });
+        self.doc.select(made.into_iter().collect());
+        cx.emit(super::board::Edited);
+        cx.notify();
+    }
+
+    /// A note in the middle of the view, with the keyboard up to write it.
+    fn write_new(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        self.place(Tool::Text, cx);
+        self.start_writing(window, cx);
+    }
+
+    fn tool_button(
+        &self,
+        id: &'static str,
+        tool: Tool,
+        label: SharedString,
+        on: bool,
+    ) -> gpui_component::button::Button {
+        let color = if on {
+            self.tokens.accent_text
+        } else {
+            self.tokens.text_muted
+        };
+        let wash = self.tokens.accent_wash;
+        ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
+            .flex_1()
+            .when(on, |button| button.bg(wash))
+            .h(ui::height(Control::TouchRow))
+            .accessibility_label(label.clone())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(space::INSIDE))
+                    .child(
+                        canvas(
+                            |_, _, _| {},
+                            move |bounds, _, window, cx| {
+                                crate::tools::paint_glyph(tool, bounds, color, window, cx)
+                            },
+                        )
+                        .size(px(GLYPH)),
+                    )
+                    .child(
+                        div()
+                            .text_size(ui::text_size(TextRole::Label))
+                            .text_color(color)
+                            .child(label),
+                    ),
+            )
+    }
+
+    /// The bar of tools docked under the canvas.
+    pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let selecting = !self.link_tool;
+        let shape = self
+            .placeable()
+            .into_iter()
+            .find(|tool| tool.shape().is_some())
+            .unwrap_or(Tool::Text);
+        div()
+            .flex()
+            .px(px(space::RELATED))
+            .bg(self.tokens.chrome)
+            .border_t_1()
+            .border_color(self.tokens.hairline)
+            .child(
+                self.tool_button(
+                    "phone-tool-select",
+                    Tool::Select,
+                    tr!("tools.label.select").into(),
+                    selecting,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.link_tool = false;
+                    this.linking = None;
+                    cx.notify();
+                })),
+            )
+            .child(
+                self.tool_button(
+                    "phone-tool-shape",
+                    shape,
+                    tr!("phone.shape").into(),
+                    self.shapes_open,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.shapes_open = !this.shapes_open;
+                    cx.notify();
+                })),
+            )
+            .child(
+                self.tool_button(
+                    "phone-tool-link",
+                    Tool::Link,
+                    tr!("tools.label.link").into(),
+                    self.link_tool,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.link_tool = !this.link_tool;
+                    this.linking = None;
+                    cx.notify();
+                })),
+            )
+            .child(
+                self.tool_button(
+                    "phone-tool-text",
+                    Tool::Text,
+                    tr!("tools.label.text").into(),
+                    false,
+                )
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.write_new(window, cx)),
+                ),
+            )
+            .into_any_element()
+    }
+
+    /// The sheet of the kind's shapes, over the bottom of the canvas.
+    pub(super) fn render_shapes(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.shapes_open {
+            return None;
+        }
+        let tokens = self.tokens;
+        let color = tokens.text_muted;
+        let cells = self.placeable().into_iter().enumerate().map(|(i, tool)| {
+            ui::plain_button(SharedString::from(format!("phone-place-{i}")))
+                .w(px(88.0))
+                .h(ui::height(Control::TouchRow))
+                .accessibility_label(tool.label())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.place(tool, cx)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(space::INSIDE))
+                        .child(
+                            canvas(
+                                |_, _, _| {},
+                                move |bounds, _, window, cx| {
+                                    crate::tools::paint_glyph(tool, bounds, color, window, cx)
+                                },
+                            )
+                            .size(px(GLYPH)),
+                        )
+                        .child(
+                            div()
+                                .text_size(ui::text_size(TextRole::Label))
+                                .text_color(tokens.text)
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .max_w(px(80.0))
+                                .child(tool.label()),
+                        ),
+                )
+        });
+        Some(
+            div()
+                .id("phone-shapes")
+                .occlude()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .max_h(px(320.0))
+                .overflow_y_scroll()
+                .p(px(space::RELATED))
+                .flex()
+                .flex_wrap()
+                .justify_center()
+                .gap(px(space::TIGHT))
+                .bg(tokens.raised)
+                .rounded_t(ui::radius(ui::Component::Dialog))
+                .shadow(ui::shadow(
+                    &tokens,
+                    crate::theme::tokens::Elevation::Floating,
+                ))
+                .children(cells)
+                .into_any_element(),
+        )
+    }
+}

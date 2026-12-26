@@ -63,9 +63,9 @@ struct PinchStart {
 
 /// The canvas screen of the phone app: one document full screen.
 pub(crate) struct Board {
-    doc: Document,
+    pub(super) doc: Document,
     surface: Surface,
-    tokens: Tokens,
+    pub(super) tokens: Tokens,
     access: Accessibility,
     background: (Background, Rgba),
     /// Where the canvas was painted, in window pixels.
@@ -87,9 +87,13 @@ pub(crate) struct Board {
     /// The repaint that hides the zoom percentage; each frame replaces it, which cancels the one before.
     zoom_hide: Option<gpui::Task<()>>,
     /// The shape a line starts from, between a tap on Link and the tap on the shape it goes to.
-    linking: Option<ElementId>,
+    pub(super) linking: Option<ElementId>,
     /// Why the last link could not be made, until the next touch.
     refused: Option<String>,
+    /// Whether the Link tool is on: the next tap on a shape starts a line, the one after ends it.
+    pub(super) link_tool: bool,
+    /// Whether the sheet of shapes to add is open.
+    pub(super) shapes_open: bool,
     /// The element whose text is being typed, while the keyboard is up.
     writing: Option<ElementId>,
     /// The field the text is typed in, made the first time it is needed (it needs a window).
@@ -133,6 +137,8 @@ impl Board {
             zoom_hide: None,
             linking: None,
             refused: None,
+            link_tool: false,
+            shapes_open: false,
             writing: None,
             text_input: None,
         }
@@ -154,6 +160,18 @@ impl Board {
     pub(crate) fn take(&mut self) -> Document {
         let blank = Document::blank(self.doc.id, self.doc.diagram.kind, 1);
         std::mem::replace(&mut self.doc, blank)
+    }
+
+    /// The diagram point in the middle of the canvas.
+    pub(super) fn view_center(&self) -> Point {
+        let bounds = self.bounds.get();
+        self.to_diagram(bounds.center())
+    }
+
+    /// The shape a finger at `point` picks, leaving out lines: what a line can start or end on.
+    fn pick_shape(&self, point: gpui::Point<Pixels>) -> Option<ElementId> {
+        self.pick(point)
+            .filter(|id| self.doc.diagram.get(*id).is_some_and(|e| !e.kind.is_line()))
     }
 
     /// `point`, in window pixels, in diagram units.
@@ -182,9 +200,19 @@ impl Board {
             cx.notify();
             return;
         }
+        self.shapes_open = false;
         if let Some(from) = self.linking.take() {
-            if let Some(to) = self.pick(point).filter(|to| *to != from) {
+            if let Some(to) = self.pick_shape(point).filter(|to| *to != from) {
                 self.link(from, to, cx);
+            }
+            self.link_tool = false;
+            cx.notify();
+            return;
+        }
+        if self.link_tool {
+            if let Some(id) = self.pick_shape(point) {
+                self.doc.select(vec![id]);
+                self.linking = Some(id);
             }
             cx.notify();
             return;
@@ -441,7 +469,7 @@ impl Board {
     }
 
     /// Opens the keyboard on the text of the one selected element.
-    fn start_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn start_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let [only] = self.doc.selection.as_slice() else {
             return;
         };
@@ -505,7 +533,7 @@ impl Board {
                     div()
                         .flex_1()
                         .min_w(px(0.0))
-                        .child(ui::textarea(input, ui::Lines::Auto)),
+                        .child(ui::touch_textarea(input)),
                 )
                 .child(
                     touch(ui::control(
@@ -534,7 +562,11 @@ impl Board {
         let reason = self.unsaved.as_ref().or(self.refused.as_ref())?;
         Some(
             div()
-                .px(px(space::INSIDE))
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .px(px(space::ROWS))
                 .py(px(space::RELATED))
                 .bg(self.tokens.danger_wash)
                 .text_color(self.tokens.danger)
@@ -799,6 +831,7 @@ impl Render for Board {
                 )
                 .size_full(),
             )
+            .children(self.render_unsaved())
             .children(self.render_zoom())
             .children(self.render_selection_actions(cx))
             .children(self.render_writing(cx));
@@ -809,9 +842,13 @@ impl Render for Board {
             .pt(insets.top)
             .pb(insets.bottom)
             .bg(self.tokens.chrome)
+            .relative()
             .child(self.render_top_bar(cx))
-            .children(self.render_unsaved())
             .child(area)
+            .when(self.writing.is_none(), |this| {
+                this.child(self.render_toolbar(cx))
+            })
+            .children(self.render_shapes(cx))
     }
 }
 
@@ -1052,6 +1089,48 @@ mod tests {
                 assert!(board.doc.undo().is_some());
                 assert_eq!(board.doc.diagram.get(id).map(|e| e.text.as_str()), Some(""));
             });
+        });
+    }
+
+    #[gpui::test]
+    fn a_shape_from_the_sheet_lands_in_the_middle_of_the_view_selected(cx: &mut TestAppContext) {
+        let (board, _) = board(cx);
+        board.update(cx, |board, cx| {
+            let Some(tool) = board.placeable().into_iter().find(|t| t.shape().is_some()) else {
+                panic!("a flowchart offers shapes");
+            };
+            board.place(tool, cx);
+            let [made] = board.doc.selection.as_slice() else {
+                panic!("the new shape is selected");
+            };
+            let center = board.doc.diagram.get(*made).map(|e| e.bounds.center());
+            assert_eq!(
+                center.map(|c| (c.x.round(), c.y.round())),
+                Some((195.0, 350.0))
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn the_link_tool_joins_the_two_shapes_tapped_after_it(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let below = board.doc.diagram.add(
+                ElementKind::Shape {
+                    shape: "rect".into(),
+                },
+                Rect::new(0.0, 160.0, 100.0, 60.0),
+                "",
+            );
+            board.link_tool = true;
+            board.press(point(px(50.0), px(30.0)), cx);
+            board.release(cx);
+            board.press(point(px(50.0), px(190.0)), cx);
+            board.release(cx);
+            let line = board.doc.diagram.elements.iter().find_map(|e| e.line());
+            let ends = line.map(|line| (line.a.element, line.line_end.element));
+            assert_eq!(ends, Some((Some(id), Some(below))));
+            assert!(!board.link_tool);
         });
     }
 
