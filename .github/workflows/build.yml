@@ -50,15 +50,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p cardinal --target wasm32-unknown-unknown --locked
 
-  # The web app goes to the `web` branch as a static site; Vercel, connected to the repository, publishes that branch.
-  # Vercel's own build machines have no Rust, so the site is built here and Vercel only serves it.
+  # The web app, deployed to Vercel. Vercel's build machines have no Rust, so the site is built here and uploaded.
   site:
     name: Web app
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Without a Vercel project, as in a fork, there is nowhere to publish to.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_PROJECT_ID
     needs: [test, web]
     runs-on: ubuntu-22.04
-    permissions:
-      contents: write
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -76,15 +78,11 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: 'thin'
         run: npm ci && npm run all
-      - name: Publish to the web branch
+      - run: npm install --global vercel@69.10.0
+      # dist/ holds its own vercel.json with the cache headers.
+      - name: Deploy
         working-directory: crates/cardinal/web/dist
-        run: |
-          git init -q -b web
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "web: ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" web
+        run: vercel deploy --prod --yes --token="$VERCEL_TOKEN"
 
   # The version of this release: the workspace's major and minor, with the run number as the patch.
   version:

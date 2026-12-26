@@ -20,8 +20,9 @@ The page is an installable app (PWA): `public/manifest.webmanifest`, the icons i
 worker `public/sw.js`, which keeps the app working offline. A browser tab opens straight on the start screen; the
 first-run setup only runs in the installed app.
 
-`dist/` is a static site. `public/vercel.json` ends up in `dist/` and sets the cache headers, so it deploys with
-`npm run all && npx vercel deploy dist --prod`.
+`dist/` is a static site. `public/vercel.json` ends up in `dist/` and sets the cache headers. On every push to
+`main`, the `site` job of `.github/workflows/build.yml` builds it and deploys it to Vercel. It needs the repository
+variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` and the secret `VERCEL_TOKEN`; without them the job is skipped.
 
 ## Embedding in a host page
 
