@@ -307,6 +307,11 @@ pub(crate) trait ManagedTooltipExt:
                 if *hovered && WindowState::is_tooltip_trigger_pressed(bounds, window, cx) {
                     return;
                 }
+                // A finger leaves the pointer where it lifted: a screen drawn under it afterwards reports a hover
+                // that nothing will ever move away.
+                if *hovered && window.last_input_was_touch() {
+                    return;
+                }
                 if let Some(overlay) = WindowState::tooltip_overlay_for_trigger(
                     id,
                     trigger.lifetime.clone(),
