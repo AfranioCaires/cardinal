@@ -1284,6 +1284,7 @@ pub struct Window {
     modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
+    interface_zoom: f32,
     pub(crate) bounds_observers: SingleSubscriberSet<AnyObserver>,
     appearance: WindowAppearance,
     pub(crate) appearance_observers: SingleSubscriberSet<AnyObserver>,
@@ -2298,7 +2299,10 @@ impl Window {
             let mut cx = cx.to_async();
             Box::new(move |event| {
                 handle
-                    .update(&mut cx, |_, window, cx| window.dispatch_event(event, cx))
+                    .update(&mut cx, |_, window, cx| {
+                        let event = event.unzoomed(window.interface_zoom);
+                        window.dispatch_event(event, cx)
+                    })
                     .with_context(|| {
                         format!("dispatching input for window {:?}", handle.window_id())
                     })
@@ -2335,6 +2339,7 @@ impl Window {
                 // updated, in which case the event stays with GPUI.
                 handle
                     .update(&mut cx, |_, window, _| {
+                        let position = position.map(|v| v / window.interface_zoom);
                         window.hit_test_native_view(position)
                     })
                     .ok()
@@ -2483,6 +2488,7 @@ impl Window {
             modifiers,
             capslock,
             scale_factor,
+            interface_zoom: 1.0,
             bounds_observers: SingleSubscriberSet::new(),
             appearance,
             appearance_observers: SingleSubscriberSet::new(),
@@ -3170,17 +3176,18 @@ impl Window {
     /// the platform window, then notifies observers. Normally called automatically
     /// by the platform's resize callback, but exposed publicly for test infrastructure.
     pub fn bounds_changed(&mut self, cx: &mut App) {
-        let scale_factor = self.platform_window.scale_factor();
+        let zoom = self.interface_zoom;
+        let scale_factor = self.platform_window.scale_factor() * zoom;
         if self.scale_factor != scale_factor {
             self.scale_factor = scale_factor;
             if let Some(layout_engine) = self.layout_engine.as_mut() {
                 layout_engine.clear_layout_cache();
             }
         }
-        self.viewport_size = self.platform_window.content_size();
+        self.viewport_size = self.platform_window.content_size().map(|v| v / zoom);
         self.last_window_bounds = self.platform_window.window_bounds();
         cx.sync_window_update_entry(self);
-        self.mouse_position = self.platform_window.mouse_position();
+        self.mouse_position = self.platform_window.mouse_position().map(|v| v / zoom);
 
         self.refresh();
 
@@ -3521,6 +3528,23 @@ impl Window {
             }
         }
         self.refresh();
+    }
+
+    /// How many times larger than the platform's own scale the whole window is drawn: 1 unless the app zooms its
+    /// interface, as a browser zooms a page.
+    pub fn interface_zoom(&self) -> f32 {
+        self.interface_zoom
+    }
+
+    /// Draws the whole window `zoom` times larger than the platform's own scale, laying it out again in fewer
+    /// logical pixels, as a browser zooms a page. Input positions are divided alike, so elements keep working.
+    pub fn set_interface_zoom(&mut self, zoom: f32, cx: &mut App) {
+        let zoom = if zoom.is_finite() { zoom.clamp(0.5, 3.0) } else { 1.0 };
+        if self.interface_zoom == zoom {
+            return;
+        }
+        self.interface_zoom = zoom;
+        self.bounds_changed(cx);
     }
 
     /// The size of an em for the base font of the application. Adjusting this value allows the

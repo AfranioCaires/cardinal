@@ -179,6 +179,8 @@ pub enum Cmd {
     ZoomOut,
     /// Back to 100%.
     ZoomReset,
+    /// Draws the whole interface one step larger, smaller, or back at the system's size (`None`).
+    InterfaceZoom(Option<bool>),
     /// Moves this many tabs to the right, or left when negative.
     NextTab(i8),
     /// Opens the menu of the active project's diagrams and documents.
@@ -489,6 +491,7 @@ impl Workspace {
                 let factor = self.doc().map(|d| 1.0 / d.zoom).unwrap_or(1.0);
                 self.zoom_by(factor, None, cx)
             }
+            Cmd::InterfaceZoom(larger) => self.zoom_interface(larger, window, cx),
             Cmd::NextTab(by) => self.switch_tab(by.into(), cx),
             Cmd::ItemsMenu => self.toggle_items_menu(window, cx),
             Cmd::ProjectPanel => self.toggle_project_panel(cx),

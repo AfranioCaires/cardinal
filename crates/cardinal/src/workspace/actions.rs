@@ -121,10 +121,13 @@ keymap! {
     UngroupSel => Cmd::Ungroup, Editing, tr!("menu.ungroup").to_string(), [("ctrl-shift-u", "Canvas")];
     SelectAll => Cmd::SelectAll, Editing, tr!("menu.select_all").to_string(), [("ctrl-a", "Canvas"), ("ctrl-a", "Paper")];
     DeleteSel => Cmd::Delete, Editing, tr!("settings.keys.delete").to_string(), [("delete", "Canvas"), ("backspace", "Canvas")];
-    ZoomIn => Cmd::ZoomIn, Canvas, tr!("settings.keys.zoom_in").to_string(), [("ctrl-=", "Workspace"), ("ctrl-+", "Workspace")];
-    ZoomOut => Cmd::ZoomOut, Canvas, tr!("settings.keys.zoom_out").to_string(), [("ctrl--", "Workspace")];
-    ZoomFit => Cmd::Fit, Canvas, tr!("settings.keys.fit").to_string(), [("ctrl-0", "Workspace")];
-    ZoomReset => Cmd::ZoomReset, Canvas, tr!("settings.keys.zoom_reset").to_string(), [("ctrl-1", "Workspace")];
+    ZoomIn => Cmd::ZoomIn, Canvas, tr!("settings.keys.zoom_in").to_string(), [("=", "Canvas"), ("+", "Canvas")];
+    ZoomOut => Cmd::ZoomOut, Canvas, tr!("settings.keys.zoom_out").to_string(), [("-", "Canvas")];
+    ZoomFit => Cmd::Fit, Canvas, tr!("settings.keys.fit").to_string(), [("shift-1", "Canvas")];
+    ZoomReset => Cmd::ZoomReset, Canvas, tr!("settings.keys.zoom_reset").to_string(), [("shift-0", "Canvas")];
+    InterfaceBigger => Cmd::InterfaceZoom(Some(true)), General, tr!("settings.keys.interface_bigger").to_string(), [("ctrl-=", "Workspace"), ("ctrl-+", "Workspace")];
+    InterfaceSmaller => Cmd::InterfaceZoom(Some(false)), General, tr!("settings.keys.interface_smaller").to_string(), [("ctrl--", "Workspace")];
+    InterfaceActual => Cmd::InterfaceZoom(None), General, tr!("settings.keys.interface_actual").to_string(), [("ctrl-0", "Workspace")];
     Organize => Cmd::Organize, Canvas, tr!("menu.organize").to_string(), [("ctrl-l", "Workspace")];
     Tidy => Cmd::Tidy, Canvas, tr!("settings.keys.tidy").to_string(), [("ctrl-shift-l", "Workspace")];
     Palette => Cmd::Palette, General, tr!("settings.keys.palette").to_string(), [("ctrl-k", "Workspace"), ("ctrl-shift-p", "Workspace")];
@@ -192,6 +195,7 @@ pub fn hint(cmd: &Cmd) -> String {
 fn shown(key: &str) -> String {
     let (mods, last) = match key.strip_suffix("--") {
         Some(rest) => (rest, "-"),
+        None if key == "-" => ("", key),
         None => key.rsplit_once('-').unwrap_or(("", key)),
     };
     let last = match last {
@@ -224,7 +228,8 @@ mod tests {
     fn hints_read_like_the_keys_people_press() {
         assert_eq!(hint(&Cmd::SaveAs), "Ctrl Shift S");
         assert_eq!(hint(&Cmd::Primary), "Ctrl Enter");
-        assert_eq!(hint(&Cmd::ZoomOut), "Ctrl -");
+        assert_eq!(hint(&Cmd::InterfaceZoom(Some(false))), "Ctrl -");
+        assert_eq!(hint(&Cmd::ZoomOut), "-");
         assert_eq!(hint(&Cmd::Delete), "Del");
         assert_eq!(hint(&Cmd::Gallery), "");
     }

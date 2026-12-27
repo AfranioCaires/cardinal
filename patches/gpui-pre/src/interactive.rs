@@ -824,6 +824,84 @@ pub enum PlatformInput {
 }
 
 impl PlatformInput {
+    /// The event with its window positions divided by `zoom`, for a window drawn `zoom` times larger than the
+    /// platform's own scale. Wheel steps in pixels shrink alike, so content moves under the pointer as it did.
+    pub(crate) fn unzoomed(self, zoom: f32) -> Self {
+        if zoom == 1.0 {
+            return self;
+        }
+        let at = |point: Point<Pixels>| point.map(|v| v / zoom);
+        match self {
+            PlatformInput::MouseDown(mut event) => {
+                event.position = at(event.position);
+                PlatformInput::MouseDown(event)
+            }
+            PlatformInput::MouseUp(mut event) => {
+                event.position = at(event.position);
+                PlatformInput::MouseUp(event)
+            }
+            PlatformInput::MousePressure(mut event) => {
+                event.position = at(event.position);
+                PlatformInput::MousePressure(event)
+            }
+            PlatformInput::MouseMove(mut event) => {
+                event.position = at(event.position);
+                PlatformInput::MouseMove(event)
+            }
+            PlatformInput::MouseExited(mut event) => {
+                event.position = at(event.position);
+                PlatformInput::MouseExited(event)
+            }
+            PlatformInput::Scroll(mut event) => {
+                event.position = at(event.position);
+                if let ScrollDelta::Pixels(delta) = event.delta {
+                    event.delta = ScrollDelta::Pixels(at(delta));
+                }
+                PlatformInput::Scroll(event)
+            }
+            PlatformInput::Pinch(mut event) => {
+                event.position = at(event.position);
+                PlatformInput::Pinch(event)
+            }
+            PlatformInput::LongPress(mut event) => {
+                event.start_position = at(event.start_position);
+                event.position = at(event.position);
+                PlatformInput::LongPress(event)
+            }
+            PlatformInput::TouchDrag(mut event) => {
+                event.start_position = at(event.start_position);
+                event.position = at(event.position);
+                PlatformInput::TouchDrag(event)
+            }
+            PlatformInput::BackGesture(mut event) => {
+                event.start_position = at(event.start_position);
+                PlatformInput::BackGesture(event)
+            }
+            PlatformInput::Touch(mut event) => {
+                event.position = at(event.position);
+                event.predicted_position = event.predicted_position.map(at);
+                PlatformInput::Touch(event)
+            }
+            PlatformInput::FileDrop(FileDropEvent::Entered { position, paths }) => {
+                PlatformInput::FileDrop(FileDropEvent::Entered {
+                    position: at(position),
+                    paths,
+                })
+            }
+            PlatformInput::FileDrop(FileDropEvent::Pending { position }) => {
+                PlatformInput::FileDrop(FileDropEvent::Pending {
+                    position: at(position),
+                })
+            }
+            PlatformInput::FileDrop(FileDropEvent::Submit { position }) => {
+                PlatformInput::FileDrop(FileDropEvent::Submit {
+                    position: at(position),
+                })
+            }
+            other => other,
+        }
+    }
+
     pub(crate) fn mouse_event(&self) -> Option<&dyn Any> {
         match self {
             PlatformInput::KeyDown { .. } => None,

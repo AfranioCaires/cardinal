@@ -652,6 +652,11 @@ impl Workspace {
         let appearance = crate::themes::Appearance::from_settings(&settings);
         let tokens = appearance.resolve_with(os_dark(window), &settings.accessibility);
         theme::apply(&tokens, &settings.accessibility, cx);
+        // In a browser the page zoom is the browser's.
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(zoom) = settings.interface_zoom {
+            window.set_interface_zoom(zoom, cx);
+        }
         let theme = Theme { appearance, tokens };
         #[cfg(feature = "perf")]
         crate::perf::startup::mark("theme");

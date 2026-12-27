@@ -153,8 +153,9 @@ fn release(window: &mut Window, cx: &mut App, at: gpui::Point<gpui::Pixels>) {
 }
 
 /// The names `CARDINAL_SHOT` takes; `all` is every one of them.
-pub const NAMES: [&str; 105] = [
+pub const NAMES: [&str; 106] = [
     "start",
+    "interface-zoom",
     "onboarding",
     "crash",
     "drop-hint",
@@ -1343,6 +1344,12 @@ fn shots(name: &str) -> Vec<Shot> {
             })
             .collect(),
         "about" => vec![shot("about", |ws, window, cx| ws.open_about(window, cx))],
+        "interface-zoom" => vec![shot("interface-zoom", |ws, window, cx| {
+            open(ws, "Delivery", cx);
+            // Straight on the window, so the user's settings keep their own size.
+            window.set_interface_zoom(1.5, cx);
+            ws.open_palette(window, cx);
+        })],
         "palette" => vec![shot("palette", |ws, window, cx| {
             open(ws, "Delivery", cx);
             ws.open_palette(window, cx);

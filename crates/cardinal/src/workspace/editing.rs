@@ -12,6 +12,11 @@ use crate::doc::Document;
 use crate::kinds::Primary;
 use crate::tools::Tool;
 
+/// The sizes the interface steps through, as a browser zooms a page.
+const INTERFACE_ZOOMS: [f32; 13] = [
+    0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
+];
+
 mod appearance;
 mod arrangement;
 mod clipboard;
@@ -215,6 +220,37 @@ impl Workspace {
             f32::from(point.y - bounds.origin.y),
         );
         zoom_at(doc, factor, ax, ay);
+        cx.notify();
+    }
+
+    /// Draws the whole interface one step larger or smaller, or back at the system's size when `larger` is `None`,
+    /// and remembers it for the next start.
+    pub fn zoom_interface(
+        &mut self,
+        larger: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let now = window.interface_zoom();
+        let zoom = match larger {
+            None => 1.0,
+            Some(true) => INTERFACE_ZOOMS
+                .into_iter()
+                .find(|step| *step > now + 0.001)
+                .unwrap_or(now),
+            Some(false) => INTERFACE_ZOOMS
+                .into_iter()
+                .rev()
+                .find(|step| *step < now - 0.001)
+                .unwrap_or(now),
+        };
+        window.set_interface_zoom(zoom, cx);
+        self.settings.interface_zoom = Some(zoom).filter(|zoom| (*zoom - 1.0).abs() > 0.001);
+        self.settings.save();
+        self.say(
+            crate::workspace::said!(format!("{:.0}%", zoom * 100.0)),
+            Tone::Info,
+        );
         cx.notify();
     }
 

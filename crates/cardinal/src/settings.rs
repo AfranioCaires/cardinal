@@ -273,6 +273,9 @@ pub struct Settings {
     /// Name written into new documents and comments.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
+    /// How many times larger the whole interface is drawn than the system's scale; `None` is the system's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_zoom: Option<f32>,
     /// Whether the side area is hidden. Not saved: every start opens with it closed.
     #[serde(skip)]
     pub side_hidden: bool,
