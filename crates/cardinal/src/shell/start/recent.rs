@@ -61,7 +61,7 @@ const FACTS_FRESH: Duration = Duration::from_secs(2);
 
 thread_local! {
     /// Each recent file's existence and time of change, with when they were read.
-    static FACTS: std::cell::RefCell<std::collections::HashMap<PathBuf, (std::time::Instant, bool, Option<SystemTime>)>> =
+    static FACTS: std::cell::RefCell<std::collections::HashMap<PathBuf, (web_time::Instant, bool, Option<SystemTime>)>> =
         std::cell::RefCell::default();
 }
 
@@ -77,7 +77,7 @@ fn facts(path: &Path) -> (bool, Option<SystemTime>) {
         let metadata = std::fs::metadata(path).ok();
         let exists = metadata.is_some();
         let at = metadata.and_then(|m| m.modified().ok());
-        facts.insert(path.to_path_buf(), (std::time::Instant::now(), exists, at));
+        facts.insert(path.to_path_buf(), (web_time::Instant::now(), exists, at));
         (exists, at)
     })
 }

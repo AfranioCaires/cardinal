@@ -14,7 +14,7 @@ use std::sync::Mutex;
 #[cfg(not(target_family = "wasm"))]
 use std::sync::{PoisonError, TryLockError};
 #[cfg(not(target_family = "wasm"))]
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 #[cfg(not(target_family = "wasm"))]
 use crate::doc::Document;

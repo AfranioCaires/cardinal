@@ -178,7 +178,7 @@ pub struct PaperTyping {
     /// Keys for the frame loop to send through the window, which it cannot do while the workspace is being updated.
     pub keys: Vec<gpui::Keystroke>,
     /// Keys sent and not yet laid out: the revision each made, when it was sent and whether a frame showed it.
-    waiting: Vec<(u64, std::time::Instant, bool)>,
+    waiting: Vec<(u64, web_time::Instant, bool)>,
     shown_ms: Vec<f64>,
     laid_out_ms: Vec<f64>,
     /// The frame the caret was placed on, after which typing starts.
@@ -227,7 +227,7 @@ impl HoverTiming {
 
 impl PaperTyping {
     /// Notes that the key sent at `at` made revision `rev`.
-    pub fn sent(&mut self, rev: u64, at: std::time::Instant) {
+    pub fn sent(&mut self, rev: u64, at: web_time::Instant) {
         if self.waiting.last().is_none_or(|(last, _, _)| *last < rev) {
             self.waiting.push((rev, at, false));
         }
@@ -240,8 +240,8 @@ impl PaperTyping {
 
     /// Checks the keys waiting against what the last frame showed: revision `shown` on the page and `laid_out` from
     /// Typst.
-    fn frame(&mut self, shown: u64, laid_out: u64, now: std::time::Instant) {
-        let ms = |at: std::time::Instant| now.saturating_duration_since(at).as_secs_f64() * 1000.0;
+    fn frame(&mut self, shown: u64, laid_out: u64, now: web_time::Instant) {
+        let ms = |at: web_time::Instant| now.saturating_duration_since(at).as_secs_f64() * 1000.0;
         for (rev, at, seen) in &mut self.waiting {
             if !*seen && shown >= *rev {
                 *seen = true;
@@ -571,7 +571,7 @@ fn hover(
             pressed_button: None,
             modifiers: Modifiers::default(),
         };
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         workspace.mouse_move(&event, window, cx);
         let spent = began.elapsed();
         calls += spent;
@@ -867,7 +867,7 @@ fn type_on_paper(
     cx: &mut Context<Workspace>,
 ) {
     use cardinal_core::paper::selection::{self, Position, Selection, Target};
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     if !workspace.paper_is_open() {
         open_bench_paper(workspace, cx);
         return;

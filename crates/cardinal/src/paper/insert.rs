@@ -1,7 +1,7 @@
 //! The Insert menu of the toolbar and the list of the project's diagrams it opens, drawn over the pages.
 
 use crate::theme::tokens::{inset, space};
-use std::time::Instant;
+use web_time::Instant;
 
 use cardinal_core::paper::{edit, BlockId, BlockKind};
 use cardinal_core::project::ModelId;

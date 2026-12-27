@@ -79,7 +79,7 @@ pub struct PaperState {
     /// The Insert menu or the project's diagrams, while open.
     pub(crate) insert: Option<insert::InsertMenu>,
     /// When the Insert menu last closed, so the click on its button that closed it does not open it again.
-    pub(crate) insert_closed: Option<std::time::Instant>,
+    pub(crate) insert_closed: Option<web_time::Instant>,
     /// Where the Insert button was drawn, which the menu opens under.
     pub(crate) insert_button: Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     /// The search box of the project's diagrams.
@@ -132,7 +132,7 @@ pub struct PaperState {
     pub(crate) link_search: Entity<InputState>,
     /// The block a followed link came from, the one it marked and since when, and the one to scroll to.
     pub(crate) back: Option<BlockId>,
-    pub(crate) flash: Option<(BlockId, std::time::Instant)>,
+    pub(crate) flash: Option<(BlockId, web_time::Instant)>,
     pub(crate) scroll_block: Option<BlockId>,
     pub(crate) pdf: Option<pdf::PdfJob>,
     /// The choices of the PDF dialog while it is open, and the box of its file name.

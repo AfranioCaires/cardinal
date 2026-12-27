@@ -330,7 +330,7 @@ fn open_main_window(
         ..TitleBar::window_options()
     };
     #[cfg(feature = "perf")]
-    let begun = std::time::Instant::now();
+    let begun = web_time::Instant::now();
     cx.open_window(opts, move |window, cx| {
         window.set_window_title("Cardinal");
         let ws = cx.new(|cx| {

@@ -41,7 +41,7 @@ impl Workspace {
             return;
         }
         #[cfg(feature = "perf")]
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         let point = self.to_diagram(position);
         self.update_hover(point, cx);
         #[cfg(feature = "perf")]

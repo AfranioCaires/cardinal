@@ -5,7 +5,7 @@
 use crate::theme::tokens::{inset, space};
 use crate::ui::Face as _;
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use cardinal_core::paper::{edit, BlockId};
 use cardinal_i18n::tr;

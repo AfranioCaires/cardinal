@@ -34,7 +34,8 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{Duration, Instant};
 
 use cardinal_perf::process::Sampler;
 use cardinal_perf::stats::{Recorder, BUDGET_60_HZ_MS};
@@ -359,7 +360,7 @@ fn frame(
 /// everything else, the work a frame costs on this thread whether or not the display shows it.
 pub mod draw {
     use std::cell::RefCell;
-    use std::time::Instant;
+    use web_time::Instant;
 
     use gpui::{canvas, IntoElement, Styled};
 

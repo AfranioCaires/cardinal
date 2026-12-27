@@ -63,7 +63,7 @@ pub fn enter_paper(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
 
 /// Opens [`bench_example`] and fits it, timing how long the opening took.
 pub fn enter_example(workspace: &mut Workspace, cx: &mut Context<Workspace>) -> f64 {
-    let began = std::time::Instant::now();
+    let began = web_time::Instant::now();
     workspace.new_from_template(bench_example(), cx);
     workspace.zoom_fit(cx);
     began.elapsed().as_secs_f64() * 1000.0

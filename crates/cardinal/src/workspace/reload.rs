@@ -17,9 +17,9 @@ use crate::io;
 pub(super) const TICK: Duration = Duration::from_millis(250);
 
 fn now_ms() -> u64 {
-    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    static START: OnceLock<web_time::Instant> = OnceLock::new();
     START
-        .get_or_init(std::time::Instant::now)
+        .get_or_init(web_time::Instant::now)
         .elapsed()
         .as_millis() as u64
 }
