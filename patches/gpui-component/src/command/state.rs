@@ -43,6 +43,9 @@ pub struct CommandLook {
     pub row_inset: Pixels,
     pub row_text_size: Pixels,
     pub row_weight: FontWeight,
+    /// The corner radius of a row and its highlight, so a command list's rows
+    /// match the app's menu rows whatever frame holds the list.
+    pub row_radius: Pixels,
 }
 
 impl gpui::Global for CommandLook {}
@@ -747,6 +750,9 @@ impl CommandState {
     /// borderless command without its own radius keeps the theme radius, since
     /// its frame belongs to the host.
     fn item_radius(&self, window: &Window, cx: &App) -> Pixels {
+        if let Some(look) = cx.try_global::<CommandLook>() {
+            return look.row_radius;
+        }
         let theme = cx.theme();
         let rem_size = window.rem_size();
         let own_radius = self.options.style.corner_radii.top_left;

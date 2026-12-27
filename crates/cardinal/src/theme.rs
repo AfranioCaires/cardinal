@@ -661,7 +661,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         font_weight: gpui::FontWeight::MEDIUM,
     });
     // The palette is a menu under a search field: the field's text sits on the rows' text edge (the list's inset
-    // plus a row's), as far from the field's top and bottom as from that edge.
+    // plus a row's), as far from the field's top and bottom as from that edge, and its rows are menu rows.
     cx.set_global(gpui_component::command::CommandLook {
         field_height: px(TextRole::Body.style().line_height + 2.0 * tokens::inset::PANEL),
         field_inset: px(tokens::inset::PANEL),
@@ -672,6 +672,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         row_inset: px(tokens::inset::CONTROL),
         row_text_size: px(TextRole::Control.style().size),
         row_weight: gpui::FontWeight::NORMAL,
+        row_radius: px(Component::MenuItem.radius()),
     });
     cx.set_global(gpui_component::menu::MenuItemHeight(crate::ui::height(
         crate::ui::Control::MenuItem,
