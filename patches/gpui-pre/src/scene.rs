@@ -65,6 +65,10 @@ pub struct Scene {
     pub surfaces: Vec<PaintSurface>,
     pub native_views: Vec<PaintNativeView>,
     animations: Vec<SpriteAnimation>,
+    /// Applied to every primitive as it is inserted, for [`Window::with_element_scale`].
+    ///
+    /// [`Window::with_element_scale`]: crate::Window::with_element_scale
+    pub(crate) element_scale: ElementScale,
 }
 
 #[expect(missing_docs)]
@@ -84,6 +88,7 @@ impl Scene {
         self.surfaces.clear();
         self.native_views.clear();
         self.animations.clear();
+        self.element_scale = ElementScale::default();
     }
 
     /// Inserts a sprite that [`Self::advance_animations`] keeps moving. The
@@ -93,6 +98,9 @@ impl Scene {
         mut sprite: MonochromeSprite,
         mut animation: SpriteAnimation,
     ) {
+        animation.element_scale = self.element_scale.compose(animation.element_scale);
+        sprite.transformation = self.element_scale.matrix().compose(sprite.transformation);
+        sprite.content_mask = self.element_scale.mask(sprite.content_mask);
         sprite.animation = SpriteAnimationId(self.animations.len() as u32);
         animation.base_color = sprite.color;
         if self.try_insert_primitive(sprite.into()) {
@@ -123,7 +131,10 @@ impl Scene {
                 continue;
             };
             let pose = animation.transformation.at(elapsed);
-            sprite.transformation = pose.into_matrix(animation.center, animation.scale_factor);
+            sprite.transformation = animation
+                .element_scale
+                .matrix()
+                .compose(pose.into_matrix(animation.center, animation.scale_factor));
             sprite.color = animation.base_color.opacity(pose.alpha_factor());
         }
     }
@@ -218,6 +229,12 @@ impl Scene {
     }
 
     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
+        let primitive = self.element_scale.apply(primitive.into());
+        self.try_insert_primitive(primitive);
+    }
+
+    /// Inserts a primitive that is already where [`Self::element_scale`] puts it.
+    pub(crate) fn insert_scaled_primitive(&mut self, primitive: impl Into<Primitive>) {
         self.try_insert_primitive(primitive.into());
     }
 
@@ -284,6 +301,8 @@ impl Scene {
     }
 
     pub fn replay(&mut self, range: Range<usize>, prev_scene: &Scene) {
+        // The previous scene holds its primitives as they were scaled then.
+        let element_scale = std::mem::take(&mut self.element_scale);
         for operation in &prev_scene.paint_operations[range] {
             match operation {
                 PaintOperation::Primitive(primitive) => {
@@ -301,6 +320,7 @@ impl Scene {
                 PaintOperation::EndLayer => self.pop_layer(),
             }
         }
+        self.element_scale = element_scale;
     }
 
     pub fn finish(&mut self) {
@@ -1060,6 +1080,175 @@ impl Default for TransformationMatrix {
     }
 }
 
+/// A uniform scale about the window's origin and then a move, applied to everything an element
+/// and its descendants paint.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ElementScale {
+    pub(crate) scale: f32,
+    pub(crate) offset: Point<ScaledPixels>,
+    /// Whether the scale stands still, so edges sit on device pixels and glyphs are rasterized at
+    /// their scaled size. A moving scale stretches the glyphs it has instead of rasterizing every
+    /// glyph again on each frame.
+    pub(crate) at_rest: bool,
+}
+
+impl Default for ElementScale {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            offset: Point::default(),
+            at_rest: true,
+        }
+    }
+}
+
+impl ElementScale {
+    pub(crate) fn is_identity(&self) -> bool {
+        self.scale == 1.0 && self.offset == Point::default()
+    }
+
+    /// Whether glyphs are rasterized for this scale rather than stretched.
+    pub(crate) fn rasterizes_glyphs(&self) -> bool {
+        self.at_rest && !self.is_identity()
+    }
+
+    /// The scale that applies `inner` first and then `self`.
+    pub(crate) fn compose(self, inner: Self) -> Self {
+        Self {
+            scale: self.scale * inner.scale,
+            offset: self.point(inner.offset),
+            at_rest: self.at_rest && inner.at_rest,
+        }
+    }
+
+    pub(crate) fn point(&self, position: Point<ScaledPixels>) -> Point<ScaledPixels> {
+        position.map(|value| value * self.scale) + self.offset
+    }
+
+    fn bounds(&self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+        Bounds {
+            origin: self.point(bounds.origin),
+            size: bounds.size.map(|value| value * self.scale),
+        }
+    }
+
+    pub(crate) fn mask(&self, mask: ContentMask<ScaledPixels>) -> ContentMask<ScaledPixels> {
+        // A border is painted as strips cut by masks, so a mask must not get too thin either.
+        ContentMask {
+            bounds: self.edges(mask.bounds),
+        }
+    }
+
+    /// The mask that [`Self::mask`] turns into `mask`.
+    pub(crate) fn unscaled_mask(
+        &self,
+        mask: ContentMask<ScaledPixels>,
+    ) -> ContentMask<ScaledPixels> {
+        ContentMask {
+            bounds: Bounds {
+                origin: (mask.bounds.origin - self.offset).map(|value| value / self.scale),
+                size: mask.bounds.size.map(|value| value / self.scale),
+            },
+        }
+    }
+
+    fn matrix(&self) -> TransformationMatrix {
+        TransformationMatrix {
+            rotation_scale: [[self.scale, 0.0], [0.0, self.scale]],
+            translation: [self.offset.x.0, self.offset.y.0],
+        }
+    }
+
+    /// A stroke or a side `value` long once scaled. One that was at least a device pixel stays so,
+    /// because a thinner one can fall between two pixel centers and disappear.
+    fn length(&self, value: ScaledPixels) -> ScaledPixels {
+        let scaled = if self.at_rest {
+            (value.0 * self.scale).round()
+        } else {
+            value.0 * self.scale
+        };
+        ScaledPixels(scaled.max(value.0.min(1.0)))
+    }
+
+    /// Bounds with sharp edges once scaled.
+    fn edges(&self, bounds: Bounds<ScaledPixels>) -> Bounds<ScaledPixels> {
+        let scaled = self.bounds(bounds);
+        let (origin, end) = if self.at_rest {
+            (
+                scaled.origin.map(|value| ScaledPixels(value.0.round())),
+                scaled.bottom_right().map(|value| ScaledPixels(value.0.round())),
+            )
+        } else {
+            (scaled.origin, scaled.bottom_right())
+        };
+        Bounds {
+            origin,
+            size: Size {
+                width: (end.x - origin.x).max(ScaledPixels(bounds.size.width.0.min(1.0))),
+                height: (end.y - origin.y).max(ScaledPixels(bounds.size.height.0.min(1.0))),
+            },
+        }
+    }
+
+    fn apply(&self, mut primitive: Primitive) -> Primitive {
+        if self.is_identity() {
+            return primitive;
+        }
+        match &mut primitive {
+            Primitive::Shadow(shadow) => {
+                shadow.blur_radius = shadow.blur_radius * self.scale;
+                shadow.bounds = self.bounds(shadow.bounds);
+                shadow.corner_radii = shadow.corner_radii.map(|radius| *radius * self.scale);
+                shadow.content_mask = self.mask(shadow.content_mask);
+                shadow.shape_bounds = self.bounds(shadow.shape_bounds);
+                shadow.shape_corner_radii =
+                    shadow.shape_corner_radii.map(|radius| *radius * self.scale);
+            }
+            Primitive::Quad(quad) => {
+                quad.bounds = self.edges(quad.bounds);
+                quad.content_mask = self.mask(quad.content_mask);
+                quad.corner_radii = quad.corner_radii.map(|radius| *radius * self.scale);
+                quad.border_widths = quad.border_widths.map(|width| self.length(*width));
+            }
+            Primitive::Path(path) => {
+                let content_mask = self.mask(path.paint.content_mask);
+                *path = path.transformed(
+                    self.scale,
+                    self.offset.map(|value| value.0),
+                    content_mask,
+                );
+            }
+            Primitive::Underline(underline) => {
+                underline.bounds = self.edges(underline.bounds);
+                underline.content_mask = self.mask(underline.content_mask);
+                underline.thickness = self.length(underline.thickness);
+            }
+            Primitive::MonochromeSprite(sprite) => {
+                sprite.transformation = self.matrix().compose(sprite.transformation);
+                sprite.content_mask = self.mask(sprite.content_mask);
+            }
+            Primitive::SubpixelSprite(sprite) => {
+                sprite.transformation = self.matrix().compose(sprite.transformation);
+                sprite.content_mask = self.mask(sprite.content_mask);
+            }
+            Primitive::PolychromeSprite(sprite) => {
+                sprite.bounds = self.edges(sprite.bounds);
+                sprite.content_mask = self.mask(sprite.content_mask);
+                sprite.corner_radii = sprite.corner_radii.map(|radius| *radius * self.scale);
+            }
+            Primitive::Surface(surface) => {
+                surface.bounds = self.edges(surface.bounds);
+                surface.content_mask = self.mask(surface.content_mask);
+            }
+            Primitive::NativeView(native_view) => {
+                native_view.bounds = self.edges(native_view.bounds);
+                native_view.content_mask = self.mask(native_view.content_mask);
+            }
+        }
+        primitive
+    }
+}
+
 #[derive(Copy, Clone, Debug)]
 #[repr(C)]
 #[expect(missing_docs)]
@@ -1101,6 +1290,8 @@ pub(crate) struct SpriteAnimation {
     scale_factor: f32,
     base_color: Hsla,
     sprite_index: usize,
+    /// The scale of the elements the sprite was painted in.
+    element_scale: ElementScale,
 }
 
 impl SpriteAnimation {
@@ -1115,6 +1306,7 @@ impl SpriteAnimation {
             scale_factor,
             base_color: Hsla::default(),
             sprite_index: usize::MAX,
+            element_scale: ElementScale::default(),
         }
     }
 }

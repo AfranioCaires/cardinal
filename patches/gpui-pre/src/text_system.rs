@@ -547,8 +547,13 @@ impl TextSystem {
         params: &RenderGlyphParams,
     ) -> Result<(Size<DevicePixels>, Vec<u8>)> {
         let raster_bounds = self.raster_bounds(params)?;
-        self.platform_text_system
-            .rasterize_glyph(params, raster_bounds)
+        let (size, bytes) = self
+            .platform_text_system
+            .rasterize_glyph(params, raster_bounds)?;
+        if params.bordered {
+            return Ok(with_blank_border(size, &bytes));
+        }
+        Ok((size, bytes))
     }
 
     /// Returns the dilation level to use for a glyph painted in the given color.
@@ -1127,6 +1132,26 @@ pub struct RenderGlyphParams {
     pub is_emoji: bool,
     pub subpixel_rendering: bool,
     pub dilation: u8,
+    /// Whether the glyph has a blank pixel on every side in the atlas, which keeps its neighbors out
+    /// of it when it is drawn stretched.
+    pub bordered: bool,
+}
+
+/// The bitmap `bytes` of `size` with one blank pixel added on every side.
+fn with_blank_border(size: Size<DevicePixels>, bytes: &[u8]) -> (Size<DevicePixels>, Vec<u8>) {
+    let (width, height) = (size.width.0.max(0) as usize, size.height.0.max(0) as usize);
+    let bytes_per_pixel = bytes.len() / (width * height).max(1);
+    let row_length = width * bytes_per_pixel;
+    let bordered_row_length = row_length + 2 * bytes_per_pixel;
+    let mut bordered = vec![0; bordered_row_length * (height + 2)];
+    if row_length > 0 {
+        let rows = bordered.chunks_exact_mut(bordered_row_length).skip(1);
+        for (target, source) in rows.zip(bytes.chunks_exact(row_length)) {
+            target[bytes_per_pixel..bytes_per_pixel + row_length].copy_from_slice(source);
+        }
+    }
+    let size = size.map(|side| side + DevicePixels(2));
+    (size, bordered)
 }
 
 impl Eq for RenderGlyphParams {}
@@ -1141,6 +1166,7 @@ impl Hash for RenderGlyphParams {
         self.is_emoji.hash(state);
         self.subpixel_rendering.hash(state);
         self.dilation.hash(state);
+        self.bordered.hash(state);
     }
 }
 

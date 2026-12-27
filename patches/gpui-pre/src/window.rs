@@ -11,14 +11,14 @@ use crate::{
     Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
     AsyncWindowContext, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds, BoxShadow,
     Capslock, Context, Corners, CursorHideMode, CursorStyle, Decorations, DevicePixels,
-    DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, Entity,
-    EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
-    Hsla, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent, KeyEvent,
+    DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, ElementScale,
+    Entity, EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId,
+    GpuSpecs, Hsla, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent, KeyEvent,
     Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex, Modifiers, ModifiersChangedEvent,
     MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent, PaintedPath, Path,
     PathHash, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler,
-    PlatformWindow, Point, PolychromeSprite, Priority, PromptButton, PromptLevel, Quad, Render,
-    RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge,
+    PlatformWindow, Point, PolychromeSprite, Primitive, Priority, PromptButton, PromptLevel, Quad,
+    Render, RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge,
     SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow,
     SharedString, Size, SpriteAnimation, SpriteAnimationId, StrikethroughStyle, Style,
     SubpixelSprite, Subscription, SystemWindowTab, SystemWindowTabController, TabStopMap, Task,
@@ -1045,6 +1045,7 @@ pub(crate) struct DeferredDraw {
     rem_size: Pixels,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
+    element_scale: ElementScale,
     prepaint_range: Range<PrepaintStateIndex>,
     paint_range: Range<PaintIndex>,
     /// The entities the deferred element accessed while it was last drawn, in
@@ -4410,12 +4411,16 @@ impl Window {
                 if let Some(mut element) = element {
                     let content_mask =
                         self.next_frame.deferred_draws[deferred_draw_ix].content_mask;
+                    let element_scale =
+                        self.next_frame.deferred_draws[deferred_draw_ix].element_scale;
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
                             window.with_rem_size(Some(rem_size), |window| {
                                 window.with_absolute_element_offset(absolute_offset, |window| {
-                                    window.with_content_mask(content_mask, |window| {
-                                        element.prepaint(window, cx);
+                                    window.with_composed_scale(element_scale, |window| {
+                                        window.with_content_mask(content_mask, |window| {
+                                            element.prepaint(window, cx);
+                                        });
                                     });
                                 });
                             });
@@ -4465,13 +4470,16 @@ impl Window {
 
             let paint_start = self.paint_index();
             let content_mask = deferred_draw.content_mask;
+            let element_scale = deferred_draw.element_scale;
             if let Some(element) = deferred_draw.element.as_mut() {
                 let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                     self.with_rendered_view(deferred_draw.current_view, |window| {
-                        window.with_content_mask(content_mask, |window| {
-                            window.with_rem_size(Some(deferred_draw.rem_size), |window| {
-                                element.paint(window, cx);
-                            });
+                        window.with_composed_scale(element_scale, |window| {
+                            window.with_content_mask(content_mask, |window| {
+                                window.with_rem_size(Some(deferred_draw.rem_size), |window| {
+                                    element.paint(window, cx);
+                                });
+                            })
                         })
                     })
                 });
@@ -4549,6 +4557,7 @@ impl Window {
                     priority: deferred_draw.priority,
                     element: None,
                     absolute_offset: deferred_draw.absolute_offset,
+                    element_scale: deferred_draw.element_scale,
                     prepaint_range: deferred_draw.prepaint_range.clone(),
                     paint_range: deferred_draw.paint_range.clone(),
                     accessed_entities: deferred_draw.accessed_entities.clone(),
@@ -4757,6 +4766,51 @@ impl Window {
         self.element_opacity = previous_opacity * opacity;
         let result = f(self);
         self.element_opacity = previous_opacity;
+        result
+    }
+
+    /// Scales everything `f` paints by `scale` about the window's origin and then moves it by
+    /// `offset`, without laying it out again. Pass `at_rest` when the scale stands still, so text is
+    /// rasterized at its scaled size and edges sit on device pixels.
+    ///
+    /// Hitboxes stay where the elements were laid out. This method should be called with the same
+    /// scale during both the prepaint and the paint phases of element drawing.
+    pub fn with_element_scale<R>(
+        &mut self,
+        scale: f32,
+        offset: Point<Pixels>,
+        at_rest: bool,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let element_scale = ElementScale {
+            scale: scale.max(f32::EPSILON),
+            offset: offset.scale(self.scale_factor()),
+            at_rest,
+        };
+        self.with_composed_scale(element_scale, f)
+    }
+
+    fn with_composed_scale<R>(
+        &mut self,
+        element_scale: ElementScale,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint_or_prepaint();
+        if element_scale.is_identity() {
+            return f(self);
+        }
+        // What clips the scaled elements from outside must not be scaled with them.
+        let scale_factor = self.scale_factor();
+        let mask = element_scale
+            .unscaled_mask(self.content_mask().scale(scale_factor))
+            .bounds
+            .map(|value| px(value.0 / scale_factor));
+        self.content_mask_stack.push(ContentMask { bounds: mask });
+        let outer = self.next_frame.scene.element_scale;
+        self.next_frame.scene.element_scale = outer.compose(element_scale);
+        let result = f(self);
+        self.next_frame.scene.element_scale = outer;
+        self.content_mask_stack.pop();
         result
     }
 
@@ -5053,6 +5107,7 @@ impl Window {
             priority,
             element: Some(element),
             absolute_offset,
+            element_scale: self.next_frame.scene.element_scale,
             prepaint_range: PrepaintStateIndex::default()..PrepaintStateIndex::default(),
             paint_range: PaintIndex::default()..PaintIndex::default(),
             accessed_entities: FxHashSet::default(),
@@ -5440,8 +5495,16 @@ impl Window {
         self.invalidator.debug_assert_paint();
 
         let element_opacity = self.element_opacity();
-        let scale_factor = self.scale_factor();
-        let glyph_origin = origin.scale(scale_factor);
+        let element_scale = self.next_frame.scene.element_scale;
+        let rasterizes_scaled = element_scale.rasterizes_glyphs();
+        let is_stretched = !rasterizes_scaled && !element_scale.is_identity();
+        let border = ScaledPixels(if is_stretched { 1.0 } else { 0.0 });
+        let mut scale_factor = self.scale_factor();
+        let mut glyph_origin = origin.scale(scale_factor);
+        if rasterizes_scaled {
+            glyph_origin = element_scale.point(glyph_origin);
+            scale_factor *= element_scale.scale;
+        }
 
         let quantized_origin = Point::new(
             round_half_toward_zero(glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32)
@@ -5465,6 +5528,7 @@ impl Window {
             is_emoji: false,
             subpixel_rendering,
             dilation,
+            bordered: is_stretched,
         };
 
         let raster_bounds = self.text_system().raster_bounds(&params)?;
@@ -5477,13 +5541,17 @@ impl Window {
                 })?
                 .expect("Callback above only errors or returns Some");
             let bounds = Bounds {
-                origin: integer_origin + raster_bounds.origin.map(Into::into),
+                origin: integer_origin + raster_bounds.origin.map(Into::into)
+                    - point(border, border),
                 size: tile.bounds.size.map(Into::into),
             };
-            let content_mask = self.snapped_content_mask();
+            let mut content_mask = self.snapped_content_mask();
+            if rasterizes_scaled {
+                content_mask = element_scale.mask(content_mask);
+            }
 
-            if subpixel_rendering {
-                self.next_frame.scene.insert_primitive(SubpixelSprite {
+            let sprite = if subpixel_rendering {
+                Primitive::from(SubpixelSprite {
                     order: 0,
                     pad: 0,
                     bounds,
@@ -5491,9 +5559,9 @@ impl Window {
                     color: color.opacity(element_opacity),
                     tile,
                     transformation: TransformationMatrix::unit(),
-                });
+                })
             } else {
-                self.next_frame.scene.insert_primitive(MonochromeSprite {
+                Primitive::from(MonochromeSprite {
                     order: 0,
                     animation: SpriteAnimationId::NONE,
                     bounds,
@@ -5501,7 +5569,12 @@ impl Window {
                     color: color.opacity(element_opacity),
                     tile,
                     transformation: TransformationMatrix::unit(),
-                });
+                })
+            };
+            if rasterizes_scaled {
+                self.next_frame.scene.insert_scaled_primitive(sprite);
+            } else {
+                self.next_frame.scene.insert_primitive(sprite);
             }
         }
         Ok(())
@@ -5548,6 +5621,8 @@ impl Window {
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
         let integer_origin = glyph_origin.map(|c| ScaledPixels(round_half_toward_zero(c.0)));
+        let is_stretched = !self.next_frame.scene.element_scale.is_identity();
+        let border = ScaledPixels(if is_stretched { 1.0 } else { 0.0 });
         let params = RenderGlyphParams {
             font_id,
             glyph_id,
@@ -5557,6 +5632,7 @@ impl Window {
             is_emoji: true,
             subpixel_rendering: false,
             dilation: 0,
+            bordered: is_stretched,
         };
 
         let raster_bounds = self.text_system().raster_bounds(&params)?;
@@ -5570,7 +5646,8 @@ impl Window {
                 .expect("Callback above only errors or returns Some");
 
             let bounds = Bounds {
-                origin: integer_origin + raster_bounds.origin.map(Into::into),
+                origin: integer_origin + raster_bounds.origin.map(Into::into)
+                    - point(border, border),
                 size: tile.bounds.size.map(Into::into),
             };
             let content_mask = self.snapped_content_mask();

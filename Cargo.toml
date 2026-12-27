@@ -102,7 +102,10 @@ opt-level = 2
 # room above, instead of at the pointer over the element (Window::set_anchored_tooltip in src/window.rs).
 # An element can fade its hover colors in and out in place (InteractiveElement::hover_transition in
 # src/elements/div.rs), which the kit's buttons use (src/button/button.rs in patches/gpui-component).
-# Drop this once upstream can paint a cached path or scene at an offset.
+# An element can be painted scaled and moved, with everything in it, without being laid out again, as a CSS transform does
+# (`scaled` in src/elements/scaled.rs, Window::with_element_scale in src/window.rs, ElementScale in src/scene.rs), so the
+# phone app's page recedes behind an open sheet.
+# Drop this once upstream can paint a cached path or scene at an offset and scale an element.
 # gpui-pre-web 0.3.15 with one change: the wheel held with Ctrl reaches the browser, which zooms the page, unless the
 # app prevents its default because it zooms a view of its own (src/events.rs, register_wheel). Blocking page zoom
 # breaks accessibility. Drop this once upstream leaves Ctrl+wheel to the browser.
