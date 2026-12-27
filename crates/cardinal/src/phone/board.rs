@@ -134,7 +134,7 @@ pub(crate) struct Board {
     /// The sheet of properties, while it is open.
     pub(super) props: Option<super::props::Props>,
     /// Whether the sheet of the held shape's actions is open.
-    pub(super) held: bool,
+    pub(super) held: Option<super::hold::Held>,
     /// Opens that sheet if the finger that landed on a shape is still resting there when it fires.
     hold_timer: Option<gpui::Task<()>>,
 }
@@ -184,7 +184,7 @@ impl Board {
             writing: None,
             text_input: None,
             props: None,
-            held: false,
+            held: None,
             hold_timer: None,
         }
     }
@@ -764,7 +764,7 @@ impl Board {
     fn render_selection_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.writing.is_some()
             || self.props.is_some()
-            || self.held
+            || self.held.is_some()
             || self.doc.selection.is_empty()
             || !matches!(self.gesture, Gesture::None)
         {
@@ -989,7 +989,7 @@ impl Render for Board {
             })
             .children(self.render_shapes(cx))
             .children(self.render_props(window, cx))
-            .children(self.render_hold(insets.bottom, cx))
+            .children(self.render_hold(insets.bottom, window, cx))
     }
 }
 

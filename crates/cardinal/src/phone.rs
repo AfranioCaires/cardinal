@@ -23,16 +23,19 @@ mod manage;
 mod props;
 /// A document read page by page.
 mod reader;
+/// The sheet that rises from the bottom, shared by every sheet of the app.
+mod sheet;
 /// The bar of tools under the canvas.
 mod toolbar;
 
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AppContext, Context, Entity, Window};
+use gpui::{div, prelude::*, px, App, AppContext, Context, Entity, Window};
 
 use crate::doc::Document;
 use crate::settings::Settings;
 use crate::theme::Tokens;
+use crate::ui;
 
 pub(crate) use board::Board;
 
@@ -83,6 +86,13 @@ struct Failure {
     detail: String,
 }
 
+/// How long a screen takes to come in.
+const SCREEN_ARRIVAL: std::time::Duration = std::time::Duration::from_millis(300);
+/// How far, in pixels, a screen slides as it comes in: enough to say which way the app went, not a whole page.
+const SCREEN_TRAVEL: f32 = 32.0;
+/// How much of a screen shows on its first frame: from nothing, the change reads as a blink.
+const SCREEN_FIRST_OPACITY: f32 = 0.4;
+
 /// Root view of the phone app.
 pub(crate) struct Phone {
     settings: Settings,
@@ -92,7 +102,7 @@ pub(crate) struct Phone {
     docs: Vec<Document>,
     next_id: u64,
     /// Whether the sheet of kinds to start a new diagram from is open.
-    new_open: bool,
+    new_sheet: Option<sheet::Drawer>,
     /// The sheet of new diagrams lists every kind instead of the common ones.
     new_all: bool,
     /// Why the last file picked could not be opened, or the last document left could not be stored.
@@ -102,7 +112,9 @@ pub(crate) struct Phone {
     /// Whether the list is in the order of the names rather than the last changed first.
     by_name: bool,
     /// The file whose actions are open over the list.
-    managing: Option<manage::Managing>,
+    managing: Option<manage::Managed>,
+    /// When the screen shown came in, and from which side: 1 for a screen opened, -1 for one gone back to.
+    arrived: Option<(web_time::Instant, f32)>,
     _activation: gpui::Subscription,
     _search: gpui::Subscription,
 }
@@ -146,12 +158,13 @@ impl Phone {
             screen: Screen::Home,
             docs,
             next_id,
-            new_open: false,
+            new_sheet: None,
             new_all: false,
             failure: None,
             search,
             by_name: false,
             managing: None,
+            arrived: None,
             _activation: activation,
             _search: search_changed,
         }
@@ -168,7 +181,7 @@ impl Phone {
         let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
         let id = self.next_id();
         let doc = Document::blank(id, kind, number);
-        self.new_open = false;
+        self.new_sheet = None;
         self.new_all = false;
         self.failure = Self::store(&doc).err();
         self.open(doc, cx);
@@ -184,6 +197,18 @@ impl Phone {
 
     /// Shows `doc` on the canvas screen, or its pages when it is a document to read.
     pub(crate) fn open(&mut self, doc: Document, cx: &mut Context<Self>) {
+        self.show_doc(doc, true, cx);
+    }
+
+    /// Puts `screen` up, coming in from the right when `forward`, from the left when going back.
+    fn show(&mut self, screen: Screen, forward: bool, cx: &mut Context<Self>) {
+        self.screen = screen;
+        self.arrived = Some((ui::motion::now(cx), if forward { 1.0 } else { -1.0 }));
+        cx.notify();
+    }
+
+    /// Shows `doc` as [`Self::open`] does, coming in from the side `forward` says.
+    fn show_doc(&mut self, doc: Document, forward: bool, cx: &mut Context<Self>) {
         if doc.paper().is_some() {
             self.read(doc, false, cx);
             return;
@@ -197,8 +222,7 @@ impl Phone {
             this.failure = Self::store(&doc).err();
             this.docs = files::load();
             this.keep(doc);
-            this.screen = Screen::Home;
-            cx.notify();
+            this.show(Screen::Home, false, cx);
         })
         .detach();
         cx.subscribe(&board, |this, board, _: &board::Read, cx| {
@@ -217,8 +241,7 @@ impl Phone {
             });
         })
         .detach();
-        self.screen = Screen::Board(board);
-        cx.notify();
+        self.show(Screen::Board(board), forward, cx);
     }
 
     /// Shows the pages of the paper open in `doc`; going back returns to its canvas when `from_board`.
@@ -229,17 +252,43 @@ impl Phone {
             if from_board {
                 let model = doc.active_model.clone();
                 doc.switch_model(&model);
-                this.open(doc, cx);
+                this.show_doc(doc, false, cx);
                 return;
             }
             this.docs = files::load();
             this.keep(doc);
-            this.screen = Screen::Home;
-            cx.notify();
+            this.show(Screen::Home, false, cx);
         })
         .detach();
-        self.screen = Screen::Reader(reader);
-        cx.notify();
+        self.show(Screen::Reader(reader), true, cx);
+    }
+
+    /// How far the screen still sits from its place, in pixels, and how much of it shows, while it comes in.
+    fn arrival(&self, window: &Window, cx: &App) -> (f32, f32) {
+        let Some((started, side)) = self.arrived else {
+            return (0.0, 1.0);
+        };
+        let motion = ui::motion::tokens(cx);
+        let duration = if motion.travel == 0.0 {
+            motion.normal
+        } else {
+            SCREEN_ARRIVAL
+        };
+        let elapsed = ui::motion::now(cx).saturating_duration_since(started);
+        let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).min(1.0);
+        if t < 1.0 {
+            window.request_animation_frame();
+        }
+        let eased = ui::motion::ease(motion.easing_move, t);
+        let travel = if motion.travel == 0.0 {
+            0.0
+        } else {
+            SCREEN_TRAVEL
+        };
+        (
+            side * travel * (1.0 - eased),
+            SCREEN_FIRST_OPACITY + (1.0 - SCREEN_FIRST_OPACITY) * eased,
+        )
     }
 
     /// Puts `doc` first in the list of documents, replacing the copy that was there.
@@ -306,11 +355,19 @@ impl Render for Phone {
             Screen::Reader(reader) => reader.clone().into_any_element(),
             Screen::Home => self.render_home(window, cx),
         };
+        let (offset, shown) = self.arrival(window, cx);
         div()
             .size_full()
             .bg(self.tokens.chrome)
             .text_color(self.tokens.text)
-            .child(body)
+            .child(
+                div()
+                    .size_full()
+                    .relative()
+                    .left(px(offset))
+                    .opacity(shown)
+                    .child(body),
+            )
             .min_w(px(0.0))
     }
 }

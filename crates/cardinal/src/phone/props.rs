@@ -14,6 +14,7 @@ use gpui_kit_assets::IconName;
 
 use super::board::{Board, Edited};
 use super::home::touch_icon;
+use super::sheet::{self, Glide};
 use crate::inspector::colors::{swatch, Slot};
 use crate::text_style::{alignable, font_size, step_font_size};
 use crate::theme::tokens::{optical, space, Control, Region, TextRole};
@@ -81,6 +82,12 @@ pub(super) struct Props {
     cleared_for: Option<(Vec<ElementId>, bool)>,
     /// Where the canvas stood before the sheet moved it for this selection, so a lower sheet can give it back.
     resting_oy: Option<f32>,
+    /// The height gliding to the sheet's target since it last changed, and the height last drawn to glide from.
+    glide: Glide,
+    shown: std::cell::Cell<f32>,
+    /// The departure under way, by number, so a close that ends after the sheet opened again does nothing.
+    leaving: Option<u64>,
+    departures: u64,
     filled_for: Vec<ElementId>,
     text: Entity<TextareaState>,
     measures: Vec<(Measure, Entity<InputState>)>,
@@ -145,6 +152,10 @@ impl Board {
             pull: 0.0,
             cleared_for: None,
             resting_oy: None,
+            glide: Glide::new(0.0, ui::motion::now(cx), cx.reduce_motion()),
+            shown: std::cell::Cell::new(0.0),
+            leaving: None,
+            departures: 0,
             filled_for: Vec::new(),
             text,
             measures,
@@ -196,14 +207,16 @@ impl Board {
     /// sheet, shrinks it or closes it; a touch that did not move flips its height. `tap` is false for the mouse,
     /// whose click the grip's button already turns into a flip.
     fn pull_props(&mut self, phase: TouchPhase, y: f32, tap: bool, cx: &mut Context<Self>) {
+        let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
         let Some(props) = &mut self.props else {
             return;
         };
         match phase {
-            TouchPhase::Started => {
+            TouchPhase::Started if props.leaving.is_none() => {
                 props.pulled_from = Some(y);
                 props.pull = 0.0;
             }
+            TouchPhase::Started => return,
             TouchPhase::Moved => {
                 let Some(from) = props.pulled_from else {
                     return;
@@ -215,17 +228,47 @@ impl Board {
                     return;
                 }
                 let pull = std::mem::take(&mut props.pull);
+                props.glide = Glide::new(props.shown.get(), now, reduced);
                 if pull > SNAP_PX {
                     if props.full {
                         props.full = false;
                     } else {
-                        self.props = None;
+                        self.close_props(cx);
+                        return;
                     }
                 } else if pull < -SNAP_PX || (tap && pull.abs() < TAP_SLOP_PX) {
                     props.full = !props.full || pull < -SNAP_PX;
                 }
             }
         }
+        cx.notify();
+    }
+
+    /// Lowers the sheet of properties, and drops it once it is down.
+    pub(super) fn close_props(&mut self, cx: &mut Context<Self>) {
+        let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
+        let Some(props) = self.props.as_mut().filter(|props| props.leaving.is_none()) else {
+            return;
+        };
+        props.pulled_from = None;
+        props.pull = 0.0;
+        props.glide = Glide::new(props.shown.get(), now, reduced);
+        props.departures += 1;
+        let number = props.departures;
+        props.leaving = Some(number);
+        sheet::after_close(
+            props.glide.duration(),
+            move |this: &Self| {
+                this.props
+                    .as_ref()
+                    .is_some_and(|props| props.leaving == Some(number))
+            },
+            |this, cx| {
+                this.props = None;
+                cx.notify();
+            },
+            cx,
+        );
         cx.notify();
     }
 
@@ -537,11 +580,23 @@ impl Board {
     ) -> Option<AnyElement> {
         let props = self.props.as_ref()?;
         let insets = window.insets().effective();
-        let height = Self::props_height(
-            props,
-            f32::from(window.viewport_size().height),
-            f32::from(insets.top),
-        );
+        let target = match props.leaving {
+            Some(_) => 0.0,
+            None => Self::props_height(
+                props,
+                f32::from(window.viewport_size().height),
+                f32::from(insets.top),
+            ),
+        };
+        let now = ui::motion::now(cx);
+        let height = match props.pulled_from {
+            Some(_) => target,
+            None => props.glide.at(target, now),
+        };
+        if props.glide.moving(now) {
+            window.request_animation_frame();
+        }
+        props.shown.set(height);
         let element = self
             .doc
             .selection
@@ -561,7 +616,9 @@ impl Board {
             .h(ui::height(Control::Chip))
             .accessibility_label(tr!("phone.props_height"))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                if let Some(props) = &mut this.props {
+                let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
+                if let Some(props) = this.props.as_mut().filter(|props| props.leaving.is_none()) {
+                    props.glide = Glide::new(props.shown.get(), now, reduced);
                     props.full = !props.full;
                 }
                 cx.notify();
@@ -611,10 +668,7 @@ impl Board {
                 ))
                 .icon(IconName::X)
                 .tooltip(tr!("phone.close"))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.props = None;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_props(cx))),
             );
         let dashes = StrokeStyle::ALL
             .iter()
@@ -735,6 +789,7 @@ impl Board {
                 .right_0()
                 .bottom_0()
                 .h(px(height))
+                .overflow_hidden()
                 .pb(insets.bottom)
                 .flex()
                 .flex_col()

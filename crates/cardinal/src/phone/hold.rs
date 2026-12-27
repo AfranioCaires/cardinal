@@ -7,8 +7,19 @@ use gpui_kit_assets::IconName;
 
 use super::board::{Board, Edited};
 use super::home::touch_icon;
+use super::sheet::{self, Drawer};
 use crate::theme::tokens::{space, Control, Elevation, TextRole};
 use crate::ui::{self, ButtonSize, ButtonVariant};
+
+/// The open sheet of a held shape's actions.
+pub(super) struct Held {
+    sheet: Drawer,
+    /// The shape as it was when the finger rested on it, so the sheet keeps its title while it lowers after the
+    /// shape was deleted.
+    element: cardinal_core::Element,
+    /// How many shapes the actions apply to.
+    count: usize,
+}
 
 impl Board {
     /// Selects the shape a finger rests on and opens the sheet of its actions.
@@ -16,15 +27,60 @@ impl Board {
         if !self.doc.selection.contains(&id) {
             self.doc.select(vec![id]);
         }
+        let Some(element) = self.doc.diagram.get(id).cloned() else {
+            return;
+        };
         self.shapes_open = false;
         self.props = None;
-        self.held = true;
+        self.held = Some(Held {
+            sheet: Drawer::opening(ui::motion::now(cx), cx.reduce_motion()),
+            element,
+            count: self.doc.selection.len(),
+        });
         cx.notify();
     }
 
+    /// Lowers the sheet, and drops it once it is down.
     fn close_hold(&mut self, cx: &mut Context<Self>) {
-        self.held = false;
+        let reduced = cx.reduce_motion();
+        let now = ui::motion::now(cx);
+        let Some(held) = self.held.as_mut().filter(|held| !held.sheet.closing()) else {
+            return;
+        };
+        let number = held.sheet.close(now, reduced);
+        let duration = held.sheet.duration();
+        Self::after_hold_closes(duration, number, cx);
+    }
+
+    fn after_hold_closes(duration: std::time::Duration, number: u64, cx: &mut Context<Self>) {
+        sheet::after_close(
+            duration,
+            move |this: &Self| {
+                this.held
+                    .as_ref()
+                    .is_some_and(|held| held.sheet.gone(number))
+            },
+            |this, cx| {
+                this.held = None;
+                cx.notify();
+            },
+            cx,
+        );
         cx.notify();
+    }
+
+    fn pull_hold(&mut self, phase: gpui::TouchPhase, y: f32, cx: &mut Context<Self>) {
+        let reduced = cx.reduce_motion();
+        let now = ui::motion::now(cx);
+        let Some(held) = &mut self.held else {
+            return;
+        };
+        let closed = held.sheet.follow(phase, y, now, reduced);
+        let duration = held.sheet.duration();
+        match closed {
+            Some(number) => Self::after_hold_closes(duration, number, cx),
+            None => cx.notify(),
+        }
     }
 
     /// Runs `change` on the selection as one undo step named `label`, and closes the sheet.
@@ -35,7 +91,7 @@ impl Board {
         change: fn(&mut cardinal_core::Diagram, &[cardinal_core::ElementId]),
     ) {
         let ids = self.doc.selection.clone();
-        self.held = false;
+        self.close_hold(cx);
         if ids.is_empty() {
             return;
         }
@@ -56,18 +112,13 @@ impl Board {
     pub(super) fn render_hold(
         &self,
         bottom: gpui::Pixels,
+        window: &gpui::Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.held {
-            return None;
-        }
-        let element = self
-            .doc
-            .selection
-            .first()
-            .and_then(|id| self.doc.diagram.get(*id))?;
+        let held = self.held.as_ref()?;
+        let element = &held.element;
         let tokens = self.tokens;
-        let one = self.doc.selection.len() == 1;
+        let one = held.count == 1;
         let kind = element
             .shape_def()
             .map(|def| cardinal_i18n::get(def.label_key));
@@ -166,7 +217,7 @@ impl Board {
                     )
                     .on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
-                            this.held = false;
+                            this.close_hold(cx);
                             this.start_writing(window, cx);
                         },
                     )),
@@ -181,7 +232,7 @@ impl Board {
                         tokens.text,
                     )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.held = false;
+                        this.close_hold(cx);
                         this.start_link(cx);
                     })),
                 )
@@ -194,7 +245,7 @@ impl Board {
                     tokens.text,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.held = false;
+                    this.close_hold(cx);
                     this.duplicate_selection(cx);
                 })),
             )
@@ -238,10 +289,12 @@ impl Board {
                     tokens.danger,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.held = false;
+                    this.close_hold(cx);
                     this.delete_selection(cx);
                 })),
             );
+        let closing = held.sheet.closing();
+        let (offset, scrim) = sheet::sample(&held.sheet, window, cx);
         Some(
             div()
                 .absolute()
@@ -251,14 +304,16 @@ impl Board {
                         .id("phone-hold-scrim")
                         .absolute()
                         .inset_0()
-                        .bg(gpui::black().opacity(0.4))
-                        // A tap outside the sheet closes it; the sheet's own close button is the control for it.
-                        .on_mouse_down(
-                            gpui::MouseButton::Left,
-                            cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
-                                this.close_hold(cx)
-                            }),
-                        ),
+                        .bg(gpui::black().opacity(scrim))
+                        .when(!closing, |scrim| {
+                            // A tap outside the sheet closes it; the sheet's own close button is the control for it.
+                            scrim.occlude().on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
+                                    this.close_hold(cx)
+                                }),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -267,8 +322,8 @@ impl Board {
                         .absolute()
                         .left_0()
                         .right_0()
-                        .bottom_0()
-                        .pt(px(space::RELATED))
+                        .bottom(px(-offset))
+                        .pt(px(space::LABEL))
                         .pb(bottom + px(space::RELATED))
                         .flex()
                         .flex_col()
@@ -276,6 +331,9 @@ impl Board {
                         .bg(tokens.raised)
                         .rounded_t(ui::radius(ui::Component::Dialog))
                         .shadow(ui::shadow(&tokens, Elevation::Floating))
+                        .child(held.sheet.measure())
+                        .child(sheet::grip(cx.entity(), Self::pull_hold))
+                        .child(sheet::handle(tokens.hairline))
                         .child(header)
                         .child(actions),
                 )
@@ -304,11 +362,11 @@ mod tests {
                 "",
             );
             board.open_hold(id, cx);
-            assert!(board.held && board.doc.selection == vec![id]);
+            assert!(board.held.is_some() && board.doc.selection == vec![id]);
             board.arrange(tr!("phone.to_front"), cx, edit::bring_to_front);
             let order: Vec<_> = board.doc.diagram.elements.iter().map(|e| e.id).collect();
             assert_eq!(order, vec![over, id]);
-            assert!(!board.held);
+            assert!(board.held.as_ref().is_some_and(|held| held.sheet.closing()));
             assert!(board.doc.undo().is_some());
             assert_eq!(board.doc.diagram.elements.first().map(|e| e.id), Some(id));
 

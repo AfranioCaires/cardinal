@@ -10,12 +10,21 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_kit_assets::IconName;
 
 use super::home::{touch, touch_icon};
+use super::sheet::{self, Drawer};
 use super::{files, Phone};
 use crate::doc::Document;
 use crate::theme::tokens::{space, Control, Elevation, TextRole};
 use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
 
-/// The sheet open over the list of files, for file `id`.
+/// The sheet open over the list of files, and the title it shows: the file's when the sheet opened, so a deleted file
+/// keeps it while the sheet lowers.
+pub(super) struct Managed {
+    sheet: Drawer,
+    title: SharedString,
+    step: Managing,
+}
+
+/// What the sheet over the list of files shows for file `id`.
 pub(super) enum Managing {
     /// Its actions.
     Actions(u64),
@@ -39,13 +48,70 @@ impl Managing {
 
 impl Phone {
     pub(super) fn manage(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.managing = Some(Managing::Actions(id));
+        let Some(doc) = self.docs.iter().find(|doc| doc.id == id) else {
+            return;
+        };
+        self.managing = Some(Managed {
+            sheet: Drawer::opening(ui::motion::now(cx), cx.reduce_motion()),
+            title: SharedString::from(doc.title()),
+            step: Managing::Actions(id),
+        });
         cx.notify();
     }
 
-    fn stop_managing(&mut self, cx: &mut Context<Self>) {
-        self.managing = None;
+    /// Shows `step` in the open sheet.
+    fn manage_step(&mut self, step: Managing, cx: &mut Context<Self>) {
+        if let Some(managed) = &mut self.managing {
+            managed.step = step;
+        }
         cx.notify();
+    }
+
+    /// Lowers the sheet, and drops it once it is down.
+    fn stop_managing(&mut self, cx: &mut Context<Self>) {
+        let reduced = cx.reduce_motion();
+        let now = ui::motion::now(cx);
+        let Some(managed) = self
+            .managing
+            .as_mut()
+            .filter(|managed| !managed.sheet.closing())
+        else {
+            return;
+        };
+        let number = managed.sheet.close(now, reduced);
+        let duration = managed.sheet.duration();
+        Self::after_managing_closes(duration, number, cx);
+    }
+
+    fn after_managing_closes(duration: std::time::Duration, number: u64, cx: &mut Context<Self>) {
+        sheet::after_close(
+            duration,
+            move |this: &Self| {
+                this.managing
+                    .as_ref()
+                    .is_some_and(|managed| managed.sheet.gone(number))
+            },
+            |this, cx| {
+                this.managing = None;
+                cx.notify();
+            },
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn pull_managing(&mut self, phase: gpui::TouchPhase, y: f32, cx: &mut Context<Self>) {
+        let reduced = cx.reduce_motion();
+        let now = ui::motion::now(cx);
+        let Some(managed) = &mut self.managing else {
+            return;
+        };
+        let closed = managed.sheet.follow(phase, y, now, reduced);
+        let duration = managed.sheet.duration();
+        match closed {
+            Some(number) => Self::after_managing_closes(duration, number, cx),
+            None => cx.notify(),
+        }
     }
 
     fn start_rename(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
@@ -67,20 +133,25 @@ impl Phone {
             state.focus(window, cx);
             state.select_all(window, cx);
         });
-        self.managing = Some(Managing::Rename {
-            id,
-            input,
-            _subscription: subscription,
-        });
-        cx.notify();
+        self.manage_step(
+            Managing::Rename {
+                id,
+                input,
+                _subscription: subscription,
+            },
+            cx,
+        );
     }
 
     /// Gives the file the typed name, unless it is blank, and stores it.
     fn finish_rename(&mut self, cx: &mut Context<Self>) {
-        let Some(Managing::Rename { id, input, .. }) = self.managing.take() else {
+        let Some(Managing::Rename { id, input, .. }) =
+            self.managing.as_ref().map(|managed| &managed.step)
+        else {
             return;
         };
-        cx.notify();
+        let (id, input) = (*id, input.clone());
+        self.stop_managing(cx);
         let name = input.read(cx).value().trim().to_string();
         let Some(doc) = self
             .docs
@@ -97,8 +168,7 @@ impl Phone {
 
     /// Stores a copy of file `id` under a new number, named as a copy, and puts it first.
     fn duplicate(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.managing = None;
-        cx.notify();
+        self.stop_managing(cx);
         let Some(doc) = self.docs.iter().find(|doc| doc.id == id) else {
             return;
         };
@@ -110,8 +180,7 @@ impl Phone {
     }
 
     fn delete(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.managing = None;
-        cx.notify();
+        self.stop_managing(cx);
         if let Err(error) = files::remove(id) {
             self.failure = Some(super::Failure {
                 title: tr!("phone.delete_failed").to_string(),
@@ -127,12 +196,14 @@ impl Phone {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let managing = self.managing.as_ref()?;
+        let managed = self.managing.as_ref()?;
+        let managing = &managed.step;
         let id = managing.id();
-        let doc = self.docs.iter().find(|doc| doc.id == id)?;
         let tokens = self.tokens;
         let bottom = window.insets().effective().bottom;
-        let title = SharedString::from(doc.title());
+        let title = managed.title.clone();
+        let closing = managed.sheet.closing();
+        let (offset, scrim) = sheet::sample(&managed.sheet, window, cx);
         let header = div()
             .flex()
             .items_center()
@@ -219,7 +290,7 @@ impl Phone {
                     )
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
-                            this.managing = Some(Managing::Delete(id));
+                            this.manage_step(Managing::Delete(id), cx);
                             cx.notify();
                         },
                     )),
@@ -290,14 +361,16 @@ impl Phone {
                         .id("phone-manage-scrim")
                         .absolute()
                         .inset_0()
-                        .bg(gpui::black().opacity(0.4))
-                        // A tap outside the sheet closes it; the sheet's own close button is the control for it.
-                        .on_mouse_down(
-                            gpui::MouseButton::Left,
-                            cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
-                                this.stop_managing(cx)
-                            }),
-                        ),
+                        .bg(gpui::black().opacity(scrim))
+                        .when(!closing, |scrim| {
+                            // A tap outside the sheet closes it; the sheet's own close button is the control for it.
+                            scrim.occlude().on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
+                                    this.stop_managing(cx)
+                                }),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -306,8 +379,8 @@ impl Phone {
                         .absolute()
                         .left_0()
                         .right_0()
-                        .bottom_0()
-                        .pt(px(space::RELATED))
+                        .bottom(px(-offset))
+                        .pt(px(space::LABEL))
                         .pb(bottom + px(space::GROUPS))
                         .flex()
                         .flex_col()
@@ -315,6 +388,9 @@ impl Phone {
                         .bg(tokens.raised)
                         .rounded_t(ui::radius(ui::Component::Dialog))
                         .shadow(ui::shadow(&tokens, Elevation::Floating))
+                        .child(managed.sheet.measure())
+                        .child(sheet::grip(cx.entity(), Self::pull_managing))
+                        .child(sheet::handle(tokens.hairline))
                         .child(header)
                         .child(body),
                 )

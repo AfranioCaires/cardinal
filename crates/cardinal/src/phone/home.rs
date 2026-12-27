@@ -5,7 +5,7 @@ use gpui::{
 };
 use gpui_kit_assets::IconName;
 
-use super::{Phone, TAP};
+use super::{sheet, Phone, TAP};
 use crate::theme::tokens::{space, Control, TextRole};
 
 use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
@@ -178,7 +178,10 @@ impl Phone {
                 .flex_1()
                 .icon_caption(IconName::Plus, tr!("phone.new"))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.new_open = true;
+                    this.new_sheet = Some(sheet::Drawer::opening(
+                        ui::motion::now(cx),
+                        cx.reduce_motion(),
+                    ));
                     cx.notify();
                 })),
             );
@@ -198,7 +201,7 @@ impl Phone {
             .size_full()
             .relative()
             .child(screen)
-            .when(self.new_open, |this| {
+            .when(self.new_sheet.is_some(), |this| {
                 this.child(self.render_new_sheet(window, cx))
             })
             .children(self.render_managing(window, cx))
@@ -392,6 +395,55 @@ impl Phone {
             )
     }
 
+    /// Lowers the sheet of new diagrams, and drops it once it is down.
+    fn close_new(&mut self, cx: &mut Context<Self>) {
+        let reduced = cx.reduce_motion();
+        let now = ui::motion::now(cx);
+        let Some(drawer) = self.new_sheet.as_mut().filter(|drawer| !drawer.closing()) else {
+            return;
+        };
+        let number = drawer.close(now, reduced);
+        let duration = drawer.duration();
+        self.after_new_closes(duration, number, cx);
+    }
+
+    fn after_new_closes(
+        &mut self,
+        duration: std::time::Duration,
+        number: u64,
+        cx: &mut Context<Self>,
+    ) {
+        sheet::after_close(
+            duration,
+            move |this: &Self| {
+                this.new_sheet
+                    .as_ref()
+                    .is_some_and(|drawer| drawer.gone(number))
+            },
+            |this, cx| {
+                this.new_sheet = None;
+                this.new_all = false;
+                cx.notify();
+            },
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn pull_new(&mut self, phase: gpui::TouchPhase, y: f32, cx: &mut Context<Self>) {
+        let reduced = cx.reduce_motion();
+        let now = ui::motion::now(cx);
+        let Some(drawer) = &mut self.new_sheet else {
+            return;
+        };
+        let closed = drawer.follow(phase, y, now, reduced);
+        let duration = drawer.duration();
+        match closed {
+            Some(number) => self.after_new_closes(duration, number, cx),
+            None => cx.notify(),
+        }
+    }
+
     /// The tile that starts a blank diagram of `kind`, pictured by the cover of its first example.
     fn kind_tile(&self, kind: DiagramKind, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
@@ -436,6 +488,9 @@ impl Phone {
 
     /// The sheet that rises from the bottom with the kinds of diagram to start blank.
     fn render_new_sheet(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(drawer) = &self.new_sheet else {
+            return div().into_any_element();
+        };
         let tokens = self.tokens;
         let insets = window.insets().effective();
         let content = if self.new_all {
@@ -483,11 +538,59 @@ impl Phone {
         } else {
             tr!("phone.new")
         };
+        let header = div()
+            .h(px(44.0))
+            .pl(px(MARGIN))
+            .pr(px(space::RELATED))
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::LABEL))
+                    .when(self.new_all, |row| {
+                        row.ml(px(space::RELATED - MARGIN)).child(
+                            touch_icon(ui::control(
+                                "phone-new-back",
+                                ButtonVariant::Icon,
+                                ButtonSize::Bar,
+                            ))
+                            .icon(IconName::ChevronLeft)
+                            .tooltip(tr!("phone.back"))
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| {
+                                    this.new_all = false;
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_size(ui::text_size(TextRole::Body))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    ),
+            )
+            .child(
+                touch_icon(ui::control(
+                    "phone-new-close",
+                    ButtonVariant::Icon,
+                    ButtonSize::Bar,
+                ))
+                .icon(IconName::X)
+                .tooltip(tr!("phone.close"))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_new(cx))),
+            );
+        let closing = drawer.closing();
+        let (offset, scrim) = sheet::sample(drawer, window, cx);
         let sheet = div()
             .id("phone-new-sheet")
             .occlude()
             .absolute()
-            .bottom_0()
+            .bottom(px(-offset))
             .left_0()
             .right_0()
             .max_h(window.viewport_size().height - insets.top - px(space::SECTIONS))
@@ -500,68 +603,17 @@ impl Phone {
             ))
             .flex()
             .flex_col()
-            .child(
-                div().pt(px(space::LABEL)).flex().justify_center().child(
-                    div()
-                        .w(px(36.0))
-                        .h(px(4.0))
-                        .rounded_full()
-                        .bg(tokens.hairline),
-                ),
-            )
+            .child(drawer.measure())
             .child(
                 div()
-                    .h(px(44.0))
-                    .pl(px(MARGIN))
-                    .pr(px(space::RELATED))
-                    .flex()
-                    .items_center()
-                    .justify_between()
+                    .relative()
+                    .child(sheet::grip(cx.entity(), Self::pull_new))
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(space::LABEL))
-                            .when(self.new_all, |row| {
-                                row.ml(px(space::RELATED - MARGIN)).child(
-                                    touch_icon(ui::control(
-                                        "phone-new-back",
-                                        ButtonVariant::Icon,
-                                        ButtonSize::Bar,
-                                    ))
-                                    .icon(IconName::ChevronLeft)
-                                    .tooltip(tr!("phone.back"))
-                                    .on_click(cx.listener(
-                                        |this, _: &ClickEvent, _, cx| {
-                                            this.new_all = false;
-                                            cx.notify();
-                                        },
-                                    )),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .text_size(ui::text_size(TextRole::Body))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(title),
-                            ),
+                            .pt(px(space::LABEL))
+                            .child(sheet::handle(tokens.hairline)),
                     )
-                    .child(
-                        touch_icon(ui::control(
-                            "phone-new-close",
-                            ButtonVariant::Icon,
-                            ButtonSize::Bar,
-                        ))
-                        .icon(IconName::X)
-                        .tooltip(tr!("phone.close"))
-                        .on_click(cx.listener(
-                            |this, _: &ClickEvent, _, cx| {
-                                this.new_open = false;
-                                this.new_all = false;
-                                cx.notify();
-                            },
-                        )),
-                    ),
+                    .child(header),
             )
             .child(
                 div()
@@ -583,16 +635,14 @@ impl Phone {
                     .id("phone-new-scrim")
                     .absolute()
                     .inset_0()
-                    .bg(gpui::black().opacity(0.4))
-                    // A tap outside the sheet closes it; the sheet's own close button is the control for it.
-                    .on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
-                            this.new_open = false;
-                            this.new_all = false;
-                            cx.notify();
-                        }),
-                    ),
+                    .bg(gpui::black().opacity(scrim))
+                    .when(!closing, |scrim| {
+                        // A tap outside the sheet closes it; the sheet's own close button is the control for it.
+                        scrim.occlude().on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.close_new(cx)),
+                        )
+                    }),
             )
             .child(sheet)
             .into_any_element()
