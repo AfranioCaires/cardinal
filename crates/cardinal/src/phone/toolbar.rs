@@ -65,6 +65,8 @@ impl Board {
         let wash = self.tokens.accent_wash;
         ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
             .flex_1()
+            .min_w(px(0.0))
+            .px(px(0.0))
             .when(on, |button| button.bg(wash))
             .h(ui::height(Control::TouchRow))
             .accessibility_label(label.clone())
@@ -93,6 +95,7 @@ impl Board {
                     })
                     .child(
                         div()
+                            .whitespace_nowrap()
                             .text_size(ui::text_size(TextRole::Label))
                             .text_color(color)
                             .child(label),
@@ -186,7 +189,7 @@ impl Board {
                     div()
                         .flex_none()
                         .w(px(slot * props))
-                        .overflow_hidden()
+                        .when(props < 1.0, |slot| slot.overflow_hidden())
                         .opacity(props)
                         .child(
                             div().w(px(slot)).flex().child(
