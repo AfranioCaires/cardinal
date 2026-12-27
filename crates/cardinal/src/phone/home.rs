@@ -392,6 +392,27 @@ impl Phone {
             )
     }
 
+    /// The tile that starts a blank diagram of `kind`, pictured by the cover of its first example.
+    fn kind_tile(&self, kind: DiagramKind, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = self.tokens;
+        self.tile(
+            SharedString::from(format!("phone-kind-{}", kind as usize)),
+            short_label(kind),
+            crate::templates::Template::ALL
+                .into_iter()
+                .find(|template| template.kind == kind)
+                .map_or_else(
+                    || {
+                        crate::thumb::thumbnail(kind, tokens.text_muted, tokens.sheet)
+                            .into_any_element()
+                    },
+                    |template| crate::starters::cover(template, &tokens, false),
+                ),
+        )
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start(kind, cx)))
+        .into_any_element()
+    }
+
     fn section(&self, label: &'static str, tiles: Vec<AnyElement>) -> gpui::Div {
         div()
             .flex()
@@ -417,27 +438,51 @@ impl Phone {
     fn render_new_sheet(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
         let insets = window.insets().effective();
-        let blank = KINDS
-            .into_iter()
-            .map(|kind| {
+        let content = if self.new_all {
+            crate::kinds::Category::ALL
+                .into_iter()
+                .filter_map(|category| {
+                    let tiles: Vec<AnyElement> =
+                        crate::shell::start::catalog::kinds(Some(category))
+                            .map(|kind| self.kind_tile(kind, cx))
+                            .collect();
+                    (!tiles.is_empty()).then(|| self.section(category.label(), tiles))
+                })
+                .collect::<Vec<_>>()
+        } else {
+            let mut tiles: Vec<AnyElement> = KINDS
+                .into_iter()
+                .map(|kind| self.kind_tile(kind, cx))
+                .collect();
+            tiles.push(
                 self.tile(
-                    SharedString::from(format!("phone-kind-{}", kind as usize)),
-                    short_label(kind),
-                    crate::templates::Template::ALL
-                        .into_iter()
-                        .find(|template| template.kind == kind)
-                        .map_or_else(
-                            || {
-                                crate::thumb::thumbnail(kind, tokens.text_muted, tokens.sheet)
-                                    .into_any_element()
-                            },
-                            |template| crate::starters::cover(template, &tokens, false),
-                        ),
+                    "phone-kind-all".into(),
+                    tr!("phone.all_kinds"),
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            gpui_component::Icon::new(IconName::LayoutGrid)
+                                .size(px(20.0))
+                                .text_color(tokens.text_muted),
+                        )
+                        .into_any_element(),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start(kind, cx)))
-                .into_any_element()
-            })
-            .collect();
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.new_all = true;
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+            vec![self.section(tr!("phone.diagrams"), tiles)]
+        };
+        let title = if self.new_all {
+            tr!("phone.all_kinds")
+        } else {
+            tr!("phone.new")
+        };
         let sheet = div()
             .id("phone-new-sheet")
             .occlude()
@@ -474,9 +519,32 @@ impl Phone {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(ui::text_size(TextRole::Body))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr!("phone.new")),
+                            .flex()
+                            .items_center()
+                            .gap(px(space::LABEL))
+                            .when(self.new_all, |row| {
+                                row.ml(px(space::RELATED - MARGIN)).child(
+                                    touch_icon(ui::control(
+                                        "phone-new-back",
+                                        ButtonVariant::Icon,
+                                        ButtonSize::Bar,
+                                    ))
+                                    .icon(IconName::ChevronLeft)
+                                    .tooltip(tr!("phone.back"))
+                                    .on_click(cx.listener(
+                                        |this, _: &ClickEvent, _, cx| {
+                                            this.new_all = false;
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .text_size(ui::text_size(TextRole::Body))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(title),
+                            ),
                     )
                     .child(
                         touch_icon(ui::control(
@@ -489,6 +557,7 @@ impl Phone {
                         .on_click(cx.listener(
                             |this, _: &ClickEvent, _, cx| {
                                 this.new_open = false;
+                                this.new_all = false;
                                 cx.notify();
                             },
                         )),
@@ -504,7 +573,7 @@ impl Phone {
                     .flex()
                     .flex_col()
                     .gap(px(space::SECTIONS))
-                    .child(self.section(tr!("phone.diagrams"), blank)),
+                    .children(content),
             );
         div()
             .absolute()
@@ -520,6 +589,7 @@ impl Phone {
                         gpui::MouseButton::Left,
                         cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
                             this.new_open = false;
+                            this.new_all = false;
                             cx.notify();
                         }),
                     ),

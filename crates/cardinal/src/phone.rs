@@ -21,6 +21,8 @@ mod home;
 mod manage;
 /// The sheet of properties of the selection.
 mod props;
+/// A document read page by page.
+mod reader;
 /// The bar of tools under the canvas.
 mod toolbar;
 
@@ -36,6 +38,8 @@ pub(crate) use board::Board;
 
 /// The side of the area a finger taps.
 pub(crate) const TAP: f32 = crate::theme::tokens::Control::Touch.height();
+/// The height of a screen's top bar, the same on every screen so the title stays put when one opens another.
+pub(crate) const BAR: f32 = TAP + 8.0;
 
 /// Whether this page should open the phone app instead of the desktop one.
 ///
@@ -70,6 +74,7 @@ pub(crate) fn wanted() -> bool {
 enum Screen {
     Home,
     Board(Entity<Board>),
+    Reader(Entity<reader::Reader>),
 }
 
 /// Something that went wrong, as the start screen shows it.
@@ -88,6 +93,8 @@ pub(crate) struct Phone {
     next_id: u64,
     /// Whether the sheet of kinds to start a new diagram from is open.
     new_open: bool,
+    /// The sheet of new diagrams lists every kind instead of the common ones.
+    new_all: bool,
     /// Why the last file picked could not be opened, or the last document left could not be stored.
     failure: Option<Failure>,
     /// The words the list of files is narrowed to.
@@ -140,6 +147,7 @@ impl Phone {
             docs,
             next_id,
             new_open: false,
+            new_all: false,
             failure: None,
             search,
             by_name: false,
@@ -161,6 +169,7 @@ impl Phone {
         let id = self.next_id();
         let doc = Document::blank(id, kind, number);
         self.new_open = false;
+        self.new_all = false;
         self.failure = Self::store(&doc).err();
         self.open(doc, cx);
     }
@@ -173,8 +182,12 @@ impl Phone {
         })
     }
 
-    /// Shows `doc` on the canvas screen.
+    /// Shows `doc` on the canvas screen, or its pages when it is a document to read.
     pub(crate) fn open(&mut self, doc: Document, cx: &mut Context<Self>) {
+        if doc.paper().is_some() {
+            self.read(doc, false, cx);
+            return;
+        }
         let tokens = self.tokens;
         let access = self.settings.accessibility;
         let background = (self.settings.background(), tokens.grid);
@@ -188,6 +201,15 @@ impl Phone {
             cx.notify();
         })
         .detach();
+        cx.subscribe(&board, |this, board, _: &board::Read, cx| {
+            let mut doc = board.update(cx, |board, _| board.take());
+            this.failure = Self::store(&doc).err();
+            if let Some((id, _)) = doc.papers().into_iter().next() {
+                doc.open_paper(&id);
+            }
+            this.read(doc, true, cx);
+        })
+        .detach();
         cx.subscribe(&board, |_, board, _: &board::Edited, cx| {
             board.update(cx, |board, cx| {
                 let unsaved = Self::store(board.doc()).err().map(|failure| failure.title);
@@ -196,6 +218,27 @@ impl Phone {
         })
         .detach();
         self.screen = Screen::Board(board);
+        cx.notify();
+    }
+
+    /// Shows the pages of the paper open in `doc`; going back returns to its canvas when `from_board`.
+    fn read(&mut self, doc: Document, from_board: bool, cx: &mut Context<Self>) {
+        let reader = cx.new(|_| reader::Reader::new(doc, self.tokens));
+        cx.subscribe(&reader, move |this, reader, _: &reader::Closed, cx| {
+            let mut doc = reader.update(cx, |reader, _| reader.take());
+            if from_board {
+                let model = doc.active_model.clone();
+                doc.switch_model(&model);
+                this.open(doc, cx);
+                return;
+            }
+            this.docs = files::load();
+            this.keep(doc);
+            this.screen = Screen::Home;
+            cx.notify();
+        })
+        .detach();
+        self.screen = Screen::Reader(reader);
         cx.notify();
     }
 
@@ -260,6 +303,7 @@ impl Render for Phone {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.screen {
             Screen::Board(board) => board.clone().into_any_element(),
+            Screen::Reader(reader) => reader.clone().into_any_element(),
             Screen::Home => self.render_home(window, cx),
         };
         div()

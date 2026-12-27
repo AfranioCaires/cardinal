@@ -36,6 +36,9 @@ pub(crate) struct Closed;
 /// The document changed in a way worth keeping: an edit, an undo or a redo.
 pub(crate) struct Edited;
 
+/// The user asked to read the project's documents.
+pub(crate) struct Read;
+
 /// What a finger or the mouse is doing on the canvas.
 enum Gesture {
     None,
@@ -138,6 +141,7 @@ pub(crate) struct Board {
 
 impl EventEmitter<Closed> for Board {}
 impl EventEmitter<Edited> for Board {}
+impl EventEmitter<Read> for Board {}
 
 impl HostsSurface for Board {
     fn surface(&mut self) -> &mut Surface {
@@ -692,7 +696,7 @@ impl Board {
     fn render_top_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
         div()
-            .h(px(TAP + 8.0))
+            .h(px(super::BAR))
             .px(px(space::INSIDE))
             .flex()
             .items_center()
@@ -721,6 +725,18 @@ impl Board {
                     .whitespace_nowrap()
                     .child(self.doc.title()),
             )
+            .when(!self.doc.papers().is_empty(), |bar| {
+                bar.child(
+                    touch_icon(ui::control(
+                        "phone-read",
+                        ButtonVariant::Icon,
+                        ButtonSize::Bar,
+                    ))
+                    .icon(IconName::BookOpen)
+                    .tooltip(tr!("phone.read"))
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Read))),
+                )
+            })
             .child(
                 touch_icon(ui::control(
                     "phone-undo",

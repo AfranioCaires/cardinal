@@ -13,7 +13,7 @@ use super::home::{touch, touch_icon};
 use super::{files, Phone};
 use crate::doc::Document;
 use crate::theme::tokens::{space, Control, Elevation, TextRole};
-use crate::ui::{self, ButtonSize, ButtonVariant};
+use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
 
 /// The sheet open over the list of files, for file `id`.
 pub(super) enum Managing {
@@ -237,7 +237,7 @@ impl Phone {
                         ButtonSize::Default,
                     ))
                     .w_full()
-                    .label(tr!("phone.done"))
+                    .caption(tr!("phone.done"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.finish_rename(cx))),
                 ),
             Managing::Delete(_) => div()
@@ -262,7 +262,7 @@ impl Phone {
                                 ButtonSize::Default,
                             ))
                             .flex_1()
-                            .label(tr!("phone.cancel"))
+                            .caption(tr!("phone.cancel"))
                             .on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.stop_managing(cx)),
                             ),
@@ -274,7 +274,7 @@ impl Phone {
                                 ButtonSize::Default,
                             ))
                             .flex_1()
-                            .label(tr!("phone.delete"))
+                            .caption(tr!("phone.delete"))
                             .on_click(
                                 cx.listener(move |this, _: &ClickEvent, _, cx| this.delete(id, cx)),
                             ),
