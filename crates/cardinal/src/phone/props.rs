@@ -79,6 +79,8 @@ pub(super) struct Props {
     pull: f32,
     /// The selection and height the canvas was last moved for, so the selection stays above the sheet.
     cleared_for: Option<(Vec<ElementId>, bool)>,
+    /// Where the canvas stood before the sheet moved it for this selection, so a lower sheet can give it back.
+    resting_oy: Option<f32>,
     filled_for: Vec<ElementId>,
     text: Entity<TextareaState>,
     measures: Vec<(Measure, Entity<InputState>)>,
@@ -142,6 +144,7 @@ impl Board {
             pulled_from: None,
             pull: 0.0,
             cleared_for: None,
+            resting_oy: None,
             filled_for: Vec::new(),
             text,
             measures,
@@ -226,8 +229,9 @@ impl Board {
         cx.notify();
     }
 
-    /// Moves the canvas up so the selection shows above a sheet `height` tall when the selection or the sheet's
-    /// height changed, without pushing the selection's top off the canvas.
+    /// Moves the canvas up so the selection shows above the sheet when the selection or the sheet's height changed,
+    /// starting from where the canvas stood before the sheet moved it, and without pushing the selection's top off
+    /// the canvas.
     pub(super) fn clear_props(&mut self, window: &Window) {
         let Some(props) = &self.props else {
             return;
@@ -239,7 +243,15 @@ impl Board {
         let viewport = f32::from(window.viewport_size().height);
         let top = f32::from(window.insets().effective().top);
         let height = Self::props_height(props, viewport, top);
+        let same_selection = props
+            .cleared_for
+            .as_ref()
+            .is_some_and(|(selection, _)| *selection == now.0);
         if let Some(props) = &mut self.props {
+            match props.resting_oy.filter(|_| same_selection) {
+                Some(resting) => self.doc.oy = resting,
+                None => props.resting_oy = Some(self.doc.oy),
+            }
             props.cleared_for = Some(now);
         }
         let Some(rect) = layout::guides::selection_bounds(&self.doc.diagram, &self.doc.selection)

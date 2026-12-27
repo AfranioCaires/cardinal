@@ -23,6 +23,22 @@ const KINDS: [DiagramKind; 9] = [
     DiagramKind::OrgChart,
 ];
 
+/// The name of diagram kind `kind` short enough for a tile or a list line on a phone.
+fn short_label(kind: DiagramKind) -> &'static str {
+    match kind {
+        DiagramKind::Flowchart => tr!("phone.kind_flowchart"),
+        DiagramKind::SystemDesign => tr!("phone.kind_architecture"),
+        DiagramKind::MindMap => tr!("phone.kind_mind_map"),
+        DiagramKind::Sequence => tr!("phone.kind_sequence"),
+        DiagramKind::Free => tr!("phone.kind_whiteboard"),
+        DiagramKind::C4 => tr!("phone.kind_c4"),
+        DiagramKind::State => tr!("phone.kind_states"),
+        DiagramKind::Bpmn => tr!("phone.kind_bpmn"),
+        DiagramKind::OrgChart => tr!("phone.kind_org_chart"),
+        other => other.label(),
+    }
+}
+
 /// Side margin of the phone screens.
 pub(super) const MARGIN: f32 = 16.0;
 
@@ -81,6 +97,40 @@ impl Phone {
         } else {
             self.render_list(cx)
         };
+        let tools =
+            (!self.docs.is_empty()).then(|| {
+                div()
+                    .px(px(MARGIN))
+                    .pb(px(space::RELATED))
+                    .flex()
+                    .gap(px(space::RELATED))
+                    .child(div().flex_1().min_w(px(0.0)).child(
+                        ui::touch_input(&self.search).prefix(div().pr(px(space::INSIDE)).child(
+                            ui::icon_sized(IconName::Search, tokens.text_muted, ui::Region::Button),
+                        )),
+                    ))
+                    .child(
+                        touch(ui::control(
+                            "phone-sort",
+                            ButtonVariant::Secondary,
+                            ButtonSize::Default,
+                        ))
+                        .icon_caption(
+                            IconName::ArrowDownNarrowWide,
+                            if self.by_name {
+                                tr!("phone.sort_name")
+                            } else {
+                                tr!("phone.sort_recent")
+                            },
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.by_name = !this.by_name;
+                                cx.notify();
+                            },
+                        )),
+                    )
+            });
         let failure = self.failure.as_ref().map(|failure| {
             div()
                 .mx(px(MARGIN))
@@ -140,6 +190,7 @@ impl Phone {
             .bg(tokens.chrome)
             .child(header)
             .child(title)
+            .children(tools)
             .children(failure)
             .child(div().flex_1().min_h(px(0.0)).child(list))
             .child(actions);
@@ -150,6 +201,7 @@ impl Phone {
             .when(self.new_open, |this| {
                 this.child(self.render_new_sheet(window, cx))
             })
+            .children(self.render_managing(window, cx))
             .into_any_element()
     }
 
@@ -179,10 +231,36 @@ impl Phone {
             .into_any_element()
     }
 
+    /// The files the list shows: those whose name holds the searched words, in the chosen order.
+    fn shown(&self, cx: &Context<Self>) -> Vec<&crate::doc::Document> {
+        let query = self.search.read(cx).value().trim().to_lowercase();
+        let mut shown: Vec<_> = self
+            .docs
+            .iter()
+            .filter(|doc| query.is_empty() || doc.title().to_lowercase().contains(&query))
+            .collect();
+        if self.by_name {
+            shown.sort_by_cached_key(|doc| doc.title().to_lowercase());
+        }
+        shown
+    }
+
     fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
-        let last = self.docs.len().saturating_sub(1);
-        let rows = self.docs.iter().enumerate().map(|(i, doc)| {
+        let shown = self.shown(cx);
+        if shown.is_empty() {
+            return div()
+                .size_full()
+                .pt(px(space::SECTIONS))
+                .px(px(MARGIN * 2.0))
+                .text_center()
+                .text_size(ui::text_size(TextRole::Body))
+                .text_color(tokens.text_muted)
+                .child(tr!("phone.no_results"))
+                .into_any_element();
+        }
+        let last = shown.len().saturating_sub(1);
+        let rows = shown.into_iter().enumerate().map(|(i, doc)| {
             let id = doc.id;
             let button = ui::plain_button(SharedString::from(format!("phone-doc-{id}")))
                 .w_full()
@@ -230,14 +308,28 @@ impl Phone {
                                     div()
                                         .text_size(ui::text_size(TextRole::Label))
                                         .text_color(tokens.text_muted)
-                                        .child(doc.diagram.kind.label()),
+                                        .child(short_label(doc.diagram.kind)),
                                 ),
                         ),
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.reopen(id, cx)));
             // The line between rows starts under the names, as iOS and Android lists draw it; a colored border on the
             // kit button would outline the whole row instead, since its focus border takes that color.
-            div().child(button).when(i < last, |row| {
+            let more = touch_icon(ui::control(
+                SharedString::from(format!("phone-doc-more-{id}")),
+                ButtonVariant::Icon,
+                ButtonSize::Default,
+            ))
+            .icon(IconName::Ellipsis)
+            .tooltip(tr!("phone.more"))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.manage(id, cx)));
+            let line = div()
+                .flex()
+                .items_center()
+                .pr(px(space::INSIDE))
+                .child(div().flex_1().min_w(px(0.0)).child(button))
+                .child(more);
+            div().child(line).when(i < last, |row| {
                 row.child(
                     div()
                         .ml(px(MARGIN + ROW_PICTURE + space::ROWS))
@@ -330,7 +422,7 @@ impl Phone {
             .map(|kind| {
                 self.tile(
                     SharedString::from(format!("phone-kind-{}", kind as usize)),
-                    kind.label(),
+                    short_label(kind),
                     crate::templates::Template::ALL
                         .into_iter()
                         .find(|template| template.kind == kind)

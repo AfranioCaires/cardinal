@@ -13,6 +13,7 @@ pub(super) const TABLE: &[(&str, f32, f32, f32)] = &[
     ("icons/accessibility.svg", 0.921, 0.000, -0.002),
     ("icons/app-window.svg", 0.933, 0.000, 0.014),
     ("icons/arrow-down-left.svg", 1.150, 0.035, -0.035),
+    ("icons/arrow-down-narrow-wide.svg", 0.998, 0.027, 0.007),
     ("icons/arrow-down-right.svg", 1.150, -0.035, -0.035),
     ("icons/arrow-down.svg", 1.150, 0.000, -0.015),
     ("icons/arrow-left.svg", 1.150, 0.015, 0.000),

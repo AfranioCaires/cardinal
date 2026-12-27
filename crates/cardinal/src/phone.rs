@@ -17,6 +17,8 @@ mod fingers;
 mod hold;
 /// The start screen: the files and the way to make a new one.
 mod home;
+/// Renaming, duplicating and deleting a stored file.
+mod manage;
 /// The sheet of properties of the selection.
 mod props;
 /// The bar of tools under the canvas.
@@ -88,7 +90,14 @@ pub(crate) struct Phone {
     new_open: bool,
     /// Why the last file picked could not be opened, or the last document left could not be stored.
     failure: Option<Failure>,
+    /// The words the list of files is narrowed to.
+    search: Entity<gpui_component::input::InputState>,
+    /// Whether the list is in the order of the names rather than the last changed first.
+    by_name: bool,
+    /// The file whose actions are open over the list.
+    managing: Option<manage::Managing>,
     _activation: gpui::Subscription,
+    _search: gpui::Subscription,
 }
 
 impl Phone {
@@ -113,6 +122,17 @@ impl Phone {
                 cx.notify();
             }
         });
+        let search = cx.new(|cx| {
+            gpui_component::input::InputState::new(window, cx).placeholder(tr!("phone.search"))
+        });
+        let search_changed = cx.subscribe(
+            &search,
+            |_, _, event: &gpui_component::input::InputEvent, cx| {
+                if matches!(event, gpui_component::input::InputEvent::Change) {
+                    cx.notify();
+                }
+            },
+        );
         Self {
             settings,
             tokens,
@@ -121,7 +141,11 @@ impl Phone {
             next_id,
             new_open: false,
             failure: None,
+            search,
+            by_name: false,
+            managing: None,
             _activation: activation,
+            _search: search_changed,
         }
     }
 

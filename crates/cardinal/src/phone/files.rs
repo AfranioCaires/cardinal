@@ -72,6 +72,19 @@ pub(super) fn save(doc: &Document) -> Result<()> {
     Ok(())
 }
 
+/// Removes the stored document `id` and its place in the order.
+///
+/// # Errors
+///
+/// When the order cannot be written back.
+pub(super) fn remove(id: u64) -> Result<()> {
+    store::remove(&name(id));
+    let mut ids = order();
+    ids.retain(|kept| *kept != id);
+    store::write_checked(ORDER, &serde_json::to_string(&ids)?)?;
+    Ok(())
+}
+
 /// Asks the browser not to clear the app's storage when space runs low, so the files stay until the user removes
 /// them. Asked once per page; the browser may grant it without asking.
 #[cfg(target_family = "wasm")]
@@ -112,6 +125,9 @@ mod tests {
             loaded,
             vec![(1, DiagramKind::Flowchart), (2, DiagramKind::MindMap)]
         );
+        assert!(remove(2).is_ok());
+        assert_eq!(load().iter().map(|doc| doc.id).collect::<Vec<_>>(), vec![1]);
+        assert!(save(&second).is_ok());
         store::write(ORDER, "not json");
         assert_eq!(load().len(), 2);
         assert_eq!(largest_id(), 2);
