@@ -5,6 +5,8 @@
 //! pieces with the desktop and nothing of the desktop's screens. Desktop code never asks whether it runs on a phone:
 //! what both apps need moves into a shared piece instead (see `.claude/rules/phone.md`).
 
+/// The page that recedes behind an open sheet.
+mod backdrop;
 /// The canvas screen: one document full screen, moved and zoomed with the fingers.
 mod board;
 /// The phone's own files, kept in the app's storage.

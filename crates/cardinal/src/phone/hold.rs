@@ -13,7 +13,7 @@ use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// The open sheet of a held shape's actions.
 pub(super) struct Held {
-    sheet: Drawer,
+    pub(super) sheet: Drawer,
     /// The shape as it was when the finger rested on it, so the sheet keeps its title while it lowers after the
     /// shape was deleted.
     element: cardinal_core::Element,

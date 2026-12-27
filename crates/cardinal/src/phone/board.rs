@@ -15,7 +15,7 @@ use gpui_kit_assets::IconName;
 use web_time::{Duration, Instant};
 
 use super::home::{touch, touch_icon};
-use super::TAP;
+use super::{backdrop, TAP};
 use crate::canvas::layer;
 use crate::canvas::surface::{HostsSurface, Look, Surface};
 use crate::doc::Document;
@@ -1008,7 +1008,7 @@ impl Render for Board {
             .children(self.render_zoom())
             .children(self.render_selection_actions(cx))
             .children(self.render_writing(cx));
-        div()
+        let screen = div()
             .size_full()
             .flex()
             .flex_col()
@@ -1022,7 +1022,12 @@ impl Render for Board {
                 this.child(self.render_toolbar(cx))
             })
             .children(self.render_shapes(cx))
-            .children(self.render_props(window, cx))
+            .children(self.render_props(window, cx));
+        let sheet = self.held.as_ref().map(|held| &held.sheet);
+        div()
+            .size_full()
+            .relative()
+            .child(backdrop::behind(screen, sheet, window, cx))
             .children(self.render_hold(insets.bottom, window, cx))
     }
 }

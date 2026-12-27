@@ -5,7 +5,7 @@ use gpui::{
 };
 use gpui_kit_assets::IconName;
 
-use super::{sheet, Phone, TAP};
+use super::{backdrop, sheet, Phone, TAP};
 use crate::theme::tokens::{space, Control, TextRole};
 
 use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
@@ -217,10 +217,14 @@ impl Phone {
             .children(failure)
             .child(div().flex_1().min_h(px(0.0)).child(list))
             .child(actions);
+        let sheet = self
+            .new_sheet
+            .as_ref()
+            .or(self.managing.as_ref().map(|managed| &managed.sheet));
         div()
             .size_full()
             .relative()
-            .child(screen)
+            .child(backdrop::behind(screen, sheet, window, cx))
             .when(self.new_sheet.is_some(), |this| {
                 this.child(self.render_new_sheet(window, cx))
             })

@@ -19,7 +19,7 @@ use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
 /// The sheet open over the list of files, and the title it shows: the file's when the sheet opened, so a deleted file
 /// keeps it while the sheet lowers.
 pub(super) struct Managed {
-    sheet: Drawer,
+    pub(super) sheet: Drawer,
     title: SharedString,
     step: Managing,
 }
