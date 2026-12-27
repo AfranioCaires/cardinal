@@ -66,7 +66,7 @@ impl Board {
         ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
             .flex_1()
             .min_w(px(0.0))
-            .px(px(0.0))
+            .px_0()
             .when(on, |button| button.bg(wash))
             .h(ui::height(Control::TouchRow))
             .accessibility_label(label.clone())

@@ -56,9 +56,12 @@ impl Phone {
     ) -> AnyElement {
         let tokens = self.tokens;
         let insets = window.insets().effective();
+        // The gear's glyph, not its tap square, lines up with the margin.
+        let glyph = crate::theme::tokens::Region::Touch.icon().px();
         let header = div()
             .h(px(TAP))
-            .px(px(MARGIN))
+            .pl(px(MARGIN))
+            .pr(px(MARGIN - (TAP - glyph) / 2.0))
             .flex()
             .items_center()
             .gap(px(space::RELATED))
@@ -679,5 +682,5 @@ pub(super) fn touch(button: gpui_component::button::Button) -> gpui_component::b
 
 /// A kit icon button grown to the square a finger taps.
 pub(super) fn touch_icon(button: gpui_component::button::Button) -> gpui_component::button::Button {
-    button.size(ui::height(Control::Touch))
+    ui::icon_at(button.size(ui::height(Control::Touch)), ui::Region::Touch)
 }

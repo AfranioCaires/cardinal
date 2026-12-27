@@ -130,13 +130,29 @@ impl Phone {
                     this.set_mode(*mode, window, cx);
                 }
             }))
-            .children(MODES.iter().map(|mode| {
+            .children(MODES.iter().enumerate().map(|(i, mode)| {
                 let icon = match mode {
                     Mode::System => IconName::AppWindow,
                     Mode::Light => IconName::Sun,
                     Mode::Dark => IconName::Moon,
                 };
-                Tab::new().flex_1().icon(icon).label(mode.name())
+                let color = if i == selected {
+                    tokens.text
+                } else {
+                    tokens.text_muted
+                };
+                // The kit's segment shows either an icon or a label, so both go in as its content.
+                Tab::new().flex_1().child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(space::INSIDE))
+                        .text_size(ui::text_size(TextRole::Body))
+                        .text_color(color)
+                        .child(ui::icon_sized(icon, color, ui::Region::Rail))
+                        .child(mode.name()),
+                )
             }));
         let theme = div()
             .p(px(space::ROWS))
@@ -392,9 +408,13 @@ fn value(tokens: &Tokens, text: impl Into<SharedString>) -> impl IntoElement {
         .child(text.into())
 }
 
-/// `bytes` in megabytes with one decimal.
+/// `bytes` in kilobytes below a megabyte and in megabytes with one decimal above, with the language's decimal mark.
 fn megabytes(bytes: f64) -> String {
-    format!("{:.1} MB", bytes / (1024.0 * 1024.0))
+    const MEGABYTE: f64 = 1024.0 * 1024.0;
+    if bytes < MEGABYTE {
+        return format!("{} KB", (bytes / 1024.0).ceil());
+    }
+    format!("{:.1} MB", bytes / MEGABYTE).replace('.', tr!("phone.decimal_mark"))
 }
 
 #[cfg(test)]
@@ -403,7 +423,9 @@ mod tests {
 
     #[test]
     fn sizes_read_in_megabytes() {
-        assert_eq!(megabytes(0.0), "0.0 MB");
+        cardinal_i18n::set_language("en");
+        assert_eq!(megabytes(0.0), "0 KB");
+        assert_eq!(megabytes(20_000.0), "20 KB");
         assert_eq!(megabytes(5.0 * 1024.0 * 1024.0), "5.0 MB");
     }
 }
