@@ -9,6 +9,7 @@ use gpui::{
     div, img, prelude::*, px, AnyElement, ClickEvent, Context, EventEmitter, FontWeight, ObjectFit,
     RenderImage, ScrollHandle, SharedString, Task, Window,
 };
+use gpui_component::button::Button;
 use gpui_kit_assets::IconName;
 
 use super::home::{touch_icon, MARGIN};
@@ -22,6 +23,16 @@ const PAGE_SHOWN: Duration = Duration::from_millis(1200);
 
 /// Emitted when the reader is left, to go back to the list of files.
 pub(super) struct Closed;
+
+/// The user asked to show the project's presentation.
+pub(super) struct Present;
+
+/// Where the written PDF goes.
+#[derive(Clone, Copy)]
+enum Target {
+    Download,
+    Share,
+}
 
 /// One page: its size in points and its picture once drawn.
 struct Page {
@@ -44,6 +55,8 @@ pub(super) struct Reader {
     page_shown_until: Option<Instant>,
     menu_open: bool,
     menu_openings: u64,
+    /// Whether the browser can share a PDF.
+    shares: bool,
     /// Whether the PDF is being written.
     exporting: bool,
     _drawing: Option<Task<()>>,
@@ -51,6 +64,40 @@ pub(super) struct Reader {
 }
 
 impl EventEmitter<Closed> for Reader {}
+impl EventEmitter<Present> for Reader {}
+
+#[cfg(target_family = "wasm")]
+fn can_share() -> bool {
+    crate::web::can_share("document.pdf")
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn can_share() -> bool {
+    false
+}
+
+/// Hands the written PDF to the browser.
+#[cfg(target_family = "wasm")]
+async fn hand_over(name: &str, bytes: &[u8], target: Target) -> Result<(), String> {
+    match target {
+        Target::Download => crate::web::download(name, bytes),
+        Target::Share => crate::web::share(name, bytes).await,
+    }
+}
+
+/// Only the web build has a phone app; elsewhere there is nowhere to hand the file.
+#[cfg(not(target_family = "wasm"))]
+async fn hand_over(_name: &str, _bytes: &[u8], _target: Target) -> Result<(), String> {
+    Ok(())
+}
+
+/// A row of the reader's menu.
+fn menu_item(id: &'static str, icon: IconName, label: impl Into<SharedString>) -> Button {
+    ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
+        .h(ui::height(crate::theme::tokens::Control::TouchRow))
+        .justify_start()
+        .icon_caption(icon, label)
+}
 
 impl Reader {
     pub(super) fn new(doc: Document, tokens: Tokens) -> Self {
@@ -65,6 +112,7 @@ impl Reader {
             page_shown_until: None,
             menu_open: false,
             menu_openings: 0,
+            shares: can_share(),
             exporting: false,
             _drawing: None,
             _repaint: None,
@@ -77,6 +125,11 @@ impl Reader {
             &mut self.doc,
             Document::blank(0, cardinal_core::DiagramKind::Free, 0),
         )
+    }
+
+    /// Takes back the document [`Self::take`] gave, to go on reading it where it was left.
+    pub(super) fn put_back(&mut self, doc: Document) {
+        self.doc = doc;
     }
 
     /// Lays the paper out off the main thread and draws every page `width` pixels wide on the screen.
@@ -122,8 +175,8 @@ impl Reader {
         }));
     }
 
-    /// Writes the document as a PDF and hands it to the browser to download.
-    fn export_pdf(&mut self, cx: &mut Context<Self>) {
+    /// Writes the document as a PDF and hands it to `target`.
+    fn export_pdf(&mut self, target: Target, cx: &mut Context<Self>) {
         self.menu_open = false;
         let Some(paper) = self.doc.paper() else {
             return;
@@ -133,6 +186,7 @@ impl Reader {
         };
         let name = format!("{}.pdf", self.doc.title());
         self.exporting = true;
+        self.error = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let today = crate::paper::today();
@@ -140,21 +194,21 @@ impl Reader {
                 .background_executor()
                 .spawn(async move { anyhow::Ok(cardinal_paper::compile(&markup, today)?.pdf()?) })
                 .await;
-            let Some(this) = this.upgrade() else { return };
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    this.exporting = false;
+                    cx.notify();
+                });
+            }
+            let handed = match bytes {
+                Ok(bytes) => hand_over(&name, &bytes, target).await,
+                Err(error) => Err(format!("{error:#}")),
+            };
+            let (Err(error), Some(this)) = (handed, this.upgrade()) else {
+                return;
+            };
             this.update(cx, |this, cx| {
-                this.exporting = false;
-                match bytes {
-                    #[cfg(target_family = "wasm")]
-                    Ok(bytes) => {
-                        if let Err(error) = crate::web::download(&name, &bytes) {
-                            this.error = Some(error);
-                        }
-                    }
-                    // Only the web build has a phone app; elsewhere there is nowhere to hand the file.
-                    #[cfg(not(target_family = "wasm"))]
-                    Ok(_) => drop(name),
-                    Err(error) => this.error = Some(format!("{error:#}")),
-                }
+                this.error = Some(error);
                 cx.notify();
             });
         })
@@ -235,17 +289,46 @@ impl Reader {
                             ui::shadow(&tokens, Elevation::Floating),
                             frame.shown,
                         ))
-                        .child(
-                            ui::control(
-                                "phone-reader-pdf",
-                                ButtonVariant::Ghost,
-                                ButtonSize::Default,
+                        .flex()
+                        .flex_col()
+                        .when(!self.doc.presentations().is_empty(), |menu| {
+                            menu.child(
+                                menu_item(
+                                    "phone-reader-present",
+                                    IconName::Play,
+                                    tr!("phone.present"),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _: &ClickEvent, _, cx| {
+                                        this.menu_open = false;
+                                        cx.emit(Present);
+                                    },
+                                )),
                             )
-                            .h(ui::height(crate::theme::tokens::Control::TouchRow))
-                            .icon_caption(IconName::Download, tr!("phone.export_pdf"))
-                            .on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| this.export_pdf(cx)),
-                            ),
+                        })
+                        .when(self.shares, |menu| {
+                            menu.child(
+                                menu_item(
+                                    "phone-reader-share",
+                                    IconName::Upload,
+                                    tr!("phone.share"),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _: &ClickEvent, _, cx| {
+                                        this.export_pdf(Target::Share, cx)
+                                    },
+                                )),
+                            )
+                        })
+                        .child(
+                            menu_item(
+                                "phone-reader-pdf",
+                                IconName::Download,
+                                tr!("phone.export_pdf"),
+                            )
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| this.export_pdf(Target::Download, cx),
+                            )),
                         ),
                 )
                 .into_any_element(),

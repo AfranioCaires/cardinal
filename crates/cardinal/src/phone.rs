@@ -32,6 +32,7 @@ mod sheet;
 /// The bar of tools under the canvas.
 mod toolbar;
 
+use cardinal_core::project::ModelId;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, App, AppContext, Context, Entity, Window};
@@ -85,6 +86,15 @@ enum Screen {
     Reader(Entity<reader::Reader>),
     Presenting(Entity<presenting::Presenting>),
     Settings(preferences::Page),
+}
+
+/// Where leaving a presentation goes back to.
+#[derive(Clone)]
+enum Origin {
+    Files,
+    Board,
+    /// The reader that lent its document, and the paper it had open.
+    Reader(Entity<reader::Reader>, ModelId),
 }
 
 /// Something that went wrong, as the start screen shows it.
@@ -221,7 +231,7 @@ impl Phone {
             return;
         }
         if doc.presentation().is_some() {
-            self.present(doc, false, cx);
+            self.present(doc, Origin::Files, cx);
             return;
         }
         let tokens = self.tokens;
@@ -251,7 +261,7 @@ impl Phone {
             if let Some((id, _)) = doc.presentations().into_iter().next() {
                 doc.open_presentation(&id);
             }
-            this.present(doc, true, cx);
+            this.present(doc, Origin::Board, cx);
         })
         .detach();
         cx.subscribe(&board, |_, board, _: &board::Edited, cx| {
@@ -280,25 +290,42 @@ impl Phone {
             this.show(Screen::Home, false, cx);
         })
         .detach();
+        cx.subscribe(&reader, |this, reader, _: &reader::Present, cx| {
+            let mut doc = reader.update(cx, |reader, _| reader.take());
+            let paper = doc.open_item().clone();
+            if let Some((id, _)) = doc.presentations().into_iter().next() {
+                doc.open_presentation(&id);
+            }
+            this.present(doc, Origin::Reader(reader, paper), cx);
+        })
+        .detach();
         self.show(Screen::Reader(reader), true, cx);
     }
 
-    /// Shows the presentation open in `doc` slide by slide; leaving returns to its canvas when `from_board`.
-    fn present(&mut self, doc: Document, from_board: bool, cx: &mut Context<Self>) {
+    /// Shows the presentation open in `doc` slide by slide; leaving returns to `origin`.
+    fn present(&mut self, doc: Document, origin: Origin, cx: &mut Context<Self>) {
         let presenting = cx.new(|_| presenting::Presenting::new(doc, self.tokens));
         cx.subscribe(
             &presenting,
             move |this, presenting, _: &presenting::Closed, cx| {
                 let mut doc = presenting.update(cx, |presenting, _| presenting.take());
-                if from_board {
-                    let model = doc.active_model.clone();
-                    doc.switch_model(&model);
-                    this.show_doc(doc, false, cx);
-                    return;
+                match &origin {
+                    Origin::Files => {
+                        this.docs = files::load();
+                        this.keep(doc);
+                        this.show(Screen::Home, false, cx);
+                    }
+                    Origin::Board => {
+                        let model = doc.active_model.clone();
+                        doc.switch_model(&model);
+                        this.show_doc(doc, false, cx);
+                    }
+                    Origin::Reader(reader, paper) => {
+                        doc.open_paper(paper);
+                        reader.update(cx, |reader, _| reader.put_back(doc));
+                        this.show(Screen::Reader(reader.clone()), false, cx);
+                    }
                 }
-                this.docs = files::load();
-                this.keep(doc);
-                this.show(Screen::Home, false, cx);
             },
         )
         .detach();
@@ -416,5 +443,60 @@ impl Render for Phone {
                     .child(body),
             )
             .min_w(px(0.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cardinal_core::paper::Paper;
+    use cardinal_core::presentation::Presentation;
+    use gpui::{Subscription, TestAppContext};
+
+    use super::*;
+
+    #[gpui::test]
+    fn leaving_a_presentation_opened_from_the_reader_returns_to_the_same_paper(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        // Built by hand: `Phone::new` reads this machine's settings and files.
+        let (phone, cx) = cx.add_window_view(|window, cx| Phone {
+            settings: Settings::default(),
+            tokens: Tokens::light(),
+            screen: Screen::Home,
+            docs: Vec::new(),
+            next_id: 1,
+            new_sheet: None,
+            new_all: false,
+            failure: None,
+            search: cx.new(|cx| gpui_component::input::InputState::new(window, cx)),
+            by_name: false,
+            managing: None,
+            arrived: None,
+            _activation: Subscription::new(|| {}),
+            _search: Subscription::new(|| {}),
+        });
+        let mut doc = Document::blank(1, DiagramKind::Flowchart, 1);
+        doc.add_presentation(Presentation::new(ModelId::default(), "slides"));
+        doc.add_paper(Paper::new(ModelId::default(), "first"));
+        let second = doc.add_paper(Paper::new(ModelId::default(), "second"));
+        phone.update(cx, |phone, cx| phone.open(doc, cx));
+
+        let reader = phone.read_with(cx, |phone, _| match &phone.screen {
+            Screen::Reader(reader) => reader.clone(),
+            _ => panic!("a document opens in the reader"),
+        });
+        reader.update(cx, |_, cx| cx.emit(reader::Present));
+        let presenting = phone.read_with(cx, |phone, _| match &phone.screen {
+            Screen::Presenting(presenting) => presenting.clone(),
+            _ => panic!("the reader's presentation is on the screen"),
+        });
+        presenting.update(cx, |_, cx| cx.emit(presenting::Closed));
+
+        phone.read_with(cx, |phone, _| {
+            assert!(matches!(&phone.screen, Screen::Reader(shown) if *shown == reader));
+        });
+        let doc = reader.update(cx, |reader, _| reader.take());
+        assert_eq!(doc.open_item(), &second);
     }
 }

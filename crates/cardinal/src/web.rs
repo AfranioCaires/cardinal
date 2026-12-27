@@ -6,7 +6,10 @@ pub mod bridge;
 
 use js_sys::{Array, Uint8Array};
 use wasm_bindgen::JsCast;
-use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};
+use wasm_bindgen_futures::JsFuture;
+use web_sys::{
+    Blob, BlobPropertyBag, File, FilePropertyBag, HtmlAnchorElement, Navigator, ShareData, Url,
+};
 
 fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
     let parts = Array::new();
@@ -68,6 +71,48 @@ pub fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
     // Not revoked: the download may still be reading it.
     anchor.click();
     Ok(())
+}
+
+/// What the Web Share API is handed to share `bytes` as a file named `name`.
+fn share_data(name: &str, bytes: &[u8]) -> Option<ShareData> {
+    let options = FilePropertyBag::new();
+    options.set_type(mime_of(name));
+    let parts = Array::of1(&Uint8Array::from(bytes));
+    let file = File::new_with_u8_array_sequence_and_options(&parts, name, &options).ok()?;
+    let data = ShareData::new();
+    data.set_files(&Array::of1(&file));
+    Some(data)
+}
+
+/// The browser's navigator when it takes `data` to share.
+fn sharer(data: &ShareData) -> Option<Navigator> {
+    let navigator = web_sys::window()?.navigator();
+    // A browser without the API has no such methods, and calling a missing one throws.
+    let has = |method: &str| js_sys::Reflect::has(&navigator, &method.into()).unwrap_or(false);
+    (has("canShare") && has("share") && navigator.can_share_with_data(data)).then_some(navigator)
+}
+
+/// Whether the browser can share a file with the extension of `name`.
+pub fn can_share(name: &str) -> bool {
+    share_data(name, &[]).is_some_and(|data| sharer(&data).is_some())
+}
+
+/// Opens the system's share sheet with `bytes` as a file named `name` and waits until it closes; closing it without
+/// sharing is not an error. The browser refuses it when the user's last tap is more than a few seconds old.
+pub async fn share(name: &str, bytes: &[u8]) -> Result<(), String> {
+    let failed = || cardinal_i18n::tr!("phone.share_failed").to_string();
+    let data = share_data(name, bytes).ok_or_else(failed)?;
+    let navigator = sharer(&data).ok_or_else(failed)?;
+    let Err(error) = JsFuture::from(navigator.share_with_data(&data)).await else {
+        return Ok(());
+    };
+    let cancelled = js_sys::Reflect::get(&error, &"name".into())
+        .is_ok_and(|name| name.as_string().as_deref() == Some("AbortError"));
+    if cancelled {
+        Ok(())
+    } else {
+        Err(failed())
+    }
 }
 
 /// Opens `bytes` as a PDF in a new tab. Fails with a message when the browser blocks the pop-up.
