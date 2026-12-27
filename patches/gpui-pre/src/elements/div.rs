@@ -3356,14 +3356,19 @@ impl Interactivity {
                     let source_bounds = hitbox.bounds;
                     move |window: &Window| {
                         !window.last_input_was_keyboard()
+                            && !window.last_input_was_touch()
                             && pending_mouse_down.borrow().is_none()
                             && source_bounds.contains(&window.mouse_position())
                     }
                 });
                 let check_is_hovered = Rc::new({
                     let hitbox = hitbox.clone();
+                    // A finger leaves the pointer where it lifted, so a tooltip there would stay up with nothing to
+                    // move it away.
                     move |window: &Window| {
-                        pending_mouse_down.borrow().is_none() && hitbox.is_hovered(window)
+                        !window.last_input_was_touch()
+                            && pending_mouse_down.borrow().is_none()
+                            && hitbox.is_hovered(window)
                     }
                 });
                 register_tooltip_mouse_handlers(
