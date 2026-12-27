@@ -1831,7 +1831,7 @@ fn shots(name: &str) -> Vec<Shot> {
                         .position(|f| f.key == cardinal_paper::CoverKey::Title)
                 });
                 let Some(title) = title else { return };
-                ws.paper_cover_edit(title, window, cx);
+                ws.paper_cover_edit(title, None, window, cx);
                 ws.paper.cover_input.update(cx, |state, cx| {
                     let typed = format!("{} 2027", state.value());
                     state.set_value(typed, window, cx);

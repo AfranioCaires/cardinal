@@ -175,7 +175,7 @@ impl Workspace {
     }
 
     /// Where the text lies on the pages: as last laid out, with the edit drawn ahead of the layout when there is one.
-    fn paper_text_map(&self) -> Option<Arc<TextMap>> {
+    pub(crate) fn paper_text_map(&self) -> Option<Arc<TextMap>> {
         let layout = self.current_layout()?;
         let ahead = self
             .paper
@@ -1123,13 +1123,15 @@ impl Workspace {
             .collect();
         if caret_shown {
             let ink = super::aesthetic_of(paper)
+                .map(|look| {
+                    if tokens.dark {
+                        look.on_dark(super::DARK_SHEET)
+                    } else {
+                        look
+                    }
+                })
                 .and_then(|look| Rgba::try_from(look.colors.ink.as_str()).ok())
-                .unwrap_or(Rgba {
-                    r: 0.04,
-                    g: 0.04,
-                    b: 0.04,
-                    a: 1.0,
-                });
+                .unwrap_or(tokens.text);
             marks.extend(map.caret(&selection.focus).map(|rect| TextMark {
                 page: rect.page,
                 x: rect.x,

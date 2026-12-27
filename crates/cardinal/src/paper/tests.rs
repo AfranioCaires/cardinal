@@ -1219,6 +1219,30 @@ fn with_reduced_motion_the_caret_stays_on_without_blinking(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_caret_stands_out_on_the_dark_sheet(cx: &mut TestAppContext) {
+    use crate::theme::Tokens;
+    let (cx, workspace) = window(cx);
+    open_paper(cx, &workspace, "text");
+    write_first(cx, &workspace, 2);
+    let caret = |tokens: Tokens, cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            let map = this.paper_text_map().unwrap();
+            let marks = this.paper_text_marks(&map, this.paper_caret(), true, true, &tokens);
+            marks.iter().find(|mark| mark.w == 0.0).unwrap().color
+        })
+    };
+    let light = |color: gpui::Rgba| (color.r + color.g + color.b) / 3.0;
+    assert!(
+        light(caret(Tokens::light(), cx)) < 0.5,
+        "dark on the white sheet"
+    );
+    assert!(
+        light(caret(Tokens::dark(), cx)) > 0.5,
+        "light on the dark sheet"
+    );
+}
+
+#[gpui::test]
 fn the_caret_blinks_off_and_on_at_the_system_rate(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);
     open_paper(cx, &workspace, "text");
@@ -1405,6 +1429,7 @@ fn a_click_on_the_cover_title_opens_a_box_over_it_and_enter_renames_the_paper(
         None,
         "the click put no caret in the body"
     );
+    cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("Faturamento");
     cx.simulate_keystrokes("enter");
     settle(cx);
@@ -1466,7 +1491,7 @@ fn a_click_where_the_empty_code_goes_types_it_there_and_clearing_it_brings_the_p
 
     let filled = cover_point(cx, &workspace, code);
     click(cx, filled, 1, gpui::Modifiers::default());
-    cx.simulate_keystrokes("backspace enter");
+    cx.simulate_keystrokes("ctrl-a backspace enter");
     settle(cx);
     assert_eq!(paper_code(cx, &workspace), "");
     assert!(ghost_point(cx, &workspace, code).is_some());

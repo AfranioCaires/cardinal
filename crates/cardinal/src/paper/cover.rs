@@ -74,6 +74,43 @@ fn label_of(key: CoverKey) -> SharedString {
     })
 }
 
+/// The stretch of its line, in points, that takes a click on the title: the whole text column, short of the cover
+/// texts beside it, so a click anywhere on the title's line edits it and not only one on its letters.
+fn title_span(title: &CoverField, others: &[&CoverField], column: (f32, f32)) -> (f32, f32) {
+    let (mut from, mut to) = (column.0.min(title.x), column.1.max(title.x + title.w));
+    let beside = others.iter().filter(|other| {
+        other.key != CoverKey::Title && other.y < title.y + title.h && title.y < other.y + other.h
+    });
+    for other in beside {
+        if other.x >= title.x + title.w {
+            to = to.min(other.x);
+        } else if other.x + other.w <= title.x {
+            from = from.max(other.x + other.w);
+        }
+    }
+    (from, to)
+}
+
+/// A press and release of the left button at `position`, sent through the window as the pointer would.
+fn press_at(position: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut gpui::App) {
+    let down = gpui::MouseDownEvent {
+        button: MouseButton::Left,
+        position,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    let up = gpui::MouseUpEvent {
+        button: MouseButton::Left,
+        position,
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+    };
+    // Whether a listener took the press does not matter: an unanswered one leaves the caret at the end.
+    let _ = window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+    let _ = window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+}
+
 fn rgba(color: Color) -> Rgba {
     let [r, g, b, a] = [color.0, color.1, color.2, color.3].map(|v| f32::from(v) / 255.0);
     Rgba { r, g, b, a }
@@ -225,16 +262,18 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the box over the cover's field `at`, holding what it shows, with the text selected.
+    /// Opens the box over the cover's field `at`, holding what it shows. A click at `click` puts the caret where it
+    /// landed, as typing on the page would; opened from the keyboard, the text is selected.
     pub(crate) fn paper_cover_edit(
         &mut self,
         at: usize,
+        click: Option<gpui::Point<gpui::Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let field = self.current_layout().and_then(|l| l.covers.get(at));
         if let Some(field) = field.copied() {
-            self.open_cover_edit(field, at, false, window, cx);
+            self.open_cover_edit(field, at, false, click, window, cx);
         }
     }
 
@@ -242,7 +281,7 @@ impl Workspace {
     fn paper_ghost_edit(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let ghost = self.current_layout().and_then(|l| l.ghosts.get(at));
         if let Some(field) = ghost.map(|ghost| ghost.field) {
-            self.open_cover_edit(field, at, true, window, cx);
+            self.open_cover_edit(field, at, true, None, window, cx);
         }
     }
 
@@ -251,6 +290,7 @@ impl Workspace {
         field: CoverField,
         at: usize,
         empty: bool,
+        click: Option<gpui::Point<gpui::Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -274,8 +314,17 @@ impl Workspace {
         self.paper.cover_input.update(cx, |state, cx| {
             state.set_value(value, window, cx);
             state.focus(window, cx);
-            state.select_all(window, cx);
+            if click.is_none() {
+                state.select_all(window, cx);
+            }
         });
+        if let Some(position) = click {
+            // The box is drawn on the next frame and laid out by the one after; the click is then handed to it, so
+            // the field itself puts the caret under the pointer.
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |window, cx| press_at(position, window, cx));
+            });
+        }
         cx.notify();
     }
 
@@ -327,6 +376,7 @@ impl Workspace {
         let editing = self.paper.cover_edit.as_ref();
         let editing = editing.filter(|e| !e.empty).map(|e| e.at);
         let right = layout.text_right(page).unwrap_or(page_w);
+        let on_page: Vec<&CoverField> = layout.covers.iter().filter(|f| f.page == page).collect();
         layout
             .covers
             .iter()
@@ -336,8 +386,12 @@ impl Workspace {
                 if editing == Some(at) {
                     return self.render_cover_editor(field, (right, page_w), scale, tokens, cx);
                 }
-                let (left, top) = (field.x * scale - PAD, field.y * scale - PAD);
-                let (w, h) = (field.w * scale + 2.0 * PAD, field.h * scale + 2.0 * PAD);
+                let (from, to) = match field.key {
+                    CoverKey::Title => title_span(field, &on_page, (page_w - right, right)),
+                    _ => (field.x, field.x + field.w),
+                };
+                let (left, top) = (from * scale - PAD, field.y * scale - PAD);
+                let (w, h) = ((to - from) * scale + 2.0 * PAD, field.h * scale + 2.0 * PAD);
                 let id = SharedString::from(format!("paper-cover-{}-{at}", field.key.slug()));
                 let button = ui::card_button(id, tokens, cx)
                     .size_full()
@@ -352,9 +406,11 @@ impl Workspace {
                         .into_any_element()
                 } else {
                     button
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.paper_cover_edit(at, window, cx)
-                        }))
+                        .on_click(
+                            cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                                this.paper_cover_edit(at, event.mouse_position(), window, cx)
+                            }),
+                        )
                         .into_any_element()
                 };
                 div()
@@ -522,5 +578,36 @@ impl Workspace {
                     .aria_label(label_of(field.key)),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn field(key: CoverKey, x: f32, y: f32, w: f32) -> CoverField {
+        CoverField {
+            key,
+            page: 0,
+            x,
+            y,
+            w,
+            h: 20.0,
+            size: 12.0,
+        }
+    }
+
+    #[test]
+    fn a_click_anywhere_on_the_titles_line_edits_it_short_of_a_text_beside_it() {
+        let title = field(CoverKey::Title, 100.0, 200.0, 120.0);
+        let alone = title_span(&title, &[&title], (72.0, 520.0));
+        assert_eq!(alone, (72.0, 520.0));
+
+        let code = field(CoverKey::Code, 400.0, 205.0, 60.0);
+        let below = field(CoverKey::Date, 72.0, 300.0, 80.0);
+        assert_eq!(
+            title_span(&title, &[&title, &code, &below], (72.0, 520.0)),
+            (72.0, 400.0)
+        );
     }
 }
