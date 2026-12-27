@@ -455,7 +455,7 @@ pub(crate) fn diagram_svg(
 }
 
 /// [`diagram_svg`], in the dark palette when `dark`.
-fn diagram_svg_in(
+pub(crate) fn diagram_svg_in(
     project: &Project,
     model: &ModelId,
     crop: &DiagramCrop,

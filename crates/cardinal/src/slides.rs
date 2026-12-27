@@ -38,7 +38,7 @@ use crate::workspace::{Tone, Workspace};
 /// Room left at the toolbar's right end for the hidden side area's reopen button.
 const SIDE_REOPEN_ROOM: f32 = 40.0;
 
-pub(crate) use export::SlidesFormat;
+pub(crate) use export::{slides_markup_on_screen, SlidesFormat};
 pub(crate) use show::Show;
 
 /// The tabs of the inspector.

@@ -65,9 +65,26 @@ impl Phone {
             .child(crate::shell::titlebar::brand_mark_sized(&tokens, 14.0))
             .child(
                 div()
+                    .flex_1()
                     .text_size(ui::text_size(TextRole::Title))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("cardinal"),
+            )
+            .child(
+                touch_icon(ui::control(
+                    "phone-settings",
+                    ButtonVariant::Icon,
+                    ButtonSize::Default,
+                ))
+                .icon(IconName::Settings)
+                .tooltip(tr!("phone.settings"))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.show(
+                        super::Screen::Settings(super::preferences::Page::Main),
+                        true,
+                        cx,
+                    )
+                })),
             );
         let title = div()
             .px(px(MARGIN))

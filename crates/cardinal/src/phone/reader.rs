@@ -43,6 +43,7 @@ pub(super) struct Reader {
     last_offset: f32,
     page_shown_until: Option<Instant>,
     menu_open: bool,
+    menu_openings: u64,
     /// Whether the PDF is being written.
     exporting: bool,
     _drawing: Option<Task<()>>,
@@ -63,6 +64,7 @@ impl Reader {
             last_offset: 0.0,
             page_shown_until: None,
             menu_open: false,
+            menu_openings: 0,
             exporting: false,
             _drawing: None,
             _repaint: None,
@@ -188,11 +190,16 @@ impl Reader {
         }
     }
 
-    fn render_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_menu(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.menu_open {
             return None;
         }
         let tokens = self.tokens;
+        let frame = ui::motion::popover_arrival(
+            SharedString::from(format!("phone-reader-menu-{}", self.menu_openings)),
+            window,
+            cx,
+        );
         Some(
             div()
                 .absolute()
@@ -216,14 +223,18 @@ impl Reader {
                         .id("phone-reader-menu")
                         .occlude()
                         .absolute()
-                        .top(px(super::BAR))
+                        .top(px(super::BAR - frame.offset))
                         .right(px(space::RELATED))
+                        .opacity(frame.shown)
                         .p(px(space::INSIDE))
                         .rounded(ui::radius(ui::Component::Menu))
                         .bg(tokens.raised)
                         .border_1()
                         .border_color(tokens.hairline)
-                        .shadow(ui::shadow(&tokens, Elevation::Floating))
+                        .shadow(ui::motion::fade_shadows(
+                            ui::shadow(&tokens, Elevation::Floating),
+                            frame.shown,
+                        ))
                         .child(
                             ui::control(
                                 "phone-reader-pdf",
@@ -292,6 +303,7 @@ impl Render for Reader {
                 .tooltip(tr!("phone.more"))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.menu_open = !this.menu_open;
+                    this.menu_openings += u64::from(this.menu_open);
                     cx.notify();
                 })),
             );
@@ -388,6 +400,6 @@ impl Render for Reader {
             .bg(tokens.chrome)
             .child(bar)
             .child(body)
-            .children(self.render_menu(cx))
+            .children(self.render_menu(window, cx))
     }
 }

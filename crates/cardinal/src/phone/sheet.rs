@@ -252,6 +252,15 @@ impl Glide {
         }
     }
 
+    /// A glide that starts at `now` from `from` and takes `duration`.
+    pub(crate) fn over(from: f32, now: Instant, duration: Duration) -> Self {
+        Self {
+            from,
+            started: now,
+            duration,
+        }
+    }
+
     /// The size at `now` on the way to `to`.
     pub(crate) fn at(&self, to: f32, now: Instant) -> f32 {
         if self.duration.is_zero() {
@@ -280,12 +289,27 @@ pub(crate) fn grip<T: 'static>(
     entity: Entity<T>,
     pull: fn(&mut T, TouchPhase, f32, &mut Context<T>),
 ) -> impl IntoElement {
+    track(entity, move |this, phase, (_, y), cx| {
+        pull(this, phase, y, cx)
+    })
+}
+
+/// A layer that turns a finger or the pointer held on it into `hold` calls on `entity`, with the window position
+/// of the hold. Laid out as [`grip`] is.
+pub(crate) fn track<T: 'static>(
+    entity: Entity<T>,
+    hold: impl Fn(&mut T, TouchPhase, (f32, f32), &mut Context<T>) + Clone + 'static,
+) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |_, hitbox, window, _| {
-            // Listeners live for one frame, so only the drawer knows whether a hold is under way: the steps after
+            let at = |position: gpui::Point<gpui::Pixels>| {
+                (f32::from(position.x), f32::from(position.y))
+            };
+            // Listeners live for one frame, so only the owner knows whether a hold is under way: the steps after
             // the first go to it whatever this frame saw.
-            let (entity_touch, touched) = (entity.clone(), hitbox.clone());
+            let (entity_touch, touched, hold_touch) =
+                (entity.clone(), hitbox.clone(), hold.clone());
             window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
                 if phase != DispatchPhase::Bubble {
                     return;
@@ -296,32 +320,36 @@ pub(crate) fn grip<T: 'static>(
                     }
                     window.prevent_default();
                 }
-                let y = f32::from(event.position.y);
-                entity_touch.update(cx, |this, cx| pull(this, event.phase, y, cx));
+                entity_touch.update(cx, |this, cx| {
+                    hold_touch(this, event.phase, at(event.position), cx)
+                });
             });
-            let entity_down = entity.clone();
+            let (entity_down, hold_down) = (entity.clone(), hold.clone());
             window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble
                     && event.button == MouseButton::Left
                     && hitbox.is_hovered(window)
                     && !window.last_input_was_touch()
                 {
-                    let y = f32::from(event.position.y);
-                    entity_down.update(cx, |this, cx| pull(this, TouchPhase::Started, y, cx));
+                    entity_down.update(cx, |this, cx| {
+                        hold_down(this, TouchPhase::Started, at(event.position), cx)
+                    });
                 }
             });
-            let entity_move = entity.clone();
+            let (entity_move, hold_move) = (entity.clone(), hold.clone());
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                 if phase == DispatchPhase::Bubble && event.pressed_button == Some(MouseButton::Left)
                 {
-                    let y = f32::from(event.position.y);
-                    entity_move.update(cx, |this, cx| pull(this, TouchPhase::Moved, y, cx));
+                    entity_move.update(cx, |this, cx| {
+                        hold_move(this, TouchPhase::Moved, at(event.position), cx)
+                    });
                 }
             });
             window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                 if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
-                    let y = f32::from(event.position.y);
-                    entity.update(cx, |this, cx| pull(this, TouchPhase::Ended, y, cx));
+                    entity.update(cx, |this, cx| {
+                        hold(this, TouchPhase::Ended, at(event.position), cx)
+                    });
                 }
             });
         },

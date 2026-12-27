@@ -82,6 +82,32 @@ pub(crate) fn slides_markup(
     ))
 }
 
+/// [`slides_markup`] for a screen in the dark theme when `dark`: the slides and their diagrams on a dark sheet, as
+/// papers read on screen are.
+pub(crate) fn slides_markup_on_screen(
+    project: &Project,
+    presentation: &Presentation,
+    dark: bool,
+) -> anyhow::Result<cardinal_paper::Markup> {
+    if !dark {
+        return slides_markup(project, presentation);
+    }
+    let (aesthetic, labels) = look(presentation)?;
+    let aesthetic = aesthetic.on_dark(crate::paper::DARK_SHEET);
+    let svg = |model: &ModelId, crop: &DiagramCrop| {
+        crate::paper::diagram_svg_in(project, model, crop, true)
+    };
+    Ok(cardinal_paper::slides_typst(
+        presentation,
+        project,
+        &aesthetic,
+        &labels,
+        &crate::paper::today_label(),
+        &svg,
+        &svg,
+    ))
+}
+
 /// The bytes of `presentation` of `project` written as `format`.
 pub(crate) fn slides_bytes(
     project: &Project,

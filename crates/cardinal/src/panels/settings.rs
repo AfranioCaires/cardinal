@@ -15,7 +15,7 @@ use crate::ui;
 use crate::workspace::Workspace;
 
 /// The credits and licenses page.
-mod credits;
+pub(crate) mod credits;
 /// The searchable language list.
 mod language;
 /// The controls of each page.

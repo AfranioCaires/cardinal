@@ -11,10 +11,10 @@ use crate::ui;
 use crate::workspace::Workspace;
 
 /// A font, icon set or library the app ships, with where it comes from and the text of its license when it ships one.
-struct Credit {
-    name: &'static str,
-    license: &'static str,
-    link: &'static str,
+pub(crate) struct Credit {
+    pub(crate) name: &'static str,
+    pub(crate) license: &'static str,
+    pub(crate) link: &'static str,
     text: Option<&'static str>,
 }
 
@@ -49,7 +49,9 @@ const FONTS: [Credit; 5] = [
         "Ancolia Mono",
         "MIT",
         "github.com/AfranioCaires/ancolia",
-        Some(include_str!("../../../assets/fonts/AncoliaMono-LICENSE.txt")),
+        Some(include_str!(
+            "../../../assets/fonts/AncoliaMono-LICENSE.txt"
+        )),
     ),
     credit(
         "Fira Mono",
@@ -108,6 +110,15 @@ const LIBRARIES: [Credit; 2] = [
         None,
     ),
 ];
+
+/// Every credit, in groups under their translated titles.
+pub(crate) fn groups() -> [(&'static str, &'static [Credit]); 3] {
+    [
+        (tr!("settings.credits.fonts"), &FONTS),
+        (tr!("settings.credits.icons"), &ICONS),
+        (tr!("settings.credits.libraries"), &LIBRARIES),
+    ]
+}
 
 impl Workspace {
     /// Opens the license text of credit `name`, or closes it when it is the open one.

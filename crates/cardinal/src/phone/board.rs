@@ -39,6 +39,9 @@ pub(crate) struct Edited;
 /// The user asked to read the project's documents.
 pub(crate) struct Read;
 
+/// The user asked to show the project's presentation.
+pub(crate) struct Present;
+
 /// What a finger or the mouse is doing on the canvas.
 enum Gesture {
     None,
@@ -142,6 +145,7 @@ pub(crate) struct Board {
 impl EventEmitter<Closed> for Board {}
 impl EventEmitter<Edited> for Board {}
 impl EventEmitter<Read> for Board {}
+impl EventEmitter<Present> for Board {}
 
 impl HostsSurface for Board {
     fn surface(&mut self) -> &mut Surface {
@@ -735,6 +739,18 @@ impl Board {
                     .icon(IconName::BookOpen)
                     .tooltip(tr!("phone.read"))
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Read))),
+                )
+            })
+            .when(!self.doc.presentations().is_empty(), |bar| {
+                bar.child(
+                    touch_icon(ui::control(
+                        "phone-present",
+                        ButtonVariant::Icon,
+                        ButtonSize::Bar,
+                    ))
+                    .icon(IconName::Play)
+                    .tooltip(tr!("phone.present"))
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Present))),
                 )
             })
             .child(

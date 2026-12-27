@@ -85,6 +85,15 @@ pub(super) fn remove(id: u64) -> Result<()> {
     Ok(())
 }
 
+/// The space the stored files take, in bytes as the browser counts them: two per character of text.
+pub(super) fn used_bytes() -> usize {
+    store::list("phone")
+        .iter()
+        .filter_map(|key| store::read(key))
+        .map(|text| text.encode_utf16().count() * 2)
+        .sum()
+}
+
 /// Asks the browser not to clear the app's storage when space runs low, so the files stay until the user removes
 /// them. Asked once per page; the browser may grant it without asking.
 #[cfg(target_family = "wasm")]

@@ -19,6 +19,10 @@ mod hold;
 mod home;
 /// Renaming, duplicating and deleting a stored file.
 mod manage;
+/// The phone's settings.
+mod preferences;
+/// A presentation shown slide by slide.
+mod presenting;
 /// The sheet of properties of the selection.
 mod props;
 /// A document read page by page.
@@ -74,10 +78,13 @@ pub(crate) fn wanted() -> bool {
 }
 
 /// What the phone app shows.
+#[derive(Clone)]
 enum Screen {
     Home,
     Board(Entity<Board>),
     Reader(Entity<reader::Reader>),
+    Presenting(Entity<presenting::Presenting>),
+    Settings(preferences::Page),
 }
 
 /// Something that went wrong, as the start screen shows it.
@@ -213,6 +220,10 @@ impl Phone {
             self.read(doc, false, cx);
             return;
         }
+        if doc.presentation().is_some() {
+            self.present(doc, false, cx);
+            return;
+        }
         let tokens = self.tokens;
         let access = self.settings.accessibility;
         let background = (self.settings.background(), tokens.grid);
@@ -232,6 +243,15 @@ impl Phone {
                 doc.open_paper(&id);
             }
             this.read(doc, true, cx);
+        })
+        .detach();
+        cx.subscribe(&board, |this, board, _: &board::Present, cx| {
+            let mut doc = board.update(cx, |board, _| board.take());
+            this.failure = Self::store(&doc).err();
+            if let Some((id, _)) = doc.presentations().into_iter().next() {
+                doc.open_presentation(&id);
+            }
+            this.present(doc, true, cx);
         })
         .detach();
         cx.subscribe(&board, |_, board, _: &board::Edited, cx| {
@@ -261,6 +281,28 @@ impl Phone {
         })
         .detach();
         self.show(Screen::Reader(reader), true, cx);
+    }
+
+    /// Shows the presentation open in `doc` slide by slide; leaving returns to its canvas when `from_board`.
+    fn present(&mut self, doc: Document, from_board: bool, cx: &mut Context<Self>) {
+        let presenting = cx.new(|_| presenting::Presenting::new(doc, self.tokens));
+        cx.subscribe(
+            &presenting,
+            move |this, presenting, _: &presenting::Closed, cx| {
+                let mut doc = presenting.update(cx, |presenting, _| presenting.take());
+                if from_board {
+                    let model = doc.active_model.clone();
+                    doc.switch_model(&model);
+                    this.show_doc(doc, false, cx);
+                    return;
+                }
+                this.docs = files::load();
+                this.keep(doc);
+                this.show(Screen::Home, false, cx);
+            },
+        )
+        .detach();
+        self.show(Screen::Presenting(presenting), true, cx);
     }
 
     /// How far the screen still sits from its place, in pixels, and how much of it shows, while it comes in.
@@ -353,6 +395,11 @@ impl Render for Phone {
         let body = match &self.screen {
             Screen::Board(board) => board.clone().into_any_element(),
             Screen::Reader(reader) => reader.clone().into_any_element(),
+            Screen::Presenting(presenting) => presenting.clone().into_any_element(),
+            Screen::Settings(page) => {
+                let page = *page;
+                self.render_settings(page, window, cx)
+            }
             Screen::Home => self.render_home(window, cx),
         };
         let (offset, shown) = self.arrival(window, cx);
