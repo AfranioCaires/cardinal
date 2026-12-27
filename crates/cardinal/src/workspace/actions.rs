@@ -48,7 +48,11 @@ macro_rules! keymap {
 
         /// Registers every key binding with the application.
         pub fn bind_keys(cx: &mut App) {
-            cx.bind_keys([$($(KeyBinding::new($key, $action, Some($ctx))),+),*]);
+            cx.bind_keys(
+                [$($(bound($key).then(|| KeyBinding::new($key, $action, Some($ctx)))),+),*]
+                    .into_iter()
+                    .flatten(),
+            );
         }
 
         /// Attaches an action handler for each shortcut to `el`, which must be the workspace root element.
@@ -78,6 +82,12 @@ macro_rules! keymap {
             vec![$((Area::$area, $label, shown([$($key),+][0]))),*]
         }
     };
+}
+
+/// Whether `key` is bound here. In a browser the page zoom keys stay the browser's: taking them would stop anyone
+/// from enlarging the interface.
+fn bound(key: &str) -> bool {
+    !cfg!(target_family = "wasm") || !matches!(key, "ctrl-=" | "ctrl-+" | "ctrl--" | "ctrl-0")
 }
 
 fn text_field_key(cmd: &Cmd) -> bool {

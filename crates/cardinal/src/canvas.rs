@@ -278,6 +278,10 @@ fn register_mouse_listeners(
     let workspace = entity.clone();
     window.on_mouse_event(move |ev: &ScrollEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+            // A zoom is the canvas's own: on the web the browser then keeps the wheel from zooming the page.
+            if crate::canvas::input::wheel_zoom(ev).is_some() {
+                window.prevent_default();
+            }
             workspace.update(cx, |this, cx| this.scroll(ev, window, cx));
         }
     });

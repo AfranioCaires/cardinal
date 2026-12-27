@@ -514,6 +514,36 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Listens, over the whole editor, for the wheel held with Ctrl, which zooms the pages instead of scrolling them.
+    /// It listens before the page area does, so the pages do not also scroll.
+    fn paper_wheel_zoom(&self, cx: &mut Context<Self>) -> AnyElement {
+        let workspace = cx.entity();
+        gpui::canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || !bounds.contains(&event.position) {
+                        return;
+                    }
+                    let Some(factor) = crate::canvas::input::wheel_zoom(event) else {
+                        return;
+                    };
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    workspace.update(cx, |this, cx| {
+                        let zoom = this.paper.zoom * factor;
+                        this.set_paper_zoom(zoom, cx)
+                    });
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
+    }
+
     /// Opens paper `id` of the active document in the editor.
     pub fn open_paper(&mut self, id: &ModelId, cx: &mut Context<Self>) {
         self.finish_recorded_move();
@@ -706,6 +736,7 @@ impl Workspace {
             .child(input)
             .child(toolbar)
             .child(pages)
+            .child(self.paper_wheel_zoom(cx))
             .children(toast)
             .children(menu)
             .children(links)

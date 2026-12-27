@@ -22,6 +22,15 @@ mod down;
 mod motion;
 
 /// Unit vector for an arrow key name (`left`, `right`, `up`; anything else is down), in screen axes where y grows downward.
+/// How much a wheel event held with Ctrl zooms a view, up to 2x either way; `None` without Ctrl, when it scrolls.
+pub(crate) fn wheel_zoom(event: &ScrollEvent) -> Option<f32> {
+    if !event.modifiers.control {
+        return None;
+    }
+    let delta = event.delta.pixel_delta(px(20.0));
+    Some((1.0 + f32::from(delta.y) / 400.0).clamp(0.5, 2.0))
+}
+
 pub(crate) fn arrow(text: &str) -> (f32, f32) {
     match text {
         "left" => (-1.0, 0.0),
@@ -75,12 +84,11 @@ impl Workspace {
         if self.docs.is_empty() {
             return;
         }
-        let delta = ev.delta.pixel_delta(px(20.0));
-        if ev.modifiers.control {
-            let factor = (1.0 + f32::from(delta.y) / 400.0).clamp(0.5, 2.0);
+        if let Some(factor) = wheel_zoom(ev) {
             self.zoom_by(factor, Some(ev.position), cx);
             return;
         }
+        let delta = ev.delta.pixel_delta(px(20.0));
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         let (dx, dy) = if ev.modifiers.shift && dx.abs() < 0.01 {
             (dy, 0.0)

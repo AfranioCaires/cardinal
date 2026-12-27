@@ -103,7 +103,11 @@ opt-level = 2
 # An element can fade its hover colors in and out in place (InteractiveElement::hover_transition in
 # src/elements/div.rs), which the kit's buttons use (src/button/button.rs in patches/gpui-component).
 # Drop this once upstream can paint a cached path or scene at an offset.
+# gpui-pre-web 0.3.15 with one change: the wheel held with Ctrl reaches the browser, which zooms the page, unless the
+# app prevents its default because it zooms a view of its own (src/events.rs, register_wheel). Blocking page zoom
+# breaks accessibility. Drop this once upstream leaves Ctrl+wheel to the browser.
 [patch.crates-io]
+gpui-pre-web = { path = "patches/gpui-pre-web" }
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }
 gpui-component = { path = "patches/gpui-component" }
 gpui-pre = { path = "patches/gpui-pre" }
