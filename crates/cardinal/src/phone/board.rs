@@ -83,6 +83,12 @@ const GLIDE_MOST: f32 = 6.0;
 #[cfg(target_family = "wasm")]
 const GLIDE_LEAST: f32 = 0.05;
 
+/// How long a finger rests on a shape before the sheet of its actions opens, as the engine's own long press.
+const HOLD_DELAY: Duration = Duration::from_millis(500);
+
+/// How far, in window pixels, a resting finger may drift before it counts as a drag instead of a hold.
+const HOLD_SLOP_PX: f32 = 8.0;
+
 /// The canvas screen of the phone app: one document full screen.
 pub(crate) struct Board {
     pub(super) doc: Document,
@@ -91,7 +97,7 @@ pub(crate) struct Board {
     access: Accessibility,
     background: (Background, Rgba),
     /// Where the canvas was painted, in window pixels.
-    bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
     gesture: Gesture,
     #[cfg(target_family = "wasm")]
     pinch: Option<PinchStart>,
@@ -124,6 +130,10 @@ pub(crate) struct Board {
     text_input: Option<Entity<TextareaState>>,
     /// The sheet of properties, while it is open.
     pub(super) props: Option<super::props::Props>,
+    /// Whether the sheet of the held shape's actions is open.
+    pub(super) held: bool,
+    /// Opens that sheet if the finger that landed on a shape is still resting there when it fires.
+    hold_timer: Option<gpui::Task<()>>,
 }
 
 impl EventEmitter<Closed> for Board {}
@@ -170,6 +180,8 @@ impl Board {
             writing: None,
             text_input: None,
             props: None,
+            held: false,
+            hold_timer: None,
         }
     }
 
@@ -346,6 +358,25 @@ impl Board {
         cx.notify();
     }
 
+    /// Waits for the finger that just landed on a shape at `point` to rest there long enough to open the sheet of its
+    /// actions. The engine offers no long press once a drag has claimed the touch, so the board times it itself.
+    fn arm_hold(&mut self, point: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+        if !matches!(self.gesture, Gesture::Move { .. }) {
+            return;
+        }
+        self.hold_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HOLD_DELAY).await;
+            if let Some(this) = this.upgrade() {
+                this.update(cx, |this, cx| {
+                    this.hold_timer = None;
+                    let Some(id) = this.pick(point) else { return };
+                    this.cancel_move();
+                    this.open_hold(id, cx);
+                });
+            }
+        }));
+    }
+
     /// Drops the move in progress, if any, putting the shapes back where it found them.
     fn cancel_move(&mut self) {
         if let Gesture::Move { .. } = self.gesture {
@@ -503,7 +534,7 @@ impl Board {
         }
     }
 
-    fn delete_selection(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn delete_selection(&mut self, cx: &mut Context<Self>) {
         let ids = self.doc.selection.clone();
         if ids.is_empty() {
             return;
@@ -523,7 +554,7 @@ impl Board {
     }
 
     /// Copies the selection beside itself and selects the copies, as the desktop's duplicate does.
-    fn duplicate_selection(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn duplicate_selection(&mut self, cx: &mut Context<Self>) {
         let ids = self.doc.selection.clone();
         if ids.is_empty() {
             return;
@@ -631,7 +662,7 @@ impl Board {
     }
 
     /// Starts a line from the one selected shape; the next tap on a shape ends it, anywhere else cancels it.
-    fn start_link(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_link(&mut self, cx: &mut Context<Self>) {
         self.linking = match self.doc.selection.as_slice() {
             [only] if self.linking.is_none() => Some(*only),
             _ => None,
@@ -717,6 +748,7 @@ impl Board {
     fn render_selection_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.writing.is_some()
             || self.props.is_some()
+            || self.held
             || self.doc.selection.is_empty()
             || !matches!(self.gesture, Gesture::None)
         {
@@ -859,6 +891,7 @@ impl Render for Board {
         #[cfg(target_family = "wasm")]
         self.follow_glide(window);
         self.fill_props(window, cx);
+        self.clear_props(window);
         let canvas_size = self.bounds.get().size;
         if self.doc.needs_fit && f32::from(canvas_size.width) > 50.0 {
             crate::workspace::fit(
@@ -939,7 +972,8 @@ impl Render for Board {
                 this.child(self.render_toolbar(cx))
             })
             .children(self.render_shapes(cx))
-            .children(self.render_props(insets.bottom, cx))
+            .children(self.render_props(window, cx))
+            .children(self.render_hold(insets.bottom, cx))
     }
 }
 
@@ -973,10 +1007,23 @@ fn listen(
                 if canvas_hitbox.is_hovered(window) && this.pick(event.start_position).is_some() {
                     window.prevent_default();
                     this.press(event.start_position, cx);
+                    this.arm_hold(event.start_position, cx);
                 }
             }
-            TouchPhase::Moved => this.drag(event.position, cx),
-            TouchPhase::Ended | TouchPhase::Cancelled => this.release(cx),
+            TouchPhase::Moved => {
+                let (dx, dy) = (
+                    f32::from(event.position.x - event.start_position.x),
+                    f32::from(event.position.y - event.start_position.y),
+                );
+                if dx.hypot(dy) > HOLD_SLOP_PX {
+                    this.hold_timer = None;
+                }
+                this.drag(event.position, cx)
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                this.hold_timer = None;
+                this.release(cx)
+            }
         });
     });
     let board = entity.clone();
@@ -1027,13 +1074,15 @@ fn listen(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use cardinal_core::{Diagram, DiagramKind, ElementKind, Rect};
     use gpui::{point, size, TestAppContext};
 
     /// A board showing one box at 0,0–100×60 at zoom 1, with the canvas at the window's origin.
-    fn board(cx: &mut TestAppContext) -> (gpui::Entity<Board>, cardinal_core::ElementId) {
+    pub(in crate::phone) fn board(
+        cx: &mut TestAppContext,
+    ) -> (gpui::Entity<Board>, cardinal_core::ElementId) {
         let mut diagram = Diagram::new(DiagramKind::Flowchart, "Phone");
         let id = diagram.add(
             ElementKind::Shape {

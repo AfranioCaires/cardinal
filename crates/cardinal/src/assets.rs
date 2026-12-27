@@ -315,6 +315,7 @@ const BRANDS: &[(&str, &[u8])] = &[
 gpui_kit_assets::icon_assets!(
     Lucide,
     [
+        BringToFront,
         Crosshair,
         FilePlus,
         Heading,
@@ -323,6 +324,7 @@ gpui_kit_assets::icon_assets!(
         Quote,
         RotateCcw,
         RotateCcwSquare,
+        SendToBack,
         Unlink,
         ZoomIn,
         ZoomOut,

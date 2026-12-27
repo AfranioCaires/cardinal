@@ -331,8 +331,16 @@ impl Phone {
                 self.tile(
                     SharedString::from(format!("phone-kind-{}", kind as usize)),
                     kind.label(),
-                    crate::thumb::thumbnail(kind, tokens.text_muted, tokens.sheet)
-                        .into_any_element(),
+                    crate::templates::Template::ALL
+                        .into_iter()
+                        .find(|template| template.kind == kind)
+                        .map_or_else(
+                            || {
+                                crate::thumb::thumbnail(kind, tokens.text_muted, tokens.sheet)
+                                    .into_any_element()
+                            },
+                            |template| crate::starters::cover(template, &tokens, false),
+                        ),
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start(kind, cx)))
                 .into_any_element()
@@ -345,7 +353,7 @@ impl Phone {
             .bottom_0()
             .left_0()
             .right_0()
-            .top(insets.top + px(space::SECTIONS))
+            .max_h(window.viewport_size().height - insets.top - px(space::SECTIONS))
             .pb(insets.bottom)
             .bg(tokens.raised)
             .rounded_t(ui::radius(ui::Component::Dialog))
@@ -356,8 +364,17 @@ impl Phone {
             .flex()
             .flex_col()
             .child(
+                div().pt(px(space::LABEL)).flex().justify_center().child(
+                    div()
+                        .w(px(36.0))
+                        .h(px(4.0))
+                        .rounded_full()
+                        .bg(tokens.hairline),
+                ),
+            )
+            .child(
                 div()
-                    .h(px(52.0))
+                    .h(px(44.0))
                     .pl(px(MARGIN))
                     .pr(px(space::RELATED))
                     .flex()
@@ -365,7 +382,7 @@ impl Phone {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(ui::text_size(TextRole::Title))
+                            .text_size(ui::text_size(TextRole::Body))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(tr!("phone.new")),
                     )
@@ -388,7 +405,6 @@ impl Phone {
             .child(
                 div()
                     .id("phone-kinds")
-                    .flex_1()
                     .min_h(px(0.0))
                     .overflow_y_scroll()
                     .px(px(MARGIN))
@@ -396,7 +412,7 @@ impl Phone {
                     .flex()
                     .flex_col()
                     .gap(px(space::SECTIONS))
-                    .child(self.section(tr!("phone.blank"), blank)),
+                    .child(self.section(tr!("phone.diagrams"), blank)),
             );
         div()
             .absolute()

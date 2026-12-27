@@ -13,6 +13,8 @@ mod files;
 /// locks a pan to one axis.
 #[cfg(target_family = "wasm")]
 mod fingers;
+/// The sheet a long press on a shape opens.
+mod hold;
 /// The start screen: the files and the way to make a new one.
 mod home;
 /// The sheet of properties of the selection.

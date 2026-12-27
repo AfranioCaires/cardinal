@@ -16,6 +16,8 @@ mod document;
 mod legend;
 mod logical;
 mod look;
+/// Paint order and locking of elements.
+mod order;
 mod sizing;
 
 pub use code::*;
@@ -25,6 +27,7 @@ pub use document::*;
 pub use legend::*;
 pub use logical::*;
 pub use look::*;
+pub use order::*;
 pub use sizing::*;
 
 use crate::model::{Diagram, ElementId};

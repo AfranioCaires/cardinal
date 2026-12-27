@@ -1,6 +1,7 @@
 use super::*;
 use cardinal_i18n::{tr, tr_n};
 
+use cardinal_core::edit::set_locked;
 use cardinal_core::ElementId;
 use gpui::Context;
 
@@ -46,13 +47,5 @@ impl Workspace {
         );
         self.inspector.invalidate();
         cx.notify();
-    }
-}
-
-fn set_locked(diagram: &mut cardinal_core::Diagram, ids: &[ElementId], locked: bool) {
-    for id in ids {
-        if let Some(element) = diagram.get_mut(*id) {
-            element.locked = locked;
-        }
     }
 }

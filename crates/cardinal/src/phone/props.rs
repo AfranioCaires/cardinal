@@ -5,8 +5,9 @@ use cardinal_core::extra::StrokeStyle;
 use cardinal_core::{layout, Color, Element, ElementId, TextAlign};
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, FontWeight, SharedString,
-    Subscription, Window,
+    canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, DispatchPhase, Entity,
+    FontWeight, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    SharedString, Subscription, TouchDragEvent, TouchPhase, Window,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit_assets::IconName;
@@ -26,6 +27,15 @@ const SWATCH: f32 = 28.0;
 
 /// The smallest side a shape can be given, as on the desktop canvas.
 const LEAST_SIDE: f32 = 14.0;
+
+/// How far the grip is pulled before the sheet changes height or closes on release.
+const SNAP_PX: f32 = 64.0;
+
+/// How far a finger moves on the grip before it counts as a pull rather than a tap.
+const TAP_SLOP_PX: f32 = 6.0;
+
+/// The lowest the sheet goes while it is pulled down, before it closes.
+const LEAST_SHEET_PX: f32 = 96.0;
 
 /// One of the numeric fields of place and size.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,6 +73,12 @@ impl Measure {
 pub(super) struct Props {
     /// Whether the sheet takes the whole height instead of the bottom half.
     full: bool,
+    /// Where the finger or the pointer took the grip, while it holds it.
+    pulled_from: Option<f32>,
+    /// How far the grip has been pulled down from there; negative is up.
+    pull: f32,
+    /// The selection and height the canvas was last moved for, so the selection stays above the sheet.
+    cleared_for: Option<(Vec<ElementId>, bool)>,
     filled_for: Vec<ElementId>,
     text: Entity<TextareaState>,
     measures: Vec<(Measure, Entity<InputState>)>,
@@ -123,6 +139,9 @@ impl Board {
         }
         self.props = Some(Props {
             full: false,
+            pulled_from: None,
+            pull: 0.0,
+            cleared_for: None,
             filled_for: Vec::new(),
             text,
             measures,
@@ -159,6 +178,83 @@ impl Board {
                 .map(|e| show_number(measure.of(e)))
                 .unwrap_or_default();
             input.update(cx, |state, cx| state.set_value(shown, window, cx));
+        }
+    }
+
+    /// The sheet's height in a window `viewport` tall under a top inset `top`: the bottom half, or all but a gap at
+    /// the top, less how far the grip is pulled.
+    fn props_height(props: &Props, viewport: f32, top: f32) -> f32 {
+        let full = viewport - top - space::GROUPS;
+        let rest = if props.full { full } else { viewport * 0.5 };
+        (rest - props.pull).clamp(LEAST_SHEET_PX.min(full), full)
+    }
+
+    /// Takes, pulls or lets go of the sheet's grip at height `y` in the window. A release past [`SNAP_PX`] grows the
+    /// sheet, shrinks it or closes it; a touch that did not move flips its height. `tap` is false for the mouse,
+    /// whose click the grip's button already turns into a flip.
+    fn pull_props(&mut self, phase: TouchPhase, y: f32, tap: bool, cx: &mut Context<Self>) {
+        let Some(props) = &mut self.props else {
+            return;
+        };
+        match phase {
+            TouchPhase::Started => {
+                props.pulled_from = Some(y);
+                props.pull = 0.0;
+            }
+            TouchPhase::Moved => {
+                let Some(from) = props.pulled_from else {
+                    return;
+                };
+                props.pull = y - from;
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                if props.pulled_from.take().is_none() {
+                    return;
+                }
+                let pull = std::mem::take(&mut props.pull);
+                if pull > SNAP_PX {
+                    if props.full {
+                        props.full = false;
+                    } else {
+                        self.props = None;
+                    }
+                } else if pull < -SNAP_PX || (tap && pull.abs() < TAP_SLOP_PX) {
+                    props.full = !props.full || pull < -SNAP_PX;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Moves the canvas up so the selection shows above a sheet `height` tall when the selection or the sheet's
+    /// height changed, without pushing the selection's top off the canvas.
+    pub(super) fn clear_props(&mut self, window: &Window) {
+        let Some(props) = &self.props else {
+            return;
+        };
+        let now = (self.doc.selection.clone(), props.full);
+        if props.pulled_from.is_some() || props.cleared_for.as_ref() == Some(&now) {
+            return;
+        }
+        let viewport = f32::from(window.viewport_size().height);
+        let top = f32::from(window.insets().effective().top);
+        let height = Self::props_height(props, viewport, top);
+        if let Some(props) = &mut self.props {
+            props.cleared_for = Some(now);
+        }
+        let Some(rect) = layout::guides::selection_bounds(&self.doc.diagram, &self.doc.selection)
+        else {
+            return;
+        };
+        let origin = f32::from(self.bounds.get().origin.y);
+        let sheet_top = viewport - height - origin - space::ROWS;
+        let (top, bottom) = (
+            self.doc.oy + rect.y * self.doc.zoom,
+            self.doc.oy + (rect.y + rect.h) * self.doc.zoom,
+        );
+        let shift = (bottom - sheet_top).min(top - space::ROWS);
+        if shift > 0.0 {
+            self.doc.oy -= shift;
         }
     }
 
@@ -424,10 +520,16 @@ impl Board {
     /// The sheet over the canvas, while it is open and something is selected.
     pub(super) fn render_props(
         &self,
-        bottom: gpui::Pixels,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let props = self.props.as_ref()?;
+        let insets = window.insets().effective();
+        let height = Self::props_height(
+            props,
+            f32::from(window.viewport_size().height),
+            f32::from(insets.top),
+        );
         let element = self
             .doc
             .selection
@@ -458,7 +560,8 @@ impl Board {
                     .h(px(4.0))
                     .rounded_full()
                     .bg(tokens.hairline_strong),
-            );
+            )
+            .child(grip_listener(cx.entity()));
         let header = div()
             .flex()
             .items_center()
@@ -619,14 +722,8 @@ impl Board {
                 .left_0()
                 .right_0()
                 .bottom_0()
-                .map(|sheet| {
-                    if props.full {
-                        sheet.top(px(space::GROUPS))
-                    } else {
-                        sheet.h(gpui::relative(0.5))
-                    }
-                })
-                .pb(bottom)
+                .h(px(height))
+                .pb(insets.bottom)
                 .flex()
                 .flex_col()
                 .bg(tokens.raised)
@@ -646,6 +743,63 @@ impl Board {
                 .into_any_element(),
         )
     }
+}
+
+/// Registers, for one painted frame, the listeners that let a finger or the pointer pull the sheet by its grip.
+fn grip_listener(board: Entity<Board>) -> impl IntoElement {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            let entity = board.clone();
+            let touched = hitbox.clone();
+            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                if phase != DispatchPhase::Bubble {
+                    return;
+                }
+                if event.phase == TouchPhase::Started {
+                    if !touched.is_hovered(window) {
+                        return;
+                    }
+                    window.prevent_default();
+                }
+                let y = f32::from(event.position.y);
+                entity.update(cx, |this, cx| this.pull_props(event.phase, y, true, cx));
+            });
+            let entity = board.clone();
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble
+                    && event.button == MouseButton::Left
+                    && hitbox.is_hovered(window)
+                {
+                    let y = f32::from(event.position.y);
+                    entity.update(cx, |this, cx| {
+                        this.pull_props(TouchPhase::Started, y, false, cx)
+                    });
+                }
+            });
+            let entity = board.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble && event.pressed_button == Some(MouseButton::Left)
+                {
+                    let y = f32::from(event.position.y);
+                    entity.update(cx, |this, cx| {
+                        this.pull_props(TouchPhase::Moved, y, false, cx)
+                    });
+                }
+            });
+            let entity = board;
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                    let y = f32::from(event.position.y);
+                    entity.update(cx, |this, cx| {
+                        this.pull_props(TouchPhase::Ended, y, false, cx)
+                    });
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 #[cfg(test)]
