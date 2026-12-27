@@ -1,11 +1,11 @@
 //! The bar under the canvas: select, add a shape, link two shapes, write text; and the sheet of shapes it opens.
+//! The properties of the selection open from the row of actions over it, not from this bar.
 
 use cardinal_i18n::tr;
-use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString, Window};
+use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString};
 use gpui_kit_assets::IconName;
 
 use super::board::Board;
-use super::sheet::Glide;
 use crate::theme::tokens::{space, Control, TextRole};
 use crate::tools::Tool;
 use crate::ui::{self, ButtonSize, ButtonVariant};
@@ -103,32 +103,9 @@ impl Board {
             )
     }
 
-    /// How much of its slot the properties button takes this frame: it slides in when something is selected and out
-    /// when nothing is, instead of sitting there disabled.
-    fn props_share(&self, window: &Window, cx: &Context<Self>) -> f32 {
-        let now = ui::motion::now(cx);
-        let wanted = !self.doc.selection.is_empty();
-        let (shown, glide) = self.props_slot.get();
-        let target = |shown: bool| if shown { 1.0 } else { 0.0 };
-        let glide = if shown == wanted {
-            glide
-        } else {
-            let from = glide.at(target(shown), now);
-            let glide = Glide::new(from, now, cx.reduce_motion());
-            self.props_slot.set((wanted, glide));
-            glide
-        };
-        if glide.moving(now) {
-            window.request_animation_frame();
-        }
-        glide.at(target(wanted), now)
-    }
-
     /// The bar of tools docked under the canvas.
-    pub(super) fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let selecting = !self.link_tool;
-        let props = self.props_share(window, cx);
-        let slot = (f32::from(window.viewport_size().width) - 2.0 * space::RELATED) / 5.0;
         div()
             .flex()
             .px(px(space::RELATED))
@@ -184,33 +161,6 @@ impl Board {
                     cx.listener(|this, _: &ClickEvent, window, cx| this.write_new(window, cx)),
                 ),
             )
-            .when(props > 0.0, |bar| {
-                bar.child(
-                    div()
-                        .flex_none()
-                        .w(px(slot * props))
-                        .when(props < 1.0, |slot| slot.overflow_hidden())
-                        .opacity(props)
-                        .child(
-                            div().w(px(slot)).flex().child(
-                                self.tool_button(
-                                    "phone-tool-props",
-                                    Face::Icon(IconName::SlidersHorizontal),
-                                    tr!("side.properties").into(),
-                                    self.props.is_some(),
-                                )
-                                .on_click(cx.listener(
-                                    |this, _: &ClickEvent, window, cx| {
-                                        if this.props.take().is_none() {
-                                            this.open_props(window, cx);
-                                        }
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
-                        ),
-                )
-            })
             .into_any_element()
     }
 

@@ -136,8 +136,6 @@ pub(crate) struct Board {
     text_input: Option<Entity<TextareaState>>,
     /// The sheet of properties, while it is open.
     pub(super) props: Option<super::props::Props>,
-    /// Whether the bar showed the properties button last frame, and its slot's glide in or out.
-    pub(super) props_slot: std::cell::Cell<(bool, super::sheet::Glide)>,
     /// Whether the sheet of the held shape's actions is open.
     pub(super) held: Option<super::hold::Held>,
     /// Opens that sheet if the finger that landed on a shape is still resting there when it fires.
@@ -190,10 +188,6 @@ impl Board {
             writing: None,
             text_input: None,
             props: None,
-            props_slot: std::cell::Cell::new((
-                false,
-                super::sheet::Glide::over(0.0, web_time::Instant::now(), std::time::Duration::ZERO),
-            )),
             held: None,
             hold_timer: None,
         }
@@ -874,6 +868,24 @@ impl Board {
                         )
                         .child(
                             pill_button(ui::control(
+                                "phone-properties",
+                                ButtonVariant::Ghost,
+                                ButtonSize::Default,
+                            ))
+                            .toggled(self.props.is_some())
+                            .selected(self.props.is_some())
+                            .caption(tr!("side.properties"))
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, window, cx| {
+                                    if this.props.take().is_none() {
+                                        this.open_props(window, cx);
+                                    }
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .child(
+                            pill_button(ui::control(
                                 "phone-delete",
                                 ButtonVariant::Ghost,
                                 ButtonSize::Default,
@@ -1007,7 +1019,7 @@ impl Render for Board {
             .child(self.render_top_bar(cx))
             .child(area)
             .when(self.writing.is_none(), |this| {
-                this.child(self.render_toolbar(window, cx))
+                this.child(self.render_toolbar(cx))
             })
             .children(self.render_shapes(cx))
             .children(self.render_props(window, cx))
@@ -1019,8 +1031,8 @@ impl Render for Board {
 fn pill_button(button: gpui_component::button::Button) -> gpui_component::button::Button {
     button
         .h(ui::height(crate::theme::tokens::Control::Touch))
-        .px(px(space::ROWS))
-        .text_size(ui::text_size(TextRole::Body))
+        .px(px(space::RELATED))
+        .text_size(ui::text_size(TextRole::Control))
 }
 
 /// Registers the canvas's listeners for one painted frame.
