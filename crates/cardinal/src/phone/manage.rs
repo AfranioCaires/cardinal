@@ -393,7 +393,11 @@ impl Phone {
                         .when(tokens.dark, |sheet| {
                             sheet.border_t_1().border_color(tokens.hairline_strong)
                         })
-                        .child(sheet::grip(cx.entity(), Self::pull_managing))
+                        .child(sheet::grip(
+                            managed.sheet.grasp(),
+                            cx.entity(),
+                            Self::pull_managing,
+                        ))
                         .child(sheet::handle(tokens.hairline_strong))
                         .child(header)
                         .child(body),

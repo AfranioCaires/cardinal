@@ -336,7 +336,11 @@ impl Board {
                         .when(tokens.dark, |sheet| {
                             sheet.border_t_1().border_color(tokens.hairline_strong)
                         })
-                        .child(sheet::grip(cx.entity(), Self::pull_hold))
+                        .child(sheet::grip(
+                            held.sheet.grasp(),
+                            cx.entity(),
+                            Self::pull_hold,
+                        ))
                         .child(sheet::handle(tokens.hairline_strong))
                         .child(header)
                         .child(actions),

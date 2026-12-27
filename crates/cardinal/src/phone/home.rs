@@ -625,13 +625,12 @@ impl Phone {
             .flex_col()
             .child(drawer.measure())
             .child(sheet::below(tokens.raised))
+            .child(sheet::grip(drawer.grasp(), cx.entity(), Self::pull_new))
             .when(tokens.dark, |sheet| {
                 sheet.border_t_1().border_color(tokens.hairline_strong)
             })
             .child(
                 div()
-                    .relative()
-                    .child(sheet::grip(cx.entity(), Self::pull_new))
                     .child(
                         div()
                             .pt(px(space::LABEL))
@@ -644,6 +643,7 @@ impl Phone {
                     .id("phone-kinds")
                     .min_h(px(0.0))
                     .overflow_y_scroll()
+                    .track_scroll(drawer.grasp().content())
                     .px(px(MARGIN))
                     .pb(px(MARGIN))
                     .flex()

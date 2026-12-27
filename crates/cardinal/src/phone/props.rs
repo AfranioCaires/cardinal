@@ -5,16 +5,16 @@ use cardinal_core::extra::StrokeStyle;
 use cardinal_core::{layout, Color, Element, ElementId, TextAlign};
 use cardinal_i18n::tr;
 use gpui::{
-    canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, DispatchPhase, Entity,
-    FontWeight, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    SharedString, Subscription, TouchDragEvent, TouchPhase, Window,
+    div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, FontWeight, SharedString,
+    Subscription, TouchPhase, Window,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit_assets::IconName;
+use web_time::Instant;
 
 use super::board::{Board, Edited};
 use super::home::touch_icon;
-use super::sheet::{self, Glide};
+use super::sheet::{self, Glide, Grasp};
 use crate::inspector::colors::{swatch, Slot};
 use crate::text_style::{alignable, font_size, step_font_size};
 use crate::theme::tokens::{optical, space, Control, Region, TextRole};
@@ -29,14 +29,13 @@ const SWATCH: f32 = 28.0;
 /// The smallest side a shape can be given, as on the desktop canvas.
 const LEAST_SIDE: f32 = 14.0;
 
-/// How far the grip is pulled before the sheet changes height or closes on release.
-const SNAP_PX: f32 = 64.0;
+/// A release faster than this, in pixels per millisecond, skips to the end it heads for: closed downward, the whole
+/// height upward (Vaul's snap points).
+const SKIP: f32 = 2.0;
 
-/// How far a finger moves on the grip before it counts as a pull rather than a tap.
-const TAP_SLOP_PX: f32 = 6.0;
-
-/// The lowest the sheet goes while it is pulled down, before it closes.
-const LEAST_SHEET_PX: f32 = 96.0;
+/// The share of the window's height under which a fling goes to the next height instead of the nearest one (Vaul's
+/// snap points).
+const SHORT_PULL: f32 = 0.4;
 
 /// One of the numeric fields of place and size.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,14 +69,26 @@ impl Measure {
     }
 }
 
+/// A hold on the sheet.
+#[derive(Clone, Copy)]
+struct Pulled {
+    from: f32,
+    started: Instant,
+    /// How far the hold moved down; negative is up.
+    moved: f32,
+    /// How far under its resting height the sheet was when it was taken, which is not 0 while it glides.
+    short: f32,
+}
+
 /// The open sheet: its fields, and the selection they were filled from.
 pub(super) struct Props {
     /// Whether the sheet takes the whole height instead of the bottom half.
     full: bool,
-    /// Where the finger or the pointer took the grip, while it holds it.
-    pulled_from: Option<f32>,
-    /// How far the grip has been pulled down from there; negative is up.
-    pull: f32,
+    /// The hold of the finger or the pointer pulling the sheet.
+    pulled: Option<Pulled>,
+    grasp: Grasp,
+    /// The window's height and top inset when the sheet was last drawn.
+    room: std::cell::Cell<(f32, f32)>,
     /// The selection and height the canvas was last moved for, so the selection stays above the sheet.
     cleared_for: Option<(Vec<ElementId>, bool)>,
     /// Where the canvas stood before the sheet moved it for this selection, so a lower sheet can give it back.
@@ -110,6 +121,49 @@ fn show_number(v: f32) -> String {
         text
     } else {
         text.replace('.', ",")
+    }
+}
+
+/// Where a released sheet goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rest {
+    Closed,
+    Half,
+    Full,
+}
+
+/// The heights the sheet rests at in a window `viewport` tall under a top inset `top`: the bottom half, and all but a
+/// gap at the top.
+fn rests(viewport: f32, top: f32) -> [f32; 2] {
+    [viewport * 0.5, viewport - top - space::GROUPS]
+}
+
+/// Where a sheet resting at `full` height or half goes when it is let go at `height`, after moving `moved` pixels down
+/// at `velocity` pixels per millisecond in a window `viewport` tall, by the rules of Vaul's snap points: a very fast
+/// release goes all the way, a short fling to the next height, and anything else to the nearest height.
+fn settle(
+    full: bool,
+    height: f32,
+    moved: f32,
+    velocity: f32,
+    viewport: f32,
+    [half, tall]: [f32; 2],
+) -> Rest {
+    let down = moved > 0.0;
+    if velocity.abs() > SKIP {
+        return if down { Rest::Closed } else { Rest::Full };
+    }
+    if velocity.abs() > sheet::FLING && moved.abs() < viewport * SHORT_PULL {
+        return match (down, full) {
+            (true, false) => Rest::Closed,
+            (true, true) => Rest::Half,
+            (false, _) => Rest::Full,
+        };
+    }
+    if (height - half).abs() < (height - tall).abs() {
+        Rest::Half
+    } else {
+        Rest::Full
     }
 }
 
@@ -148,8 +202,9 @@ impl Board {
         }
         self.props = Some(Props {
             full: false,
-            pulled_from: None,
-            pull: 0.0,
+            pulled: None,
+            grasp: Grasp::new(),
+            room: std::cell::Cell::new((0.0, 0.0)),
             cleared_for: None,
             resting_oy: None,
             glide: Glide::new(0.0, ui::motion::now(cx), cx.reduce_motion()),
@@ -195,49 +250,62 @@ impl Board {
         }
     }
 
-    /// The sheet's height in a window `viewport` tall under a top inset `top`: the bottom half, or all but a gap at
-    /// the top, less how far the grip is pulled.
+    /// The sheet's height in a window `viewport` tall under a top inset `top`: the height it rests at, less how far
+    /// it is pulled.
     fn props_height(props: &Props, viewport: f32, top: f32) -> f32 {
-        let full = viewport - top - space::GROUPS;
-        let rest = if props.full { full } else { viewport * 0.5 };
-        (rest - props.pull).clamp(LEAST_SHEET_PX.min(full), full)
+        let [half, full] = rests(viewport, top);
+        let rest = if props.full { full } else { half };
+        let pull = props.pulled.map_or(0.0, |hold| hold.short + hold.moved);
+        (rest - pull).clamp(0.0, full.max(0.0))
     }
 
-    /// Takes, pulls or lets go of the sheet's grip at height `y` in the window. A release past [`SNAP_PX`] grows the
-    /// sheet, shrinks it or closes it; a touch that did not move flips its height. `tap` is false for the mouse,
-    /// whose click the grip's button already turns into a flip.
-    fn pull_props(&mut self, phase: TouchPhase, y: f32, tap: bool, cx: &mut Context<Self>) {
+    /// Takes, pulls or lets go of the sheet at height `y` in the window. A release sends it where [`settle`] says.
+    fn pull_props(&mut self, phase: TouchPhase, y: f32, cx: &mut Context<Self>) {
         let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
-        let Some(props) = &mut self.props else {
+        let Some(props) = self.props.as_mut().filter(|props| props.leaving.is_none()) else {
             return;
         };
+        let (viewport, top) = props.room.get();
         match phase {
-            TouchPhase::Started if props.leaving.is_none() => {
-                props.pulled_from = Some(y);
-                props.pull = 0.0;
+            TouchPhase::Started => {
+                props.pulled = None;
+                props.pulled = Some(Pulled {
+                    from: y,
+                    started: now,
+                    moved: 0.0,
+                    short: Self::props_height(props, viewport, top) - props.shown.get(),
+                });
             }
-            TouchPhase::Started => return,
             TouchPhase::Moved => {
-                let Some(from) = props.pulled_from else {
+                let Some(hold) = &mut props.pulled else {
                     return;
                 };
-                props.pull = y - from;
+                hold.moved = y - hold.from;
             }
             TouchPhase::Ended | TouchPhase::Cancelled => {
-                if props.pulled_from.take().is_none() {
+                let Some(hold) = &mut props.pulled else {
+                    return;
+                };
+                hold.moved = y - hold.from;
+                let hold = *hold;
+                let height = Self::props_height(props, viewport, top);
+                props.pulled = None;
+                if hold.moved == 0.0 && hold.short == 0.0 {
                     return;
                 }
-                let pull = std::mem::take(&mut props.pull);
                 props.glide = Glide::new(props.shown.get(), now, reduced);
-                if pull > SNAP_PX {
-                    if props.full {
-                        props.full = false;
-                    } else {
-                        self.close_props(cx);
-                        return;
+                if hold.moved != 0.0 {
+                    let held = now.saturating_duration_since(hold.started);
+                    let velocity = sheet::velocity(hold.moved, held);
+                    let heights = rests(viewport, top);
+                    match settle(props.full, height, hold.moved, velocity, viewport, heights) {
+                        Rest::Closed => {
+                            self.close_props(cx);
+                            return;
+                        }
+                        Rest::Half => props.full = false,
+                        Rest::Full => props.full = true,
                     }
-                } else if pull < -SNAP_PX || (tap && pull.abs() < TAP_SLOP_PX) {
-                    props.full = !props.full || pull < -SNAP_PX;
                 }
             }
         }
@@ -250,8 +318,7 @@ impl Board {
         let Some(props) = self.props.as_mut().filter(|props| props.leaving.is_none()) else {
             return;
         };
-        props.pulled_from = None;
-        props.pull = 0.0;
+        props.pulled = None;
         props.glide = Glide::new(props.shown.get(), now, reduced);
         props.departures += 1;
         let number = props.departures;
@@ -280,7 +347,7 @@ impl Board {
             return;
         };
         let now = (self.doc.selection.clone(), props.full);
-        if props.pulled_from.is_some() || props.cleared_for.as_ref() == Some(&now) {
+        if props.pulled.is_some() || props.cleared_for.as_ref() == Some(&now) {
             return;
         }
         let viewport = f32::from(window.viewport_size().height);
@@ -580,16 +647,15 @@ impl Board {
     ) -> Option<AnyElement> {
         let props = self.props.as_ref()?;
         let insets = window.insets().effective();
+        let viewport = f32::from(window.viewport_size().height);
+        let top = f32::from(insets.top);
+        props.room.set((viewport, top));
         let target = match props.leaving {
             Some(_) => 0.0,
-            None => Self::props_height(
-                props,
-                f32::from(window.viewport_size().height),
-                f32::from(insets.top),
-            ),
+            None => Self::props_height(props, viewport, top),
         };
         let now = ui::motion::now(cx);
-        let height = match props.pulled_from {
+        let height = match props.pulled {
             Some(_) => target,
             None => props.glide.at(target, now),
         };
@@ -629,8 +695,7 @@ impl Board {
                     .h(px(4.0))
                     .rounded_full()
                     .bg(tokens.hairline_strong),
-            )
-            .child(grip_listener(cx.entity()));
+            );
         let header = div()
             .flex()
             .items_center()
@@ -704,6 +769,7 @@ impl Board {
             .flex_1()
             .min_h(px(0.0))
             .overflow_y_scroll()
+            .track_scroll(props.grasp.content())
             .px(px(space::GROUPS))
             .pb(px(space::GROUPS))
             .flex()
@@ -799,6 +865,7 @@ impl Board {
                     &tokens,
                     crate::theme::tokens::Elevation::Floating,
                 ))
+                .child(sheet::grip(&props.grasp, cx.entity(), Self::pull_props))
                 .child(grip)
                 .child(
                     div()
@@ -812,66 +879,71 @@ impl Board {
     }
 }
 
-/// Registers, for one painted frame, the listeners that let a finger or the pointer pull the sheet by its grip.
-fn grip_listener(board: Entity<Board>) -> impl IntoElement {
-    canvas(
-        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |_, hitbox, window, _| {
-            let entity = board.clone();
-            let touched = hitbox.clone();
-            window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                if phase != DispatchPhase::Bubble {
-                    return;
-                }
-                if event.phase == TouchPhase::Started {
-                    if !touched.is_hovered(window) {
-                        return;
-                    }
-                    window.prevent_default();
-                }
-                let y = f32::from(event.position.y);
-                entity.update(cx, |this, cx| this.pull_props(event.phase, y, true, cx));
-            });
-            let entity = board.clone();
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                if phase == DispatchPhase::Bubble
-                    && event.button == MouseButton::Left
-                    && hitbox.is_hovered(window)
-                {
-                    let y = f32::from(event.position.y);
-                    entity.update(cx, |this, cx| {
-                        this.pull_props(TouchPhase::Started, y, false, cx)
-                    });
-                }
-            });
-            let entity = board.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble && event.pressed_button == Some(MouseButton::Left)
-                {
-                    let y = f32::from(event.position.y);
-                    entity.update(cx, |this, cx| {
-                        this.pull_props(TouchPhase::Moved, y, false, cx)
-                    });
-                }
-            });
-            let entity = board;
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
-                    let y = f32::from(event.position.y);
-                    entity.update(cx, |this, cx| {
-                        this.pull_props(TouchPhase::Ended, y, false, cx)
-                    });
-                }
-            });
-        },
-    )
-    .absolute()
-    .inset_0()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where a sheet let go in a window 844 px tall goes; its heights are 422 and 780 px.
+    fn let_go(full: bool, pull: f32, velocity: f32) -> Rest {
+        let rest = if full { 780.0 } else { 422.0 };
+        settle(full, rest - pull, pull, velocity, 844.0, [422.0, 780.0])
+    }
+
+    #[test]
+    fn a_very_fast_release_skips_to_the_end_it_heads_for() {
+        assert_eq!(let_go(true, 60.0, 2.1), Rest::Closed);
+        assert_eq!(let_go(false, 60.0, 2.1), Rest::Closed);
+        assert_eq!(let_go(false, -60.0, -2.1), Rest::Full);
+    }
+
+    #[test]
+    fn a_short_fling_goes_to_the_next_height() {
+        assert_eq!(let_go(true, 30.0, 0.5), Rest::Half);
+        assert_eq!(let_go(false, 30.0, 0.5), Rest::Closed);
+        assert_eq!(let_go(false, -30.0, -0.5), Rest::Full);
+        assert_eq!(let_go(true, -30.0, -0.5), Rest::Full);
+    }
+
+    #[test]
+    fn a_slow_release_or_a_long_fling_goes_to_the_nearest_height() {
+        assert_eq!(let_go(false, -100.0, -0.2), Rest::Half);
+        assert_eq!(let_go(false, -200.0, -0.2), Rest::Full);
+        assert_eq!(let_go(true, 100.0, 0.3), Rest::Full);
+        assert_eq!(let_go(true, 200.0, 0.3), Rest::Half);
+        assert_eq!(let_go(false, 300.0, 0.3), Rest::Half);
+        assert_eq!(let_go(true, 340.0, 0.5), Rest::Half);
+    }
+
+    #[gpui::test]
+    fn a_sheet_caught_while_it_rises_follows_the_finger_from_there(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let (board, id) = super::super::board::tests::board(cx);
+        let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        cx.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let height = |board: &Board| {
+                    let props = board.props.as_ref().expect("the sheet is open");
+                    Board::props_height(props, 844.0, 0.0)
+                };
+                board.doc.select(vec![id]);
+                board.open_props(window, cx);
+                let props = board.props.as_mut().expect("the sheet is open");
+                props.room.set((844.0, 0.0));
+                props.shown.set(200.0);
+                board.pull_props(TouchPhase::Started, 700.0, cx);
+                assert_eq!(height(board), 200.0);
+                board.pull_props(TouchPhase::Moved, 750.0, cx);
+                assert_eq!(height(board), 150.0);
+                board.pull_props(TouchPhase::Ended, 700.0, cx);
+                assert_eq!(height(board), 422.0);
+
+                board.pull_props(TouchPhase::Started, 700.0, cx);
+                board.pull_props(TouchPhase::Ended, 740.0, cx);
+                let props = board.props.as_ref().expect("the sheet is leaving");
+                assert!(props.leaving.is_some());
+            })
+        });
+    }
 
     #[test]
     fn numbers_are_read_with_either_decimal_mark() {
