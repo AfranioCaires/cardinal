@@ -332,8 +332,12 @@ impl Board {
                         .rounded_t(ui::radius(ui::Component::Dialog))
                         .shadow(ui::shadow(&tokens, Elevation::Floating))
                         .child(held.sheet.measure())
+                        .child(sheet::below(tokens.raised))
+                        .when(tokens.dark, |sheet| {
+                            sheet.border_t_1().border_color(tokens.hairline_strong)
+                        })
                         .child(sheet::grip(cx.entity(), Self::pull_hold))
-                        .child(sheet::handle(tokens.hairline))
+                        .child(sheet::handle(tokens.hairline_strong))
                         .child(header)
                         .child(actions),
                 )

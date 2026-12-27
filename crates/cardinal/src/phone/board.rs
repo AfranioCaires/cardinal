@@ -136,6 +136,8 @@ pub(crate) struct Board {
     text_input: Option<Entity<TextareaState>>,
     /// The sheet of properties, while it is open.
     pub(super) props: Option<super::props::Props>,
+    /// Whether the bar showed the properties button last frame, and its slot's glide in or out.
+    pub(super) props_slot: std::cell::Cell<(bool, super::sheet::Glide)>,
     /// Whether the sheet of the held shape's actions is open.
     pub(super) held: Option<super::hold::Held>,
     /// Opens that sheet if the finger that landed on a shape is still resting there when it fires.
@@ -188,6 +190,10 @@ impl Board {
             writing: None,
             text_input: None,
             props: None,
+            props_slot: std::cell::Cell::new((
+                false,
+                super::sheet::Glide::over(0.0, web_time::Instant::now(), std::time::Duration::ZERO),
+            )),
             held: None,
             hold_timer: None,
         }
@@ -1001,7 +1007,7 @@ impl Render for Board {
             .child(self.render_top_bar(cx))
             .child(area)
             .when(self.writing.is_none(), |this| {
-                this.child(self.render_toolbar(cx))
+                this.child(self.render_toolbar(window, cx))
             })
             .children(self.render_shapes(cx))
             .children(self.render_props(window, cx))

@@ -621,6 +621,10 @@ impl Phone {
             .flex()
             .flex_col()
             .child(drawer.measure())
+            .child(sheet::below(tokens.raised))
+            .when(tokens.dark, |sheet| {
+                sheet.border_t_1().border_color(tokens.hairline_strong)
+            })
             .child(
                 div()
                     .relative()
@@ -628,7 +632,7 @@ impl Phone {
                     .child(
                         div()
                             .pt(px(space::LABEL))
-                            .child(sheet::handle(tokens.hairline)),
+                            .child(sheet::handle(tokens.hairline_strong)),
                     )
                     .child(header),
             )

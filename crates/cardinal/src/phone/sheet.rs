@@ -18,14 +18,12 @@ use crate::ui;
 const CURVE: Bezier = [0.32, 0.72, 0.0, 1.0];
 /// Vaul's drawer duration for a whole trip, open or closed.
 const DURATION: Duration = Duration::from_millis(500);
-/// The shortest glide after a release, so a fling that is nearly out still reads as motion.
-const LEAST: Duration = Duration::from_millis(200);
 /// A release faster than this, in pixels per millisecond downward, closes the sheet (Vaul's velocity threshold).
 const FLING: f32 = 0.4;
 /// A release with more than this share of the sheet pulled below the edge closes it (Vaul's close threshold).
 const PULLED_OUT: f32 = 0.25;
-/// A pointer resting longer than this before the release lets go without a fling.
-const STILL: Duration = Duration::from_millis(100);
+/// How far below its bottom edge a sheet's colour continues, so a sheet pulled above its resting place shows no gap.
+pub(crate) const BELOW: f32 = 48.0;
 /// How dark the scrim gets under an open sheet.
 pub(crate) const SCRIM: f32 = 0.4;
 
@@ -36,10 +34,10 @@ struct Pull {
     from: f32,
     /// How much of the sheet hid below the edge when the hold started.
     base: f32,
-    /// The last position seen and when.
-    last: (f32, Instant),
-    /// Downward speed in pixels per millisecond, from the last two positions.
-    velocity: f32,
+    /// When the hold started.
+    started: Instant,
+    /// The last position seen.
+    last: f32,
 }
 
 /// Where a sheet is: how much of it hides below the bottom edge, from 0 (open) to 1 (gone), gliding between two such
@@ -48,7 +46,9 @@ struct Pull {
 pub(crate) struct Drawer {
     from: f32,
     to: f32,
-    started: Instant,
+    /// When the glide started; an opening sheet starts at its first drawn frame, so the work of drawing that frame does
+    /// not eat the start of the curve.
+    started: Cell<Option<Instant>>,
     duration: Duration,
     pull: Option<Pull>,
     /// The sheet's height in pixels at its last layout, to turn a pull into a share.
@@ -63,7 +63,7 @@ impl Drawer {
         Self {
             from: 1.0,
             to: 0.0,
-            started: now,
+            started: Cell::new(reduced.then_some(now)),
             duration: if reduced { Duration::ZERO } else { DURATION },
             pull: None,
             height: Rc::new(Cell::new(0.0)),
@@ -71,13 +71,27 @@ impl Drawer {
         }
     }
 
-    /// How much of the sheet hides below the edge at `now`.
+    /// Starts the glide at `now` if it waits for its first frame.
+    pub(crate) fn begin(&self, now: Instant) {
+        if self.started.get().is_none() {
+            self.started.set(Some(now));
+        }
+    }
+
+    /// How much of the sheet hides below the edge at `now`; below 0 while a finger lifts it above its resting place.
     pub(crate) fn hidden(&self, now: Instant) -> f32 {
         if let Some(pull) = self.pull {
             let height = self.height.get().max(1.0);
-            return (pull.base + (pull.last.0 - pull.from) / height).max(0.0);
+            let moved = pull.base * height + (pull.last - pull.from);
+            if moved < 0.0 {
+                return -damped(-moved) / height;
+            }
+            return moved / height;
         }
-        let elapsed = now.saturating_duration_since(self.started);
+        let Some(started) = self.started.get() else {
+            return self.from;
+        };
+        let elapsed = now.saturating_duration_since(started);
         let t = if self.duration.is_zero() {
             1.0
         } else {
@@ -88,7 +102,11 @@ impl Drawer {
 
     /// Whether the sheet is still gliding at `now` and needs another frame.
     pub(crate) fn moving(&self, now: Instant) -> bool {
-        self.pull.is_none() && now.saturating_duration_since(self.started) < self.duration
+        self.pull.is_none()
+            && self
+                .started
+                .get()
+                .is_none_or(|started| now.saturating_duration_since(started) < self.duration)
     }
 
     /// Whether the sheet is on its way out.
@@ -116,15 +134,10 @@ impl Drawer {
     }
 
     fn glide(&mut self, from: f32, to: f32, now: Instant, reduced: bool) {
-        let share = (to - from).abs().clamp(0.0, 1.0);
         self.from = from;
         self.to = to;
-        self.started = now;
-        self.duration = if reduced {
-            Duration::ZERO
-        } else {
-            DURATION.mul_f32(share).max(LEAST)
-        };
+        self.started.set(Some(now));
+        self.duration = if reduced { Duration::ZERO } else { DURATION };
     }
 
     /// A finger or the pointer takes hold of the sheet at height `y`.
@@ -134,22 +147,17 @@ impl Drawer {
         }
         self.pull = Some(Pull {
             from: y,
-            base: self.hidden(now),
-            last: (y, now),
-            velocity: 0.0,
+            base: self.hidden(now).max(0.0),
+            started: now,
+            last: y,
         });
     }
 
     /// The hold moves to height `y`.
-    pub(crate) fn drag(&mut self, y: f32, now: Instant) {
-        let Some(pull) = &mut self.pull else {
-            return;
-        };
-        let elapsed = now.saturating_duration_since(pull.last.1).as_secs_f32() * 1000.0;
-        if elapsed > 0.0 {
-            pull.velocity = (y - pull.last.0) / elapsed;
+    pub(crate) fn drag(&mut self, y: f32) {
+        if let Some(pull) = &mut self.pull {
+            pull.last = y;
         }
-        pull.last = (y, now);
     }
 
     /// The hold ends at `now`: a fling or a long pull closes the sheet, anything else brings it back. Returns the
@@ -157,9 +165,11 @@ impl Drawer {
     pub(crate) fn release(&mut self, now: Instant, reduced: bool) -> Option<u64> {
         let pull = self.pull?;
         let hidden = self.hidden(now);
-        let resting = now.saturating_duration_since(pull.last.1) > STILL;
-        let velocity = if resting { 0.0 } else { pull.velocity };
-        if velocity > FLING || (hidden > PULLED_OUT && velocity >= 0.0) {
+        // Vaul's speed: the whole distance over the whole hold, so a quick flick counts and a long rest slows it.
+        let moved = pull.last - pull.from;
+        let held = now.saturating_duration_since(pull.started).as_secs_f32() * 1000.0;
+        let velocity = moved / held.max(1.0);
+        if moved > 0.0 && (velocity > FLING || hidden >= PULLED_OUT) {
             return Some(self.close(now, reduced));
         }
         self.pull = None;
@@ -177,9 +187,9 @@ impl Drawer {
     ) -> Option<u64> {
         match phase {
             TouchPhase::Started => self.grab(y, now),
-            TouchPhase::Moved => self.drag(y, now),
+            TouchPhase::Moved => self.drag(y),
             TouchPhase::Ended | TouchPhase::Cancelled => {
-                self.drag(y, now);
+                self.drag(y);
                 return self.release(now, reduced);
             }
         }
@@ -188,8 +198,8 @@ impl Drawer {
 
     /// The sheet's offset below its resting place, in pixels, and the scrim's opacity, at `now`.
     pub(crate) fn frame(&self, now: Instant) -> (f32, f32) {
-        let hidden = self.hidden(now).clamp(0.0, 1.0);
-        (hidden * self.height.get(), SCRIM * (1.0 - hidden))
+        let hidden = self.hidden(now).min(1.0);
+        (hidden * self.height.get(), SCRIM * (1.0 - hidden.max(0.0)))
     }
 
     /// A layer to put inside the sheet, filling it, that keeps the sheet's height for turning pulls into shares.
@@ -204,9 +214,16 @@ impl Drawer {
     }
 }
 
+/// How far a sheet lifted `up` pixels above its resting place by a finger moves: Vaul's logarithmic give, which
+/// lets it rise a little and then hardly at all.
+fn damped(up: f32) -> f32 {
+    (8.0 * ((up + 1.0).ln() - 2.0)).max(0.0)
+}
+
 /// The sheet's offset and scrim opacity at this frame, asking for the next frame while it glides.
 pub(crate) fn sample(drawer: &Drawer, window: &Window, cx: &App) -> (f32, f32) {
     let now = ui::motion::now(cx);
+    drawer.begin(now);
     if drawer.moving(now) {
         window.request_animation_frame();
     }
@@ -358,12 +375,24 @@ pub(crate) fn track<T: 'static>(
     .inset_0()
 }
 
+/// The sheet's colour continuing below its bottom edge, so a sheet lifted by a finger shows no gap under it. Put it
+/// in the sheet, which must not clip its children.
+pub(crate) fn below(color: impl Into<gpui::Hsla>) -> impl IntoElement {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(px(-BELOW))
+        .h(px(BELOW))
+        .bg(color.into())
+}
+
 /// The handle drawn at the top of a sheet, centred: the sign that it can be pulled.
 pub(crate) fn handle(color: impl Into<gpui::Hsla>) -> impl IntoElement {
     div()
         .flex()
         .justify_center()
-        .child(div().w(px(36.0)).h(px(4.0)).rounded_full().bg(color.into()))
+        .child(div().w(px(40.0)).h(px(5.0)).rounded_full().bg(color.into()))
 }
 
 #[cfg(test)]
@@ -376,6 +405,7 @@ mod tests {
 
     fn open_drawer(start: Instant) -> Drawer {
         let drawer = Drawer::opening(start, false);
+        drawer.begin(start);
         drawer.height.set(400.0);
         drawer
     }
@@ -396,11 +426,12 @@ mod tests {
         let start = Instant::now();
         let mut drawer = open_drawer(start);
         drawer.grab(500.0, at(start, 600));
-        drawer.drag(540.0, at(start, 800));
+        drawer.drag(540.0);
         assert!((drawer.hidden(at(start, 800)) - 0.1).abs() < 1e-4);
         assert_eq!(drawer.release(at(start, 1000), false), None);
         assert!(!drawer.closing());
-        assert_eq!(drawer.hidden(at(start, 2000)), 0.0);
+        assert!(drawer.moving(at(start, 1400)));
+        assert_eq!(drawer.hidden(at(start, 1500)), 0.0);
     }
 
     #[test]
@@ -408,25 +439,30 @@ mod tests {
         let start = Instant::now();
         let mut flung = open_drawer(start);
         flung.grab(500.0, at(start, 600));
-        flung.drag(510.0, at(start, 610));
-        flung.drag(530.0, at(start, 620));
-        let number = flung.release(at(start, 625), false);
+        flung.drag(530.0);
+        let number = flung.follow(TouchPhase::Ended, 530.0, at(start, 650), false);
         assert_eq!(number, Some(1));
         assert!(flung.gone(1));
 
         let mut pulled = open_drawer(start);
         pulled.grab(500.0, at(start, 600));
-        pulled.drag(650.0, at(start, 1200));
+        pulled.drag(650.0);
         assert!(pulled.release(at(start, 1500), false).is_some());
     }
 
     #[test]
-    fn pulling_up_keeps_the_sheet_at_rest_and_opening_again_cancels_a_departure() {
+    fn pulling_up_gives_a_little_and_opening_again_cancels_a_departure() {
         let start = Instant::now();
         let mut drawer = open_drawer(start);
         drawer.grab(500.0, at(start, 600));
-        drawer.drag(300.0, at(start, 700));
-        assert_eq!(drawer.hidden(at(start, 700)), 0.0);
+        drawer.drag(300.0);
+        let lifted = -drawer.hidden(at(start, 700)) * 400.0;
+        assert!(
+            (lifted - damped(200.0)).abs() < 1e-3 && lifted > 20.0 && lifted < 30.0,
+            "{lifted}"
+        );
+        assert_eq!(drawer.release(at(start, 800), false), None);
+        assert!(drawer.hidden(at(start, 1300)).abs() < 1e-6);
         let number = drawer.close(at(start, 800), false);
         let reopened = Drawer::opening(at(start, 900), false);
         assert!(drawer.gone(number));
@@ -441,6 +477,17 @@ mod tests {
         assert!(glide.at(400.0, at(start, 250)) > 300.0);
         assert_eq!(glide.at(400.0, at(start, 500)), 400.0);
         assert_eq!(Glide::new(0.0, start, true).at(400.0, start), 400.0);
+    }
+
+    #[test]
+    fn an_opening_sheet_waits_for_its_first_frame() {
+        let start = Instant::now();
+        let drawer = Drawer::opening(start, false);
+        assert_eq!(drawer.hidden(at(start, 300)), 1.0);
+        assert!(drawer.moving(at(start, 300)));
+        drawer.begin(at(start, 300));
+        assert_eq!(drawer.hidden(at(start, 300)), 1.0);
+        assert_eq!(drawer.hidden(at(start, 800)), 0.0);
     }
 
     #[test]

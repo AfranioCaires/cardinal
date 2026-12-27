@@ -1,11 +1,11 @@
 //! The bar under the canvas: select, add a shape, link two shapes, write text; and the sheet of shapes it opens.
 
 use cardinal_i18n::tr;
-use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString};
-use gpui_component::Disableable as _;
+use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString, Window};
 use gpui_kit_assets::IconName;
 
 use super::board::Board;
+use super::sheet::Glide;
 use crate::theme::tokens::{space, Control, TextRole};
 use crate::tools::Tool;
 use crate::ui::{self, ButtonSize, ButtonVariant};
@@ -56,16 +56,14 @@ impl Board {
         face: Face,
         label: SharedString,
         on: bool,
-        enabled: bool,
     ) -> gpui_component::button::Button {
-        let color = match (enabled, on) {
-            (false, _) => self.tokens.text_faint,
-            (true, true) => self.tokens.accent_text,
-            (true, false) => self.tokens.text_muted,
+        let color = if on {
+            self.tokens.accent_text
+        } else {
+            self.tokens.text_muted
         };
         let wash = self.tokens.accent_wash;
         ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
-            .disabled(!enabled)
             .flex_1()
             .when(on, |button| button.bg(wash))
             .h(ui::height(Control::TouchRow))
@@ -102,9 +100,32 @@ impl Board {
             )
     }
 
+    /// How much of its slot the properties button takes this frame: it slides in when something is selected and out
+    /// when nothing is, instead of sitting there disabled.
+    fn props_share(&self, window: &Window, cx: &Context<Self>) -> f32 {
+        let now = ui::motion::now(cx);
+        let wanted = !self.doc.selection.is_empty();
+        let (shown, glide) = self.props_slot.get();
+        let target = |shown: bool| if shown { 1.0 } else { 0.0 };
+        let glide = if shown == wanted {
+            glide
+        } else {
+            let from = glide.at(target(shown), now);
+            let glide = Glide::new(from, now, cx.reduce_motion());
+            self.props_slot.set((wanted, glide));
+            glide
+        };
+        if glide.moving(now) {
+            window.request_animation_frame();
+        }
+        glide.at(target(wanted), now)
+    }
+
     /// The bar of tools docked under the canvas.
-    pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let selecting = !self.link_tool;
+        let props = self.props_share(window, cx);
+        let slot = (f32::from(window.viewport_size().width) - 2.0 * space::RELATED) / 5.0;
         div()
             .flex()
             .px(px(space::RELATED))
@@ -117,7 +138,6 @@ impl Board {
                     Face::Tool(Tool::Select),
                     tr!("tools.label.select").into(),
                     selecting,
-                    true,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.link_tool = false;
@@ -131,7 +151,6 @@ impl Board {
                     Face::Icon(IconName::Square),
                     tr!("phone.shape").into(),
                     self.shapes_open,
-                    true,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.shapes_open = !this.shapes_open;
@@ -144,7 +163,6 @@ impl Board {
                     Face::Tool(Tool::Link),
                     tr!("tools.label.link").into(),
                     self.link_tool,
-                    true,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.link_tool = !this.link_tool;
@@ -158,28 +176,38 @@ impl Board {
                     Face::Tool(Tool::Text),
                     tr!("tools.label.text").into(),
                     false,
-                    true,
                 )
                 .on_click(
                     cx.listener(|this, _: &ClickEvent, window, cx| this.write_new(window, cx)),
                 ),
             )
-            // Always in its place, dimmed without a selection, so selecting does not shift the other tools.
-            .child(
-                self.tool_button(
-                    "phone-tool-props",
-                    Face::Icon(IconName::SlidersHorizontal),
-                    tr!("side.properties").into(),
-                    self.props.is_some(),
-                    !self.doc.selection.is_empty(),
+            .when(props > 0.0, |bar| {
+                bar.child(
+                    div()
+                        .flex_none()
+                        .w(px(slot * props))
+                        .overflow_hidden()
+                        .opacity(props)
+                        .child(
+                            div().w(px(slot)).flex().child(
+                                self.tool_button(
+                                    "phone-tool-props",
+                                    Face::Icon(IconName::SlidersHorizontal),
+                                    tr!("side.properties").into(),
+                                    self.props.is_some(),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _: &ClickEvent, window, cx| {
+                                        if this.props.take().is_none() {
+                                            this.open_props(window, cx);
+                                        }
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
+                        ),
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    if this.props.take().is_none() {
-                        this.open_props(window, cx);
-                    }
-                    cx.notify();
-                })),
-            )
+            })
             .into_any_element()
     }
 
