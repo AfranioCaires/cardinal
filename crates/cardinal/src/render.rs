@@ -43,3 +43,5 @@ pub const HAND_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/Excalifont-Reg
 pub const SANS_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
 /// The family of [`cardinal_core::Font::CODE_FAMILY`].
 pub const CODE_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/FiraMono-Medium.ttf");
+/// The family of [`crate::theme::MONO_FONT`], which the interface and the papers' small print use.
+pub const MONO_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/AncoliaMono-Regular.ttf");

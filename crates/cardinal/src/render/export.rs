@@ -378,6 +378,7 @@ pub(crate) fn system_fonts() -> std::sync::Arc<resvg::usvg::fontdb::Database> {
             db.load_font_data(super::HAND_FONT_DATA.to_vec());
             db.load_font_data(super::SANS_FONT_DATA.to_vec());
             db.load_font_data(super::CODE_FONT_DATA.to_vec());
+            db.load_font_data(super::MONO_FONT_DATA.to_vec());
             keep_in_memory(&mut db, &RESIDENT_FAMILIES);
             std::sync::Arc::new(db)
         })
