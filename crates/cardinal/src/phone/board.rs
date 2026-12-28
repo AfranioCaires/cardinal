@@ -821,6 +821,8 @@ impl Board {
                 .child(
                     div()
                         .flex_none()
+                        // A tap on the row would reach the canvas too, which would clear the selection the row acts on.
+                        .occlude()
                         .rounded(ui::radius(ui::Component::Menu))
                         .bg(tokens.raised)
                         .border_1()
@@ -874,6 +876,7 @@ impl Board {
                             ))
                             .toggled(self.props.is_some())
                             .selected(self.props.is_some())
+                            .debug_selector(|| "phone-properties".into())
                             .caption(tr!("side.properties"))
                             .on_click(cx.listener(
                                 |this, _: &ClickEvent, window, cx| {
@@ -1167,6 +1170,69 @@ pub(super) mod tests {
             })
         });
         (board, id)
+    }
+
+    /// A tap of a finger at `position`, as the platform reports it.
+    fn tap(cx: &mut gpui::VisualTestContext, position: gpui::Point<Pixels>) {
+        for phase in [TouchPhase::Started, TouchPhase::Ended] {
+            cx.update(|window, cx| {
+                window.dispatch_event(
+                    gpui::PlatformInput::Touch(gpui::TouchEvent {
+                        id: gpui::TouchId(1),
+                        phase,
+                        position,
+                        ..Default::default()
+                    }),
+                    cx,
+                )
+            });
+        }
+        cx.run_until_parked();
+    }
+
+    /// The board in a window as tall as a phone's, with one box selected in the middle and `over` boxes under its row
+    /// of actions.
+    fn shown(cx: &mut TestAppContext, over: bool) -> (Entity<Board>, &mut gpui::VisualTestContext) {
+        cx.update(gpui_component::init);
+        let (board, cx) = cx.add_window_view(|_, _| {
+            let mut diagram = Diagram::new(DiagramKind::Flowchart, "Phone");
+            let shape = || ElementKind::Shape {
+                shape: "rect".into(),
+            };
+            let id = diagram.add(shape(), Rect::new(100.0, 300.0, 190.0, 60.0), "");
+            if over {
+                diagram.add(shape(), Rect::new(0.0, 200.0, 390.0, 90.0), "");
+            }
+            let mut board = Board::new(
+                Document::new(1, diagram),
+                Tokens::light(),
+                Accessibility::default(),
+                (Background::Plain, Tokens::light().grid),
+            );
+            board.doc.needs_fit = false;
+            (board.doc.zoom, board.doc.ox, board.doc.oy) = (1.0, 0.0, 0.0);
+            board.doc.select(vec![id]);
+            board
+        });
+        cx.simulate_resize(size(px(390.0), px(844.0)));
+        cx.run_until_parked();
+        (board, cx)
+    }
+
+    #[gpui::test]
+    fn a_tap_on_properties_opens_the_sheet_and_keeps_the_selection(cx: &mut TestAppContext) {
+        for over in [false, true] {
+            let (board, cx) = shown(cx, over);
+            let selected = board.read_with(cx, |board, _| board.doc.selection.clone());
+            let button = cx
+                .debug_bounds("phone-properties")
+                .expect("the row of actions is over the selection");
+            tap(cx, button.center());
+            board.read_with(cx, |board, _| {
+                assert!(board.props.is_some(), "a box under the row: {over}");
+                assert_eq!(board.doc.selection, selected);
+            });
+        }
     }
 
     #[gpui::test]
