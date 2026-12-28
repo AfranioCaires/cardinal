@@ -1,6 +1,6 @@
 # Releasing
 
-Work moves through three steps. `.github/workflows/build.yml` does the publishing; the tests run on every push and
+Work moves through four steps. `.github/workflows/build.yml` does the publishing; the tests run on every push and
 pull request.
 
 1. **Feature branches** merge into `next`.
