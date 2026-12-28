@@ -51,18 +51,6 @@ impl View {
         }
     }
 
-    /// The view that centers diagram area `rect` in `bounds` and fills them, cutting what does not fit on one axis; a
-    /// small diagram is not drawn larger than it is.
-    pub fn cover(rect: Rect, bounds: Bounds<Pixels>) -> View {
-        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let zoom = (w / rect.w.max(1.0)).max(h / rect.h.max(1.0)).min(1.0);
-        View {
-            ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
-            oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
-            zoom,
-        }
-    }
-
     /// Converts a diagram point to window pixels.
     pub fn to_screen(self, at: Point) -> gpui::Point<Pixels> {
         point(

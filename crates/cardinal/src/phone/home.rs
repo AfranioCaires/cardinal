@@ -581,7 +581,7 @@ impl Phone {
             .borrow_mut()
             .entry(doc.id)
             .or_insert_with(|| crate::starters::Thumbnail::new(&doc.diagram, &tokens, look::THUMB))
-            .fill()
+            .whole()
     }
 
     /// The files the list shows: those the searched words find, in the chosen order.

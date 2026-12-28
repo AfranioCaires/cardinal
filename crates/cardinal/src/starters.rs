@@ -35,12 +35,13 @@ enum Look {
 enum Fit {
     /// Whole, with this margin around it.
     Whole(f32),
-    /// Filling the space, cut where it does not fit.
-    Fill,
 }
 
 /// The margin around a picture drawn whole.
 const MARGIN: f32 = 10.0;
+
+/// The margin around a diagram in a file's thumbnail, in pixels.
+const THUMB_MARGIN: f32 = 4.0;
 
 /// The margin around a diagram in its own colors, in diagram units, as in an exported picture.
 const EDGE: f32 = 24.0;
@@ -49,7 +50,6 @@ impl Fit {
     fn view(self, rect: Rect, bounds: Bounds<Pixels>) -> View {
         match self {
             Fit::Whole(margin) => View::fit(rect, bounds, margin, f32::MIN..=1.0),
-            Fit::Fill => View::cover(rect, bounds),
         }
     }
 }
@@ -170,15 +170,15 @@ impl Thumbnail {
         Self(Rc::new(draw_in_color(
             diagram,
             tokens,
-            Fit::Fill,
+            Fit::Whole(THUMB_MARGIN),
             side,
             side,
         )))
     }
 
-    /// An element that the diagram fills, cut where it does not fit.
-    pub(crate) fn fill(&self) -> AnyElement {
-        show(self.0.clone(), Fit::Fill)
+    /// An element that shows the whole diagram, centred, so a lone wide shape keeps its sides.
+    pub(crate) fn whole(&self) -> AnyElement {
+        show(self.0.clone(), Fit::Whole(THUMB_MARGIN))
     }
 }
 
