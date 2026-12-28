@@ -357,6 +357,7 @@ phone_icons! {
     "lock",
     "select",
     "shape",
+    "text",
     "to-back",
     "to-front",
     "unlock",

@@ -15,6 +15,11 @@ const NAME_EM: f32 = 0.55;
 /// The widest a shape grows for one long word.
 const WIDEST_WORD: f32 = 400.0;
 
+/// The share of a diamond's height its text may take, the step it grows by, and the widest it grows.
+const DIAMOND_TEXT: f32 = 0.3;
+const DIAMOND_STEP: f32 = 1.12;
+const WIDEST_DIAMOND: f32 = 480.0;
+
 /// Font sizes the size buttons step through, within what the canvas draws.
 const SIZES: [f32; 14] = [
     8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0,
@@ -133,12 +138,11 @@ pub(crate) fn make_room(diagram: &mut Diagram, id: ElementId) {
         ElementKind::Shape { .. } if cardinal_core::uml::is_class_box(element) => {
             cardinal_core::uml::fit_class_box(element)
         }
-        ElementKind::Shape { .. } => {
-            let Some(glyph) = element.glyph() else {
-                return;
-            };
-            grow(element, size, |bounds| glyphs::label_rect(glyph, bounds))
-        }
+        ElementKind::Shape { .. } => match element.glyph() {
+            Some(cardinal_core::shapes::Glyph::Diamond) => grow_diamond(element, size),
+            Some(glyph) => grow(element, size, |bounds| glyphs::label_rect(glyph, bounds)),
+            None => {}
+        },
         _ => {}
     }
 }
@@ -157,6 +161,32 @@ fn spread_attributes(diagram: &mut Diagram, owner: ElementId, by: f32) {
         };
         let away = if side < 0.0 { -by } else { by };
         cardinal_core::layout::move_elements(diagram, &[id], away, 0.0);
+    }
+}
+
+/// Grows a diamond to the right and down, keeping its proportions, until its wrapped text sits inside the slanted
+/// sides. One line sits in the middle, where the diamond is widest; more are wrapped to 0.7 of the width, so their
+/// block clears the sides while it is at most 0.3 of the height.
+fn grow_diamond(element: &mut Element, size: f32) {
+    if element.style.wrap == Some(false) {
+        return;
+    }
+    for _ in 0..16 {
+        let Some(area) = glyphs::label_rect(cardinal_core::shapes::Glyph::Diamond, element.bounds)
+        else {
+            return;
+        };
+        let lines = wrap(&element.text, area.w - LABEL_BESIDE, size).len() as f32;
+        if lines < 2.0
+            || lines * size * LINE <= DIAMOND_TEXT * element.bounds.h
+            || element.bounds.w >= WIDEST_DIAMOND
+        {
+            return;
+        }
+        element.bounds.w = (element.bounds.w * DIAMOND_STEP)
+            .min(WIDEST_DIAMOND)
+            .round();
+        element.bounds.h = (element.bounds.h * DIAMOND_STEP).round();
     }
 }
 
@@ -278,6 +308,28 @@ mod tests {
         for id in attributes {
             assert!(!diagram.get(id).unwrap().bounds.intersects(&bounds));
         }
+    }
+
+    #[test]
+    fn a_diamond_grows_both_ways_until_its_text_clears_the_slanted_sides() {
+        let (mut diagram, id) = shape("flow_decision");
+        let before = diagram.get(id).unwrap().bounds;
+        rewrite(
+            &mut diagram,
+            id,
+            "Cliente tem o cadastro completo e em dia?".into(),
+        );
+        let bounds = diagram.get(id).unwrap().bounds;
+        assert!(bounds.w > before.w && bounds.h > before.h);
+        let area = glyphs::label_rect(cardinal_core::shapes::Glyph::Diamond, bounds).unwrap();
+        let lines = wrap(
+            "Cliente tem o cadastro completo e em dia?",
+            area.w - LABEL_BESIDE,
+            12.0,
+        )
+        .len();
+        assert!(lines as f32 * 12.0 * LINE <= DIAMOND_TEXT * bounds.h);
+        assert_eq!((bounds.x, bounds.y), (before.x, before.y));
     }
 
     #[test]
