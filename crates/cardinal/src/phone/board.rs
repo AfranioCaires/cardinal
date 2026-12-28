@@ -1212,7 +1212,13 @@ impl Board {
         {
             return None;
         }
-        let rect = guides::selection_bounds(&self.doc.diagram, &self.doc.selection)?;
+        let rect = guides::drawn_extent(&self.doc.diagram, &self.doc.selection)?;
+        let only_lines = self.doc.selection.iter().all(|id| {
+            self.doc
+                .diagram
+                .get(*id)
+                .is_some_and(|element| element.kind.is_line())
+        });
         let canvas = self.bounds.get();
         let (w, h) = (f32::from(canvas.size.width), f32::from(canvas.size.height));
         let (left, top) = (
@@ -1281,15 +1287,16 @@ impl Board {
                                     this.start_writing(window, cx)
                                 })),
                         )
-                        .child(line())
-                        .child(
-                            action("phone-link", tr!("phone.link"), tokens.text)
-                                .toggled(self.linking.is_some())
-                                .selected(self.linking.is_some())
-                                .on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| this.start_link(cx)),
-                                ),
-                        )
+                        .when(!only_lines, |row| {
+                            row.child(line()).child(
+                                action("phone-link", tr!("phone.link"), tokens.text)
+                                    .toggled(self.linking.is_some())
+                                    .selected(self.linking.is_some())
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.start_link(cx)
+                                    })),
+                            )
+                        })
                         .child(line())
                         .child(
                             action("phone-duplicate", tr!("phone.duplicate"), tokens.text)

@@ -156,6 +156,29 @@ pub fn selection_bounds(diagram: &Diagram, ids: &[ElementId]) -> Option<Rect> {
         .reduce(|a, b| a.union(&b))
 }
 
+/// Rectangle around everything the selection draws: its shapes and the routes of its lines.
+pub fn drawn_extent(diagram: &Diagram, ids: &[ElementId]) -> Option<Rect> {
+    let lines = diagram
+        .elements
+        .iter()
+        .filter(|e| e.kind.is_line() && ids.contains(&e.id))
+        .filter_map(|line| {
+            let points = layout::route(diagram, line);
+            let first = points.first()?;
+            Some(
+                points
+                    .iter()
+                    .fold(Rect::new(first.x, first.y, 0.0, 0.0), |rect, point| {
+                        rect.union(&Rect::new(point.x, point.y, 0.0, 0.0))
+                    }),
+            )
+        });
+    selection_bounds(diagram, ids)
+        .into_iter()
+        .chain(lines)
+        .reduce(|a, b| a.union(&b))
+}
+
 /// Drawn bounds of every shape that is not selected.
 pub fn other_bounds(diagram: &Diagram, ids: &[ElementId]) -> Vec<Rect> {
     let ids: HashSet<ElementId> = ids.iter().copied().collect();
@@ -269,6 +292,35 @@ pub fn arrange(rects: &[Rect], how: Arrange) -> Vec<(f32, f32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_selected_line_alone_has_an_extent_around_its_route() {
+        use crate::{DiagramKind, Line, LineEnd};
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
+        let entity = diagram.add(ElementKind::Entity, Rect::new(0.0, 0.0, 120.0, 60.0), "A");
+        let other = diagram.add(ElementKind::Entity, Rect::new(300.0, 0.0, 120.0, 60.0), "B");
+        let line = diagram.add(
+            ElementKind::Line(Line {
+                a: LineEnd {
+                    element: Some(entity),
+                    ..Default::default()
+                },
+                line_end: LineEnd {
+                    element: Some(other),
+                    ..Default::default()
+                },
+                ..Line::default()
+            }),
+            Rect::default(),
+            "",
+        );
+        assert_eq!(selection_bounds(&diagram, &[line]), None);
+        let extent = drawn_extent(&diagram, &[line]).unwrap();
+        assert!(
+            (extent.x - 120.0).abs() < 0.5 && (extent.right() - 300.0).abs() < 0.5,
+            "{extent:?}"
+        );
+    }
 
     #[test]
     fn edges_snap_within_tolerance_and_show_a_guide() {
