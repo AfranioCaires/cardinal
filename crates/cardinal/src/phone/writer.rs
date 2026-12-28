@@ -18,7 +18,7 @@ use web_time::Duration;
 use super::look::{self, PhoneText as _};
 use super::TAP;
 use crate::doc::Document;
-use crate::theme::tokens::space;
+use crate::theme::tokens::{space, FOCUS_RING};
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 
@@ -41,6 +41,9 @@ const NAME_CHARS: usize = 60;
 const INDENT: f32 = 24.0;
 /// The room over a line, and under it.
 const LINE_PAD: f32 = 6.0;
+/// What the kit keeps between a field's edge and its text, to the sides and above.
+const FIELD_INSET_X: f32 = 10.0;
+const FIELD_INSET_Y: f32 = 8.0;
 /// The empty room under the last line that still starts a new one.
 const TAIL: f32 = 200.0;
 
@@ -211,6 +214,29 @@ fn first_words(doc: &Document) -> Option<String> {
         .rsplit_once(' ')
         .map_or(cut.as_str(), |(words, _)| words);
     Some(whole.trim_end().to_string())
+}
+
+/// What a block that holds no text of its own is called.
+fn kind_name(kind: &BlockKind) -> &'static str {
+    match kind {
+        BlockKind::Divider => tr!("paper.insert.divider"),
+        BlockKind::PageBreak => tr!("paper.insert.page_break"),
+        BlockKind::Toc => tr!("paper.insert.toc"),
+        BlockKind::Dictionary { .. } => tr!("paper.insert.dictionary"),
+        BlockKind::Ddl { .. } => tr!("paper.insert.ddl"),
+        BlockKind::Check { .. } => tr!("paper.insert.check"),
+        BlockKind::Entities { .. } => tr!("paper.insert.entities"),
+        BlockKind::Adr => tr!("paper.insert.decisions"),
+        BlockKind::Table { .. } => tr!("paper.insert.table"),
+        BlockKind::Diagram { .. } => tr!("paper.insert.diagram"),
+        BlockKind::Image { .. } => tr!("paper.insert.image"),
+        BlockKind::Heading { .. }
+        | BlockKind::Paragraph { .. }
+        | BlockKind::ListItem { .. }
+        | BlockKind::Quote { .. }
+        | BlockKind::Callout { .. }
+        | BlockKind::Code { .. } => "",
+    }
 }
 
 /// Whether `text`, typed over `was`, has no line break the user added. A paragraph written on a computer may break its
@@ -704,6 +730,15 @@ impl Writer {
         });
     }
 
+    /// The name in the top bar: the one the file will take from its text, when its owner has not named it.
+    fn title(&self) -> String {
+        let title = self.doc.title();
+        if given_name(&title) {
+            return first_words(&self.doc).unwrap_or(title);
+        }
+        title
+    }
+
     /// The first line someone would type in.
     fn first_spot(&self) -> Option<Spot> {
         if self.doc.paper().is_some() {
@@ -764,7 +799,7 @@ impl Writer {
                     .whitespace_nowrap()
                     .phone_text(look::Text::Row)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(SharedString::from(self.doc.title())),
+                    .child(SharedString::from(self.title())),
             )
             .child(
                 step(
@@ -859,16 +894,16 @@ impl Writer {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
+                            // The text stays where it is while it turns into a field and back.
+                            .mx(px(FOCUS_RING - FIELD_INSET_X))
+                            .my(px(FOCUS_RING - FIELD_INSET_Y))
                             .font_family(family)
                             .font_weight(look.weight)
-                            .child(
-                                ui::inline_textarea_sized(
-                                    &writing.input,
-                                    look.size,
-                                    look.line / look.size,
-                                )
-                                .p_0(),
-                            ),
+                            .child(ui::inline_textarea_sized(
+                                &writing.input,
+                                look.size,
+                                look.line / look.size,
+                            )),
                     ),
                 )
                 .into_any_element();
@@ -1000,6 +1035,11 @@ impl Writer {
             } else {
                 let (icon, name) =
                     crate::paper::comments::block_label(&named, self.doc.project_ref(), block.id);
+                let name = if name.is_empty() {
+                    kind_name(&block.kind).to_string()
+                } else {
+                    name
+                };
                 rows.push(self.render_named(icon, name));
             }
             row = new_line(Some(block.id), number + 1, rows, cx).or(row);
@@ -1134,7 +1174,7 @@ impl Render for Writer {
             }
         }
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         self.follow |= self.bottom != insets.bottom && self.writing.is_some();
         self.bottom = insets.bottom;
         let (rows, active) = self.render_rows(cx);

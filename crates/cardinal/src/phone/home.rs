@@ -161,7 +161,7 @@ impl Phone {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let header = div()
             .h(px(BAR))
             .flex_none()
@@ -692,6 +692,7 @@ impl Phone {
             .flex()
             .flex_col()
             .overflow_y_scroll()
+            .track_scroll(&self.list)
             .children(self.render_nearly_full())
             .children(rows)
             .child(div().flex_none().h(px(FADE)))
@@ -878,7 +879,7 @@ impl Phone {
             return div().into_any_element();
         };
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let content = if self.new_all {
             crate::kinds::Category::ALL
                 .into_iter()

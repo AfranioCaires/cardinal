@@ -201,7 +201,7 @@ impl Phone {
         let managing = &managed.step;
         let id = managing.id();
         let tokens = self.tokens;
-        let bottom = window.insets().effective().bottom;
+        let bottom = super::insets(window).bottom;
         let title = managed.title.clone();
         let closing = managed.sheet.closing();
         let (offset, scrim) = sheet::sample(&managed.sheet, window, cx);

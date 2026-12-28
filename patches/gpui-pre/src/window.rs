@@ -1306,6 +1306,8 @@ pub struct Window {
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
     touch_gestures: TouchGestureRecognizer,
+    /// Where the content last moved by a touch or a fling shows.
+    touch_scrolled: Option<Bounds<Pixels>>,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
@@ -2504,6 +2506,7 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
+            touch_scrolled: None,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -6626,6 +6629,11 @@ impl Window {
         self.touch_prediction_enabled = enabled;
     }
 
+    /// Notes that a scroll event moved the content shown in `area`.
+    pub(crate) fn note_scrolled(&mut self, area: Bounds<Pixels>) {
+        self.touch_scrolled = Some(area);
+    }
+
     /// Runs the portable gesture recognizer over a raw touch event and
     /// dispatches whatever it resolves (scroll steps, synthesized taps)
     /// through the ordinary mouse-event path.
@@ -6635,6 +6643,16 @@ impl Window {
             event.predicted_position = None;
         }
         let was_pressing = self.touch_gestures.pressing();
+        // Only a finger on the moving content catches it. One that lands elsewhere, such as on a
+        // bar or on content that has already stopped, taps what is under it.
+        if event.phase == crate::TouchPhase::Started
+            && !self
+                .touch_scrolled
+                .is_some_and(|area| area.contains(&event.position))
+            && let Some(stopped) = self.touch_gestures.stop_momentum()
+        {
+            self.dispatch_recognized_touch_gesture(stopped, cx);
+        }
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started {
             self.mouse_position = event.position;
@@ -6755,7 +6773,14 @@ impl Window {
     fn schedule_touch_momentum_tick(&mut self) {
         self.on_next_frame(|window, cx| {
             if let Some(gesture) = window.touch_gestures.tick_momentum() {
+                window.touch_scrolled = None;
+                // Under a pixel a frame the content looks still, so a touch on it is a tap.
+                let still = matches!(&gesture, RecognizedTouchGesture::Scroll(event)
+                    if event.delta.pixel_delta(px(1.)).magnitude() < 1.);
                 window.dispatch_recognized_touch_gesture(gesture, cx);
+                if still {
+                    window.touch_scrolled = None;
+                }
             }
             if window.touch_gestures.has_momentum() {
                 window.schedule_touch_momentum_tick();

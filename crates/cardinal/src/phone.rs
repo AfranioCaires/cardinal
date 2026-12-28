@@ -47,7 +47,7 @@ use cardinal_core::presentation::{self, Presentation, SlideLayout};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, App, AppContext, Context, Entity, Window};
+use gpui::{div, prelude::*, px, App, AppContext, Context, Edges, Entity, Pixels, Window};
 
 use crate::doc::Document;
 use crate::settings::Settings;
@@ -60,6 +60,19 @@ pub(crate) use board::Board;
 pub(crate) const TAP: f32 = crate::theme::tokens::Control::Touch.height();
 /// The height of a screen's top bar, the same on every screen so the title stays put when one opens another.
 pub(crate) const BAR: f32 = TAP + 8.0;
+
+/// What covers each edge of the screen: the notch, the home indicator and the open keyboard.
+fn insets(window: &Window) -> Edges<Pixels> {
+    let size = window.viewport_size();
+    // The browser reports its keyboard only as a smaller visible area, never as an inset.
+    let visible = window.fully_visible_bounds();
+    Edges {
+        top: visible.top(),
+        right: (size.width - visible.right()).max(px(0.0)),
+        bottom: (size.height - visible.bottom()).max(px(0.0)),
+        left: visible.left(),
+    }
+}
 
 /// Whether this page should open the phone app instead of the desktop one.
 ///
@@ -157,6 +170,10 @@ pub(crate) struct Phone {
     failure: Option<Failure>,
     /// The words the list of files is narrowed to.
     search: Entity<gpui_component::input::InputState>,
+    /// Where the list of files is scrolled to.
+    list: gpui::ScrollHandle,
+    /// When the file open now had last changed when it was opened from the list.
+    opened_edited: Option<u64>,
     /// Whether the list is in the order of the names rather than the last changed first.
     by_name: bool,
     /// The file whose actions are open over the list.
@@ -214,8 +231,11 @@ impl Phone {
         let search_changed = cx.subscribe_in(
             &search,
             window,
-            |_, _, event: &gpui_component::input::InputEvent, window, cx| match event {
-                gpui_component::input::InputEvent::Change => cx.notify(),
+            |this, _, event: &gpui_component::input::InputEvent, window, cx| match event {
+                gpui_component::input::InputEvent::Change => {
+                    this.list.set_offset(gpui::Point::default());
+                    cx.notify();
+                }
                 // The list is already narrowed, so Enter only lowers the keyboard.
                 gpui_component::input::InputEvent::PressEnter { .. } => window.blur(cx),
                 _ => {}
@@ -235,6 +255,8 @@ impl Phone {
             new_all: false,
             failure: None,
             search,
+            list: gpui::ScrollHandle::new(),
+            opened_edited: None,
             by_name: false,
             managing: None,
             arrived: None,
@@ -622,8 +644,13 @@ impl Phone {
         )
     }
 
-    /// Puts `doc` in the list of documents in place of the copy that was there, or first.
+    /// Puts `doc` in the list of documents in place of the copy that was there, or first. The list stays where it was
+    /// scrolled to, unless the file changed and so moved to the top.
     fn keep(&mut self, doc: Document) {
+        let before = self.opened_edited.take();
+        if before.is_none() || before != self.edited.get(&doc.id).copied() {
+            self.list.set_offset(gpui::Point::default());
+        }
         self.pictures.borrow_mut().remove(&doc.id);
         match self.docs.iter_mut().find(|kept| kept.id == doc.id) {
             Some(kept) => *kept = doc,
@@ -637,6 +664,7 @@ impl Phone {
             return;
         };
         let doc = self.docs.remove(at);
+        self.opened_edited = self.edited.get(&id).copied();
         self.failure = None;
         self.open(doc, cx);
     }
@@ -819,6 +847,8 @@ mod tests {
             new_all: false,
             failure: None,
             search: cx.new(|cx| gpui_component::input::InputState::new(window, cx)),
+            list: gpui::ScrollHandle::new(),
+            opened_edited: None,
             by_name: false,
             managing: None,
             arrived: None,
@@ -916,6 +946,29 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_list_stays_where_it_was_unless_the_file_opened_changed(cx: &mut TestAppContext) {
+        let (phone, cx) = phone("scrolled", cx);
+        let scrolled = gpui::point(px(0.0), px(-40.0));
+        phone.update(cx, |phone, cx| {
+            phone.start(DiagramKind::Flowchart, cx);
+            phone.step_back(cx);
+        });
+        cx.run_until_parked();
+        let id = phone.read_with(cx, |phone, _| phone.docs.first().map(|doc| doc.id));
+        let id = id.expect("the new file is in the list");
+        phone.update(cx, |phone, cx| {
+            phone.list.set_offset(scrolled);
+            phone.reopen(id, cx);
+            phone.reload();
+            phone.keep(Document::blank(id, DiagramKind::Flowchart, 1));
+            assert_eq!(phone.list.offset(), scrolled);
+            phone.opened_edited = Some(0);
+            phone.keep(Document::blank(id, DiagramKind::Flowchart, 1));
+            assert_eq!(phone.list.offset(), gpui::Point::default());
+        });
+    }
+
+    #[gpui::test]
     fn the_same_file_opened_twice_is_one_file(cx: &mut TestAppContext) {
         let (phone, cx) = phone("twice", cx);
         let sql = b"CREATE TABLE client (id INT PRIMARY KEY, name TEXT);".to_vec();
@@ -960,5 +1013,31 @@ mod tests {
             phone.step_back(cx);
             assert!(!phone.inner());
         });
+    }
+
+    struct Blank;
+
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui::test]
+    fn the_keyboard_of_a_browser_covers_the_bottom_of_the_screen(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| Blank);
+        let screen = window
+            .update(cx, |_, window, _| {
+                assert_eq!(insets(window), Edges::default());
+                window.viewport_size()
+            })
+            .expect("the window is open");
+        let visible = gpui::size(screen.width, screen.height - px(300.0));
+        cx.simulate_window_visual_viewport_change(
+            window.into(),
+            gpui::Bounds::new(gpui::Point::default(), visible),
+        );
+        let covered = window.update(cx, |_, window, _| insets(window).bottom);
+        assert_eq!(covered.expect("the window is open"), px(300.0));
     }
 }

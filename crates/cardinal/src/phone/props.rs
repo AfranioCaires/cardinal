@@ -208,7 +208,7 @@ struct Room {
 
 impl Room {
     fn of(window: &Window) -> Self {
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         Self {
             height: f32::from(window.viewport_size().height),
             top: f32::from(insets.top),

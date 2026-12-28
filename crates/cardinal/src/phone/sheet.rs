@@ -886,6 +886,55 @@ mod tests {
         (sheet, cx)
     }
 
+    /// A bar over content that moves.
+    struct Scrolling {
+        bar: usize,
+        content: usize,
+    }
+
+    impl gpui::Render for Scrolling {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let press = |id: &'static str, h: f32| ui::plain_button(id).w_full().h(px(h));
+            div()
+                .w(px(300.0))
+                .flex()
+                .flex_col()
+                .child(press("bar", 100.0).on_click(cx.listener(|this, _, _, _| this.bar += 1)))
+                .child(div().id("content").h(px(300.0)).overflow_y_scroll().child(
+                    press("row", 20_000.0).on_click(cx.listener(|this, _, _, _| this.content += 1)),
+                ))
+        }
+    }
+
+    #[gpui::test]
+    fn a_tap_beside_content_thrown_by_a_finger_presses_and_one_on_it_stops_it(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|_, _| Scrolling { bar: 0, content: 0 });
+        cx.run_until_parked();
+        // The engine times a throw by the machine's clock.
+        let touch = |cx: &mut gpui::VisualTestContext, phase, y| {
+            std::thread::sleep(std::time::Duration::from_millis(8));
+            cx.simulate_event(TouchEvent {
+                id: TouchId(1),
+                phase,
+                position: point(px(100.0), px(y)),
+                ..Default::default()
+            });
+        };
+        for (y, bar) in [(200.0, 0), (50.0, 1)] {
+            touch(cx, TouchPhase::Started, 380.0);
+            for y in [360.0, 330.0, 300.0, 270.0] {
+                touch(cx, TouchPhase::Moved, y);
+            }
+            touch(cx, TouchPhase::Ended, 270.0);
+            touch(cx, TouchPhase::Started, y);
+            touch(cx, TouchPhase::Ended, y);
+            view.read_with(cx, |view, _| assert_eq!((view.bar, view.content), (bar, 0)));
+        }
+    }
+
     #[gpui::test]
     fn a_tap_presses_what_is_under_it_and_a_pan_from_there_pulls_the_sheet(
         cx: &mut gpui::TestAppContext,

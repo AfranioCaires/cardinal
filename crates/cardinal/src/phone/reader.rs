@@ -28,6 +28,9 @@ const PAGE_SHOWN: Duration = Duration::from_millis(1200);
 const ZOOMING: Duration = Duration::from_millis(280);
 /// The most a pinch enlarges the pages.
 const MOST_ZOOM: f32 = 5.0;
+/// Text that already fills the screen this close is enlarged this much on a double tap instead, around the finger.
+const LEAST_COLUMN_ZOOM: f32 = 1.15;
+const FULL_PAGE_ZOOM: f32 = 2.0;
 /// Zoomed in by less than this, the pages go back to the width of the screen.
 const ZOOM_SLOP: f32 = 1.05;
 /// The widest a page is drawn, in pixels of the screen; its picture takes 4 bytes a pixel.
@@ -57,8 +60,8 @@ struct Page {
     w: f32,
     h: f32,
     svg: Arc<str>,
-    /// The left and right edges of its text.
-    column: (f32, f32),
+    /// The box around its text: left, top, right and bottom.
+    column: (f32, f32, f32, f32),
     /// Its picture, while it is near the view, and the scale it was drawn at.
     image: Option<(f32, Arc<RenderImage>)>,
 }
@@ -308,15 +311,20 @@ impl Reader {
                         .filter_map(|i| {
                             let (w, h) = pages.page_size(i)?;
                             let lines = text.lines().iter().filter(|line| line.page == i);
-                            let column = lines.fold(None, |column: Option<(f32, f32)>, line| {
-                                let (left, right) = column.unwrap_or((w, 0.0));
-                                Some((left.min(line.left()), right.max(line.right())))
+                            let column = lines.fold(None, |column, line| {
+                                let (left, top, right, bottom) = column.unwrap_or((w, h, 0.0, 0.0));
+                                Some((
+                                    line.left().min(left),
+                                    line.top.min(top),
+                                    line.right().max(right),
+                                    line.bottom.max(bottom),
+                                ))
                             });
                             Some(Page {
                                 w,
                                 h,
                                 svg: pages.svg(i)?.into(),
-                                column: column.unwrap_or((0.0, w)),
+                                column: column.unwrap_or((0.0, 0.0, w, h)),
                                 image: None,
                             })
                         })
@@ -436,24 +444,35 @@ impl Reader {
         (self.room.0, pages + gaps + 2.0 * MARGIN)
     }
 
-    /// The view that fills the room with the column of text under `at`.
+    /// The view that fills the room with the column of text under `at`, or with the text nearest to it when `at` is on
+    /// an empty part of the page.
     fn column_view(&self, at: (f32, f32)) -> Option<View> {
         let width = self.room.0 - 2.0 * MARGIN;
-        let view = self.view();
-        let y = at.1 - view.y;
-        let mut bottom = MARGIN;
-        let page = self.pages.iter().find(|page| {
-            bottom += page.h * width / page.w + space::GROUPS;
-            y < bottom
-        });
-        let page = page.or(self.pages.last())?;
-        let (left, right) = page.column;
+        let y = at.1 - self.view().y;
+        let mut page_top = MARGIN;
+        let mut found = None;
+        for page in &self.pages {
+            found = Some((page, page_top));
+            page_top += page.h * width / page.w + space::GROUPS;
+            if y < page_top {
+                break;
+            }
+        }
+        let (page, page_top) = found?;
+        let (left, top, right, bottom) = page.column;
         let points = width / page.w;
         let zoom = (self.room.0 - 2.0 * space::ROWS) / ((right - left).max(1.0) * points);
-        let zoom = zoom.clamp(ZOOM_SLOP, MOST_ZOOM / 2.0);
+        if zoom < LEAST_COLUMN_ZOOM {
+            return Some(self.view().zoomed(FULL_PAGE_ZOOM, at));
+        }
+        let zoom = zoom.min(MOST_ZOOM / 2.0);
+        let y = y
+            .min(page_top + bottom * points)
+            .max(page_top + top * points);
         Some(View {
+            zoom,
             x: space::ROWS - (MARGIN + left * points) * zoom,
-            ..view.zoomed(zoom, at)
+            y: at.1 - y * zoom,
         })
     }
 
@@ -486,7 +505,7 @@ impl Reader {
     fn follow_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(target_family = "wasm")]
         if let Some(pinch) = super::fingers::current() {
-            let top = f32::from(window.insets().effective().top) + super::BAR;
+            let top = f32::from(super::insets(window).top) + super::BAR;
             let start = *self.pinch.get_or_insert(self.view());
             self.zooming = None;
             let zoom = (start.zoom * pinch.scale).clamp(1.0, MOST_ZOOM);
@@ -586,7 +605,7 @@ impl Reader {
             return None;
         }
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let frame = ui::motion::popover_arrival(
             SharedString::from(format!("phone-reader-menu-{}", self.menu_openings)),
             window,
@@ -693,7 +712,7 @@ impl Reader {
 impl Render for Reader {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let viewport = window.viewport_size();
         let top = f32::from(insets.top) + super::BAR;
         let room = (f32::from(viewport.width), f32::from(viewport.height) - top);

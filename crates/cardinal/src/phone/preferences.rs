@@ -64,7 +64,7 @@ impl Phone {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let (back_to, back_label, title) = match page {
             Page::Main => (Screen::Home, tr!("phone.files"), tr!("phone.settings")),
             Page::Language => (
