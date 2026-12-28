@@ -64,9 +64,19 @@ pub(crate) struct Surface {
     selection_layer: Option<Entity<SceneLayer>>,
     /// The scene split for the move of the selection in progress, if one is.
     travel: Option<Travel>,
+    /// How the ring around a selected shape is drawn.
+    ring: super::Ring,
 }
 
 impl Surface {
+    /// A canvas that rings its selection as `ring` says.
+    pub(crate) fn ringed(ring: super::Ring) -> Self {
+        Self {
+            ring,
+            ..Self::default()
+        }
+    }
+
     /// The layers that paint `doc` from the bottom: while the selection moves by `moved`, the split scene of
     /// [`Self::begin_travel`]; otherwise the scene with the background, then the selection.
     pub(crate) fn layers<T: HostsSurface>(
@@ -233,7 +243,7 @@ impl Surface {
             return prims.clone();
         }
         let prims = Rc::new(cardinal_core::route::with_routes(&doc.diagram, || {
-            selection_outlines(doc, tokens)
+            selection_outlines(doc, tokens, self.ring)
         }));
         *self.selection_cache.borrow_mut() = Some((key, doc.zoom, prims.clone()));
         prims
@@ -244,7 +254,7 @@ impl Surface {
         self.travel = None;
         let key = scene_key(doc, look);
         let (prims, parts) = self.scene_parts(doc, look, key);
-        self.travel = Some(Travel::begin(doc, look.tokens, &prims, &parts));
+        self.travel = Some(Travel::begin(doc, look.tokens, &prims, &parts, self.ring));
     }
 
     /// Records that a step of the move took the diagram from revision `from` to `rev`, or forgets the split when

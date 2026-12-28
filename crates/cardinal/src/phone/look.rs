@@ -1,6 +1,9 @@
 //! The type, sizes and controls of the phone's approved screens, one place for every screen to take them from. The
 //! desktop's scale (`theme::tokens`) is drawn for a pointer and a dense window; the phone's is a step larger.
 
+/// The canvas screen and its sheets.
+pub(super) mod canvas;
+
 use gpui::{
     div, prelude::*, px, svg, AnyElement, App, BoxShadow, Div, ElementId, FontWeight, Rgba,
     SharedString, StyledText,

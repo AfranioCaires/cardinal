@@ -1,12 +1,14 @@
-//! The bar under the canvas: select, add a shape, link two shapes, write text; and the sheet of shapes it opens.
+//! The bar floating over the bottom of the canvas: select, add a shape, link two shapes, write text; and the sheet of shapes it opens.
 //! The properties of the selection open from the row of actions over it, not from this bar.
 
 use cardinal_i18n::tr;
-use gpui::{canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, SharedString};
-use gpui_kit_assets::IconName;
+use gpui::{
+    canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, FontWeight, SharedString,
+};
 
 use super::board::Board;
-use crate::theme::tokens::{space, Control, TextRole};
+use super::look;
+use crate::theme::tokens::{space, Control};
 use crate::tools::Tool;
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
@@ -15,11 +17,14 @@ use crate::ui::{self, ButtonSize, ButtonVariant};
 enum Face {
     /// The tool's glyph, drawn as on the desktop's rail.
     Tool(Tool),
-    Icon(IconName),
+    /// One of the phone's own icons, by name.
+    Own(&'static str),
 }
 
-/// The side of a tool's drawn glyph in the bar and in the sheet.
-const GLYPH: f32 = 20.0;
+/// The width of a shape in the sheet, four across a phone.
+const CELL: f32 = 84.0;
+/// The tallest the sheet of shapes gets before it scrolls.
+const SHAPES_MOST: f32 = 380.0;
 
 impl Board {
     /// The tools of the diagram's kind that one tap places on their own, in the desktop rail's order. The note is
@@ -67,15 +72,16 @@ impl Board {
             .flex_1()
             .min_w(px(0.0))
             .px_0()
+            .h_full()
+            .rounded(px(look::canvas::TOOL_RADIUS))
             .when(on, |button| button.bg(wash))
-            .h(ui::height(Control::TouchRow))
             .accessibility_label(label.clone())
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(space::INSIDE))
+                    .gap(px(look::canvas::TOOL_GAP))
                     .child(match face {
                         Face::Tool(tool) => canvas(
                             |_, _, _| {},
@@ -83,39 +89,43 @@ impl Board {
                                 crate::tools::paint_glyph(tool, bounds, color, window, cx)
                             },
                         )
-                        .size(px(GLYPH))
+                        .size(px(look::canvas::ICON))
                         .into_any_element(),
-                        Face::Icon(icon) => div()
-                            .size(px(GLYPH))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(ui::icon_sized(icon, color, ui::Region::Rail))
-                            .into_any_element(),
+                        Face::Own(name) => {
+                            look::canvas::icon(look::canvas::own(name), color, look::canvas::ICON)
+                                .into_any_element()
+                        }
                     })
                     .child(
                         div()
                             .whitespace_nowrap()
-                            .text_size(ui::text_size(TextRole::Label))
+                            .text_size(px(look::canvas::TOOL_TEXT))
+                            .line_height(px(look::canvas::TOOL_LINE))
+                            .font_weight(FontWeight::NORMAL)
                             .text_color(color)
                             .child(label),
                     ),
             )
     }
 
-    /// The bar of tools docked under the canvas.
+    /// The bar of tools floating over the bottom of the canvas.
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let selecting = !self.link_tool;
-        div()
+        look::canvas::float(&self.tokens, look::canvas::DOCK_RADIUS)
+            .bg(self.tokens.raised)
+            .occlude()
+            .absolute()
+            .left(px(space::GROUPS))
+            .right(px(space::GROUPS))
+            .bottom(px(self.covered.1 - look::canvas::DOCK))
+            .h(px(look::canvas::DOCK))
+            .p(px(space::INSIDE))
             .flex()
-            .px(px(space::RELATED))
-            .bg(self.tokens.chrome)
-            .border_t_1()
-            .border_color(self.tokens.hairline)
+            .gap(px(look::canvas::TOOLS_APART))
             .child(
                 self.tool_button(
                     "phone-tool-select",
-                    Face::Tool(Tool::Select),
+                    Face::Own("select"),
                     tr!("tools.label.select").into(),
                     selecting,
                 )
@@ -128,11 +138,12 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-shape",
-                    Face::Icon(IconName::Square),
+                    Face::Own("shape"),
                     tr!("phone.shape").into(),
                     self.shapes_open,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.props = None;
                     this.shapes_open = !this.shapes_open;
                     cx.notify();
                 })),
@@ -140,7 +151,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-link",
-                    Face::Tool(Tool::Link),
+                    Face::Own("link"),
                     tr!("tools.label.link").into(),
                     self.link_tool,
                 )
@@ -164,49 +175,65 @@ impl Board {
             .into_any_element()
     }
 
+    fn close_shapes(&mut self, cx: &mut Context<Self>) {
+        self.shapes_open = false;
+        cx.notify();
+    }
+
     /// The sheet of the kind's shapes, over the bottom of the canvas.
-    pub(super) fn render_shapes(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_shapes(
+        &self,
+        bottom: gpui::Pixels,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         if !self.shapes_open {
             return None;
         }
         let tokens = self.tokens;
         let color = tokens.text_muted;
-        let cells = self.placeable().into_iter().enumerate().map(|(i, tool)| {
-            ui::plain_button(SharedString::from(format!("phone-place-{i}")))
-                .w(px(88.0))
-                .px(px(space::INSIDE))
-                .h(ui::height(Control::TouchRow))
-                .accessibility_label(tool.label())
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.place(tool, cx)))
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(space::INSIDE))
-                        .child(
-                            canvas(
-                                |_, _, _| {},
-                                move |bounds, _, window, cx| {
-                                    crate::tools::paint_glyph(tool, bounds, color, window, cx)
-                                },
+        let cells: Vec<_> = self
+            .placeable()
+            .into_iter()
+            .enumerate()
+            .map(|(i, tool)| {
+                ui::plain_button(SharedString::from(format!("phone-place-{i}")))
+                    .w(px(CELL))
+                    .px(px(space::INSIDE))
+                    .h(ui::height(Control::TouchRow))
+                    .rounded(px(look::canvas::TOOL_RADIUS))
+                    .accessibility_label(tool.label())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.place(tool, cx)))
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(look::canvas::TOOL_GAP))
+                            .child(
+                                canvas(
+                                    |_, _, _| {},
+                                    move |bounds, _, window, cx| {
+                                        crate::tools::paint_glyph(tool, bounds, color, window, cx)
+                                    },
+                                )
+                                .size(px(look::canvas::ICON)),
                             )
-                            .size(px(GLYPH)),
-                        )
-                        .child(
-                            div()
-                                .text_size(ui::text_size(TextRole::Label))
-                                .text_color(tokens.text)
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .w_full()
-                                .text_center()
-                                .child(tool.label()),
-                        ),
-                )
-        });
+                            .child(
+                                div()
+                                    .text_size(px(look::canvas::LABEL_TEXT))
+                                    .line_height(px(look::canvas::LABEL_LINE))
+                                    .text_color(tokens.text)
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .whitespace_nowrap()
+                                    .w_full()
+                                    .text_center()
+                                    .child(tool.label()),
+                            ),
+                    )
+            })
+            .collect();
         Some(
             div()
                 .id("phone-shapes")
@@ -215,20 +242,33 @@ impl Board {
                 .left_0()
                 .right_0()
                 .bottom_0()
-                .max_h(px(320.0))
-                .overflow_y_scroll()
-                .p(px(space::RELATED))
+                .pb(bottom + px(space::RELATED))
                 .flex()
-                .flex_wrap()
-                .justify_center()
-                .gap(px(space::TIGHT))
+                .flex_col()
                 .bg(tokens.raised)
-                .rounded_t(ui::radius(ui::Component::Dialog))
-                .shadow(ui::shadow(
+                .rounded_t(px(look::canvas::DOCK_RADIUS))
+                .shadow(look::canvas::sheet_shadow(&tokens))
+                .child(look::canvas::grab_bar(&tokens))
+                .child(look::canvas::sheet_header(
                     &tokens,
-                    crate::theme::tokens::Elevation::Floating,
+                    tr!("phone.shape"),
+                    None,
+                    "phone-shapes-close",
+                    Self::close_shapes,
+                    cx,
                 ))
-                .children(cells)
+                .child(
+                    div()
+                        .id("phone-shapes-list")
+                        .max_h(px(SHAPES_MOST))
+                        .overflow_y_scroll()
+                        .px(px(space::GROUPS))
+                        .flex()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap(px(space::INSIDE))
+                        .children(cells),
+                )
                 .into_any_element(),
         )
     }

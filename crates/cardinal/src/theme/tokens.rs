@@ -147,12 +147,10 @@ pub enum Region {
     Close,
     /// A glyph alone in an empty card.
     Placeholder,
-    /// A glyph alone in a phone button, sized for the finger that taps it.
-    Touch,
 }
 
 impl Region {
-    pub const ALL: [Region; 17] = [
+    pub const ALL: [Region; 16] = [
         Region::TitleBar,
         Region::Toolbar,
         Region::Rail,
@@ -169,7 +167,6 @@ impl Region {
         Region::Indicator,
         Region::Close,
         Region::Placeholder,
-        Region::Touch,
     ];
 
     /// The icon step of this region.
@@ -186,7 +183,7 @@ impl Region {
             Region::Card | Region::Sidebar | Region::Rail => IconSize::Panel,
             Region::StatusBar => IconSize::Status,
             Region::Message | Region::Indicator | Region::Close => IconSize::Small,
-            Region::Placeholder | Region::Touch => IconSize::Large,
+            Region::Placeholder => IconSize::Large,
         }
     }
 
@@ -204,7 +201,7 @@ impl Region {
             | Region::Close => Some(TextRole::Control),
             Region::Dialog | Region::Card | Region::Sidebar => Some(TextRole::Body),
             Region::StatusBar | Region::Message => Some(TextRole::Label),
-            Region::Rail | Region::Placeholder | Region::Touch => None,
+            Region::Rail | Region::Placeholder => None,
         }
     }
 }

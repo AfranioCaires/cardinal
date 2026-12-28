@@ -177,6 +177,16 @@ impl<T: Undoable> History<T> {
         self.redo.clear();
     }
 
+    /// Whether there is a step to undo.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Whether there is an undone step to reapply.
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
     /// Swaps `current` for the previous snapshot and returns the undone step's label, or `None` when there is nothing to undo.
     pub fn undo(&mut self, current: &mut T) -> Option<String> {
         let (label, prev) = self.undo.pop()?;
@@ -276,6 +286,18 @@ mod tests {
 
     fn json(diagram: &Diagram) -> String {
         serde_json::to_string(diagram).unwrap()
+    }
+
+    #[test]
+    fn a_history_tells_whether_it_has_a_step_either_way() {
+        let mut diagram = flowchart();
+        let mut history = History::default();
+        assert_eq!((history.can_undo(), history.can_redo()), (false, false));
+        history.record("rename", &diagram);
+        diagram.name = "renamed".into();
+        assert_eq!((history.can_undo(), history.can_redo()), (true, false));
+        assert!(history.undo(&mut diagram).is_some());
+        assert_eq!((history.can_undo(), history.can_redo()), (false, true));
     }
 
     #[test]

@@ -334,9 +334,41 @@ gpui_kit_assets::icon_assets!(
     ]
 );
 
+macro_rules! phone_icons {
+    ($($name:literal),* $(,)?) => {
+        /// The phone app's own icons, drawn at the size of the slot their screens give them.
+        const PHONE: &[(&str, &[u8])] = &[
+            $((
+                concat!("phone/", $name, ".svg"),
+                include_bytes!(concat!("../assets/phone-icons/", $name, ".svg")),
+            )),*
+        ];
+    };
+}
+
+phone_icons! {
+    "align-center",
+    "align-left",
+    "align-right",
+    "line-dashed",
+    "line-dotted",
+    "line-solid",
+    "link",
+    "lock",
+    "select",
+    "shape",
+    "to-back",
+    "to-front",
+}
+
 /// The SVG served at `path` as drawn, without its optics.
 fn source(path: &str) -> Option<Cow<'static, [u8]>> {
-    if let Some(&(_, bytes)) = BRANDS.iter().chain(ICONS).find(|(p, _)| *p == path) {
+    if let Some(&(_, bytes)) = BRANDS
+        .iter()
+        .chain(ICONS)
+        .chain(PHONE)
+        .find(|(p, _)| *p == path)
+    {
         return Some(Cow::Borrowed(bytes));
     }
     let bytes = Lucide.load(path).ok()??;

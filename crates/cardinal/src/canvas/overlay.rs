@@ -8,7 +8,9 @@ use cardinal_core::layout::{self, Hit};
 use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
-use super::{grips_fit, handle_cursor, handle_points, ports, push_outline, HANDLE, KNOB, PORT_R};
+use super::{
+    grips_fit, handle_cursor, handle_points, ports, push_outline, Ring, HANDLE, KNOB, PORT_R,
+};
 use crate::doc::Document;
 use crate::render::scene::{Prim, Stroke, DASH};
 use crate::theme::Tokens;
@@ -49,6 +51,7 @@ impl Workspace {
                             width: 1.0 / zoom,
                             dash: None,
                         },
+                        Ring::default(),
                     );
                 }
             }
@@ -427,9 +430,9 @@ pub(super) fn outlines_fit(
 }
 
 /// The lock badges of locked shapes, then the outlines of the selected elements.
-pub(super) fn selection_outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+pub(super) fn selection_outlines(doc: &Document, tokens: &Tokens, ring: Ring) -> Vec<Prim> {
     let mut over = lock_badges(doc, tokens, |_| true);
-    over.extend(outlines(doc, tokens));
+    over.extend(outlines(doc, tokens, ring));
     over
 }
 
@@ -452,12 +455,13 @@ pub(super) fn lock_badges(
 }
 
 /// The outlines of the selected elements.
-pub(super) fn outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
+pub(super) fn outlines(doc: &Document, tokens: &Tokens, ring: Ring) -> Vec<Prim> {
     let mut over: Vec<Prim> = Vec::new();
     let zoom = doc.zoom;
+    let ring = ring.at(zoom);
     let selected = Stroke {
         color: tokens.selection,
-        width: 1.25 / zoom,
+        width: ring.line / zoom,
         dash: None,
     };
     for id in &doc.selection {
@@ -467,7 +471,7 @@ pub(super) fn outlines(doc: &Document, tokens: &Tokens) -> Vec<Prim> {
                 dash: group.then_some(DASH),
                 ..selected
             };
-            push_outline(&mut over, &doc.diagram, element, stroke);
+            push_outline(&mut over, &doc.diagram, element, stroke, ring);
         }
     }
     over

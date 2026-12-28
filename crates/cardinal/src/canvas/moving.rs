@@ -76,6 +76,7 @@ impl Travel {
         tokens: &Tokens,
         prims: &[Prim],
         parts: &[scene::Part],
+        ring: super::Ring,
     ) -> Self {
         let reach = layout::move_reach(&doc.diagram, &doc.selection);
         let mut still = Vec::new();
@@ -96,7 +97,7 @@ impl Travel {
         let mut outlines =
             super::overlay::lock_badges(doc, tokens, |id| reach.carried.contains(&id));
         outlines.extend(cardinal_core::route::with_routes(&doc.diagram, || {
-            super::overlay::outlines(doc, tokens)
+            super::overlay::outlines(doc, tokens, ring)
         }));
         let extents = cardinal_core::route::unrouted(|| {
             let (mut still, mut carried) = (None, None);

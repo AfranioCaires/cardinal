@@ -9,7 +9,7 @@ use gpui_kit_assets::IconName;
 use super::look::{self, PhoneText as _, Text};
 use super::{backdrop, preferences, sheet, Phone, BAR};
 use crate::templates::Template;
-use crate::theme::tokens::{space, Control, TextRole, BORDER, FOCUS_RING};
+use crate::theme::tokens::{space, Control, BORDER, FOCUS_RING};
 use crate::theme::Tokens;
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
@@ -1138,18 +1138,6 @@ fn empty_drawing(tokens: &Tokens, scale: f32) -> Option<Arc<gpui::RenderImage>> 
     let image = crate::paper::layout::rasterize(&svg, scale)?;
     EMPTY_DRAWN.with(|drawn| *drawn.borrow_mut() = Some((tokens.dark, scale, image.clone())));
     Some(image)
-}
-
-/// A kit text button grown to the height a finger taps.
-pub(super) fn touch(button: gpui_component::button::Button) -> gpui_component::button::Button {
-    button
-        .h(ui::height(Control::Touch))
-        .text_size(ui::text_size(TextRole::Title))
-}
-
-/// A kit icon button grown to the square a finger taps.
-pub(super) fn touch_icon(button: gpui_component::button::Button) -> gpui_component::button::Button {
-    ui::icon_at(button.size(ui::height(Control::Touch)), ui::Region::Touch)
 }
 
 #[cfg(test)]

@@ -83,11 +83,6 @@ pub fn shadow(tokens: &Tokens, elevation: Elevation) -> Vec<BoxShadow> {
     elevation.shadows(tokens)
 }
 
-/// A kit button whose icon is drawn at the step of `region`.
-pub(crate) fn icon_at(button: Button, region: Region) -> Button {
-    button.with_size(icon_scale(region))
-}
-
 /// The size to give a kit button so its icon is drawn at the step of `region`: the kit draws the icon at three
 /// quarters of it.
 fn icon_scale(region: Region) -> gpui_component::Size {
