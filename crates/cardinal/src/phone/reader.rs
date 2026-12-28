@@ -6,17 +6,18 @@ use web_time::{Duration, Instant};
 
 use cardinal_i18n::tr;
 use gpui::{
-    div, img, prelude::*, px, AnyElement, ClickEvent, Context, EventEmitter, FontWeight, ObjectFit,
-    RenderImage, ScrollHandle, SharedString, Task, Window,
+    div, img, prelude::*, px, AnyElement, ClickEvent, Context, Div, EventEmitter, FontWeight,
+    ObjectFit, RenderImage, ScrollHandle, SharedString, Task, Window,
 };
 use gpui_component::button::Button;
 use gpui_kit_assets::IconName;
 
-use super::home::{touch_icon, MARGIN};
+use super::home::MARGIN;
+use super::{scale, TAP};
 use crate::doc::Document;
-use crate::theme::tokens::{space, Elevation, TextRole};
-use crate::theme::Tokens;
-use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
+use crate::theme::tokens::{space, Control};
+use crate::theme::{Tokens, MONO_FONT};
+use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// How long the page number stays after the pages stop moving.
 const PAGE_SHOWN: Duration = Duration::from_millis(1200);
@@ -91,12 +92,57 @@ async fn hand_over(_name: &str, _bytes: &[u8], _target: Target) -> Result<(), St
     Ok(())
 }
 
+/// How far the menu overlaps the top bar.
+const MENU_OVERLAP: f32 = 2.0;
+
 /// A row of the reader's menu.
-fn menu_item(id: &'static str, icon: IconName, label: impl Into<SharedString>) -> Button {
+fn menu_item(
+    id: &'static str,
+    icon: IconName,
+    label: impl Into<SharedString>,
+    tokens: &Tokens,
+) -> Button {
+    let label = label.into();
     ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
-        .h(ui::height(crate::theme::tokens::Control::TouchRow))
-        .justify_start()
-        .icon_caption(icon, label)
+        .w_full()
+        .h(ui::height(Control::Touch))
+        .accessibility_label(label.clone())
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(space::ROWS))
+                .child(scale::icon(icon, scale::ROW_GLYPH, tokens.text_muted))
+                .child(
+                    div()
+                        .text_size(px(scale::TEXT))
+                        .line_height(px(scale::TEXT_LINE))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(tokens.text)
+                        .child(label),
+                ),
+        )
+}
+
+/// A button of the top bar with only a glyph, `side` pixels wide.
+fn bar_icon(id: &'static str, icon: IconName, side: f32, tokens: &Tokens) -> Button {
+    ui::control(id, ButtonVariant::Icon, ButtonSize::Default)
+        .size(px(TAP))
+        .child(scale::icon(icon, side, tokens.text))
+}
+
+/// The pill that floats over the pages with a word or a number in it.
+fn pill(tokens: &Tokens) -> Div {
+    div()
+        .h(px(scale::PILL))
+        .px(px(space::ROWS))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(scale::floating(tokens))
+        .shadow(scale::floating_shadow(tokens))
+        .text_size(px(scale::COUNT_TEXT))
 }
 
 impl Reader {
@@ -139,9 +185,7 @@ impl Reader {
             self.error = Some(tr!("paper.no_aesthetic").to_string());
             return;
         };
-        let Some(markup) =
-            crate::paper::markup_on_screen(paper, self.doc.project_ref(), self.tokens.dark)
-        else {
+        let Some(markup) = crate::paper::markup(paper, self.doc.project_ref()) else {
             self.error = Some(tr!("paper.no_aesthetic").to_string());
             return;
         };
@@ -249,6 +293,7 @@ impl Reader {
             return None;
         }
         let tokens = self.tokens;
+        let insets = window.insets().effective();
         let frame = ui::motion::popover_arrival(
             SharedString::from(format!("phone-reader-menu-{}", self.menu_openings)),
             window,
@@ -277,16 +322,15 @@ impl Reader {
                         .id("phone-reader-menu")
                         .occlude()
                         .absolute()
-                        .top(px(super::BAR - frame.offset))
-                        .right(px(space::RELATED))
+                        .top(insets.top + px(super::BAR - MENU_OVERLAP - frame.offset))
+                        .right(px(space::ROWS))
+                        .w(px(scale::MENU_WIDTH))
                         .opacity(frame.shown)
                         .p(px(space::INSIDE))
                         .rounded(ui::radius(ui::Component::Menu))
-                        .bg(tokens.raised)
-                        .border_1()
-                        .border_color(tokens.hairline)
+                        .bg(scale::floating(&tokens))
                         .shadow(ui::motion::fade_shadows(
-                            ui::shadow(&tokens, Elevation::Floating),
+                            scale::floating_shadow(&tokens),
                             frame.shown,
                         ))
                         .flex()
@@ -297,6 +341,7 @@ impl Reader {
                                     "phone-reader-present",
                                     IconName::Play,
                                     tr!("phone.present"),
+                                    &tokens,
                                 )
                                 .on_click(cx.listener(
                                     |this, _: &ClickEvent, _, cx| {
@@ -310,8 +355,9 @@ impl Reader {
                             menu.child(
                                 menu_item(
                                     "phone-reader-share",
-                                    IconName::Upload,
+                                    IconName::Share,
                                     tr!("phone.share"),
+                                    &tokens,
                                 )
                                 .on_click(cx.listener(
                                     |this, _: &ClickEvent, _, cx| {
@@ -325,6 +371,7 @@ impl Reader {
                                 "phone-reader-pdf",
                                 IconName::Download,
                                 tr!("phone.export_pdf"),
+                                &tokens,
                             )
                             .on_click(cx.listener(
                                 |this, _: &ClickEvent, _, cx| this.export_pdf(Target::Download, cx),
@@ -356,12 +403,12 @@ impl Render for Reader {
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
-                touch_icon(ui::control(
+                bar_icon(
                     "phone-reader-back",
-                    ButtonVariant::Icon,
-                    ButtonSize::Default,
-                ))
-                .icon(IconName::ChevronLeft)
+                    IconName::ChevronLeft,
+                    scale::CHEVRON,
+                    &tokens,
+                )
                 .tooltip(tr!("phone.back"))
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Closed))),
             )
@@ -372,17 +419,17 @@ impl Render for Reader {
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
-                    .text_size(ui::text_size(TextRole::Title))
+                    .text_size(px(scale::TEXT))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(self.doc.title())),
             )
             .child(
-                touch_icon(ui::control(
+                bar_icon(
                     "phone-reader-more",
-                    ButtonVariant::Icon,
-                    ButtonSize::Default,
-                ))
-                .icon(IconName::Ellipsis)
+                    IconName::Ellipsis,
+                    scale::GLYPH,
+                    &tokens,
+                )
                 .tooltip(tr!("phone.more"))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.menu_open = !this.menu_open;
@@ -390,14 +437,13 @@ impl Render for Reader {
                     cx.notify();
                 })),
             );
-        let sheet = crate::paper::sheet(&tokens);
         let pages = self.pages.iter().map(|page| {
             div()
                 .flex_none()
                 .w(px(width))
                 .h(px(page.h * width / page.w))
-                .bg(sheet)
-                .shadow(ui::shadow(&tokens, Elevation::Raised))
+                .bg(gpui::white())
+                .shadow(scale::page_shadow())
                 .child(
                     img(gpui::ImageSource::Render(page.image.clone()))
                         .size_full()
@@ -416,6 +462,7 @@ impl Render for Reader {
             .flex_1()
             .min_h(px(0.0))
             .relative()
+            .bg(scale::desk(&tokens))
             .child(
                 div()
                     .id("phone-reader-pages")
@@ -439,36 +486,21 @@ impl Render for Reader {
                         .right_0()
                         .flex()
                         .justify_center()
-                        .child(
-                            div()
-                                .px(px(space::ROWS))
-                                .py(px(space::INSIDE))
-                                .rounded_full()
-                                .bg(tokens.raised)
-                                .shadow(ui::shadow(&tokens, Elevation::Floating))
-                                .text_size(ui::text_size(TextRole::Body))
-                                .text_color(tokens.text_muted)
-                                .child(notice),
-                        ),
+                        .child(pill(&tokens).text_color(tokens.text_muted).child(notice)),
                 )
             })
             .when(shown, |body| {
                 body.child(
                     div()
                         .absolute()
-                        .bottom(insets.bottom + px(space::GROUPS))
+                        .bottom(insets.bottom + px(space::RELATED))
                         .left_0()
                         .right_0()
                         .flex()
                         .justify_center()
                         .child(
-                            div()
-                                .px(px(space::ROWS))
-                                .py(px(space::INSIDE))
-                                .rounded_full()
-                                .bg(tokens.raised)
-                                .shadow(ui::shadow(&tokens, Elevation::Floating))
-                                .text_size(ui::text_size(TextRole::Body))
+                            pill(&tokens)
+                                .font_family(MONO_FONT)
                                 .text_color(tokens.text)
                                 .child(format!("{page} / {count}")),
                         ),

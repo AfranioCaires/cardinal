@@ -155,6 +155,7 @@ pub(super) const TABLE: &[(&str, f32, f32, f32)] = &[
     ("icons/settings-2.svg", 1.033, 0.000, 0.000),
     ("icons/settings.svg", 0.925, 0.000, 0.000),
     ("icons/shapes.svg", 1.067, 0.005, -0.037),
+    ("icons/share.svg", 1.029, 0.000, -0.017),
     ("icons/shield-check.svg", 0.960, 0.000, 0.019),
     ("icons/sliders-horizontal.svg", 1.033, 0.000, 0.000),
     ("icons/sort-ascending.svg", 1.004, -0.021, -0.024),
