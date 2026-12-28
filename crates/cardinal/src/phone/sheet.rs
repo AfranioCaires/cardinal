@@ -498,6 +498,13 @@ pub(crate) fn grip<T: 'static>(
                             entity.update(cx, |this, cx| pull(this, phase, y, cx));
                             if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
                                 stop_inertia(window, cx);
+                                // The finger was the sheet's: the canvas under it must not take its travel or its
+                                // throw as a pan once the sheet is gone.
+                                #[cfg(target_family = "wasm")]
+                                {
+                                    super::fingers::take_pan();
+                                    super::fingers::take_thrown();
+                                }
                             }
                         }
                     }

@@ -1483,8 +1483,7 @@ impl Board {
             .filter(|writing| writing.was.kind.is_line())
             .and_then(|writing| layout::line_text_slot(&layout::drawn_route(diagram, &writing.was)))
             .map(|(place, _)| place);
-        let Some(rect) = written.or_else(|| guides::drawn_extent(diagram, &self.doc.selection))
-        else {
+        let Some(rect) = written.or_else(|| self.actions_clear_of()) else {
             return;
         };
         let clear = space::ROWS + look::canvas::HANDLE;
@@ -2366,8 +2365,8 @@ pub(super) fn text_width(line: &str, size: f32, weight: FontWeight, window: &Win
 }
 
 impl Board {
-    /// What the row of actions keeps clear of: the selection, and for lines alone the shapes they join too, so the
-    /// row never covers the shape a selected line starts from.
+    /// What the row of actions and the sheets keep clear of: the selection, and for lines alone the shapes they join
+    /// too, so neither covers the shape a selected line starts or ends at.
     fn actions_clear_of(&self) -> Option<Rect> {
         let diagram = &self.doc.diagram;
         let rect = guides::drawn_extent(diagram, &self.doc.selection)?;
