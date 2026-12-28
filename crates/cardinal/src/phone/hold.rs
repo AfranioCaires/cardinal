@@ -2,14 +2,14 @@
 
 use cardinal_core::edit;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context};
 use gpui_kit_assets::IconName;
 
 use super::board::{Board, Edited};
-use super::home::touch_icon;
+use super::look;
 use super::sheet::{self, Drawer};
-use crate::theme::tokens::{space, Control, Elevation, TextRole};
-use crate::ui::{self, ButtonSize, ButtonVariant};
+use crate::theme::tokens::space;
+use crate::ui;
 
 /// The open sheet of a held shape's actions.
 pub(super) struct Held {
@@ -119,9 +119,7 @@ impl Board {
         let element = &held.element;
         let tokens = self.tokens;
         let one = held.count == 1;
-        let kind = element
-            .shape_def()
-            .map(|def| cardinal_i18n::get(def.label_key));
+        let kind = super::board::kind_name(element);
         let name = element
             .text
             .lines()
@@ -130,90 +128,36 @@ impl Board {
             .map(str::to_string)
             .or_else(|| kind.map(str::to_string))
             .unwrap_or_default();
-        let row = |id: &'static str, icon: IconName, label: &str, color: gpui::Rgba| {
-            let label = SharedString::from(label.to_string());
-            ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
-                .w_full()
-                .h(ui::height(Control::TouchRow))
-                .accessibility_label(label.clone())
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::ROWS))
-                        .child(ui::icon_sized(icon, color, ui::Region::Rail))
-                        .child(
-                            div()
-                                .text_size(ui::text_size(TextRole::Body))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(color)
-                                .child(label),
-                        ),
-                )
-        };
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(px(space::RELATED))
-            .pl(px(space::ROWS))
-            .pr(px(space::INSIDE))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex()
-                    .items_baseline()
-                    .gap(px(space::INSIDE))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(
-                        div()
-                            .min_w(px(0.0))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .text_size(ui::text_size(TextRole::Title))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(tokens.text)
-                            .child(SharedString::from(name)),
-                    )
-                    .when_some(
-                        kind.filter(|kind| {
-                            element.text.trim() != *kind && !element.text.trim().is_empty()
-                        }),
-                        |row, kind| {
-                            row.child(
-                                div()
-                                    .flex_none()
-                                    .text_size(ui::text_size(TextRole::Label))
-                                    .text_color(tokens.text_muted)
-                                    .child(format!("· {kind}")),
-                            )
-                        },
-                    ),
+        let row = |id: &'static str, path: gpui::SharedString, label: &'static str| {
+            look::row(
+                id,
+                path,
+                label,
+                (tokens.text_muted, tokens.text),
+                look::ROW,
+                look::ROW_GAP,
             )
-            .child(
-                touch_icon(ui::control(
-                    "phone-hold-close",
-                    ButtonVariant::Icon,
-                    ButtonSize::Default,
-                ))
-                .icon(IconName::X)
-                .tooltip(tr!("phone.close"))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_hold(cx))),
-            );
+            .rounded_none()
+            .px(px(look::ROW_INSET))
+        };
+        let header = look::sheet_header(
+            &tokens,
+            name,
+            kind.filter(|kind| element.text.trim() != *kind && !element.text.trim().is_empty()),
+            "phone-hold-close",
+            Self::close_hold,
+            cx,
+        );
         let line = element.kind.is_line();
         let actions = div()
             .flex()
             .flex_col()
-            .px(px(space::INSIDE))
             .when(one, |list| {
                 list.child(
                     row(
                         "phone-hold-text",
-                        IconName::Pencil,
+                        IconName::Pencil.path(),
                         tr!("phone.edit_text"),
-                        tokens.text,
                     )
                     .on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
@@ -225,24 +169,19 @@ impl Board {
             })
             .when(one && !line, |list| {
                 list.child(
-                    row(
-                        "phone-hold-link",
-                        IconName::Link,
-                        tr!("phone.link_to"),
-                        tokens.text,
-                    )
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.close_hold(cx);
-                        this.start_link(cx);
-                    })),
+                    row("phone-hold-link", look::own("link"), tr!("phone.link_to")).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.close_hold(cx);
+                            this.start_link(cx);
+                        }),
+                    ),
                 )
             })
             .child(
                 row(
                     "phone-hold-duplicate",
-                    IconName::Copy,
+                    IconName::Copy.path(),
                     tr!("phone.duplicate"),
-                    tokens.text,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.close_hold(cx);
@@ -252,9 +191,8 @@ impl Board {
             .child(
                 row(
                     "phone-hold-front",
-                    IconName::BringToFront,
+                    look::own("to-front"),
                     tr!("phone.to_front"),
-                    tokens.text,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.arrange(tr!("phone.to_front"), cx, edit::bring_to_front)
@@ -263,31 +201,35 @@ impl Board {
             .child(
                 row(
                     "phone-hold-back",
-                    IconName::SendToBack,
+                    look::own("to-back"),
                     tr!("phone.to_back"),
-                    tokens.text,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.arrange(tr!("phone.to_back"), cx, edit::send_to_back)
                 })),
             )
             .child(
-                row(
-                    "phone-hold-lock",
-                    IconName::Lock,
-                    tr!("phone.lock"),
-                    tokens.text,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lock_held(cx))),
+                row("phone-hold-lock", look::own("lock"), tr!("phone.lock"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lock_held(cx))),
             )
-            .child(div().my(px(space::INSIDE)).h(px(1.0)).bg(tokens.hairline))
             .child(
-                row(
+                div()
+                    .mx(px(space::GROUPS))
+                    .my(px(space::INSIDE))
+                    .h(px(1.0))
+                    .bg(tokens.hairline),
+            )
+            .child(
+                look::row(
                     "phone-hold-delete",
-                    IconName::Trash,
+                    IconName::Trash.path(),
                     tr!("phone.delete"),
-                    tokens.danger,
+                    (tokens.danger, tokens.danger),
+                    look::ROW,
+                    look::ROW_GAP,
                 )
+                .rounded_none()
+                .px(px(look::ROW_INSET))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.close_hold(cx);
                     this.delete_selection(cx);
@@ -304,7 +246,7 @@ impl Board {
                         .id("phone-hold-scrim")
                         .absolute()
                         .inset_0()
-                        .bg(gpui::black().opacity(scrim))
+                        .bg(gpui::black().opacity(scrim * look::scrim(&tokens) / sheet::SCRIM))
                         .when(!closing, |scrim| {
                             // A tap outside the sheet closes it; the sheet's own close button is the control for it.
                             scrim.occlude().on_mouse_down(
@@ -323,25 +265,20 @@ impl Board {
                         .left_0()
                         .right_0()
                         .bottom(px(-offset))
-                        .pt(px(space::LABEL))
                         .pb(bottom + px(space::RELATED))
                         .flex()
                         .flex_col()
-                        .gap(px(space::INSIDE))
                         .bg(tokens.raised)
-                        .rounded_t(ui::radius(ui::Component::Dialog))
-                        .shadow(ui::shadow(&tokens, Elevation::Floating))
+                        .rounded_t(px(look::DOCK_RADIUS))
+                        .shadow(look::sheet_shadow(&tokens))
                         .child(held.sheet.measure())
                         .child(sheet::below(tokens.raised))
-                        .when(tokens.dark, |sheet| {
-                            sheet.border_t_1().border_color(tokens.hairline_strong)
-                        })
                         .child(sheet::grip(
                             held.sheet.grasp(),
                             cx.entity(),
                             Self::pull_hold,
                         ))
-                        .child(sheet::handle(tokens.hairline_strong))
+                        .child(look::grab_bar(&tokens))
                         .child(header)
                         .child(actions),
                 )

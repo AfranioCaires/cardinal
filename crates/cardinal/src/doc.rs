@@ -1014,6 +1014,16 @@ impl Document {
         label
     }
 
+    /// Whether the open diagram has a step to undo.
+    pub fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    /// Whether the open diagram has an undone step to reapply.
+    pub fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+
     /// Reapplies the last undone step and returns its label, or `None` when there is nothing to redo.
     pub fn redo(&mut self) -> Option<String> {
         if self.active_paper.is_some() {

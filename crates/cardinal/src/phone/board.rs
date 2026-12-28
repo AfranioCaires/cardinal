@@ -2,30 +2,51 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use cardinal_core::layout::{self, guides};
-use cardinal_core::{edit, ElementId, Point};
+use cardinal_core::{edit, Element, ElementId, Point, Rect, TextAlign};
 use cardinal_i18n::tr;
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, Bounds, ClickEvent, Context, DispatchPhase, Entity,
     EventEmitter, FontWeight, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PinchEvent, Pixels, Rgba, ScrollEvent, TouchDragEvent, TouchPhase, Window,
+    MouseUpEvent, PinchEvent, Pixels, Rgba, ScrollEvent, SharedString, TouchDragEvent, TouchPhase,
+    Window,
 };
-use gpui_component::input::TextareaState;
-use gpui_component::Selectable as _;
+use gpui_component::input::{Position, TextareaState};
+use gpui_component::{Disableable as _, Selectable as _};
 use gpui_kit_assets::IconName;
 use web_time::{Duration, Instant};
 
-use super::home::{touch, touch_icon};
-use super::{backdrop, TAP};
+use super::{backdrop, look, TAP};
 use crate::canvas::layer;
 use crate::canvas::surface::{HostsSurface, Look, Surface};
 use crate::doc::Document;
 use crate::settings::{Accessibility, Background};
-use crate::theme::tokens::{space, TextRole};
+use crate::theme::tokens::{space, Control, TextRole};
 use crate::theme::Tokens;
-use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
+use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// How far from a shape, in screen pixels, a finger still picks it: a fingertip covers far more than a pointer.
 const TOUCH_HIT_PX: f32 = 12.0;
+
+/// How long after a tap on a shape a second one on it opens its text.
+const DOUBLE_TAP: Duration = Duration::from_millis(350);
+
+/// From a selected shape to the row of actions over it, clear of its ring and handles.
+const ACTIONS_OUT: f32 = 40.0;
+/// How wide the row of actions gets: past it, its words would drift apart.
+const ACTIONS_MOST: f32 = 412.0;
+/// The least width a text is typed in, whatever the width of its shape.
+const LEAST_EDITOR: f32 = 120.0;
+/// The least room under the floating bar of tools, for a phone without a home indicator.
+const LEAST_LIFT: f32 = space::GROUPS;
+/// What the canvas keeps free beside a shape's text, both sides together, in diagram units.
+const TEXT_MARGINS: f32 = 8.0;
+/// What the kit keeps between a field's edge and its text, and past the end of a line for the caret.
+const FIELD_INSET: f32 = 10.0;
+const CARET_ROOM: f32 = 12.0;
+/// How much of a disabled step of the history shows.
+const FAINT: f32 = 0.55;
+/// How tall a line of the text being typed is, in times its size.
+const TYPED_LEADING: f32 = 1.3;
 
 /// How long the zoom stays shown after a pinch ends.
 const ZOOM_SHOWN: Duration = Duration::from_secs(1);
@@ -51,11 +72,27 @@ enum Gesture {
         moved: Point,
         recorded: bool,
     },
+    /// Sizing the selected shape, `orig` when its handle `handle` was grabbed at `start` in diagram units.
+    Resize {
+        handle: usize,
+        orig: Rect,
+        start: Point,
+        recorded: bool,
+    },
     /// Moving the view with the mouse, last at `last`.
     Pan {
         last: gpui::Point<Pixels>,
         travelled: bool,
     },
+}
+
+/// The text being typed on the canvas.
+struct Writing {
+    /// The element as it was: its text is taken off the diagram while the field shows it in its place.
+    was: Element,
+    /// Where the canvas stood before it moved to keep the element over the keyboard, and the room it moved for.
+    resting_oy: f32,
+    cleared_for: Option<f32>,
 }
 
 /// Where the view was when a pinch began.
@@ -130,8 +167,8 @@ pub(crate) struct Board {
     pub(super) link_tool: bool,
     /// Whether the sheet of shapes to add is open.
     pub(super) shapes_open: bool,
-    /// The element whose text is being typed, while the keyboard is up.
-    writing: Option<ElementId>,
+    /// The text being typed, while the keyboard is up.
+    writing: Option<Writing>,
     /// The field the text is typed in, made the first time it is needed (it needs a window).
     text_input: Option<Entity<TextareaState>>,
     /// The sheet of properties, while it is open.
@@ -140,6 +177,13 @@ pub(crate) struct Board {
     pub(super) held: Option<super::hold::Held>,
     /// Opens that sheet if the finger that landed on a shape is still resting there when it fires.
     hold_timer: Option<gpui::Task<()>>,
+    /// The shape last tapped, and when.
+    tapped: Option<(ElementId, Instant)>,
+    /// Whether the menu of the top bar is open, and how many times it opened, which numbers its arrival.
+    menu_open: bool,
+    menu_openings: u64,
+    /// How much of the canvas the bars over it cover, at its top and at its bottom.
+    pub(super) covered: (f32, f32),
 }
 
 impl EventEmitter<Closed> for Board {}
@@ -165,7 +209,12 @@ impl Board {
         doc.needs_fit = true;
         Self {
             doc,
-            surface: Surface::default(),
+            surface: Surface::ringed(crate::canvas::Ring {
+                line: look::RING_LINE,
+                out: look::RING_OUT,
+                radius: look::RING_RADIUS,
+                grows: false,
+            }),
             tokens,
             access,
             background,
@@ -190,6 +239,10 @@ impl Board {
             props: None,
             held: None,
             hold_timer: None,
+            tapped: None,
+            menu_open: false,
+            menu_openings: 0,
+            covered: (0.0, 0.0),
         }
     }
 
@@ -207,14 +260,17 @@ impl Board {
 
     /// Gives the document back, leaving a blank one in its place.
     pub(crate) fn take(&mut self) -> Document {
+        self.put_text_back();
         let blank = Document::blank(self.doc.id, self.doc.diagram.kind, 1);
         std::mem::replace(&mut self.doc, blank)
     }
 
-    /// The diagram point in the middle of the canvas.
+    /// The diagram point in the middle of the canvas the bars leave uncovered.
     pub(super) fn view_center(&self) -> Point {
-        let bounds = self.bounds.get();
-        self.to_diagram(bounds.center())
+        let (top, bottom) = self.covered;
+        let mut center = self.bounds.get().center();
+        center.y += px((top - bottom) / 2.0);
+        self.to_diagram(center)
     }
 
     /// The shape a finger at `point` picks, leaving out lines: what a line can start or end on.
@@ -230,6 +286,66 @@ impl Board {
             (f32::from(point.x - origin.x) - self.doc.ox) / self.doc.zoom,
             (f32::from(point.y - origin.y) - self.doc.oy) / self.doc.zoom,
         )
+    }
+
+    /// `point`, in diagram units, in pixels from the canvas's corner.
+    fn on_canvas(&self, point: Point) -> (f32, f32) {
+        (
+            self.doc.ox + point.x * self.doc.zoom,
+            self.doc.oy + point.y * self.doc.zoom,
+        )
+    }
+
+    /// The one selected element that can be sized, when its handles have room.
+    fn sizable(&self) -> Option<&Element> {
+        let [only] = self.doc.selection.as_slice() else {
+            return None;
+        };
+        self.doc.diagram.get(*only).filter(|element| {
+            element.kind.is_box()
+                && !element.locked
+                && !self.doc.read_only
+                && crate::canvas::grips_fit(layout::drawn_bounds(element), self.doc.zoom)
+        })
+    }
+
+    /// The four handles on the corners of the ring around `element`, each with its number among
+    /// [`crate::canvas::handles`] and its place in pixels from the canvas's corner.
+    fn grips(&self, element: &Element) -> [(usize, (f32, f32)); 4] {
+        let ring = layout::drawn_bounds(element).inflate(look::RING_OUT / self.doc.zoom);
+        let at = |corner: Point| self.on_canvas(layout::to_world(element, corner));
+        [
+            (0, at(Point::new(ring.x, ring.y))),
+            (2, at(Point::new(ring.right(), ring.y))),
+            (4, at(Point::new(ring.right(), ring.bottom()))),
+            (6, at(Point::new(ring.x, ring.bottom()))),
+        ]
+    }
+
+    /// The handle of the selected shape a finger at `point` grabs, and the shape's bounds. Inside the shape a handle
+    /// gives way to the middle of it, so a small shape can still be moved.
+    fn grip_under(&self, point: gpui::Point<Pixels>) -> Option<(usize, Rect)> {
+        let element = self.sizable()?;
+        let origin = self.bounds.get().origin;
+        let (x, y) = (f32::from(point.x - origin.x), f32::from(point.y - origin.y));
+        let inside = layout::drawn_bounds(element)
+            .contains(layout::to_local(element, self.to_diagram(point)));
+        let bounds = element.bounds;
+        let reach = |side: f32| {
+            let most = TAP / 2.0;
+            if inside {
+                most.min(side * self.doc.zoom / 4.0)
+            } else {
+                most
+            }
+        };
+        let (reach_x, reach_y) = (reach(bounds.w), reach(bounds.h));
+        self.grips(element)
+            .into_iter()
+            .map(|(handle, (hx, hy))| (handle, (hx - x).abs(), (hy - y).abs()))
+            .filter(|(_, dx, dy)| *dx <= reach_x && *dy <= reach_y)
+            .min_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)))
+            .map(|(handle, ..)| (handle, bounds))
     }
 
     /// The element a finger at `point` picks, as the selection would take it.
@@ -266,6 +382,16 @@ impl Board {
             cx.notify();
             return;
         }
+        if let Some((handle, orig)) = self.grip_under(point) {
+            self.gesture = Gesture::Resize {
+                handle,
+                orig,
+                start: self.to_diagram(point),
+                recorded: false,
+            };
+            cx.notify();
+            return;
+        }
         match self.pick(point) {
             Some(id) if !self.doc.read_only => {
                 if !self.doc.selection.contains(&id) {
@@ -296,6 +422,33 @@ impl Board {
                 self.gesture = Gesture::Pan {
                     last: point,
                     travelled: true,
+                };
+                cx.notify();
+            }
+            Gesture::Resize {
+                handle,
+                orig,
+                start,
+                recorded,
+            } => {
+                let at = self.to_diagram(point);
+                let Some(id) = self.doc.selection.first().copied() else {
+                    return;
+                };
+                if !recorded {
+                    self.before_move = Some(self.doc.diagram.clone());
+                }
+                if let Some(element) = self.doc.diagram.get_mut(id) {
+                    let ratio = element.picture.is_some();
+                    element.bounds =
+                        crate::canvas::resized(element, orig, handle, (start, at), ratio);
+                }
+                self.doc.touch();
+                self.gesture = Gesture::Resize {
+                    handle,
+                    orig,
+                    start,
+                    recorded: true,
                 };
                 cx.notify();
             }
@@ -362,8 +515,45 @@ impl Board {
                     cx.emit(Edited);
                 }
             }
+            Gesture::Resize { recorded, .. } => {
+                if let (true, Some(before)) = (recorded, self.before_move.take()) {
+                    let after = std::mem::replace(&mut self.doc.diagram, before);
+                    self.doc.commit(tr!("canvas.edit.resize"), after);
+                    cx.emit(Edited);
+                }
+            }
         }
         cx.notify();
+    }
+
+    /// Ends the gesture as [`Self::release`] does; the second of two quick taps on a shape opens its text.
+    fn lift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let still = matches!(
+            self.gesture,
+            Gesture::Move {
+                recorded: false,
+                ..
+            } | Gesture::Resize {
+                recorded: false,
+                ..
+            }
+        );
+        self.release(cx);
+        let before = self.tapped.take();
+        let [only] = self.doc.selection.as_slice() else {
+            return;
+        };
+        if !still {
+            return;
+        }
+        let (only, now) = (*only, Instant::now());
+        let again = before
+            .is_some_and(|(id, at)| id == only && now.saturating_duration_since(at) <= DOUBLE_TAP);
+        if again {
+            self.start_writing(window, cx);
+        } else {
+            self.tapped = Some((only, now));
+        }
     }
 
     /// Waits for the finger that just landed on a shape at `point` to rest there long enough to open the sheet of its
@@ -385,9 +575,11 @@ impl Board {
         }));
     }
 
-    /// Drops the move in progress, if any, putting the shapes back where it found them.
+    /// Drops the move or the sizing in progress, if any, putting the shapes back as it found them, and stops waiting
+    /// for the finger to rest long enough to open the shape's actions.
     fn cancel_move(&mut self) {
-        if let Gesture::Move { .. } = self.gesture {
+        self.hold_timer = None;
+        if let Gesture::Move { .. } | Gesture::Resize { .. } = self.gesture {
             self.gesture = Gesture::None;
             if let Some(before) = self.before_move.take() {
                 self.doc.diagram = before;
@@ -529,6 +721,7 @@ impl Board {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
+        self.finish_writing(cx);
         if self.doc.undo().is_some() {
             cx.emit(Edited);
             cx.notify();
@@ -536,6 +729,7 @@ impl Board {
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
+        self.finish_writing(cx);
         if self.doc.redo().is_some() {
             cx.emit(Edited);
             cx.notify();
@@ -594,27 +788,83 @@ impl Board {
         let [only] = self.doc.selection.as_slice() else {
             return;
         };
-        let Some(text) = self.doc.diagram.get(*only).map(|e| e.text.clone()) else {
+        let Some(was) = self.doc.diagram.get(*only).cloned() else {
             return;
         };
+        let text = was.text.clone();
         let input = self
             .text_input
             .get_or_insert_with(|| cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6)))
             .clone();
         input.update(cx, |state, cx| state.set_value(text, window, cx));
+        let last = was.text.matches('\n').count() as u32;
         // Deferred: the tap that opened the field would hand the focus back to the canvas. The caret goes to the end, where
-        // a correction or an addition usually starts.
+        // a correction or an addition usually starts; the field stops it at the end of the line.
         cx.defer_in(window, move |_, window, cx| {
-            input.update(cx, |state, cx| state.focus(window, cx));
-            window.dispatch_action(Box::new(gpui_component::input::MoveToEnd), cx);
+            input.update(cx, |state, cx| {
+                state.set_cursor_position(Position::new(last, u32::MAX), window, cx)
+            });
         });
-        self.writing = Some(*only);
+        if let Some(element) = self.doc.diagram.get_mut(was.id) {
+            element.text.clear();
+            element.rich = None;
+        }
+        self.doc.touch();
+        self.writing = Some(Writing {
+            was,
+            resting_oy: self.doc.oy,
+            cleared_for: None,
+        });
         cx.notify();
+    }
+
+    /// Gives the element being written the text it had, and the canvas its place, ending the writing. Returns the
+    /// element's id.
+    fn put_text_back(&mut self) -> Option<ElementId> {
+        let writing = self.writing.take()?;
+        let id = writing.was.id;
+        if let Some(element) = self.doc.diagram.get_mut(id) {
+            *element = writing.was;
+        }
+        self.doc.touch();
+        self.doc.oy = writing.resting_oy;
+        Some(id)
+    }
+
+    /// Moves the canvas up so what is being written shows over the keyboard, again when the room over it changes.
+    fn clear_writing(&mut self) {
+        let height = f32::from(self.bounds.get().size.height);
+        let room = height - self.covered.1;
+        let Some(writing) = self
+            .writing
+            .as_mut()
+            .filter(|writing| writing.cleared_for != Some(room))
+        else {
+            return;
+        };
+        writing.cleared_for = Some(room);
+        self.doc.oy = writing.resting_oy;
+        self.rise_above(room);
+    }
+
+    /// Moves the canvas up so the selection shows above `room` pixels from its top, without pushing the selection's
+    /// top under the top bar.
+    pub(super) fn rise_above(&mut self, room: f32) {
+        let Some(rect) = guides::selection_bounds(&self.doc.diagram, &self.doc.selection) else {
+            return;
+        };
+        let clear = space::ROWS + look::HANDLE;
+        let (_, top) = self.on_canvas(Point::new(rect.x, rect.y));
+        let (_, bottom) = self.on_canvas(Point::new(rect.x, rect.bottom()));
+        let shift = (bottom + clear - room).min(top - clear - self.covered.0);
+        if shift > 0.0 {
+            self.doc.oy -= shift;
+        }
     }
 
     /// Keeps what was typed, as one undo step, and lowers the keyboard.
     fn finish_writing(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.writing.take() else {
+        let Some(id) = self.put_text_back() else {
             return;
         };
         let Some(input) = &self.text_input else {
@@ -632,38 +882,99 @@ impl Board {
         cx.notify();
     }
 
-    /// The field over the keyboard where the selected element's text is typed.
-    fn render_writing(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.writing?;
+    /// The field where the text is typed, over the place it has on the canvas.
+    fn render_field(&self, window: &Window, cx: &gpui::App) -> Option<AnyElement> {
+        let was = &self.writing.as_ref()?.was;
         let input = self.text_input.as_ref()?;
+        let place = crate::canvas::text_edit::text_place(&self.doc.diagram, was);
+        let (x, y) = self.on_canvas(Point::new(place.x, place.y));
+        let (w, h) = (place.w * self.doc.zoom, place.h * self.doc.zoom);
+        let size = crate::text_style::font_size(was) * self.doc.zoom;
+        let color = was
+            .style
+            .text_color
+            .map_or(self.tokens.ink, crate::inspector::colors::rgba);
+        // The kit aligns only one-line fields, so the field is as wide as its text and sits where the text goes.
+        let text = input.read(cx).value();
+        let longest = text
+            .split('\n')
+            .map(|line| text_width(line, size, window))
+            .fold(0.0, f32::max)
+            .min((w - TEXT_MARGINS * self.doc.zoom).max(LEAST_EDITOR));
+        let left = match was.style.align {
+            Some(TextAlign::Left) => x,
+            Some(TextAlign::Right) => x + w - longest,
+            _ => x + (w - longest) / 2.0,
+        };
+        Some(
+            div()
+                .id("phone-text-field")
+                .occlude()
+                .absolute()
+                .left(px(left - FIELD_INSET))
+                .top(px(y))
+                .w(px(longest + 2.0 * FIELD_INSET + CARET_ROOM))
+                .h(px(h))
+                .flex()
+                .items_center()
+                .font_family(crate::theme::UI_FONT)
+                .text_color(color)
+                .child(
+                    ui::inline_textarea_sized(input, size, TYPED_LEADING)
+                        .aria_label(tr!("canvas.text_edit")),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The bar over the keyboard while a text is typed: the kind of shape it is on, and the button that ends it.
+    fn render_writing(&self, bottom: Pixels, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let was = &self.writing.as_ref()?.was;
         let tokens = self.tokens;
         Some(
             div()
+                .occlude()
                 .absolute()
                 .left_0()
                 .right_0()
                 .bottom_0()
-                .p(px(space::RELATED))
-                .flex()
-                .items_end()
-                .gap(px(space::RELATED))
-                .bg(tokens.raised)
+                .pb(bottom)
+                .bg(tokens.chrome)
                 .border_t_1()
                 .border_color(tokens.hairline)
                 .child(
                     div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(ui::touch_textarea(input)),
-                )
-                .child(
-                    touch(ui::control(
-                        "phone-text-done",
-                        ButtonVariant::Primary,
-                        ButtonSize::Default,
-                    ))
-                    .caption(tr!("phone.done"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.finish_writing(cx))),
+                        .h(px(look::ROW))
+                        .pl(px(space::GROUPS))
+                        .pr(px(space::RELATED))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(look::ACTION_TEXT))
+                                .text_color(tokens.text_muted)
+                                .child(kind_name(was).unwrap_or_default()),
+                        )
+                        .child(
+                            ui::control(
+                                "phone-text-done",
+                                ButtonVariant::Primary,
+                                ButtonSize::Default,
+                            )
+                            .h(px(look::DONE))
+                            .px(px(space::ROWS))
+                            .accessibility_label(tr!("phone.done"))
+                            .child(
+                                div()
+                                    .text_size(px(look::ACTION_TEXT))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(tr!("phone.done")),
+                            )
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.finish_writing(cx)),
+                            ),
+                        ),
                 )
                 .into_any_element(),
         )
@@ -684,7 +995,7 @@ impl Board {
         Some(
             div()
                 .absolute()
-                .top_0()
+                .top(px(self.covered.0))
                 .left_0()
                 .right_0()
                 .px(px(space::ROWS))
@@ -697,83 +1008,197 @@ impl Board {
         )
     }
 
-    fn render_top_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_top_bar(&self, top: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
+        let step = |id: &'static str, icon: IconName, name: &'static str, on: bool| {
+            let color = if on {
+                tokens.text
+            } else {
+                tokens.text_faint.opacity(FAINT)
+            };
+            look::icon_button(id, icon.path(), color, look::ICON, name).disabled(!on)
+        };
+        let more = !self.doc.papers().is_empty() || !self.doc.presentations().is_empty();
         div()
+            .occlude()
+            .absolute()
+            .top(top)
+            .left_0()
+            .right_0()
             .h(px(super::BAR))
             .px(px(space::INSIDE))
             .flex()
             .items_center()
-            .gap(px(space::INSIDE))
             .bg(tokens.chrome)
             .border_b_1()
             .border_color(tokens.hairline)
             .child(
-                touch_icon(ui::control(
+                look::icon_button(
                     "phone-back",
-                    ButtonVariant::Icon,
-                    ButtonSize::Bar,
-                ))
-                .icon(IconName::ChevronLeft)
-                .tooltip(tr!("phone.back"))
-                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Closed))),
+                    IconName::ChevronLeft.path(),
+                    tokens.text,
+                    look::ICON_BACK,
+                    tr!("phone.back"),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.finish_writing(cx);
+                    cx.emit(Closed)
+                })),
             )
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.0))
-                    .text_size(ui::text_size(TextRole::Title))
+                    .px(px(space::INSIDE))
+                    .text_size(px(look::ROW_TEXT))
+                    .line_height(px(look::ROW_LINE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
                     .child(self.doc.title()),
             )
-            .when(!self.doc.papers().is_empty(), |bar| {
-                bar.child(
-                    touch_icon(ui::control(
-                        "phone-read",
-                        ButtonVariant::Icon,
-                        ButtonSize::Bar,
-                    ))
-                    .icon(IconName::BookOpen)
-                    .tooltip(tr!("phone.read"))
-                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Read))),
-                )
-            })
-            .when(!self.doc.presentations().is_empty(), |bar| {
-                bar.child(
-                    touch_icon(ui::control(
-                        "phone-present",
-                        ButtonVariant::Icon,
-                        ButtonSize::Bar,
-                    ))
-                    .icon(IconName::Play)
-                    .tooltip(tr!("phone.present"))
-                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Present))),
-                )
-            })
             .child(
-                touch_icon(ui::control(
+                step(
                     "phone-undo",
-                    ButtonVariant::Icon,
-                    ButtonSize::Bar,
-                ))
-                .icon(IconName::Undo2)
-                .tooltip(tr!("phone.undo"))
+                    IconName::Undo2,
+                    tr!("phone.undo"),
+                    self.doc.can_undo(),
+                )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.undo(cx))),
             )
             .child(
-                touch_icon(ui::control(
+                step(
                     "phone-redo",
-                    ButtonVariant::Icon,
-                    ButtonSize::Bar,
-                ))
-                .icon(IconName::Redo2)
-                .tooltip(tr!("phone.redo"))
+                    IconName::Redo2,
+                    tr!("phone.redo"),
+                    self.doc.can_redo(),
+                )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.redo(cx))),
             )
+            .when(more, |bar| {
+                bar.child(
+                    look::icon_button(
+                        "phone-more",
+                        IconName::Ellipsis.path(),
+                        tokens.text,
+                        look::ICON,
+                        tr!("phone.more"),
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.finish_writing(cx);
+                        this.menu_open = !this.menu_open;
+                        this.menu_openings += u64::from(this.menu_open);
+                        cx.notify();
+                    })),
+                )
+            })
             .into_any_element()
+    }
+
+    /// The menu under the top bar's last button: the documents and the presentation of the project.
+    fn render_menu(
+        &self,
+        top: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.menu_open {
+            return None;
+        }
+        let tokens = self.tokens;
+        let frame = ui::motion::popover_arrival(
+            SharedString::from(format!("phone-board-menu-{}", self.menu_openings)),
+            window,
+            cx,
+        );
+        let row = |id: &'static str, icon: IconName, label: &'static str| {
+            look::row(
+                id,
+                icon.path(),
+                label,
+                (tokens.text_muted, tokens.text),
+                TAP,
+                space::ROWS,
+            )
+            .px(px(look::MENU_INSET))
+        };
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(
+                    div()
+                        .id("phone-board-menu-scrim")
+                        .occlude()
+                        .absolute()
+                        .inset_0()
+                        // A tap outside the menu closes it; the menu's items are its controls.
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                this.menu_open = false;
+                                cx.notify();
+                            }),
+                        ),
+                )
+                .child(
+                    look::float(&tokens, look::FLOAT_RADIUS)
+                        .id("phone-board-menu")
+                        .occlude()
+                        .absolute()
+                        .top(top + px(super::BAR - frame.offset))
+                        .right(px(space::RELATED))
+                        .w(px(look::MENU))
+                        .p(px(space::INSIDE))
+                        .opacity(frame.shown)
+                        .shadow(ui::motion::fade_shadows(
+                            look::float_shadow(&tokens),
+                            frame.shown,
+                        ))
+                        .flex()
+                        .flex_col()
+                        .when(!self.doc.papers().is_empty(), |menu| {
+                            menu.child(
+                                row("phone-read", IconName::BookOpen, tr!("phone.read")).on_click(
+                                    cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Read)),
+                                ),
+                            )
+                        })
+                        .when(!self.doc.presentations().is_empty(), |menu| {
+                            menu.child(
+                                row("phone-present", IconName::Play, tr!("phone.present"))
+                                    .on_click(
+                                        cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Present)),
+                                    ),
+                            )
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The handles on the corners of the ring around the selected shape.
+    fn render_grips(&self) -> Vec<AnyElement> {
+        let Some(element) = self.sizable().filter(|_| self.writing.is_none()) else {
+            return Vec::new();
+        };
+        let half = look::HANDLE / 2.0;
+        self.grips(element)
+            .into_iter()
+            .map(|(_, (x, y))| {
+                div()
+                    .absolute()
+                    .left(px(x - half))
+                    .top(px(y - half))
+                    .size(px(look::HANDLE))
+                    .rounded(px(look::HANDLE_RADIUS))
+                    .bg(self.tokens.sheet)
+                    .border(px(look::RING_LINE))
+                    .border_color(self.tokens.selection)
+                    .into_any_element()
+            })
+            .collect()
     }
 
     /// The row of actions over the selection, while nothing is being dragged.
@@ -797,19 +1222,40 @@ impl Board {
         if right < 0.0 || bottom < 0.0 || left > w || top > h {
             return None;
         }
-        let row_h = TAP;
-        let above = self.doc.oy + rect.y * self.doc.zoom - row_h - space::ROWS;
-        let below = self.doc.oy + (rect.y + rect.h) * self.doc.zoom + space::ROWS;
-        let y = if above >= space::RELATED {
+        let (covered_top, covered_bottom) = self.covered;
+        let first = covered_top + space::RELATED;
+        let last = (h - covered_bottom - space::RELATED - TAP).max(first);
+        let above = top - ACTIONS_OUT - TAP;
+        let y = if above >= first {
             above
         } else {
-            below
+            bottom + ACTIONS_OUT
         }
-        .clamp(
-            space::RELATED,
-            (h - row_h - space::RELATED).max(space::RELATED),
-        );
+        .clamp(first, last);
         let tokens = self.tokens;
+        // The words share the row's width, so they stay evenly apart in every language.
+        let action = |id: &'static str, label: &'static str, color: Rgba| {
+            ui::control(id, ButtonVariant::Ghost, ButtonSize::Default)
+                .h(ui::height(Control::Touch))
+                .flex_auto()
+                .px_0()
+                .debug_selector(move || id.into())
+                .accessibility_label(label)
+                .child(
+                    div()
+                        .text_size(px(look::ACTION_TEXT))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(color)
+                        .child(label),
+                )
+        };
+        let line = || {
+            div()
+                .flex_none()
+                .w(px(1.0))
+                .h_full()
+                .bg(look::floating_line(&tokens))
+        };
         Some(
             div()
                 .absolute()
@@ -819,83 +1265,47 @@ impl Board {
                 .flex()
                 .justify_center()
                 .child(
-                    div()
+                    look::float(&tokens, look::FLOAT_RADIUS)
                         .flex_none()
                         // A tap on the row would reach the canvas too, which would clear the selection the row acts on.
                         .occlude()
-                        .rounded(ui::radius(ui::Component::Menu))
-                        .bg(tokens.raised)
-                        .border_1()
-                        .border_color(tokens.hairline)
-                        .shadow(ui::shadow(
-                            &tokens,
-                            crate::theme::tokens::Elevation::Floating,
-                        ))
+                        .w(px((w - 2.0 * space::RELATED).min(ACTIONS_MOST)))
+                        .h(px(TAP))
+                        .px(px(space::INSIDE))
                         .flex()
                         .items_center()
                         .child(
-                            pill_button(ui::control(
-                                "phone-edit-text",
-                                ButtonVariant::Ghost,
-                                ButtonSize::Default,
-                            ))
-                            .caption(tr!("phone.edit_text"))
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, window, cx| this.start_writing(window, cx),
-                            )),
+                            action("phone-edit-text", tr!("phone.edit_text"), tokens.text)
+                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.start_writing(window, cx)
+                                })),
                         )
+                        .child(line())
                         .child(
-                            pill_button(ui::control(
-                                "phone-link",
-                                ButtonVariant::Ghost,
-                                ButtonSize::Default,
-                            ))
-                            .toggled(self.linking.is_some())
-                            .selected(self.linking.is_some())
-                            .caption(tr!("phone.link"))
-                            .on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| this.start_link(cx)),
-                            ),
+                            action("phone-link", tr!("phone.link"), tokens.text)
+                                .toggled(self.linking.is_some())
+                                .selected(self.linking.is_some())
+                                .on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.start_link(cx)),
+                                ),
                         )
+                        .child(line())
                         .child(
-                            pill_button(ui::control(
-                                "phone-duplicate",
-                                ButtonVariant::Ghost,
-                                ButtonSize::Default,
-                            ))
-                            .caption(tr!("phone.duplicate"))
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| this.duplicate_selection(cx),
-                            )),
+                            action("phone-duplicate", tr!("phone.duplicate"), tokens.text)
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.duplicate_selection(cx)
+                                })),
                         )
+                        .child(line())
                         .child(
-                            pill_button(ui::control(
-                                "phone-properties",
-                                ButtonVariant::Ghost,
-                                ButtonSize::Default,
-                            ))
-                            .toggled(self.props.is_some())
-                            .selected(self.props.is_some())
-                            .debug_selector(|| "phone-properties".into())
-                            .caption(tr!("side.properties"))
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, window, cx| {
-                                    if this.props.take().is_none() {
-                                        this.open_props(window, cx);
-                                    }
-                                    cx.notify();
-                                },
-                            )),
+                            action("phone-properties", tr!("side.properties"), tokens.text)
+                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.open_props(window, cx)
+                                })),
                         )
+                        .child(line())
                         .child(
-                            pill_button(ui::control(
-                                "phone-delete",
-                                ButtonVariant::Ghost,
-                                ButtonSize::Default,
-                            ))
-                            .text_color(tokens.danger)
-                            .caption(tr!("phone.delete"))
-                            .on_click(
+                            action("phone-delete", tr!("phone.delete"), tokens.danger).on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.delete_selection(cx)
                                 }),
@@ -915,21 +1325,19 @@ impl Board {
         Some(
             div()
                 .absolute()
-                .top(px(space::ROWS))
+                .top(px(self.covered.0 + space::GROUPS))
                 .left_0()
                 .right_0()
                 .flex()
                 .justify_center()
                 .child(
-                    div()
-                        .px(px(space::RELATED))
-                        .py(px(space::INSIDE))
-                        .rounded(ui::radius(ui::Component::Chip))
-                        .bg(tokens.raised)
-                        .border_1()
-                        .border_color(tokens.hairline)
+                    look::float(&tokens, look::ZOOM / 2.0)
+                        .h(px(look::ZOOM))
+                        .px(px(look::ROW_GAP))
+                        .flex()
+                        .items_center()
                         .font_family(crate::theme::MONO_FONT)
-                        .text_size(ui::text_size(TextRole::Code))
+                        .text_size(px(look::ZOOM_TEXT))
                         .child(format!("{:.0}%", self.doc.zoom * 100.0)),
                 )
                 .into_any_element(),
@@ -943,15 +1351,27 @@ impl Render for Board {
         self.follow_pinch(window);
         #[cfg(target_family = "wasm")]
         self.follow_glide(window);
+        let insets = window.insets().effective();
+        let bar = if self.writing.is_some() {
+            look::ROW
+        } else {
+            look::DOCK + look::DOCK_LIFT.max(LEAST_LIFT - f32::from(insets.bottom))
+        };
+        self.covered = (
+            f32::from(insets.top) + super::BAR,
+            f32::from(insets.bottom) + bar,
+        );
         self.fill_props(window, cx);
         self.clear_props(window);
+        self.clear_writing();
         let canvas_size = self.bounds.get().size;
         if self.doc.needs_fit && f32::from(canvas_size.width) > 50.0 {
             crate::workspace::fit(
                 &mut self.doc,
                 f32::from(canvas_size.width),
-                f32::from(canvas_size.height),
+                f32::from(canvas_size.height) - self.covered.0 - self.covered.1,
             );
+            self.doc.oy += self.covered.0;
         }
         if let Some(until) = self.zoom_shown {
             let left = until.saturating_duration_since(Instant::now());
@@ -981,16 +1401,14 @@ impl Render for Board {
             background: Some(self.background),
         };
         let layers = self.surface.layers(&self.doc, &look, moved, cx);
-        let insets = window.insets().effective();
         let entity = cx.entity();
         let bounds_cell = self.bounds.clone();
         let resized = entity.clone();
         let needs_fit = self.doc.needs_fit;
         let area = div()
             .id("phone-canvas")
-            .flex_1()
-            .min_h(px(0.0))
-            .relative()
+            .absolute()
+            .inset_0()
             .overflow_hidden()
             .bg(self.tokens.sheet)
             .children(layers.into_iter().map(layer::cached))
@@ -1007,40 +1425,59 @@ impl Render for Board {
                 )
                 .size_full(),
             )
-            .children(self.render_unsaved())
-            .children(self.render_zoom())
-            .children(self.render_selection_actions(cx))
-            .children(self.render_writing(cx));
+            .children(self.render_grips())
+            .children(self.render_field(window, cx));
         let screen = div()
             .size_full()
-            .flex()
-            .flex_col()
-            .pt(insets.top)
-            .pb(insets.bottom)
-            .bg(self.tokens.chrome)
             .relative()
-            .child(self.render_top_bar(cx))
+            .bg(self.tokens.chrome)
             .child(area)
+            .children(self.render_selection_actions(cx))
+            .children(self.render_zoom())
+            .children(self.render_unsaved())
+            .child(self.render_top_bar(insets.top, cx))
             .when(self.writing.is_none(), |this| {
                 this.child(self.render_toolbar(cx))
             })
-            .children(self.render_shapes(cx))
-            .children(self.render_props(window, cx));
+            .children(self.render_writing(insets.bottom, cx))
+            .children(self.render_shapes(insets.bottom, cx))
+            .children(self.render_props(window, cx))
+            .children(self.render_menu(insets.top, window, cx));
         let sheet = self.held.as_ref().map(|held| &held.sheet);
         div()
             .size_full()
             .relative()
+            .font_family(look::FONT)
             .child(backdrop::behind(screen, sheet, window, cx))
             .children(self.render_hold(insets.bottom, window, cx))
     }
 }
 
-/// A button of the row over the selection: a finger's height, in the list text, its inset trimmed so four fit across.
-fn pill_button(button: gpui_component::button::Button) -> gpui_component::button::Button {
-    button
-        .h(ui::height(crate::theme::tokens::Control::Touch))
-        .px(px(space::RELATED))
-        .text_size(ui::text_size(TextRole::Control))
+/// How wide `line` is in the canvas's type at `size` pixels.
+fn text_width(line: &str, size: f32, window: &Window) -> f32 {
+    let run = gpui::TextRun {
+        len: line.len(),
+        font: gpui::font(crate::theme::UI_FONT),
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let text = SharedString::from(line.to_string());
+    let shaped = window
+        .text_system()
+        .shape_line(text, px(size), &[run], None);
+    f32::from(shaped.width())
+}
+
+/// What the shape `element` is called, such as "Process".
+pub(super) fn kind_name(element: &Element) -> Option<&'static str> {
+    match &element.kind {
+        cardinal_core::ElementKind::Text => Some(tr!("tools.label.text")),
+        _ => element
+            .shape_def()
+            .map(|def| cardinal_i18n::get(def.label_key)),
+    }
 }
 
 /// Registers the canvas's listeners for one painted frame.
@@ -1062,7 +1499,10 @@ fn listen(
         }
         board.update(cx, |this, cx| match event.phase {
             TouchPhase::Started => {
-                if canvas_hitbox.is_hovered(window) && this.pick(event.start_position).is_some() {
+                let position = event.start_position;
+                if canvas_hitbox.is_hovered(window)
+                    && (this.pick(position).is_some() || this.grip_under(position).is_some())
+                {
                     window.prevent_default();
                     this.press(event.start_position, cx);
                     this.arm_hold(event.start_position, cx);
@@ -1080,7 +1520,7 @@ fn listen(
             }
             TouchPhase::Ended | TouchPhase::Cancelled => {
                 this.hold_timer = None;
-                this.release(cx)
+                this.lift(window, cx)
             }
         });
     });
@@ -1101,11 +1541,11 @@ fn listen(
         }
     });
     let board = entity.clone();
-    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
         if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
             board.update(cx, |this, cx| {
                 if !matches!(this.gesture, Gesture::None) {
-                    this.release(cx);
+                    this.lift(window, cx);
                 }
             });
         }
@@ -1302,6 +1742,113 @@ pub(super) mod tests {
             assert_eq!(at, Some((0.0, 0.0)));
             assert_eq!(board.doc.undo(), None);
         });
+    }
+
+    #[gpui::test]
+    fn dragging_a_corner_of_the_ring_sizes_the_shape_in_one_undo_step(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let bounds = |board: &Board| board.doc.diagram.get(id).map(|e| e.bounds);
+            let corner = point(px(104.0), px(64.0));
+            board.press(corner, cx);
+            board.release(cx);
+            board.doc.select(vec![id]);
+            board.press(corner, cx);
+            board.drag(point(px(114.0), px(70.0)), cx);
+            board.drag(point(px(144.0), px(84.0)), cx);
+            board.release(cx);
+            assert_eq!(bounds(board), Some(Rect::new(0.0, 0.0, 140.0, 80.0)));
+            board.undo(cx);
+            assert_eq!(bounds(board), Some(Rect::new(0.0, 0.0, 100.0, 60.0)));
+            assert_eq!(board.doc.undo(), None);
+
+            board.press(corner, cx);
+            board.drag(point(px(144.0), px(84.0)), cx);
+            board.cancel_move();
+            assert_eq!(bounds(board), Some(Rect::new(0.0, 0.0, 100.0, 60.0)));
+        });
+    }
+
+    #[gpui::test]
+    fn the_middle_of_a_small_selected_shape_moves_it(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            if let Some(element) = board.doc.diagram.get_mut(id) {
+                element.bounds = Rect::new(0.0, 0.0, 40.0, 40.0);
+            }
+            board.doc.select(vec![id]);
+            board.press(point(px(20.0), px(20.0)), cx);
+            assert!(matches!(board.gesture, Gesture::Move { .. }));
+        });
+    }
+
+    #[gpui::test]
+    fn two_quick_taps_on_a_shape_open_its_text_and_two_slow_ones_do_not(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let mut tap = |board: &mut Board, cx: &mut Context<Board>| {
+                    board.press(point(px(50.0), px(30.0)), cx);
+                    board.lift(window, cx);
+                };
+                tap(board, cx);
+                board.tapped = Instant::now()
+                    .checked_sub(DOUBLE_TAP * 2)
+                    .map(|long_ago| (id, long_ago));
+                tap(board, cx);
+                assert!(board.writing.is_none());
+                tap(board, cx);
+                assert_eq!(board.writing.as_ref().map(|w| w.was.id), Some(id));
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn a_text_being_typed_leaves_the_diagram_until_it_ends_and_an_unchanged_one_is_no_edit(
+        cx: &mut TestAppContext,
+    ) {
+        let (board, id) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let text = |board: &Board| board.doc.diagram.get(id).map(|e| e.text.clone());
+                if let Some(element) = board.doc.diagram.get_mut(id) {
+                    element.text = "Approve".into();
+                }
+                board.doc.select(vec![id]);
+                board.start_writing(window, cx);
+                assert_eq!(text(board).as_deref(), Some(""));
+                board.finish_writing(cx);
+                assert_eq!(text(board).as_deref(), Some("Approve"));
+                assert_eq!(board.doc.undo(), None);
+
+                board.start_writing(window, cx);
+                let taken = board.take();
+                let kept = taken.diagram.get(id).map(|e| e.text.clone());
+                assert_eq!(kept.as_deref(), Some("Approve"));
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn a_finger_that_rests_on_a_shape_opens_its_actions_unless_a_pinch_begins(
+        cx: &mut TestAppContext,
+    ) {
+        for pinched in [false, true] {
+            let (board, _) = board(cx);
+            board.update(cx, |board, cx| {
+                let finger = point(px(50.0), px(30.0));
+                board.press(finger, cx);
+                board.arm_hold(finger, cx);
+                if pinched {
+                    board.cancel_move();
+                }
+            });
+            cx.executor().advance_clock(HOLD_DELAY * 2);
+            cx.run_until_parked();
+            board.read_with(cx, |board, _| assert_eq!(board.held.is_some(), !pinched));
+        }
     }
 
     #[gpui::test]

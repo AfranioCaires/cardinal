@@ -75,7 +75,7 @@ fn resize_cursor(handle: usize) -> CursorStyle {
 /// The edges `(left, top, right, bottom)` a drag of `handle` gives a box that was `orig`, changed so the box keeps
 /// the proportions of `orig`: a corner grows both sides by the larger change, with the opposite corner staying put;
 /// a side handle grows the other side to match, around its middle.
-pub(super) fn keep_ratio(
+fn keep_ratio(
     orig: Rect,
     handle: usize,
     (left, top, right, bottom): (f32, f32, f32, f32),
@@ -171,7 +171,45 @@ pub(crate) fn ports(rect: Rect, zoom: f32) -> [Point; 4] {
     ]
 }
 
-/// Appends the selection outline of `element` to `over`: a padded rounded rectangle, or for a line a thicker stroke along its routed path.
+/// How the ring around a selected shape is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Ring {
+    /// The width of its line, in screen pixels.
+    pub line: f32,
+    /// How far outside the shape it runs, and the radius of its corners.
+    pub out: f32,
+    pub radius: f32,
+    /// Whether `out` and `radius` are in diagram units, growing with the zoom, instead of screen pixels.
+    pub grows: bool,
+}
+
+impl Ring {
+    /// The ring with every length but its line's in diagram units at `zoom`.
+    pub(crate) fn at(self, zoom: f32) -> Ring {
+        if self.grows {
+            return self;
+        }
+        Ring {
+            out: self.out / zoom,
+            radius: self.radius / zoom,
+            ..self
+        }
+    }
+}
+
+impl Default for Ring {
+    fn default() -> Self {
+        Self {
+            line: 1.25,
+            out: 3.0,
+            radius: 3.0,
+            grows: true,
+        }
+    }
+}
+
+/// Appends the selection outline of `element` to `over`: a rounded rectangle as far out and as round as `ring` says,
+/// or for a line a thicker stroke along its routed path.
 ///
 /// `base` is the base stroke; its width is scaled by 2.4 for lines so a thin line stays easy to see.
 pub(crate) fn push_outline(
@@ -179,6 +217,7 @@ pub(crate) fn push_outline(
     diagram: &cardinal_core::Diagram,
     element: &cardinal_core::Element,
     base: Stroke,
+    ring: Ring,
 ) {
     match &element.kind {
         ElementKind::Line(_) => {
@@ -194,8 +233,9 @@ pub(crate) fn push_outline(
             });
         }
         _ if layout::turn(element) != 0.0 => {
-            let pts = layout::turned_corners(element, layout::drawn_bounds(element).inflate(3.0))
-                .to_vec();
+            let pts =
+                layout::turned_corners(element, layout::drawn_bounds(element).inflate(ring.out))
+                    .to_vec();
             over.push(Prim::Path {
                 pts,
                 closed: true,
@@ -204,15 +244,70 @@ pub(crate) fn push_outline(
             });
         }
         _ => {
-            let rect = layout::element_rect(diagram, element).inflate(3.0);
+            let rect = layout::element_rect(diagram, element).inflate(ring.out);
             over.push(Prim::Rect {
                 r: rect,
                 fill: None,
                 stroke: Some(base),
-                radius: 3.0,
+                radius: ring.radius,
             });
         }
     }
+}
+
+/// The smallest side a drag gives a shape.
+pub(crate) const LEAST_SIDE: f32 = 14.0;
+
+/// The bounds of `element`, which was `orig`, once its resize handle `handle` is dragged from `start` to `point`:
+/// never narrower than [`LEAST_SIDE`], in the proportions of `orig` when `ratio`, and with the handle across from the
+/// dragged one staying where it is on the page.
+pub(crate) fn resized(
+    element: &Element,
+    orig: Rect,
+    handle: usize,
+    (start, point): (Point, Point),
+    ratio: bool,
+) -> Rect {
+    let angle = layout::turn(element);
+    let center = orig.center();
+    let (here, from) = (
+        layout::spin(point, center, -angle),
+        layout::spin(start, center, -angle),
+    );
+    let (mut left, mut top, mut right, mut bottom) =
+        dragged_edges(orig, handle, here.x - from.x, here.y - from.y);
+    if right - left < LEAST_SIDE {
+        if matches!(handle, 0 | 6 | 7) {
+            left = right - LEAST_SIDE
+        } else {
+            right = left + LEAST_SIDE
+        }
+    }
+    if bottom - top < LEAST_SIDE {
+        if matches!(handle, 0..=2) {
+            top = bottom - LEAST_SIDE
+        } else {
+            bottom = top + LEAST_SIDE
+        }
+    }
+    if ratio {
+        (left, top, right, bottom) = keep_ratio(orig, handle, (left, top, right, bottom));
+    }
+    let mut bounds = Rect::new(left, top, right - left, bottom - top);
+    if angle != 0.0 {
+        let opposite = (handle + 4) % 8;
+        let corner = |rect: Rect| handles(rect).get(opposite).copied().unwrap_or_default();
+        let was = layout::spin(corner(orig), center, angle);
+        let now = layout::spin(corner(bounds), bounds.center(), angle);
+        bounds.x += was.x - now.x;
+        bounds.y += was.y - now.y;
+    }
+    Rect::new(
+        bounds.x.round(),
+        bounds.y.round(),
+        bounds.w.round(),
+        bounds.h.round(),
+    )
 }
 
 #[cfg(test)]

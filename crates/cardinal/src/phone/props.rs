@@ -5,29 +5,97 @@ use cardinal_core::extra::StrokeStyle;
 use cardinal_core::{layout, Color, Element, ElementId, TextAlign};
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, FontWeight, SharedString,
-    Subscription, TouchPhase, Window,
+    canvas, div, point, prelude::*, px, relative, AnyElement, ClickEvent, Context, Entity,
+    FontWeight, MouseButton, PathBuilder, SharedString, Subscription, TouchPhase, Window,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit_assets::IconName;
 use web_time::Instant;
 
 use super::board::{Board, Edited};
-use super::home::touch_icon;
+use super::look;
 use super::sheet::{self, Glide, Grasp};
-use crate::inspector::colors::{swatch, Slot};
+use crate::canvas::LEAST_SIDE;
+use crate::inspector::colors::Slot;
 use crate::text_style::{alignable, font_size, step_font_size};
-use crate::theme::tokens::{optical, space, Control, Region, TextRole};
+use crate::theme::tokens::{optical, space, Component, Control};
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// The outline widths offered, in diagram units.
 const WIDTHS: [f32; 4] = [1.0, 1.5, 2.0, 3.0];
 
-/// The side of a color swatch, small enough for the theme default and eight colors across a phone.
-const SWATCH: f32 = 28.0;
+/// The side of a color swatch, inside the room a finger needs.
+const SWATCH: f32 = 32.0;
+/// From the chosen swatch to its ring, and the ring's line.
+const SWATCH_RING: f32 = 2.0;
+/// The line across the swatch of no fill, and how far from the corners it ends.
+const SLASH: f32 = 3.5;
+const SLASH_IN: f32 = 2.5;
 
-/// The smallest side a shape can be given, as on the desktop canvas.
-const LEAST_SIDE: f32 = 14.0;
+/// The sheet's height over the home indicator when it opens: up to the end of the third section.
+const HALF: f32 = 380.0;
+
+/// The width of the control that steps a number.
+const STEPPER: f32 = 148.0;
+/// The share of it each of its three parts takes.
+const PART: f32 = 1.0 / 3.0;
+/// The room the letter of a measure takes in its field.
+const LETTER: f32 = 14.0;
+/// From the icon of a segmented option to its word.
+const OPTION_GAP: f32 = 6.0;
+/// The part of the grip that takes a tap, taller than the handle drawn in it.
+const GRIP: f32 = 24.0;
+const GRIP_WIDE: f32 = 96.0;
+
+/// A color offered: the one an element keeps, or `None` for the theme's own, and how its swatch looks on a light and
+/// on a dark screen.
+struct Offer {
+    keeps: Option<Color>,
+    light: u32,
+    dark: u32,
+}
+
+const fn offer(light: u32, dark: u32) -> Offer {
+    let [_, red, green, blue] = light.to_be_bytes();
+    Offer {
+        keeps: Some(Color(red, green, blue, 255)),
+        light,
+        dark,
+    }
+}
+
+/// The fills, after no fill at all.
+const FILLS: [Offer; 7] = [
+    Offer {
+        keeps: None,
+        light: 0xFFFFFF,
+        dark: 0x161616,
+    },
+    offer(0xEDEDED, 0x2A2A2A),
+    offer(0xFCE4E6, 0x43202A),
+    offer(0xFFEBD6, 0x43301A),
+    offer(0xFFF6C7, 0x3D3714),
+    offer(0xDFF3E4, 0x183A26),
+    offer(0xDDEBFD, 0x1B3150),
+];
+
+const LINES: [Offer; 8] = [
+    Offer {
+        keeps: None,
+        light: 0x0A0A0A,
+        dark: 0xEDEDED,
+    },
+    offer(0x666666, 0xA1A1A1),
+    offer(0xC41E3A, 0xFF5C72),
+    offer(0xC2410C, 0xFF7A45),
+    offer(0xB08900, 0xE2BE45),
+    offer(0x1D7046, 0x5DCB8E),
+    offer(0x2563EB, 0x6B9BFF),
+    offer(0x7C3AED, 0xA78BFA),
+];
+
+/// What a shape without a fill keeps.
+const NO_FILL: Color = Color(0, 0, 0, 0);
 
 /// A release faster than this, in pixels per millisecond, skips to the end it heads for: closed downward, the whole
 /// height upward (Vaul's snap points).
@@ -87,12 +155,10 @@ pub(super) struct Props {
     /// The hold of the finger or the pointer pulling the sheet.
     pulled: Option<Pulled>,
     grasp: Grasp,
-    /// The window's height and top inset when the sheet was last drawn.
-    room: std::cell::Cell<(f32, f32)>,
-    /// The selection and height the canvas was last moved for, so the selection stays above the sheet.
-    cleared_for: Option<(Vec<ElementId>, bool)>,
-    /// Where the canvas stood before the sheet moved it for this selection, so a lower sheet can give it back.
-    resting_oy: Option<f32>,
+    /// The room of the window when the sheet was last drawn.
+    room: std::cell::Cell<Room>,
+    /// The selection the canvas was last moved for, so the selection stays above the sheet.
+    cleared_for: Option<Vec<ElementId>>,
     /// The height gliding to the sheet's target since it last changed, and the height last drawn to glide from.
     glide: Glide,
     shown: std::cell::Cell<f32>,
@@ -132,10 +198,31 @@ enum Rest {
     Full,
 }
 
-/// The heights the sheet rests at in a window `viewport` tall under a top inset `top`: the bottom half, and all but a
-/// gap at the top.
-fn rests(viewport: f32, top: f32) -> [f32; 2] {
-    [viewport * 0.5, viewport - top - space::GROUPS]
+/// A window's height, and what the status bar covers at its top and the home indicator or the keyboard at its bottom.
+#[derive(Clone, Copy, Debug, Default)]
+struct Room {
+    height: f32,
+    top: f32,
+    bottom: f32,
+}
+
+impl Room {
+    fn of(window: &Window) -> Self {
+        let insets = window.insets().effective();
+        Self {
+            height: f32::from(window.viewport_size().height),
+            top: f32::from(insets.top),
+            bottom: f32::from(insets.bottom),
+        }
+    }
+
+    /// The heights the sheet rests at: enough for its first sections, or half the window when it is too short for
+    /// that, and all but a gap under the status bar.
+    fn rests(self) -> [f32; 2] {
+        let full = self.height - self.top - space::RELATED;
+        let half = HALF.min((self.height - self.bottom) * 0.5) + self.bottom;
+        [half.min(full), full]
+    }
 }
 
 /// Where a sheet resting at `full` height or half goes when it is let go at `height`, after moving `moved` pixels down
@@ -204,9 +291,8 @@ impl Board {
             full: false,
             pulled: None,
             grasp: Grasp::new(),
-            room: std::cell::Cell::new((0.0, 0.0)),
+            room: std::cell::Cell::default(),
             cleared_for: None,
-            resting_oy: None,
             glide: Glide::new(0.0, ui::motion::now(cx), cx.reduce_motion()),
             shown: std::cell::Cell::new(0.0),
             leaving: None,
@@ -250,10 +336,9 @@ impl Board {
         }
     }
 
-    /// The sheet's height in a window `viewport` tall under a top inset `top`: the height it rests at, less how far
-    /// it is pulled.
-    fn props_height(props: &Props, viewport: f32, top: f32) -> f32 {
-        let [half, full] = rests(viewport, top);
+    /// The sheet's height in `room`: the height it rests at, less how far it is pulled.
+    fn props_height(props: &Props, room: Room) -> f32 {
+        let [half, full] = room.rests();
         let rest = if props.full { full } else { half };
         let pull = props.pulled.map_or(0.0, |hold| hold.short + hold.moved);
         (rest - pull).clamp(0.0, full.max(0.0))
@@ -265,7 +350,7 @@ impl Board {
         let Some(props) = self.props.as_mut().filter(|props| props.leaving.is_none()) else {
             return;
         };
-        let (viewport, top) = props.room.get();
+        let room = props.room.get();
         match phase {
             TouchPhase::Started => {
                 props.pulled = None;
@@ -273,7 +358,7 @@ impl Board {
                     from: y,
                     started: now,
                     moved: 0.0,
-                    short: Self::props_height(props, viewport, top) - props.shown.get(),
+                    short: Self::props_height(props, room) - props.shown.get(),
                 });
             }
             TouchPhase::Moved => {
@@ -288,7 +373,7 @@ impl Board {
                 };
                 hold.moved = y - hold.from;
                 let hold = *hold;
-                let height = Self::props_height(props, viewport, top);
+                let height = Self::props_height(props, room);
                 props.pulled = None;
                 if hold.moved == 0.0 && hold.short == 0.0 {
                     return;
@@ -297,8 +382,15 @@ impl Board {
                 if hold.moved != 0.0 {
                     let held = now.saturating_duration_since(hold.started);
                     let velocity = sheet::velocity(hold.moved, held);
-                    let heights = rests(viewport, top);
-                    match settle(props.full, height, hold.moved, velocity, viewport, heights) {
+                    let heights = room.rests();
+                    match settle(
+                        props.full,
+                        height,
+                        hold.moved,
+                        velocity,
+                        room.height,
+                        heights,
+                    ) {
                         Rest::Closed => {
                             self.close_props(cx);
                             return;
@@ -339,45 +431,22 @@ impl Board {
         cx.notify();
     }
 
-    /// Moves the canvas up so the selection shows above the sheet when the selection or the sheet's height changed,
-    /// starting from where the canvas stood before the sheet moved it, and without pushing the selection's top off
-    /// the canvas.
+    /// Moves the canvas up so the selection shows above the half-tall sheet, once for each selection. The whole sheet
+    /// hides the canvas, so it moves nothing.
     pub(super) fn clear_props(&mut self, window: &Window) {
-        let Some(props) = &self.props else {
-            return;
-        };
-        let now = (self.doc.selection.clone(), props.full);
-        if props.pulled.is_some() || props.cleared_for.as_ref() == Some(&now) {
-            return;
-        }
-        let viewport = f32::from(window.viewport_size().height);
-        let top = f32::from(window.insets().effective().top);
-        let height = Self::props_height(props, viewport, top);
-        let same_selection = props
-            .cleared_for
-            .as_ref()
-            .is_some_and(|(selection, _)| *selection == now.0);
-        if let Some(props) = &mut self.props {
-            match props.resting_oy.filter(|_| same_selection) {
-                Some(resting) => self.doc.oy = resting,
-                None => props.resting_oy = Some(self.doc.oy),
-            }
-            props.cleared_for = Some(now);
-        }
-        let Some(rect) = layout::guides::selection_bounds(&self.doc.diagram, &self.doc.selection)
+        let selection = &self.doc.selection;
+        let Some(props) = self
+            .props
+            .as_mut()
+            .filter(|props| props.cleared_for.as_ref() != Some(selection))
         else {
             return;
         };
+        props.cleared_for = Some(selection.clone());
+        let room = Room::of(window);
+        let [half, _] = room.rests();
         let origin = f32::from(self.bounds.get().origin.y);
-        let sheet_top = viewport - height - origin - space::ROWS;
-        let (top, bottom) = (
-            self.doc.oy + rect.y * self.doc.zoom,
-            self.doc.oy + (rect.y + rect.h) * self.doc.zoom,
-        );
-        let shift = (bottom - sheet_top).min(top - space::ROWS);
-        if shift > 0.0 {
-            self.doc.oy -= shift;
-        }
+        self.rise_above(room.height - half - origin);
     }
 
     /// The one selected element, when only one is.
@@ -480,77 +549,148 @@ impl Board {
         div()
             .flex()
             .flex_col()
-            .gap(px(space::LABEL))
+            .gap(px(space::RELATED))
             .child(
                 div()
-                    .text_size(ui::text_size(TextRole::Label))
+                    .text_size(px(look::LABEL_TEXT))
+                    .line_height(px(look::LABEL_LINE))
                     .text_color(self.tokens.text_muted)
                     .child(label),
             )
             .child(body)
     }
 
-    /// The theme default and the palette of `slot`, the one of the first selected element ringed.
+    /// The colors of `slot`, eight across, with the one of the first selected element ringed.
     fn swatches(&self, slot: Slot, now: Option<Color>, cx: &mut Context<Self>) -> AnyElement {
-        let options = std::iter::once(None).chain(slot.palette().iter().copied().map(Some));
+        let tokens = self.tokens;
+        let shown = |offer: &Offer| {
+            let color = if tokens.dark { offer.dark } else { offer.light };
+            (offer.keeps, Some(gpui::rgb(color)))
+        };
+        let options: Vec<_> = match slot {
+            Slot::Fill => std::iter::once((Some(NO_FILL), None))
+                .chain(FILLS.iter().map(shown))
+                .collect(),
+            Slot::Border | Slot::Text => LINES.iter().map(shown).collect(),
+        };
         div()
             .flex()
-            .justify_between()
-            .children(options.enumerate().map(|(i, color)| {
-                swatch(
-                    &self.tokens,
-                    SharedString::from(format!("phone-swatch-{slot:?}-{i}")),
-                    color,
-                    None,
-                    color == now,
-                    SWATCH,
-                    false,
-                )
-                .on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.set_color(slot, color, cx)),
-                )
+            .children(options.into_iter().enumerate().map(|(i, (keeps, color))| {
+                let on = keeps == now;
+                let name = match keeps {
+                    Some(NO_FILL) => SharedString::from(tr!("phone.no_fill")),
+                    Some(color) => SharedString::from(color.to_hex()),
+                    None => SharedString::from(tr!("inspector.color_default")),
+                };
+                let danger = tokens.danger;
+                ui::plain_button(SharedString::from(format!("phone-swatch-{slot:?}-{i}")))
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .px_0()
+                    .h(ui::height(Control::Touch))
+                    .toggled(on)
+                    .accessibility_label(name)
+                    .child(
+                        div()
+                            .relative()
+                            .size(px(SWATCH))
+                            .rounded(ui::radius(Component::Control))
+                            .border_1()
+                            .border_color(look::swatch_edge(&tokens))
+                            .map(|chip| match color {
+                                Some(color) => chip.bg(color),
+                                None => chip.bg(tokens.raised).child(
+                                    canvas(
+                                        |_, _, _| {},
+                                        move |bounds, _, window, _| {
+                                            let mut slash = PathBuilder::stroke(px(SLASH));
+                                            let inset = px(SLASH_IN);
+                                            slash.move_to(
+                                                bounds.bottom_left() + point(inset, -inset),
+                                            );
+                                            slash
+                                                .line_to(bounds.top_right() + point(-inset, inset));
+                                            if let Ok(path) = slash.build() {
+                                                window.paint_path(path, danger);
+                                            }
+                                        },
+                                    )
+                                    .size_full(),
+                                ),
+                            })
+                            .when(on, |chip| {
+                                let out = SWATCH_RING * 2.0 + 1.0;
+                                chip.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(-out))
+                                        .bottom(px(-out))
+                                        .left(px(-out))
+                                        .right(px(-out))
+                                        .rounded(px(Component::Control.radius() + out))
+                                        .border(px(SWATCH_RING))
+                                        .border_color(tokens.accent),
+                                )
+                            }),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_color(slot, keeps, cx)
+                    }))
             }))
             .into_any_element()
     }
 
-    /// A row of options with the chosen one raised, for a finger: each option is a touch-tall kit button.
+    /// A row of options with the chosen one raised, for a finger. An option shows its icon beside its word, or alone
+    /// when `words` is false.
     fn choices(
         &self,
         id: &'static str,
-        options: Vec<(SharedString, Option<IconName>)>,
-        chosen: Option<usize>,
+        options: Vec<(SharedString, Option<&'static str>)>,
+        (words, chosen): (bool, Option<usize>),
         cx: &mut Context<Self>,
         pick: impl Fn(&mut Board, usize, &mut Context<Board>) + Clone + 'static,
     ) -> AnyElement {
         let tokens = self.tokens;
         div()
             .flex()
+            .h(ui::height(Control::Touch))
             .p(px(optical::SEGMENTED_INSET))
             .gap(px(optical::SEGMENTED_INSET))
-            .rounded(ui::radius(ui::Component::Control))
+            .rounded(ui::radius(Component::Control))
             .bg(tokens.recessed)
             .children(options.into_iter().enumerate().map(|(i, (label, icon))| {
                 let on = chosen == Some(i);
                 let pick = pick.clone();
-                let button = ui::control((id, i), ButtonVariant::Ghost, ButtonSize::Default)
-                    .flex_1()
-                    .h(ui::height(Control::Touch))
-                    .rounded(ui::radius(ui::Component::SegmentedItem))
-                    .when(on, |button| {
-                        button.bg(tokens.raised).border_color(tokens.hairline)
-                    })
-                    .accessibility_label(label.clone())
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, i, cx)));
                 let color = if on { tokens.text } else { tokens.text_muted };
-                match icon {
-                    Some(icon) => button.child(ui::icon_sized(icon, color, Region::Button)),
-                    None => button.child(
+                ui::control((id, i), ButtonVariant::Ghost, ButtonSize::Default)
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .px_0()
+                    .h_full()
+                    .rounded(ui::radius(Component::SegmentedItem))
+                    .when(on, |button| {
+                        button
+                            .bg(look::chosen(&tokens))
+                            .shadow(look::chosen_shadow(&tokens))
+                    })
+                    .toggled(on)
+                    .accessibility_label(label.clone())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, i, cx)))
+                    .child(
                         div()
-                            .text_size(ui::text_size(TextRole::Body))
+                            .flex()
+                            .items_center()
+                            .gap(px(OPTION_GAP))
+                            .text_size(px(look::ACTION_TEXT))
+                            .font_weight(FontWeight::NORMAL)
                             .text_color(color)
-                            .child(label),
-                    ),
-                }
+                            .children(
+                                icon.map(|name| {
+                                    look::icon(look::own(name), color, look::ICON_FIELD)
+                                }),
+                            )
+                            .when(words, |option| option.child(label)),
+                    )
             }))
             .into_any_element()
     }
@@ -558,9 +698,10 @@ impl Board {
     fn render_text_size(&self, size: f32, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
         let step = |id: &'static str, icon: IconName, label: &'static str, up: bool| {
-            touch_icon(ui::control(id, ButtonVariant::Icon, ButtonSize::Default))
-                .icon(icon)
-                .tooltip(label)
+            look::icon_button(id, icon.path(), tokens.text, look::ICON_FIELD, label)
+                .w(relative(PART))
+                .h_full()
+                .rounded_none()
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.restyle(tr!("workspace.edit.format"), cx, |element| {
                         step_font_size(element, up)
@@ -573,17 +714,21 @@ impl Board {
             .justify_between()
             .child(
                 div()
-                    .text_size(ui::text_size(TextRole::Title))
+                    .text_size(px(look::ROW_TEXT))
+                    .line_height(px(look::ROW_LINE))
                     .text_color(tokens.text)
                     .child(tr!("phone.text_size")),
             )
             .child(
                 div()
+                    .w(px(STEPPER))
+                    .h(ui::height(Control::Touch))
                     .flex()
                     .items_center()
+                    .overflow_hidden()
                     .border_1()
-                    .border_color(tokens.hairline)
-                    .rounded(ui::radius(ui::Component::Control))
+                    .border_color(tokens.hairline_strong)
+                    .rounded(ui::radius(Component::Control))
                     .child(step(
                         "phone-size-down",
                         IconName::Minus,
@@ -592,10 +737,15 @@ impl Board {
                     ))
                     .child(
                         div()
-                            .w(ui::height(Control::Touch))
+                            .w(relative(PART))
+                            .h_full()
                             .flex()
+                            .items_center()
                             .justify_center()
-                            .text_size(ui::text_size(TextRole::Title))
+                            .border_x_1()
+                            .border_color(tokens.hairline_strong)
+                            .font_family(crate::theme::MONO_FONT)
+                            .text_size(px(look::ROW_TEXT))
                             .text_color(tokens.text)
                             .child(show_number(size)),
                     )
@@ -612,14 +762,23 @@ impl Board {
     fn render_measures(&self, props: &Props) -> AnyElement {
         let tokens = self.tokens;
         let field = |measure: Measure, input: &Entity<InputState>| {
-            div().flex_1().min_w(px(0.0)).child(
-                ui::touch_input(input).prefix(
-                    div()
-                        .pr(px(space::RELATED))
-                        .text_color(tokens.text_muted)
-                        .child(measure.label()),
-                ),
-            )
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .font_family(crate::theme::MONO_FONT)
+                .child(
+                    ui::touch_input(input)
+                        .bg(tokens.chrome)
+                        .px(px(space::ROWS))
+                        .text_size(px(look::ROW_TEXT))
+                        .prefix(
+                            div()
+                                .w(px(LETTER))
+                                .text_size(px(look::ACTION_TEXT))
+                                .text_color(tokens.text_muted)
+                                .child(measure.label()),
+                        ),
+                )
         };
         let mut fields = props.measures.iter().map(|(m, input)| field(*m, input));
         let mut row = || {
@@ -646,13 +805,11 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let props = self.props.as_ref()?;
-        let insets = window.insets().effective();
-        let viewport = f32::from(window.viewport_size().height);
-        let top = f32::from(insets.top);
-        props.room.set((viewport, top));
+        let room = Room::of(window);
+        props.room.set(room);
         let target = match props.leaving {
             Some(_) => 0.0,
-            None => Self::props_height(props, viewport, top),
+            None => Self::props_height(props, room),
         };
         let now = ui::motion::now(cx);
         let height = match props.pulled {
@@ -671,15 +828,13 @@ impl Board {
         let tokens = self.tokens;
         let line = element.line().is_some();
         let one = self.doc.selection.len() == 1;
-        let kind = element
-            .shape_def()
-            .map(|def| cardinal_i18n::get(def.label_key));
+        let kind = super::board::kind_name(element);
         let dash = element.stroke_dash();
         let width = element.stroke_width();
         let align = element.style.align.unwrap_or(TextAlign::Center);
         let grip = ui::plain_button("phone-props-grip")
-            .w_full()
-            .h(ui::height(Control::Chip))
+            .w(px(GRIP_WIDE))
+            .h(px(GRIP))
             .accessibility_label(tr!("phone.props_height"))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
@@ -688,62 +843,24 @@ impl Board {
                     props.full = !props.full;
                 }
                 cx.notify();
-            }))
-            .child(
-                div()
-                    .w(px(36.0))
-                    .h(px(4.0))
-                    .rounded_full()
-                    .bg(tokens.hairline_strong),
-            );
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(px(space::RELATED))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex()
-                    .items_baseline()
-                    .gap(px(space::INSIDE))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(
-                        div()
-                            .text_size(ui::text_size(TextRole::Title))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(tokens.text)
-                            .child(tr!("side.properties")),
-                    )
-                    .when_some(kind, |row, kind| {
-                        row.child(
-                            div()
-                                .text_size(ui::text_size(TextRole::Label))
-                                .text_color(tokens.text_muted)
-                                .child(format!("· {kind}")),
-                        )
-                    }),
-            )
-            .child(
-                touch_icon(ui::control(
-                    "phone-props-close",
-                    ButtonVariant::Icon,
-                    ButtonSize::Default,
-                ))
-                .icon(IconName::X)
-                .tooltip(tr!("phone.close"))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_props(cx))),
-            );
+            }));
+        let header = look::sheet_header(
+            &tokens,
+            tr!("side.properties"),
+            kind,
+            "phone-props-close",
+            Self::close_props,
+            cx,
+        );
         let dashes = StrokeStyle::ALL
             .iter()
             .map(|dash| {
-                let label = match dash {
-                    StrokeStyle::Solid => tr!("phone.dash_solid"),
-                    StrokeStyle::Dashed => tr!("phone.dash_dashed"),
-                    StrokeStyle::Dotted => tr!("phone.dash_dotted"),
+                let (label, icon) = match dash {
+                    StrokeStyle::Solid => (tr!("phone.dash_solid"), "line-solid"),
+                    StrokeStyle::Dashed => (tr!("phone.dash_dashed"), "line-dashed"),
+                    StrokeStyle::Dotted => (tr!("phone.dash_dotted"), "line-dotted"),
                 };
-                (SharedString::from(label), None)
+                (SharedString::from(label), Some(icon))
             })
             .collect();
         let widths = WIDTHS
@@ -753,15 +870,15 @@ impl Board {
         let aligns = vec![
             (
                 SharedString::from(tr!("canvas.format.align_left")),
-                Some(IconName::TextAlignStart),
+                Some("align-left"),
             ),
             (
                 SharedString::from(tr!("canvas.format.align_center")),
-                Some(IconName::TextAlignCenter),
+                Some("align-center"),
             ),
             (
                 SharedString::from(tr!("canvas.format.align_right")),
-                Some(IconName::TextAlignEnd),
+                Some("align-right"),
             ),
         ];
         let body = div()
@@ -771,12 +888,21 @@ impl Board {
             .overflow_y_scroll()
             .track_scroll(props.grasp.content())
             .px(px(space::GROUPS))
-            .pb(px(space::GROUPS))
+            .pt(px(space::INSIDE))
+            .pb(px(space::GROUPS + room.bottom))
             .flex()
             .flex_col()
             .gap(px(space::GROUPS))
             .when(one, |body| {
-                body.child(self.section(tr!("phone.text"), ui::touch_textarea(&props.text)))
+                body.child(
+                    self.section(
+                        tr!("phone.text"),
+                        ui::touch_textarea(&props.text)
+                            .bg(tokens.chrome)
+                            .text_size(px(look::ROW_TEXT))
+                            .line_height(px(look::ROW_LINE)),
+                    ),
+                )
             })
             .when(!line, |body| {
                 body.child(self.section(
@@ -789,7 +915,7 @@ impl Board {
                 self.choices(
                     "phone-dash",
                     dashes,
-                    StrokeStyle::ALL.iter().position(|d| *d == dash),
+                    (true, StrokeStyle::ALL.iter().position(|d| *d == dash)),
                     cx,
                     |this, i, cx| {
                         let dash = StrokeStyle::ALL.get(i).copied().unwrap_or_default();
@@ -806,28 +932,32 @@ impl Board {
                 tr!("phone.line_color"),
                 self.swatches(Slot::Border, element.style.border, cx),
             ))
-            .child(self.section(
-                tr!("canvas.format.width"),
-                self.choices(
-                    "phone-width",
-                    widths,
-                    WIDTHS.iter().position(|w| (w - width).abs() < 0.01),
-                    cx,
-                    |this, i, cx| {
-                        let width = WIDTHS.get(i).copied().unwrap_or(1.0);
-                        this.restyle(tr!("inspector.edit.colors"), cx, |element| {
-                            element.set_stroke_width(width)
-                        })
-                    },
+            .child(
+                self.section(
+                    tr!("canvas.format.width"),
+                    div()
+                        .font_family(crate::theme::MONO_FONT)
+                        .child(self.choices(
+                            "phone-width",
+                            widths,
+                            (true, WIDTHS.iter().position(|w| (w - width).abs() < 0.01)),
+                            cx,
+                            |this, i, cx| {
+                                let width = WIDTHS.get(i).copied().unwrap_or(1.0);
+                                this.restyle(tr!("inspector.edit.colors"), cx, |element| {
+                                    element.set_stroke_width(width)
+                                })
+                            },
+                        )),
                 ),
-            ))
+            )
             .when(alignable(element), |body| {
                 body.child(self.section(
                     tr!("phone.align"),
                     self.choices(
                         "phone-align",
                         aligns,
-                        Some(align as usize),
+                        (false, Some(align as usize)),
                         cx,
                         |this, i, cx| {
                             let align = [TextAlign::Left, TextAlign::Center, TextAlign::Right]
@@ -846,34 +976,65 @@ impl Board {
             .when(one && !line, |body| {
                 body.child(self.section(tr!("phone.place_and_size"), self.render_measures(props)))
             });
+        let [half, full] = room.rests();
+        let taken = ((height - half) / (full - half).max(1.0)).clamp(0.0, 1.0);
+        let resting = props.full && props.pulled.is_none() && props.leaving.is_none();
         Some(
             div()
-                .id("phone-props")
-                .occlude()
                 .absolute()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .h(px(height))
-                .overflow_hidden()
-                .pb(insets.bottom)
-                .flex()
-                .flex_col()
-                .bg(tokens.raised)
-                .rounded_t(ui::radius(ui::Component::Dialog))
-                .shadow(ui::shadow(
-                    &tokens,
-                    crate::theme::tokens::Elevation::Floating,
-                ))
-                .child(sheet::grip(&props.grasp, cx.entity(), Self::pull_props))
-                .child(grip)
+                .inset_0()
                 .child(
                     div()
-                        .px(px(space::GROUPS))
-                        .pb(px(space::RELATED))
-                        .child(header),
+                        .id("phone-props-scrim")
+                        .absolute()
+                        .inset_0()
+                        .bg(gpui::black().opacity(taken * look::scrim(&tokens)))
+                        .when(resting, |scrim| {
+                            // A tap outside the sheet closes it; the sheet's own close button is the control for it.
+                            scrim.occlude().on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
+                                    this.close_props(cx)
+                                }),
+                            )
+                        }),
                 )
-                .child(body)
+                .child(
+                    div()
+                        .id("phone-props")
+                        .occlude()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(height))
+                        .rounded_t(px(look::DOCK_RADIUS))
+                        .shadow(look::sheet_shadow(&tokens))
+                        .bg(tokens.raised)
+                        .child(
+                            div()
+                                .size_full()
+                                .relative()
+                                .overflow_hidden()
+                                .rounded_t(px(look::DOCK_RADIUS))
+                                .flex()
+                                .flex_col()
+                                .child(sheet::grip(&props.grasp, cx.entity(), Self::pull_props))
+                                .child(look::grab_bar(&tokens).flex_none())
+                                .child(header)
+                                .child(body)
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .left_0()
+                                        .right_0()
+                                        .flex()
+                                        .justify_center()
+                                        .child(grip),
+                                ),
+                        ),
+                )
                 .into_any_element(),
         )
     }
@@ -882,6 +1043,42 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ROOM: Room = Room {
+        height: 844.0,
+        top: 0.0,
+        bottom: 0.0,
+    };
+
+    #[test]
+    fn the_sheet_rests_where_the_boards_put_it() {
+        let phone = Room {
+            top: 54.0,
+            bottom: 34.0,
+            ..ROOM
+        };
+        assert_eq!(phone.rests(), [414.0, 782.0]);
+        let short = Room {
+            height: 390.0,
+            ..ROOM
+        };
+        assert_eq!(short.rests(), [195.0, 382.0]);
+        let typing = Room {
+            top: 54.0,
+            bottom: 336.0,
+            ..ROOM
+        };
+        assert_eq!(typing.rests(), [590.0, 782.0]);
+    }
+
+    #[test]
+    fn every_colour_offered_is_kept_once() {
+        for offers in [FILLS.as_slice(), LINES.as_slice()] {
+            for (i, offer) in offers.iter().enumerate() {
+                assert_eq!(offers.iter().position(|o| o.keeps == offer.keeps), Some(i));
+            }
+        }
+    }
 
     /// Where a sheet let go in a window 844 px tall goes; its heights are 422 and 780 px.
     fn let_go(full: bool, pull: f32, velocity: f32) -> Rest {
@@ -923,19 +1120,19 @@ mod tests {
             board.update(cx, |board, cx| {
                 let height = |board: &Board| {
                     let props = board.props.as_ref().expect("the sheet is open");
-                    Board::props_height(props, 844.0, 0.0)
+                    Board::props_height(props, ROOM)
                 };
                 board.doc.select(vec![id]);
                 board.open_props(window, cx);
                 let props = board.props.as_mut().expect("the sheet is open");
-                props.room.set((844.0, 0.0));
+                props.room.set(ROOM);
                 props.shown.set(200.0);
                 board.pull_props(TouchPhase::Started, 700.0, cx);
                 assert_eq!(height(board), 200.0);
                 board.pull_props(TouchPhase::Moved, 750.0, cx);
                 assert_eq!(height(board), 150.0);
                 board.pull_props(TouchPhase::Ended, 700.0, cx);
-                assert_eq!(height(board), 422.0);
+                assert_eq!(height(board), 380.0);
 
                 board.pull_props(TouchPhase::Started, 700.0, cx);
                 board.pull_props(TouchPhase::Ended, 740.0, cx);

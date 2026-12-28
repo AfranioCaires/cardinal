@@ -218,54 +218,10 @@ impl Workspace {
                 if !recorded {
                     doc.record(tr!("canvas.edit.resize"));
                 }
-                let angle = doc.diagram.get(id).map_or(0.0, layout::turn);
-                let c0 = orig.center();
-                let (here, from) = (
-                    layout::spin(point, c0, -angle),
-                    layout::spin(start, c0, -angle),
-                );
-                let (dx, dy) = (here.x - from.x, here.y - from.y);
-                let (mut left, mut top, mut right, mut bottom) =
-                    super::super::geometry::dragged_edges(orig, handle, dx, dy);
-                let min = 14.0;
-                if right - left < min {
-                    if matches!(handle, 0 | 6 | 7) {
-                        left = right - min
-                    } else {
-                        right = left + min
-                    }
-                }
-                if bottom - top < min {
-                    if matches!(handle, 0..=2) {
-                        top = bottom - min
-                    } else {
-                        bottom = top + min
-                    }
-                }
-                let picture = doc.diagram.get(id).is_some_and(|e| e.picture.is_some());
-                if picture && !ev.modifiers.shift {
-                    (left, top, right, bottom) = super::super::geometry::keep_ratio(
-                        orig,
-                        handle,
-                        (left, top, right, bottom),
-                    );
-                }
-                let mut nb = Rect::new(left, top, right - left, bottom - top);
-                if angle != 0.0 {
-                    // The handle across from the dragged one stays where it is on the page.
-                    let opposite = (handle + 4) % 8;
-                    let was =
-                        layout::spin(super::super::geometry::handles(orig)[opposite], c0, angle);
-                    let now = layout::spin(
-                        super::super::geometry::handles(nb)[opposite],
-                        nb.center(),
-                        angle,
-                    );
-                    nb = Rect::new(nb.x + was.x - now.x, nb.y + was.y - now.y, nb.w, nb.h);
-                }
-                let nb = Rect::new(nb.x.round(), nb.y.round(), nb.w.round(), nb.h.round());
                 if let Some(element) = doc.diagram.get_mut(id) {
-                    element.bounds = nb;
+                    let ratio = element.picture.is_some() && !ev.modifiers.shift;
+                    element.bounds =
+                        crate::canvas::resized(element, orig, handle, (start, point), ratio);
                 }
                 doc.touch();
                 self.drag = Drag::Resize {

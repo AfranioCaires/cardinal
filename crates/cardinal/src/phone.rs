@@ -19,6 +19,8 @@ mod fingers;
 mod hold;
 /// The start screen: the files and the way to make a new one.
 mod home;
+/// The measures of the phone boards and the pieces the canvas screen draws with them.
+mod look;
 /// Renaming, duplicating and deleting a stored file.
 mod manage;
 /// The phone's settings.

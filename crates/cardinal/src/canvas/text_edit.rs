@@ -62,6 +62,28 @@ fn halfway(pts: &[Point]) -> Point {
     pts.first().copied().unwrap_or_default()
 }
 
+/// Where the text of `element` is drawn, in diagram units: a line's label halfway along it, a table's name at its top
+/// and any other text over the whole shape.
+pub(crate) fn text_place(
+    diagram: &cardinal_core::Diagram,
+    element: &cardinal_core::Element,
+) -> Rect {
+    let bounds = element.bounds;
+    match element.kind {
+        ElementKind::Table(_) => Rect::new(
+            bounds.x,
+            bounds.y,
+            bounds.w,
+            cardinal_core::layout::HEADER_H.min(bounds.h),
+        ),
+        ElementKind::Line(_) => {
+            let mid = halfway(&cardinal_core::layout::drawn_route(diagram, element));
+            Rect::new(mid.x - 90.0, mid.y - 20.0, 180.0, 40.0)
+        }
+        _ => bounds,
+    }
+}
+
 impl Workspace {
     /// Opens the canvas editor over `draft` holding `text`, and focuses it once the click that opened it is done.
     fn open_text(
