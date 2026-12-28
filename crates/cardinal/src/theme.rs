@@ -102,6 +102,8 @@ pub const DISPLAY_FONT: &str = "Geist";
 pub const MONO_FONT: &str = "Ancolia Mono";
 
 /// Height of the title bar, in pixels (the book's `.tbar`). The kit's `TITLE_BAR_HEIGHT` is patched to match.
+// Only Windows draws its own caption buttons in this bar.
+#[cfg(any(windows, test))]
 pub const TITLE_H: f32 = 44.0;
 /// Width of the tool rail, in pixels (the book's `.rl`).
 pub const RAIL_W: f32 = 48.0;
