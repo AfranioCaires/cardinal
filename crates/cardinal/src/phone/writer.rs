@@ -44,6 +44,8 @@ const LINE_PAD: f32 = 6.0;
 /// What the kit keeps between a field's edge and its text, to the sides and above.
 const FIELD_INSET_X: f32 = 10.0;
 const FIELD_INSET_Y: f32 = 8.0;
+/// What the kit keeps free for the caret after the longest line of a field.
+const CARET_ROOM: f32 = 10.0;
 /// The empty room under the last line that still starts a new one.
 const TAIL: f32 = 200.0;
 
@@ -882,8 +884,8 @@ impl Writer {
             return div()
                 .w_full()
                 .flex_none()
-                .px(px(space::GROUPS))
-                .py(px(LINE_PAD))
+                .px(px(space::GROUPS + FOCUS_RING))
+                .py(px(LINE_PAD + FOCUS_RING))
                 .capture_action(cx.listener(|this, _: &Backspace, window, cx| {
                     if this.join_previous(window, cx) {
                         cx.stop_propagation();
@@ -895,8 +897,9 @@ impl Writer {
                             .flex_1()
                             .min_w(px(0.0))
                             // The text stays where it is while it turns into a field and back.
-                            .mx(px(FOCUS_RING - FIELD_INSET_X))
-                            .my(px(FOCUS_RING - FIELD_INSET_Y))
+                            .ml(px(-FIELD_INSET_X))
+                            .mr(px(-FIELD_INSET_X - FOCUS_RING - CARET_ROOM))
+                            .my(px(-FIELD_INSET_Y))
                             .font_family(family)
                             .font_weight(look.weight)
                             .child(ui::inline_textarea_sized(

@@ -108,9 +108,10 @@ opt-level = 2
 # A touch stops a fling without tapping only on the content that is moving; anywhere else, such as on a bar, it taps
 # (Window::note_scrolled in src/window.rs, called by src/elements/div.rs and src/elements/list.rs).
 # Drop this once upstream can paint a cached path or scene at an offset and scale an element.
-# gpui-pre-web 0.3.15 with one change: the wheel held with Ctrl reaches the browser, which zooms the page, unless the
+# gpui-pre-web 0.3.15 with two changes: text typed over a selection keeps the characters it shares with it, where
+# upstream loses them (src/text_edit.rs, from register_input in src/events.rs); and the wheel held with Ctrl reaches the browser, which zooms the page, unless the
 # app prevents its default because it zooms a view of its own (src/events.rs, register_wheel). Blocking page zoom
-# breaks accessibility. Drop this once upstream leaves Ctrl+wheel to the browser.
+# breaks accessibility. Drop this once upstream does both.
 [patch.crates-io]
 gpui-pre-web = { path = "patches/gpui-pre-web" }
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }
