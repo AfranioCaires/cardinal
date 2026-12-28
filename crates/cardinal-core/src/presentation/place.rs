@@ -78,6 +78,21 @@ pub struct Footer {
     pub number: String,
 }
 
+/// The footer's words: the project, the presentation when it is named apart from the project, and the date.
+fn footer_text(project: &str, presentation: &str, date: &str) -> String {
+    let (project, presentation) = (project.trim(), presentation.trim());
+    let presentation = if presentation == project {
+        ""
+    } else {
+        presentation
+    };
+    [project, presentation, date.trim()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 /// Lays out slide `index` of `presentation`, with `date` as the footer's date (empty for none).
 pub fn place<'a>(
     project: &'a Project,
@@ -156,12 +171,7 @@ pub fn place<'a>(
             inner,
             FOOTER_HEIGHT,
         ),
-        text: [project.name.as_str(), presentation.name.as_str(), date]
-            .into_iter()
-            .map(str::trim)
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · "),
+        text: footer_text(&project.name, &presentation.name, date),
         number: page_label(index, presentation.slides.len()),
     });
     Some(Placed {
@@ -280,6 +290,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_presentation_named_as_its_project_is_named_once_in_the_footer() {
+        assert_eq!(
+            footer_text("Plano 2027", "Plano 2027", "28/12/2026"),
+            "Plano 2027 · 28/12/2026"
+        );
+        assert_eq!(footer_text("ERP", " ", ""), "ERP");
     }
 
     #[test]
