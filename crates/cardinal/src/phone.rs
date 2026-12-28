@@ -29,6 +29,8 @@ mod presenting;
 mod props;
 /// A document read page by page.
 mod reader;
+/// The sizes, colours and shadows of the phone's boards.
+mod scale;
 /// The sheet that rises from the bottom, shared by every sheet of the app.
 mod sheet;
 /// The bar of tools under the canvas.
@@ -436,6 +438,7 @@ impl Render for Phone {
             .size_full()
             .bg(self.tokens.chrome)
             .text_color(self.tokens.text)
+            .font_family(crate::theme::DISPLAY_FONT)
             .child(
                 div()
                     .size_full()

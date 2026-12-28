@@ -6,17 +6,16 @@ use web_time::{Duration, Instant};
 
 use cardinal_i18n::tr;
 use gpui::{
-    div, img, prelude::*, px, AnyElement, ClickEvent, Context, EventEmitter, ObjectFit,
-    RenderImage, Rgba, SharedString, Task, TouchPhase, Window,
+    div, img, prelude::*, px, AnyElement, ClickEvent, Context, Div, EventEmitter, ObjectFit,
+    RenderImage, SharedString, Stateful, Task, TouchPhase, Window,
 };
 use gpui_kit_assets::IconName;
 
 use super::sheet::{self, Glide};
-use super::TAP;
+use super::{scale, TAP};
 use crate::doc::Document;
-use crate::theme::tokens::{space, Elevation, Region, TextRole};
-use crate::theme::Tokens;
-use crate::ui;
+use crate::theme::tokens::space;
+use crate::theme::{Tokens, MONO_FONT};
 
 /// How long a slide takes to slide into place after a release or a press of an arrow.
 const TURN: Duration = Duration::from_millis(350);
@@ -30,6 +29,12 @@ const FLING: f32 = 0.4;
 const TAP_SLOP: f32 = 10.0;
 /// How much of a swipe past the first or the last slide the slide follows.
 const PAST_END: f32 = 0.3;
+/// The distance from the close button to the left edge of the screen.
+const CLOSE_LEFT: f32 = 20.0;
+/// The least width of the slide number's glass.
+const COUNT_WIDTH: f32 = 58.0;
+/// The width of the glass the two arrows share.
+const ARROWS_WIDTH: f32 = 100.0;
 
 /// Emitted when the presentation is left.
 pub(super) struct Closed;
@@ -248,16 +253,28 @@ impl Presenting {
         }
     }
 
-    /// A round control of the presentation, a tap across, on the dark glass the controls share.
-    fn glass(id: &'static str, glass: Rgba) -> gpui::Stateful<gpui::Div> {
+    /// The dark glass the controls share, a tap high.
+    fn glass() -> Div {
         div()
-            .id(id)
+            .h(px(TAP))
             .flex()
             .items_center()
             .justify_center()
-            .size(px(TAP))
             .rounded_full()
-            .bg(glass)
+            .bg(scale::glass())
+            .border_1()
+            .border_color(scale::glass_edge())
+    }
+
+    /// An arrow that turns the slides.
+    fn arrow(id: &'static str, icon: IconName) -> Stateful<Div> {
+        div()
+            .id(id)
+            .size(px(TAP))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(scale::icon(icon, scale::CHEVRON, scale::glass_ink()))
     }
 
     fn render_controls(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -266,42 +283,37 @@ impl Presenting {
             return None;
         }
         let insets = window.insets().effective();
-        let dark = Tokens::dark();
-        let glass = Rgba {
-            a: 0.85,
-            ..dark.raised
-        };
-        let ink = dark.text;
+        // The side insets are left out: a phone on its side has its notch at mid-height, clear of the corners.
+        let edge = px(space::SECTIONS);
+        let top = insets.top.max(edge);
         let count = self.slides.len();
-        let edge = px(space::GROUPS);
         Some(
             div()
                 .absolute()
                 .inset_0()
                 .opacity(shown)
                 .child(
-                    Self::glass("phone-present-close", glass)
+                    Self::glass()
+                        .id("phone-present-close")
                         .absolute()
-                        .top(insets.top + edge)
-                        .left(insets.left + edge)
+                        .top(top)
+                        .left(px(CLOSE_LEFT))
+                        .w(px(TAP))
                         .occlude()
-                        .child(ui::icon_sized(IconName::X, ink, Region::Toolbar))
+                        .child(scale::icon(IconName::X, scale::GLYPH, scale::glass_ink()))
                         .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Closed))),
                 )
                 .when(count > 0, |layer| {
                     layer.child(
-                        div()
+                        Self::glass()
                             .absolute()
-                            .top(insets.top + edge)
-                            .right(insets.right + edge)
-                            .h(px(TAP))
-                            .px(px(space::ROWS))
-                            .flex()
-                            .items_center()
-                            .rounded_full()
-                            .bg(glass)
-                            .text_color(ink)
-                            .text_size(ui::text_size(TextRole::Body))
+                            .top(top)
+                            .right(px(space::ROWS))
+                            .min_w(px(COUNT_WIDTH))
+                            .px(px(space::INSIDE))
+                            .font_family(MONO_FONT)
+                            .text_size(px(scale::COUNT_TEXT))
+                            .text_color(scale::glass_ink())
                             .child(format!("{} / {count}", self.index + 1)),
                     )
                 })
@@ -309,24 +321,17 @@ impl Presenting {
                     layer.child(
                         div()
                             .absolute()
-                            .bottom(insets.bottom + edge)
+                            .bottom(insets.bottom.max(edge))
                             .left_0()
                             .right_0()
                             .flex()
                             .justify_center()
                             .child(
-                                div()
+                                Self::glass()
                                     .occlude()
-                                    .flex()
-                                    .rounded_full()
-                                    .bg(glass)
+                                    .w(px(ARROWS_WIDTH))
                                     .child(
-                                        Self::glass("phone-present-back", glass)
-                                            .child(ui::icon_sized(
-                                                IconName::ChevronLeft,
-                                                ink,
-                                                Region::Toolbar,
-                                            ))
+                                        Self::arrow("phone-present-back", IconName::ChevronLeft)
                                             .on_click(cx.listener(
                                                 |this, _: &ClickEvent, _, cx| {
                                                     this.turn(-1, 0.0, cx)
@@ -334,12 +339,7 @@ impl Presenting {
                                             )),
                                     )
                                     .child(
-                                        Self::glass("phone-present-next", glass)
-                                            .child(ui::icon_sized(
-                                                IconName::ChevronRight,
-                                                ink,
-                                                Region::Toolbar,
-                                            ))
+                                        Self::arrow("phone-present-next", IconName::ChevronRight)
                                             .on_click(cx.listener(
                                                 |this, _: &ClickEvent, _, cx| this.turn(1, 0.0, cx),
                                             )),
@@ -385,7 +385,8 @@ impl Render for Presenting {
         let h = f32::from(viewport.height);
         let room = (
             w - f32::from(insets.left + insets.right),
-            h - f32::from(insets.top + insets.bottom),
+            // The slide goes under the home indicator, since a phone on its side has no height to spare.
+            h,
         );
         self.width = w;
         let drawn = (
@@ -422,7 +423,7 @@ impl Render for Presenting {
             .child(
                 div()
                     .absolute()
-                    .top(insets.top)
+                    .top_0()
                     .left(insets.left)
                     .w(px(room.0))
                     .h(px(room.1))
@@ -440,12 +441,13 @@ impl Render for Presenting {
                         .justify_center()
                         .child(
                             div()
+                                .h(px(scale::PILL))
                                 .px(px(space::ROWS))
-                                .py(px(space::INSIDE))
+                                .flex()
+                                .items_center()
                                 .rounded_full()
-                                .bg(tokens.raised)
-                                .shadow(ui::shadow(&tokens, Elevation::Floating))
-                                .text_size(ui::text_size(TextRole::Body))
+                                .bg(scale::floating(&tokens))
+                                .text_size(px(scale::COUNT_TEXT))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(notice)),
                         ),

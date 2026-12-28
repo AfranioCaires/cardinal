@@ -82,8 +82,10 @@ pub(crate) fn slides_markup(
     ))
 }
 
-/// [`slides_markup`] for a screen in the dark theme when `dark`: the slides and their diagrams on a dark sheet, as
-/// papers read on screen are.
+/// The sheet a slide is shown on in the dark theme: the dark theme's chrome, a step above the black around it.
+const DARK_SLIDE: &str = "#0A0A0A";
+
+/// [`slides_markup`] for a screen in the dark theme when `dark`: the slides and their diagrams on a dark sheet.
 pub(crate) fn slides_markup_on_screen(
     project: &Project,
     presentation: &Presentation,
@@ -93,7 +95,7 @@ pub(crate) fn slides_markup_on_screen(
         return slides_markup(project, presentation);
     }
     let (aesthetic, labels) = look(presentation)?;
-    let aesthetic = aesthetic.on_dark(crate::paper::DARK_SHEET);
+    let aesthetic = aesthetic.on_dark(DARK_SLIDE);
     let svg = |model: &ModelId, crop: &DiagramCrop| {
         crate::paper::diagram_svg_in(project, model, crop, true)
     };

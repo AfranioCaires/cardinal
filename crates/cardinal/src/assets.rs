@@ -253,6 +253,7 @@ ui_icons! {
     "settings" => "settings",
     "settings-2" => "sliders",
     "shapes" => "shapes",
+    "share" => "share",
     "shield-check" => "shield-check",
     "sliders-horizontal" => "sliders",
     "sort-ascending" => "arrow-down-a-z",
