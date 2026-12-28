@@ -16,7 +16,6 @@ use gpui_kit_assets::IconName;
 use super::home::MARGIN;
 use super::look::{self, Icon};
 use super::sheet::Glide;
-use super::TAP;
 use crate::doc::Document;
 use crate::theme::tokens::{space, Control};
 use crate::theme::{Tokens, MONO_FONT};
@@ -205,7 +204,7 @@ fn menu_item(
 /// A button of the top bar with only a glyph, drawn at `step`.
 fn bar_icon(id: &'static str, icon: IconName, step: Icon, tokens: &Tokens) -> Button {
     ui::control(id, ButtonVariant::Icon, ButtonSize::Default)
-        .size(px(TAP))
+        .size(ui::height(Control::Touch))
         .child(look::icon(icon, tokens.text, step))
 }
 

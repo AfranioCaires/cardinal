@@ -17,7 +17,7 @@ use gpui_kit_assets::IconName;
 use super::TAP;
 use crate::render::scene::mix;
 use crate::settings::Accessibility;
-use crate::theme::tokens::{optical, space, Component};
+use crate::theme::tokens::{optical, space, Component, Control};
 use crate::theme::{Tokens, DISPLAY_FONT, MONO_FONT};
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
@@ -153,7 +153,7 @@ pub(super) fn icon_button(
     step: Icon,
 ) -> Button {
     ui::control(id, ButtonVariant::Icon, ButtonSize::Default)
-        .size(px(TAP))
+        .size(ui::height(Control::Touch))
         .child(icon(name, color, step))
 }
 
@@ -171,7 +171,7 @@ pub(super) fn button(
         _ => tokens.text,
     };
     ui::control(id, variant, ButtonSize::Default)
-        .h(px(TAP))
+        .h(ui::height(Control::Touch))
         .accessibility_label(label.clone())
         .when(variant == ButtonVariant::Secondary, |button| {
             button.bg(tokens.raised)

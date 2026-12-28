@@ -63,7 +63,7 @@ const SIZE_METHODS: [&str; 6] = [
 ];
 
 /// Chain lines that keep a pixel size, with why a design-system token cannot give it.
-const ALLOWED_SIZES: [(&str, &str, &str); 6] = [
+const ALLOWED_SIZES: [(&str, &str, &str); 12] = [
     (
         "inspector/colors.rs",
         ".rounded(px(radius + optical::RING_GAP))",
@@ -93,6 +93,36 @@ const ALLOWED_SIZES: [(&str, &str, &str); 6] = [
         "shell/start/cards.rs",
         ".h(px(42.0))",
         "a row of the start screen's list holds a thumbnail and two lines",
+    ),
+    (
+        "phone/home.rs",
+        ".h(px(look::FILE_ROW))",
+        "a file row of the phone holds a thumbnail and two lines, as board 01 draws it",
+    ),
+    (
+        "phone/look/canvas.rs",
+        ".h(px(height))",
+        "a row of a phone sheet takes the height its board gives that sheet",
+    ),
+    (
+        "phone/manage.rs",
+        ".h(px(look::ROW))",
+        "a row of the phone file menu is as tall as board 01 draws it",
+    ),
+    (
+        "phone/props.rs",
+        ".h(px(GRIP))",
+        "the strip a finger pulls the properties sheet by, not a button that shows",
+    ),
+    (
+        "phone/toolbar.rs",
+        ".rounded(px(look::canvas::TOOL_RADIUS))",
+        "a tool of the phone canvas bar rounds to the corner of the floating bar around it",
+    ),
+    (
+        "phone/writer.rs",
+        ".min_h(px(TAIL))",
+        "the empty page under the text, which a tap writes into",
     ),
 ];
 
