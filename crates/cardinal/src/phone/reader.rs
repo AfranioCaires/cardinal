@@ -14,8 +14,9 @@ use gpui_component::button::Button;
 use gpui_kit_assets::IconName;
 
 use super::home::MARGIN;
+use super::look::{self, Icon};
 use super::sheet::Glide;
-use super::{scale, TAP};
+use super::TAP;
 use crate::doc::Document;
 use crate::theme::tokens::{space, Control};
 use crate::theme::{Tokens, MONO_FONT};
@@ -189,11 +190,11 @@ fn menu_item(
                 .flex()
                 .items_center()
                 .gap(px(space::ROWS))
-                .child(scale::icon(icon, scale::ROW_GLYPH, tokens.text_muted))
+                .child(look::icon(icon, tokens.text_muted, Icon::Control))
                 .child(
                     div()
-                        .text_size(px(scale::TEXT))
-                        .line_height(px(scale::TEXT_LINE))
+                        .text_size(px(look::reader::TEXT))
+                        .line_height(px(look::reader::TEXT_LINE))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(tokens.text)
                         .child(label),
@@ -201,24 +202,24 @@ fn menu_item(
         )
 }
 
-/// A button of the top bar with only a glyph, `side` pixels wide.
-fn bar_icon(id: &'static str, icon: IconName, side: f32, tokens: &Tokens) -> Button {
+/// A button of the top bar with only a glyph, drawn at `step`.
+fn bar_icon(id: &'static str, icon: IconName, step: Icon, tokens: &Tokens) -> Button {
     ui::control(id, ButtonVariant::Icon, ButtonSize::Default)
         .size(px(TAP))
-        .child(scale::icon(icon, side, tokens.text))
+        .child(look::icon(icon, tokens.text, step))
 }
 
 /// The pill that floats over the pages with a word or a number in it.
 fn pill(tokens: &Tokens) -> Div {
     div()
-        .h(px(scale::PILL))
+        .h(px(look::reader::PILL))
         .px(px(space::ROWS))
         .flex()
         .items_center()
         .rounded_full()
-        .bg(scale::floating(tokens))
-        .shadow(scale::floating_shadow(tokens))
-        .text_size(px(scale::COUNT_TEXT))
+        .bg(look::floating(tokens))
+        .shadow(look::float_shadow(tokens))
+        .text_size(px(look::reader::COUNT_TEXT))
 }
 
 /// Takes the pictures of `pages` away and off the graphics card.
@@ -636,13 +637,13 @@ impl Reader {
                         .absolute()
                         .top(insets.top + px(super::BAR - MENU_OVERLAP - frame.offset))
                         .right(px(space::ROWS))
-                        .w(px(scale::MENU_WIDTH))
+                        .w(px(look::MENU))
                         .opacity(frame.shown)
                         .p(px(space::INSIDE))
                         .rounded(ui::radius(ui::Component::Menu))
-                        .bg(scale::floating(&tokens))
+                        .bg(look::floating(&tokens))
                         .shadow(ui::motion::fade_shadows(
-                            scale::floating_shadow(&tokens),
+                            look::float_shadow(&tokens),
                             frame.shown,
                         ))
                         .flex()
@@ -748,7 +749,7 @@ impl Render for Reader {
                 bar_icon(
                     "phone-reader-back",
                     IconName::ChevronLeft,
-                    scale::CHEVRON,
+                    Icon::Back,
                     &tokens,
                 )
                 .tooltip(tr!("phone.back"))
@@ -761,23 +762,18 @@ impl Render for Reader {
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
-                    .text_size(px(scale::TEXT))
+                    .text_size(px(look::reader::TEXT))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(self.doc.title())),
             )
             .child(
-                bar_icon(
-                    "phone-reader-more",
-                    IconName::Ellipsis,
-                    scale::GLYPH,
-                    &tokens,
-                )
-                .tooltip(tr!("phone.more"))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.menu_open = !this.menu_open;
-                    this.menu_openings += u64::from(this.menu_open);
-                    cx.notify();
-                })),
+                bar_icon("phone-reader-more", IconName::Ellipsis, Icon::Bar, &tokens)
+                    .tooltip(tr!("phone.more"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.menu_open = !this.menu_open;
+                        this.menu_openings += u64::from(this.menu_open);
+                        cx.notify();
+                    })),
             );
         let pages = self.pages.iter().map(|page| {
             div()
@@ -785,7 +781,7 @@ impl Render for Reader {
                 .w(px(width))
                 .h(px(page.h * width / page.w))
                 .bg(gpui::white())
-                .shadow(scale::page_shadow())
+                .shadow(look::reader::page_shadow())
                 .children(page.image.as_ref().map(|(_, image)| {
                     img(gpui::ImageSource::Render(image.clone()))
                         .size_full()
@@ -804,7 +800,7 @@ impl Render for Reader {
             .flex_1()
             .min_h(px(0.0))
             .relative()
-            .bg(scale::desk(&tokens))
+            .bg(look::reader::desk(&tokens))
             .child(
                 div()
                     .id("phone-reader-pages")

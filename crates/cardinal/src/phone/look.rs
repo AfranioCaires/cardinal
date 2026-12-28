@@ -3,10 +3,12 @@
 
 /// The canvas screen and its sheets.
 pub(super) mod canvas;
+/// The pages of a document and the slides while they are read or shown.
+pub(super) mod reader;
 
 use gpui::{
-    div, prelude::*, px, svg, AnyElement, App, BoxShadow, Div, ElementId, FontWeight, Rgba,
-    SharedString, StyledText,
+    div, point, prelude::*, px, svg, AnyElement, App, BoxShadow, Div, ElementId, FontWeight, Hsla,
+    Rgba, SharedString, StyledText,
 };
 use gpui_component::button::Button;
 use gpui_component::tab::{RaisedSegment, SegmentedStyle};
@@ -295,3 +297,47 @@ pub(super) fn apply(tokens: &Tokens, access: &Accessibility, cx: &mut App) {
         }),
     });
 }
+
+/// `dark` on a dark palette, `light` on a light one.
+pub(in crate::phone) fn either<T>(tokens: &Tokens, light: T, dark: T) -> T {
+    if tokens.dark {
+        dark
+    } else {
+        light
+    }
+}
+
+/// The surface of what floats over the canvas or a page: a step above a sheet in the dark, where a shadow does not show.
+pub(in crate::phone) fn floating(tokens: &Tokens) -> Rgba {
+    either(tokens, tokens.raised, tokens.recessed)
+}
+
+/// One layer of a shadow with CSS's blur, which is twice the deviation GPUI takes.
+pub(in crate::phone) fn layer(y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
+    BoxShadow {
+        color,
+        offset: point(px(0.0), px(y)),
+        blur_radius: px(blur / 2.0),
+        spread_radius: px(spread),
+        inset: false,
+    }
+}
+
+/// The shadow of what floats over the canvas or a page.
+pub(in crate::phone) fn float_shadow(tokens: &Tokens) -> Vec<BoxShadow> {
+    let (black, white) = (gpui::black(), gpui::white());
+    either(
+        tokens,
+        vec![
+            layer(8.0, 24.0, 0.0, black.opacity(0.10)),
+            layer(1.0, 2.0, 0.0, black.opacity(0.06)),
+        ],
+        vec![
+            layer(8.0, 24.0, 0.0, black.opacity(0.6)),
+            layer(0.0, 0.0, 1.0, white.opacity(0.04)),
+        ],
+    )
+}
+
+/// The width of the menu under a bar's last button.
+pub(in crate::phone) const MENU: f32 = 232.0;

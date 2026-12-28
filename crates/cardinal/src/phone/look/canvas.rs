@@ -1,7 +1,7 @@
 //! The measures of the approved boards for the canvas screen and its sheets, and the small pieces drawn with them. Colours come from [`Tokens`].
 
 use gpui::{
-    div, point, prelude::*, px, svg, AnyElement, BoxShadow, ClickEvent, Context, FontWeight, Hsla,
+    div, prelude::*, px, svg, AnyElement, BoxShadow, ClickEvent, Context, FontWeight, Hsla,
     IntoElement, Rgba, SharedString,
 };
 use gpui_component::button::Button;
@@ -10,7 +10,8 @@ use gpui_kit_assets::IconName;
 use crate::theme::tokens::{space, Component, Control, FOCUS_RING};
 use crate::theme::Tokens;
 
-pub(in crate::phone) use super::{FONT, ROW};
+use super::{either, layer};
+pub(in crate::phone) use super::{float_shadow, floating, FONT, MENU, ROW};
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// The name of a tool in the bar under the canvas, and its line.
@@ -76,20 +77,6 @@ pub(in crate::phone) const NEW_LINE_GAP: f32 = 4.0;
 pub(in crate::phone) const HANDLE: f32 = 12.0 + RING_LINE;
 pub(in crate::phone) const HANDLE_RADIUS: f32 = 3.0;
 
-/// `dark` on a dark palette, `light` on a light one.
-fn either<T>(tokens: &Tokens, light: T, dark: T) -> T {
-    if tokens.dark {
-        dark
-    } else {
-        light
-    }
-}
-
-/// The surface of what floats over the canvas: a step above a sheet in the dark, where a shadow does not show.
-pub(in crate::phone) fn floating(tokens: &Tokens) -> Rgba {
-    either(tokens, tokens.raised, tokens.recessed)
-}
-
 /// The chosen option of a segmented track.
 pub(in crate::phone) fn chosen(tokens: &Tokens) -> Rgba {
     either(tokens, tokens.raised, gpui::rgb(0x262626))
@@ -117,33 +104,6 @@ pub(in crate::phone) fn grab(tokens: &Tokens) -> Rgba {
 /// How dark the canvas gets behind a sheet that takes the screen.
 pub(in crate::phone) fn scrim(tokens: &Tokens) -> f32 {
     either(tokens, 0.32, 0.6)
-}
-
-/// One layer of a shadow with CSS's blur, which is twice the deviation GPUI takes.
-fn layer(y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
-    BoxShadow {
-        color,
-        offset: point(px(0.0), px(y)),
-        blur_radius: px(blur / 2.0),
-        spread_radius: px(spread),
-        inset: false,
-    }
-}
-
-/// The shadow of what floats over the canvas.
-pub(in crate::phone) fn float_shadow(tokens: &Tokens) -> Vec<BoxShadow> {
-    let (black, white) = (gpui::black(), gpui::white());
-    either(
-        tokens,
-        vec![
-            layer(8.0, 24.0, 0.0, black.opacity(0.10)),
-            layer(1.0, 2.0, 0.0, black.opacity(0.06)),
-        ],
-        vec![
-            layer(8.0, 24.0, 0.0, black.opacity(0.6)),
-            layer(0.0, 0.0, 1.0, white.opacity(0.04)),
-        ],
-    )
 }
 
 /// The shadow of the chosen option of a segmented track.
@@ -317,6 +277,3 @@ pub(in crate::phone) fn float(tokens: &Tokens, radius: f32) -> gpui::Div {
 
 /// The corner radius of a menu or a floating row.
 pub(in crate::phone) const FLOAT_RADIUS: f32 = Component::Menu.radius();
-
-/// The width of the menu under a bar's last button.
-pub(in crate::phone) const MENU: f32 = 232.0;

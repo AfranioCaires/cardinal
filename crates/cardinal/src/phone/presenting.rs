@@ -11,8 +11,9 @@ use gpui::{
 };
 use gpui_kit_assets::IconName;
 
+use super::look::{self, Icon};
 use super::sheet::{self, Glide};
-use super::{scale, TAP};
+use super::TAP;
 use crate::doc::Document;
 use crate::theme::tokens::space;
 use crate::theme::{Tokens, MONO_FONT};
@@ -304,9 +305,9 @@ impl Presenting {
             .items_center()
             .justify_center()
             .rounded_full()
-            .bg(scale::glass())
+            .bg(look::reader::glass())
             .border_1()
-            .border_color(scale::glass_edge())
+            .border_color(look::reader::glass_edge())
     }
 
     /// An arrow that turns the slides.
@@ -317,7 +318,7 @@ impl Presenting {
             .flex()
             .items_center()
             .justify_center()
-            .child(scale::icon(icon, scale::CHEVRON, scale::glass_ink()))
+            .child(look::icon(icon, look::reader::glass_ink(), Icon::Back))
     }
 
     fn render_controls(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -343,7 +344,11 @@ impl Presenting {
                         .left(px(CLOSE_LEFT))
                         .w(px(TAP))
                         .occlude()
-                        .child(scale::icon(IconName::X, scale::GLYPH, scale::glass_ink()))
+                        .child(look::icon(
+                            IconName::X,
+                            look::reader::glass_ink(),
+                            Icon::Bar,
+                        ))
                         .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Closed))),
                 )
                 .child(
@@ -359,10 +364,10 @@ impl Presenting {
                             }))
                         .w(px(TAP))
                         .occlude()
-                        .child(scale::icon(
+                        .child(look::icon(
                             IconName::Pencil,
-                            scale::GLYPH,
-                            scale::glass_ink(),
+                            look::reader::glass_ink(),
+                            Icon::Bar,
                         ))
                         .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Write))),
                 )
@@ -375,8 +380,8 @@ impl Presenting {
                             .min_w(px(COUNT_WIDTH))
                             .px(px(space::INSIDE))
                             .font_family(MONO_FONT)
-                            .text_size(px(scale::COUNT_TEXT))
-                            .text_color(scale::glass_ink())
+                            .text_size(px(look::reader::COUNT_TEXT))
+                            .text_color(look::reader::glass_ink())
                             .child(format!("{} / {count}", self.index + 1)),
                     )
                 })
@@ -509,13 +514,13 @@ impl Render for Presenting {
                         .justify_center()
                         .child(
                             div()
-                                .h(px(scale::PILL))
+                                .h(px(look::reader::PILL))
                                 .px(px(space::ROWS))
                                 .flex()
                                 .items_center()
                                 .rounded_full()
-                                .bg(scale::floating(&tokens))
-                                .text_size(px(scale::COUNT_TEXT))
+                                .bg(look::floating(&tokens))
+                                .text_size(px(look::reader::COUNT_TEXT))
                                 .text_color(tokens.text_muted)
                                 .child(SharedString::from(notice)),
                         ),
