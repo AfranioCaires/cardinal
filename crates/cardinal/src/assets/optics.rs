@@ -55,6 +55,7 @@ pub(super) const TABLE: &[(&str, f32, f32, f32)] = &[
     ("icons/clock.svg", 0.921, -0.003, 0.003),
     ("icons/close.svg", 1.150, 0.000, 0.000),
     ("icons/code.svg", 0.983, 0.000, 0.000),
+    ("icons/contrast.svg", 1.026, -0.033, 0.000),
     ("icons/copy.svg", 1.014, 0.004, 0.004),
     ("icons/cpu.svg", 1.023, 0.000, 0.000),
     ("icons/crosshair.svg", 0.850, 0.000, 0.000),

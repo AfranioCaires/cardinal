@@ -58,6 +58,15 @@ pub struct SegmentedStyle {
     pub text_size: Pixels,
     pub font_family: &'static str,
     pub font_weight: gpui::FontWeight,
+    /// How the selected segment is raised, or `None` for the kit's popover color and edge.
+    pub raised: Option<RaisedSegment>,
+}
+
+/// The fill and the shadow of the selected segment of a segmented bar.
+#[derive(Clone, Copy)]
+pub struct RaisedSegment {
+    pub fill: gpui::Hsla,
+    pub shadow: fn() -> Vec<gpui::BoxShadow>,
 }
 
 impl gpui::Global for SegmentedStyle {}
@@ -73,6 +82,14 @@ pub(super) fn segment_shadow(edge: gpui::Hsla) -> Vec<gpui::BoxShadow> {
 }
 
 impl SegmentedStyle {
+    /// The fill and the shadow of the selected segment.
+    pub(super) fn raised(cx: &App) -> (gpui::Hsla, Vec<gpui::BoxShadow>) {
+        match cx.try_global::<SegmentedStyle>().and_then(|style| style.raised) {
+            Some(raised) => (raised.fill, (raised.shadow)()),
+            None => (cx.theme().popover, segment_shadow(cx.theme().border)),
+        }
+    }
+
     pub(super) fn of(variant: TabVariant, cx: &App) -> Option<Self> {
         (variant == TabVariant::Segmented)
             .then(|| cx.try_global::<SegmentedStyle>().copied())
@@ -337,7 +354,7 @@ impl TabVariant {
             TabVariant::Segmented => TabStyle {
                 fg: cx.theme().tab_active_foreground,
                 bg: cx.theme().transparent.into(),
-                inner_bg: cx.theme().popover.into(),
+                inner_bg: SegmentedStyle::raised(cx).0.into(),
                 ..Default::default()
             },
             TabVariant::Underline => TabStyle {

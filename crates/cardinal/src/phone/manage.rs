@@ -3,18 +3,19 @@
 
 use cardinal_i18n::tr;
 use gpui::{
-    div, prelude::*, px, AnyElement, AppContext, ClickEvent, Context, Entity, FontWeight,
-    SharedString, Subscription, Window,
+    div, prelude::*, px, AnyElement, AppContext, ClickEvent, Context, Entity, SharedString,
+    Subscription, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
 use gpui_kit_assets::IconName;
 
-use super::home::{touch, touch_icon};
+use super::home::{sheet_header, MARGIN};
+use super::look::{self, PhoneText as _, Text};
 use super::sheet::{self, Drawer};
 use super::{files, Phone};
 use crate::doc::Document;
-use crate::theme::tokens::{space, Control, Elevation, TextRole};
-use crate::ui::{self, ButtonSize, ButtonVariant, Face as _};
+use crate::theme::tokens::{space, Elevation, BORDER, FOCUS_RING};
+use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// The sheet open over the list of files, and the title it shows: the file's when the sheet opened, so a deleted file
 /// keeps it while the sheet lowers.
@@ -163,7 +164,7 @@ impl Phone {
         };
         doc.rename(name);
         self.failure = Self::store(doc).err();
-        self.docs = files::load();
+        self.reload();
     }
 
     /// Stores a copy of file `id` under a new number, named as a copy, and puts it first.
@@ -176,7 +177,7 @@ impl Phone {
         let mut copy = Document::from_project(self.next_id(), project);
         copy.rename(tr!("phone.copy_of", name = title));
         self.failure = Self::store(&copy).err();
-        self.docs = files::load();
+        self.reload();
     }
 
     fn delete(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -187,7 +188,7 @@ impl Phone {
                 detail: format!("{error:#}"),
             });
         }
-        self.docs = files::load();
+        self.reload();
     }
 
     /// The sheet over the list while a file is being managed.
@@ -204,66 +205,49 @@ impl Phone {
         let title = managed.title.clone();
         let closing = managed.sheet.closing();
         let (offset, scrim) = sheet::sample(&managed.sheet, window, cx);
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(px(space::RELATED))
-            .pl(px(space::ROWS))
-            .pr(px(space::INSIDE))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .text_size(ui::text_size(TextRole::Title))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
+        let header = sheet_header(&tokens, title, None).child(
+            look::icon_button(
+                "phone-manage-close",
+                IconName::X,
+                tokens.text_muted,
+                look::Icon::Control,
             )
-            .child(
-                touch_icon(ui::control(
-                    "phone-manage-close",
-                    ButtonVariant::Icon,
-                    ButtonSize::Default,
-                ))
-                .icon(IconName::X)
-                .tooltip(tr!("phone.close"))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop_managing(cx))),
-            );
-        let row = |key: &'static str, icon: IconName, label: &str, color: gpui::Rgba| {
+            .tooltip(tr!("phone.close"))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop_managing(cx))),
+        );
+        let row = |key: &'static str, icon: IconName, label: &str, color: Option<gpui::Rgba>| {
             let label = SharedString::from(label.to_string());
             ui::control(key, ButtonVariant::Ghost, ButtonSize::Default)
                 .w_full()
-                .h(ui::height(Control::TouchRow))
+                .h(px(look::ROW))
+                .px(px(MARGIN - FOCUS_RING))
                 .accessibility_label(label.clone())
                 .child(
                     div()
                         .w_full()
                         .flex()
                         .items_center()
-                        .gap(px(space::ROWS))
-                        .child(ui::icon_sized(icon, color, ui::Region::Rail))
-                        .child(
-                            div()
-                                .text_size(ui::text_size(TextRole::Body))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(color)
-                                .child(label),
-                        ),
+                        .gap(px(look::ACTION_GAP))
+                        .phone_text(Text::Row)
+                        .text_color(color.unwrap_or(tokens.text))
+                        .child(look::icon(
+                            icon,
+                            color.unwrap_or(tokens.text_muted),
+                            look::Icon::Control,
+                        ))
+                        .child(label),
                 )
         };
         let body = match managing {
             Managing::Actions(_) => div()
                 .flex()
                 .flex_col()
-                .px(px(space::INSIDE))
                 .child(
                     row(
                         "phone-manage-rename",
                         IconName::Pencil,
                         tr!("phone.rename"),
-                        tokens.text,
+                        None,
                     )
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, window, cx| this.start_rename(id, window, cx),
@@ -274,19 +258,25 @@ impl Phone {
                         "phone-manage-duplicate",
                         IconName::Copy,
                         tr!("phone.duplicate"),
-                        tokens.text,
+                        None,
                     )
                     .on_click(
                         cx.listener(move |this, _: &ClickEvent, _, cx| this.duplicate(id, cx)),
                     ),
                 )
-                .child(div().my(px(space::INSIDE)).h(px(1.0)).bg(tokens.hairline))
+                .child(
+                    div()
+                        .mx(px(MARGIN))
+                        .my(px(space::INSIDE))
+                        .h(px(BORDER))
+                        .bg(tokens.hairline),
+                )
                 .child(
                     row(
                         "phone-manage-delete",
                         IconName::Trash,
                         tr!("phone.delete"),
-                        tokens.danger,
+                        Some(tokens.danger),
                     )
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
@@ -296,29 +286,30 @@ impl Phone {
                     )),
                 ),
             Managing::Rename { input, .. } => div()
-                .px(px(space::ROWS))
+                .px(px(MARGIN))
                 .flex()
                 .flex_col()
                 .gap(px(space::RELATED))
-                .child(ui::touch_input(input))
+                .child(ui::touch_input(input).phone_text(Text::Row))
                 .child(
-                    touch(ui::control(
+                    look::button(
+                        &tokens,
                         "phone-manage-rename-done",
                         ButtonVariant::Primary,
-                        ButtonSize::Default,
-                    ))
+                        None,
+                        tr!("phone.done"),
+                    )
                     .w_full()
-                    .caption(tr!("phone.done"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.finish_rename(cx))),
                 ),
             Managing::Delete(_) => div()
-                .px(px(space::ROWS))
+                .px(px(MARGIN))
                 .flex()
                 .flex_col()
                 .gap(px(space::RELATED))
                 .child(
                     div()
-                        .text_size(ui::text_size(TextRole::Body))
+                        .phone_text(Text::Body)
                         .text_color(tokens.text_muted)
                         .child(tr!("phone.delete_detail")),
                 )
@@ -327,25 +318,27 @@ impl Phone {
                         .flex()
                         .gap(px(space::RELATED))
                         .child(
-                            touch(ui::control(
+                            look::button(
+                                &tokens,
                                 "phone-manage-keep",
                                 ButtonVariant::Secondary,
-                                ButtonSize::Default,
-                            ))
+                                None,
+                                tr!("phone.cancel"),
+                            )
                             .flex_1()
-                            .caption(tr!("phone.cancel"))
                             .on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.stop_managing(cx)),
                             ),
                         )
                         .child(
-                            touch(ui::control(
+                            look::button(
+                                &tokens,
                                 "phone-manage-delete-done",
                                 ButtonVariant::Danger,
-                                ButtonSize::Default,
-                            ))
+                                None,
+                                tr!("phone.delete"),
+                            )
                             .flex_1()
-                            .caption(tr!("phone.delete"))
                             .on_click(
                                 cx.listener(move |this, _: &ClickEvent, _, cx| this.delete(id, cx)),
                             ),
@@ -380,11 +373,10 @@ impl Phone {
                         .left_0()
                         .right_0()
                         .bottom(px(-offset))
-                        .pt(px(space::LABEL))
-                        .pb(bottom + px(space::GROUPS))
+                        .pt(px(look::OVER_HANDLE))
+                        .pb(bottom + px(look::ABOVE_HOME))
                         .flex()
                         .flex_col()
-                        .gap(px(space::RELATED))
                         .bg(tokens.raised)
                         .rounded_t(ui::radius(ui::Component::Dialog))
                         .shadow(ui::shadow(&tokens, Elevation::Floating))
@@ -398,7 +390,7 @@ impl Phone {
                             cx.entity(),
                             Self::pull_managing,
                         ))
-                        .child(sheet::handle(tokens.hairline_strong))
+                        .child(sheet::handle(look::handle(&tokens)))
                         .child(header)
                         .child(body),
                 )

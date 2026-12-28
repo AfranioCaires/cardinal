@@ -1,8 +1,11 @@
 //! The phone's files. Every document lives in the app's own storage, the browser's on the web, and is saved each
 //! time it changes: there is no file to pick and no "save" to forget.
 
+use std::collections::HashMap;
+
 use anyhow::{anyhow, Result};
 use cardinal_core::format;
+use serde::{Deserialize, Serialize};
 
 use crate::doc::Document;
 use crate::store;
@@ -24,19 +27,38 @@ fn stored() -> Vec<u64> {
         .collect()
 }
 
-/// The ids of the stored documents, the last changed first. When the order cannot be read, the files that are there
-/// still count, after the ones it names.
-fn order() -> Vec<u64> {
-    let mut ids: Vec<u64> = store::read(ORDER)
+/// A file's place in the list.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Entry {
+    id: u64,
+    /// When its content last changed, in Unix seconds, or 0 when that is not known.
+    edited: u64,
+}
+
+/// The stored documents, the last changed first. When the order cannot be read, the files that are there still count,
+/// after the ones it names.
+fn order() -> Vec<Entry> {
+    let mut entries: Vec<Entry> = store::read(ORDER)
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
     let mut rest: Vec<u64> = stored()
         .into_iter()
-        .filter(|id| !ids.contains(id))
+        .filter(|id| !entries.iter().any(|entry| entry.id == *id))
         .collect();
     rest.sort_unstable_by(|a, b| b.cmp(a));
-    ids.extend(rest);
-    ids
+    entries.extend(rest.into_iter().map(|id| Entry { id, edited: 0 }));
+    entries
+}
+
+fn now() -> u64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// Whether there is any file to load.
+pub(super) fn any() -> bool {
+    !stored().is_empty()
 }
 
 /// The largest id a stored file has, so a new document never takes the name of one, even one that cannot be read.
@@ -44,29 +66,56 @@ pub(super) fn largest_id() -> u64 {
     stored().into_iter().max().unwrap_or(0)
 }
 
-/// The stored documents, the last changed first. One that cannot be read is left out, and its file kept.
-pub(super) fn load() -> Vec<Document> {
-    order()
-        .into_iter()
-        .filter_map(|id| {
-            let project = format::read(&store::read(&name(id))?).ok()?;
-            Some(Document::from_project(id, project))
-        })
-        .collect()
+/// The files as the start screen lists them.
+#[derive(Default)]
+pub(super) struct Shelf {
+    /// The documents, the last changed first. One that cannot be read is left out, and its file kept.
+    pub(super) docs: Vec<Document>,
+    /// When each document last changed, in Unix seconds, for those where it is known.
+    pub(super) edited: HashMap<u64, u64>,
+    /// The room the files take, in the characters the browser counts.
+    pub(super) used: usize,
 }
 
-/// Stores `doc` and puts it first.
+pub(super) fn load() -> Shelf {
+    let mut shelf = Shelf::default();
+    for Entry { id, edited } in order() {
+        let name = name(id);
+        let Some(text) = store::read(&name) else {
+            continue;
+        };
+        shelf.used += name.len() + text.encode_utf16().count();
+        if edited > 0 {
+            shelf.edited.insert(id, edited);
+        }
+        if let Ok(project) = format::read(&text) {
+            shelf.docs.push(Document::from_project(id, project));
+        }
+    }
+    shelf
+}
+
+/// Stores `doc` and puts it first, unless it is stored as it is: looking at a file does not change it.
 ///
 /// # Errors
 ///
 /// When the document cannot be written, as when the browser's storage is full.
 pub(super) fn save(doc: &Document) -> Result<()> {
     let text = format::write(&doc.project()).map_err(|error| anyhow!("{error}"))?;
+    if store::read(&name(doc.id)).is_some_and(|kept| kept == text) {
+        return Ok(());
+    }
     store::write_checked(&name(doc.id), &text)?;
-    let mut ids = order();
-    ids.retain(|id| *id != doc.id);
-    ids.insert(0, doc.id);
-    store::write_checked(ORDER, &serde_json::to_string(&ids)?)?;
+    let mut entries = order();
+    entries.retain(|entry| entry.id != doc.id);
+    entries.insert(
+        0,
+        Entry {
+            id: doc.id,
+            edited: now(),
+        },
+    );
+    store::write_checked(ORDER, &serde_json::to_string(&entries)?)?;
     #[cfg(target_family = "wasm")]
     keep_storage();
     Ok(())
@@ -79,19 +128,10 @@ pub(super) fn save(doc: &Document) -> Result<()> {
 /// When the order cannot be written back.
 pub(super) fn remove(id: u64) -> Result<()> {
     store::remove(&name(id));
-    let mut ids = order();
-    ids.retain(|kept| *kept != id);
-    store::write_checked(ORDER, &serde_json::to_string(&ids)?)?;
+    let mut entries = order();
+    entries.retain(|entry| entry.id != id);
+    store::write_checked(ORDER, &serde_json::to_string(&entries)?)?;
     Ok(())
-}
-
-/// The space the stored files take, in bytes as the browser counts them: two per character of text.
-pub(super) fn used_bytes() -> usize {
-    store::list("phone")
-        .iter()
-        .filter_map(|key| store::read(key))
-        .map(|text| text.encode_utf16().count() * 2)
-        .sum()
 }
 
 /// Asks the browser not to clear the app's storage when space runs low, so the files stay until the user removes
@@ -121,12 +161,23 @@ mod tests {
     fn stored_documents_come_back_the_last_changed_first() {
         let dir = std::env::temp_dir().join(format!("cardinal-phone-files-{}", std::process::id()));
         store::use_test_dir(dir.clone());
-        let first = Document::blank(1, DiagramKind::Flowchart, 1);
+        assert_eq!(load().used, 0);
+        let mut first = Document::blank(1, DiagramKind::Flowchart, 1);
         let second = Document::blank(2, DiagramKind::MindMap, 1);
         assert!(save(&first).is_ok());
         assert!(save(&second).is_ok());
         assert!(save(&first).is_ok());
+        assert_eq!(
+            load().docs.first().map(|doc| doc.id),
+            Some(2),
+            "storing it as it was does not count as a change"
+        );
+        first.rename("changed".into());
+        assert!(save(&first).is_ok());
+        assert!(load().edited.contains_key(&1));
+        assert!(load().used > 0);
         let loaded: Vec<_> = load()
+            .docs
             .iter()
             .map(|doc| (doc.id, doc.diagram.kind))
             .collect();
@@ -135,10 +186,14 @@ mod tests {
             vec![(1, DiagramKind::Flowchart), (2, DiagramKind::MindMap)]
         );
         assert!(remove(2).is_ok());
-        assert_eq!(load().iter().map(|doc| doc.id).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(
+            load().docs.iter().map(|doc| doc.id).collect::<Vec<_>>(),
+            vec![1]
+        );
+        assert_eq!(load().docs.len(), 1);
         assert!(save(&second).is_ok());
         store::write(ORDER, "not json");
-        assert_eq!(load().len(), 2);
+        assert_eq!(load().docs.len(), 2);
         assert_eq!(largest_id(), 2);
         std::fs::remove_dir_all(dir).ok();
     }

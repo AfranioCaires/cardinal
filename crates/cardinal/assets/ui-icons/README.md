@@ -3,8 +3,9 @@ The interface icons: [Kubai Icons](https://icons.kubai.design), line style (`svg
 strokes of 2; they are set to 1.5 here, on the 24 grid, with `currentColor`. The one filled icon, `star-fill`, is the
 star with its fill turned on. The set has no diagonal arrows: `arrow-up-left`, `arrow-up-right`, `arrow-down-left`
 and `arrow-down-right` are drawn here in its
-stroke, with `arrow-up`'s arms, the shaft spanning a 14 px square. `wrap-text` is drawn here too, on `align-left`'s
-lines, the middle one returning in `redo-2`'s curve to an arrow.
+stroke, with `arrow-up`'s arms, the shaft spanning a 14 px square. `contrast`, a circle with one half
+filled, is drawn here too, and so is `wrap-text`, on `align-left`'s lines, the middle one returning in `redo-2`'s
+curve to an arrow.
 
 `src/assets.rs` serves each file at the `icons/<Lucide name>.svg` path that `gpui_kit_assets::IconName` and
 `gpui_component` request, so no call site names a Kubai file. Add an icon by putting its SVG here and a line in the
@@ -57,6 +58,7 @@ lines, the middle one returning in `redo-2`'s curve to an arrow.
 | `icons/circle-x.svg` | `circle-x.svg` |
 | `icons/clock.svg` | `clock.svg` |
 | `icons/close.svg` | `x.svg` |
+| `icons/contrast.svg` | `contrast.svg` |
 | `icons/copy.svg` | `copy.svg` |
 | `icons/cpu.svg` | `cpu.svg` |
 | `icons/cylinder.svg` | `cylinder.svg` |

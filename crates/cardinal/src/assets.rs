@@ -163,6 +163,7 @@ ui_icons! {
     "clock" => "clock",
     "close" => "x",
     "code" => "square-code",
+    "contrast" => "contrast",
     "copy" => "copy",
     "cpu" => "cpu",
     "cylinder" => "cylinder",

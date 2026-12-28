@@ -19,6 +19,8 @@ mod fingers;
 mod hold;
 /// The start screen: the files and the way to make a new one.
 mod home;
+/// The type, sizes and controls of the phone's screens.
+mod look;
 /// Renaming, duplicating and deleting a stored file.
 mod manage;
 /// The phone's settings.
@@ -34,7 +36,11 @@ mod sheet;
 /// The bar of tools under the canvas.
 mod toolbar;
 
-use cardinal_core::project::ModelId;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use cardinal_core::presentation::{self, Presentation, SlideLayout};
+use cardinal_core::project::{ModelId, Project};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, App, AppContext, Context, Entity, Window};
@@ -107,6 +113,8 @@ struct Failure {
 
 /// How long a screen takes to come in.
 const SCREEN_ARRIVAL: std::time::Duration = std::time::Duration::from_millis(300);
+/// How long the start screen shows its placeholders before the files are read: two frames, so they are painted.
+const FIRST_PAINT: std::time::Duration = std::time::Duration::from_millis(34);
 /// How far, in pixels, a screen slides as it comes in: enough to say which way the app went, not a whole page.
 const SCREEN_TRAVEL: f32 = 32.0;
 /// How much of a screen shows on its first frame: from nothing, the change reads as a blink.
@@ -119,6 +127,14 @@ pub(crate) struct Phone {
     screen: Screen,
     /// The stored documents, the last changed first, without the one on the canvas.
     docs: Vec<Document>,
+    /// When each stored document last changed, in Unix seconds.
+    edited: HashMap<u64, u64>,
+    /// The room the stored documents take, in the characters the browser counts.
+    used: usize,
+    /// The pictures of the documents in the list, in the colors of the theme shown.
+    pictures: RefCell<HashMap<u64, crate::starters::Thumbnail>>,
+    /// Whether the stored documents are still being read, on the app's first frames.
+    loading: bool,
     next_id: u64,
     /// Whether the sheet of kinds to start a new diagram from is open.
     new_sheet: Option<sheet::Drawer>,
@@ -150,13 +166,26 @@ impl Phone {
         let appearance = crate::themes::Appearance::from_settings(&settings);
         let tokens =
             appearance.resolve_with(crate::workspace::os_dark(window), &settings.accessibility);
-        crate::theme::apply(&tokens, &settings.accessibility, cx);
-        let docs = files::load();
+        look::apply(&tokens, &settings.accessibility, cx);
+        let loading = files::any();
+        if loading {
+            // Reading every file takes a moment on a phone; the list's placeholders are painted first.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(FIRST_PAINT).await;
+                if let Some(this) = this.upgrade() {
+                    this.update(cx, |this, cx| {
+                        this.reload();
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+        }
         let next_id = files::largest_id();
         // Another tab of the app may have changed the files while this one was in the background.
         let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() && matches!(this.screen, Screen::Home) {
-                this.docs = files::load();
+            if window.is_window_active() && !this.loading && matches!(this.screen, Screen::Home) {
+                this.reload();
                 cx.notify();
             }
         });
@@ -175,7 +204,11 @@ impl Phone {
             settings,
             tokens,
             screen: Screen::Home,
-            docs,
+            docs: Vec::new(),
+            edited: HashMap::new(),
+            used: 0,
+            pictures: RefCell::default(),
+            loading,
             next_id,
             new_sheet: None,
             new_all: false,
@@ -189,6 +222,16 @@ impl Phone {
         }
     }
 
+    /// Reads the stored files again.
+    fn reload(&mut self) {
+        let shelf = files::load();
+        self.docs = shelf.docs;
+        self.edited = shelf.edited;
+        self.used = shelf.used;
+        self.pictures.borrow_mut().clear();
+        self.loading = false;
+    }
+
     /// A number no stored file has, even one another tab of the app stored after this one loaded.
     fn next_id(&mut self) -> u64 {
         self.next_id = self.next_id.max(files::largest_id()) + 1;
@@ -200,6 +243,37 @@ impl Phone {
         let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
         let id = self.next_id();
         let doc = Document::blank(id, kind, number);
+        self.new_sheet = None;
+        self.new_all = false;
+        self.failure = Self::store(&doc).err();
+        self.open(doc, cx);
+    }
+
+    /// Starts a document from the blank page and opens it.
+    fn start_paper(&mut self, cx: &mut Context<Self>) {
+        let Some(template) = crate::paper::find_template(crate::paper::BLANK_TEMPLATE) else {
+            return;
+        };
+        let name = tr!("paper.untitled").to_string();
+        let mut project = Project::new(name.clone());
+        project
+            .papers
+            .push(template.paper(ModelId("m1".into()), name));
+        self.start_project(project, cx);
+    }
+
+    /// Starts a presentation with one title slide and opens it.
+    fn start_presentation(&mut self, cx: &mut Context<Self>) {
+        let name = tr!("slides.untitled");
+        let mut presentation = Presentation::new(ModelId("m1".into()), name);
+        presentation::edit::add_slide(&mut presentation, 0, SlideLayout::Title);
+        let mut project = Project::new(name.to_string());
+        project.presentations.push(presentation);
+        self.start_project(project, cx);
+    }
+
+    fn start_project(&mut self, project: Project, cx: &mut Context<Self>) {
+        let doc = Document::from_project(self.next_id(), project);
         self.new_sheet = None;
         self.new_all = false;
         self.failure = Self::store(&doc).err();
@@ -243,7 +317,7 @@ impl Phone {
         cx.subscribe(&board, |this, board, _: &board::Closed, cx| {
             let doc = board.update(cx, |board, _| board.take());
             this.failure = Self::store(&doc).err();
-            this.docs = files::load();
+            this.reload();
             this.keep(doc);
             this.show(Screen::Home, false, cx);
         })
@@ -287,7 +361,7 @@ impl Phone {
                 this.show_doc(doc, false, cx);
                 return;
             }
-            this.docs = files::load();
+            this.reload();
             this.keep(doc);
             this.show(Screen::Home, false, cx);
         })
@@ -313,7 +387,7 @@ impl Phone {
                 let mut doc = presenting.update(cx, |presenting, _| presenting.take());
                 match &origin {
                     Origin::Files => {
-                        this.docs = files::load();
+                        this.reload();
                         this.keep(doc);
                         this.show(Screen::Home, false, cx);
                     }
@@ -362,10 +436,13 @@ impl Phone {
         )
     }
 
-    /// Puts `doc` first in the list of documents, replacing the copy that was there.
+    /// Puts `doc` in the list of documents in place of the copy that was there, or first.
     fn keep(&mut self, doc: Document) {
-        self.docs.retain(|kept| kept.id != doc.id);
-        self.docs.insert(0, doc);
+        self.pictures.borrow_mut().remove(&doc.id);
+        match self.docs.iter_mut().find(|kept| kept.id == doc.id) {
+            Some(kept) => *kept = doc,
+            None => self.docs.insert(0, doc),
+        }
     }
 
     /// Opens a document of the list again.
@@ -436,6 +513,7 @@ impl Render for Phone {
             .size_full()
             .bg(self.tokens.chrome)
             .text_color(self.tokens.text)
+            .font_family(look::FONT)
             .child(
                 div()
                     .size_full()
@@ -451,7 +529,6 @@ impl Render for Phone {
 #[cfg(test)]
 mod tests {
     use cardinal_core::paper::Paper;
-    use cardinal_core::presentation::Presentation;
     use gpui::{Subscription, TestAppContext};
 
     use super::*;
@@ -467,6 +544,10 @@ mod tests {
             tokens: Tokens::light(),
             screen: Screen::Home,
             docs: Vec::new(),
+            edited: HashMap::new(),
+            used: 0,
+            pictures: RefCell::default(),
+            loading: false,
             next_id: 1,
             new_sheet: None,
             new_all: false,

@@ -19,6 +19,9 @@ use gpui::{
 use crate::render::scene::{Align, Prim, Stroke};
 use crate::theme::{MONO_FONT, UI_FONT};
 
+/// The thinnest line painted, in pixels: a stroke scaled below it is painted this wide.
+pub const MIN_STROKE: f32 = 0.75;
+
 /// Pan and zoom of a canvas, in window pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct View {
@@ -41,6 +44,18 @@ impl View {
         let zoom = ((w - margin * 2.0) / rect.w.max(1.0))
             .min((h - margin * 2.0) / rect.h.max(1.0))
             .clamp(*zoom_range.start(), *zoom_range.end());
+        View {
+            ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
+            oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
+            zoom,
+        }
+    }
+
+    /// The view that centers diagram area `rect` in `bounds` and fills them, cutting what does not fit on one axis; a
+    /// small diagram is not drawn larger than it is.
+    pub fn cover(rect: Rect, bounds: Bounds<Pixels>) -> View {
+        let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let zoom = (w / rect.w.max(1.0)).max(h / rect.h.max(1.0)).min(1.0);
         View {
             ox: f32::from(bounds.origin.x) + (w - rect.w * zoom) / 2.0 - rect.x * zoom,
             oy: f32::from(bounds.origin.y) + (h - rect.h * zoom) / 2.0 - rect.y * zoom,
@@ -204,7 +219,7 @@ fn stroke_poly(
     if pts.len() < 2 || pen.reused(view, window) {
         return;
     }
-    let w = (stroke.width * view.zoom).max(0.75);
+    let w = (stroke.width * view.zoom).max(MIN_STROKE);
     let mut path_builder = PathBuilder::stroke(px(w));
     if let Some([on, off]) = stroke.dash {
         path_builder = path_builder.dash_array(&[px(on * view.zoom), px(off * view.zoom)]);
@@ -419,7 +434,10 @@ fn paint_prim(
         } => {
             let screen = view.rect(*r);
             let (bw, bc) = match stroke {
-                Some(stroke) => (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color)),
+                Some(stroke) => (
+                    px((stroke.width * view.zoom).max(MIN_STROKE)),
+                    hsla(stroke.color),
+                ),
                 None => (px(0.0), gpui::transparent_black()),
             };
             if let Some(dashed) = stroke.as_ref().filter(|s| s.dash.is_some()) {
@@ -456,7 +474,10 @@ fn paint_prim(
             if (r.w - r.h).abs() < 0.5 && !stroke.is_some_and(|s| s.dash.is_some()) {
                 let screen = view.rect(*r);
                 let (bw, bc) = match stroke {
-                    Some(stroke) => (px((stroke.width * view.zoom).max(0.75)), hsla(stroke.color)),
+                    Some(stroke) => (
+                        px((stroke.width * view.zoom).max(MIN_STROKE)),
+                        hsla(stroke.color),
+                    ),
                     None => (px(0.0), gpui::transparent_black()),
                 };
                 let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());

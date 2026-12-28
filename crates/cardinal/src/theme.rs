@@ -640,6 +640,7 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
         text_size: px(tokens::SEGMENTED_TEXT),
         font_family: UI_FONT,
         font_weight: gpui::FontWeight::MEDIUM,
+        raised: None,
     });
     cx.set_global(gpui_component::color_picker::ColorPickerField {
         height: crate::ui::height(crate::ui::Control::Input),

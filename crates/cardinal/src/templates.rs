@@ -53,6 +53,11 @@ impl std::fmt::Debug for Template {
 }
 
 impl Template {
+    /// The template whose stable name is `id`.
+    pub(crate) fn named(id: &str) -> Option<Template> {
+        Self::ALL.into_iter().find(|template| template.id == id)
+    }
+
     /// Every template, in start screen order.
     pub const ALL: [Template; 45] = [
         Template {

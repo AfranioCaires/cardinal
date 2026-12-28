@@ -656,7 +656,7 @@ pub(crate) fn handle(color: impl Into<gpui::Hsla>) -> impl IntoElement {
     div()
         .flex()
         .justify_center()
-        .child(div().w(px(40.0)).h(px(5.0)).rounded_full().bg(color.into()))
+        .child(div().w(px(36.0)).h(px(5.0)).rounded_full().bg(color.into()))
 }
 
 #[cfg(test)]

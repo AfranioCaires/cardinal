@@ -13,7 +13,7 @@ use smallvec::SmallVec;
 
 use super::{
     SegmentedStyle, Tab, TabVariant,
-    tab::{FOLDER_TAB_GAP, FolderTabMetrics, segment_shadow},
+    tab::{FOLDER_TAB_GAP, FolderTabMetrics},
 };
 use crate::button::{Button, ButtonVariants as _};
 use crate::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -284,6 +284,7 @@ impl TabBar {
         let inner_height = variant.item_height(size, cx);
         let inner_radius = variant.inner_radius(size, cx);
 
+        let (raised_fill, raised_shadow) = SegmentedStyle::raised(cx);
         let indicator = div()
             .absolute()
             .top_0()
@@ -295,9 +296,9 @@ impl TabBar {
                     div()
                         .w_full()
                         .h(inner_height)
-                        .bg(cx.theme().popover)
+                        .bg(raised_fill)
                         .rounded(inner_radius)
-                        .shadow(segment_shadow(cx.theme().border)),
+                        .shadow(raised_shadow),
                 ),
                 TabVariant::Pill => el.flex().items_center().child(
                     div()
