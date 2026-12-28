@@ -810,6 +810,11 @@ impl Render for Reader {
                     .id("phone-reader-pages")
                     .size_full()
                     .overflow_scroll()
+                    // A zoomed page follows a diagonal drag instead of locking to the stronger axis.
+                    .map(|mut pages| {
+                        pages.style().allow_concurrent_scroll = Some(true);
+                        pages
+                    })
                     .track_scroll(&self.scroll)
                     // A double tap enlarges the text; the pages are no control of their own.
                     .on_mouse_up(

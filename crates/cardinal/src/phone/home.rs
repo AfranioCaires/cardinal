@@ -1236,6 +1236,9 @@ mod tests {
     #[test]
     fn a_file_says_how_long_ago_it_changed() {
         use chrono::TimeZone as _;
+        let _language = crate::shell::modal::tests::LANGUAGE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         cardinal_i18n::set_language("pt-BR");
         let Some(now) = chrono::Local
             .with_ymd_and_hms(2026, 12, 26, 15, 0, 0)

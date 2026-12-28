@@ -171,6 +171,9 @@ pub(super) struct Props {
     room: std::cell::Cell<Room>,
     /// The selection the canvas was last moved for, so the selection stays above the sheet.
     cleared_for: Option<Vec<ElementId>>,
+    /// Where the canvas stood before it moved for the sheet, and where it moved to, so closing the sheet takes it back
+    /// unless the user moved it since.
+    moved: Option<(f32, f32)>,
     /// The height gliding to the sheet's target since it last changed, and the height last drawn to glide from.
     glide: Glide,
     shown: std::cell::Cell<f32>,
@@ -310,6 +313,7 @@ impl Board {
             grasp: Grasp::new(),
             room: std::cell::Cell::default(),
             cleared_for: None,
+            moved: None,
             glide: Glide::new(0.0, ui::motion::now(cx), cx.reduce_motion()),
             shown: std::cell::Cell::new(0.0),
             leaving: None,
@@ -437,6 +441,7 @@ impl Board {
             return;
         };
         props.pulled = None;
+        let moved = props.moved.take();
         props.glide = Glide::new(props.shown.get(), now, reduced);
         props.departures += 1;
         let number = props.departures;
@@ -454,6 +459,9 @@ impl Board {
             },
             cx,
         );
+        if let Some((before, _)) = moved.filter(|(_, after)| *after == self.doc.oy) {
+            self.glide_oy(before, cx);
+        }
         cx.notify();
     }
 
@@ -472,7 +480,12 @@ impl Board {
         let room = Room::of(window);
         let [half, _] = room.rests();
         let origin = f32::from(self.bounds.get().origin.y);
+        let before = self.doc.oy;
         self.rise_above(room.height - half - origin);
+        if let Some(props) = self.props.as_mut() {
+            let first = props.moved.map_or(before, |(first, _)| first);
+            props.moved = (self.doc.oy != first).then_some((first, self.doc.oy));
+        }
     }
 
     /// The one selected element, when only one is.
@@ -1260,6 +1273,35 @@ mod tests {
                 board.pull_props(TouchPhase::Ended, 740.0, cx);
                 let props = board.props.as_ref().expect("the sheet is leaving");
                 assert!(props.leaving.is_some());
+            })
+        });
+    }
+
+    #[gpui::test]
+    fn closing_the_sheet_takes_the_canvas_back_down_unless_it_was_moved(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let (board, id) = super::super::board::tests::board(cx);
+        let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        cx.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                board.doc.select(vec![id]);
+                board.open_props(window, cx);
+                let props = board.props.as_mut().expect("the sheet is open");
+                props.moved = Some((0.0, -120.0));
+                board.doc.oy = -120.0;
+                board.close_props(cx);
+                let back = board.flight.as_ref().map(|flight| flight.to.oy);
+                assert_eq!(back, Some(0.0));
+
+                board.flight = None;
+                board.open_props(window, cx);
+                let props = board.props.as_mut().expect("the sheet is open again");
+                props.moved = Some((0.0, -120.0));
+                board.doc.oy = -300.0;
+                board.close_props(cx);
+                assert!(board.flight.is_none(), "a canvas the user moved stays");
             })
         });
     }

@@ -15,15 +15,6 @@ use crate::theme::tokens::{space, Control};
 use crate::tools::Tool;
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
-/// What a button of the bar shows over its name.
-#[derive(Clone, Copy)]
-enum Face {
-    /// The tool's glyph, drawn as on the desktop's rail.
-    Tool(Tool),
-    /// One of the phone's own icons, by name.
-    Own(&'static str),
-}
-
 /// The least width of a shape in the sheet: four across a phone.
 const CELL: f32 = 84.0;
 /// What a cell leaves around its longest word: its border on both sides and a pixel of rounding.
@@ -188,7 +179,7 @@ impl Board {
     fn tool_button(
         &self,
         id: &'static str,
-        face: Face,
+        icon: &'static str,
         label: SharedString,
         on: bool,
     ) -> gpui_component::button::Button {
@@ -212,20 +203,11 @@ impl Board {
                     .flex_col()
                     .items_center()
                     .gap(px(look::canvas::TOOL_GAP))
-                    .child(match face {
-                        Face::Tool(tool) => canvas(
-                            |_, _, _| {},
-                            move |bounds, _, window, cx| {
-                                crate::tools::paint_glyph(tool, bounds, color, window, cx)
-                            },
-                        )
-                        .size(px(look::canvas::ICON))
-                        .into_any_element(),
-                        Face::Own(name) => {
-                            look::canvas::icon(look::canvas::own(name), color, look::canvas::ICON)
-                                .into_any_element()
-                        }
-                    })
+                    .child(look::canvas::icon(
+                        look::canvas::own(icon),
+                        color,
+                        look::canvas::ICON,
+                    ))
                     .child(
                         div()
                             .whitespace_nowrap()
@@ -254,7 +236,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-select",
-                    Face::Own("select"),
+                    "select",
                     tr!("tools.label.select").into(),
                     selecting,
                 )
@@ -266,7 +248,7 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-shape",
-                    Face::Own("shape"),
+                    "shape",
                     tr!("phone.shape").into(),
                     adding,
                 )
@@ -277,22 +259,17 @@ impl Board {
             .child(
                 self.tool_button(
                     "phone-tool-link",
-                    Face::Own("link"),
+                    "link",
                     tr!("tools.label.link").into(),
                     self.link_tool,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_link(cx))),
             )
             .child(
-                self.tool_button(
-                    "phone-tool-text",
-                    Face::Tool(Tool::Text),
-                    tr!("tools.label.text").into(),
-                    false,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.place(Tool::Text, window, cx)
-                })),
+                self.tool_button("phone-tool-text", "text", tr!("phone.text").into(), false)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.place(Tool::Text, window, cx)
+                    })),
             );
         div()
             .absolute()

@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn sizes_read_in_megabytes() {
-        cardinal_i18n::set_language("en");
+        let _language = crate::shell::modal::tests::english();
         assert_eq!(megabytes(0.0), "0 KB");
         assert_eq!(megabytes(20_000.0), "20 KB");
         assert_eq!(megabytes(5.0 * 1024.0 * 1024.0), "5.0 MB");

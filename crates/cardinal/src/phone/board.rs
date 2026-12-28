@@ -150,10 +150,10 @@ struct Landed {
 
 /// Where the view of the canvas is: the zoom, and the place of the diagram's origin in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct View {
+pub(super) struct View {
     zoom: f32,
     ox: f32,
-    oy: f32,
+    pub(super) oy: f32,
 }
 
 impl View {
@@ -182,9 +182,9 @@ impl View {
 
 /// The view flying from one place to another since `started`.
 #[derive(Clone, Copy)]
-struct Flight {
+pub(super) struct Flight {
     from: View,
-    to: View,
+    pub(super) to: View,
     started: Instant,
 }
 
@@ -287,7 +287,7 @@ pub(crate) struct Board {
     /// The selection as the finger found it, to give back when its touch turns into a pinch.
     selected_before: Option<Vec<ElementId>>,
     /// The view flying back to the whole diagram.
-    flight: Option<Flight>,
+    pub(super) flight: Option<Flight>,
     /// The view the diagram was last fitted in, to tell whether the user moved it since.
     fitted: Option<View>,
     /// The size of the canvas and the room the bars covered when the view was last placed in it.
@@ -918,6 +918,22 @@ impl Board {
         let to = View::of(&self.doc);
         if !cx.reduce_motion() {
             from.show(&mut self.doc);
+            self.flight = Some(Flight {
+                from,
+                to,
+                started: Instant::now(),
+            });
+        }
+        cx.notify();
+    }
+
+    /// Glides the view up or down until its top offset is `oy`.
+    pub(super) fn glide_oy(&mut self, oy: f32, cx: &mut Context<Self>) {
+        let from = View::of(&self.doc);
+        let to = View { oy, ..from };
+        if cx.reduce_motion() {
+            to.show(&mut self.doc);
+        } else {
             self.flight = Some(Flight {
                 from,
                 to,
