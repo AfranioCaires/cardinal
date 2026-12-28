@@ -244,7 +244,8 @@ impl Phone {
     fn start(&mut self, kind: DiagramKind, cx: &mut Context<Self>) {
         let number = self.docs.iter().filter(|d| d.diagram.kind == kind).count() + 1;
         let id = self.next_id();
-        let doc = Document::blank(id, kind, number);
+        let mut doc = Document::blank(id, kind, number);
+        doc.rename(new_name(&self.docs, home::short_label(kind)));
         self.new_sheet = None;
         self.new_all = false;
         self.failure = Self::store(&doc).err();
@@ -526,6 +527,19 @@ impl Render for Phone {
             )
             .min_w(px(0.0))
     }
+}
+
+/// `base` with the first number none of `docs` has yet.
+fn new_name(docs: &[Document], base: &str) -> String {
+    let taken = |name: &str| docs.iter().any(|doc| doc.title() == name);
+    let mut name = format!("{base} 1");
+    for number in 2..=docs.len() + 1 {
+        if !taken(&name) {
+            break;
+        }
+        name = format!("{base} {number}");
+    }
+    name
 }
 
 #[cfg(test)]

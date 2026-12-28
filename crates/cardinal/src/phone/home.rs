@@ -27,7 +27,7 @@ const KINDS: [DiagramKind; 9] = [
 ];
 
 /// The name of diagram kind `kind` short enough for a tile or a list line on a phone.
-fn short_label(kind: DiagramKind) -> &'static str {
+pub(super) fn short_label(kind: DiagramKind) -> &'static str {
     match kind {
         DiagramKind::Flowchart => tr!("phone.kind_flowchart"),
         DiagramKind::SystemDesign => tr!("phone.kind_architecture"),
