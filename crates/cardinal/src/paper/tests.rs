@@ -541,7 +541,13 @@ fn the_slash_menu_inserts_a_dictionary_block_reading_the_logical_model(cx: &mut 
     let (project, model) = project_with(|_| vec![BlockKind::paragraph("")]);
     open_project(cx, &workspace, project);
     write_first(cx, &workspace, 0);
-    cx.simulate_input("/dicion");
+    // The workspace speaks the system's language, so the query is the label's longest word in it.
+    let label = cardinal_i18n::tr!("paper.insert.dictionary");
+    let word = label
+        .split_whitespace()
+        .max_by_key(|word| word.chars().count())
+        .unwrap_or(label);
+    cx.simulate_input(&format!("/{}", word.to_lowercase()));
     settle(cx);
     let shown = workspace.read_with(cx, |this, _| this.slash_items());
     assert_eq!(

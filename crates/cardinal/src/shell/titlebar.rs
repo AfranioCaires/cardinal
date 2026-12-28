@@ -923,7 +923,8 @@ mod tests {
     #[gpui::test]
     fn the_last_tab_sits_flush_at_the_end_of_the_scrolled_strip(cx: &mut TestAppContext) {
         let (cx, workspace) = window(cx);
-        cx.simulate_resize(gpui::size(gpui::px(1360.0), gpui::px(840.0)));
+        // Narrow enough that eight tabs overflow even where the bar has no caption buttons, as on Linux.
+        cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(840.0)));
         cx.update(|_, cx| {
             workspace.update(cx, |this, cx| {
                 for template in Template::ALL.into_iter().take(8) {
