@@ -12,7 +12,7 @@
 mod ahead;
 mod autoscroll;
 mod clipboard;
-mod comments;
+pub(crate) mod comments;
 mod cover;
 mod cover_cache;
 mod editor;

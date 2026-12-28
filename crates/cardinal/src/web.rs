@@ -3,12 +3,16 @@
 //! Files are handed to the user as downloads of an in-memory `Blob`; the MIME type is chosen from the file extension.
 
 pub mod bridge;
+/// The browser's back gesture and button, given to a page that has screens of its own.
+pub mod history;
 
-use js_sys::{Array, Uint8Array};
+use js_sys::{Array, Function, Promise, Uint8Array};
+use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    Blob, BlobPropertyBag, File, FilePropertyBag, HtmlAnchorElement, Navigator, ShareData, Url,
+    Blob, BlobPropertyBag, File, FilePropertyBag, HtmlAnchorElement, HtmlInputElement, Navigator,
+    ShareData, Url,
 };
 
 fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
@@ -71,6 +75,55 @@ pub fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
     // Not revoked: the download may still be reading it.
     anchor.click();
     Ok(())
+}
+
+/// Opens the system's file picker at once, and returns what waits for the file picked and reads it: its name and its
+/// bytes, or `None` when the picker was closed without one.
+///
+/// Must run inside the user's input event, which the browser requires.
+pub fn pick_file(
+) -> Result<impl std::future::Future<Output = Result<Option<(String, Vec<u8>)>, String>>, String> {
+    let refused = || cardinal_i18n::tr!("files.browser_refused").to_string();
+    let body = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.body().map(|body| (document, body)));
+    let (document, body) = body.ok_or_else(refused)?;
+    let input: HtmlInputElement = document
+        .create_element("input")
+        .map_err(|_| refused())?
+        .dyn_into()
+        .map_err(|_| refused())?;
+    input.set_type("file");
+    input.set_hidden(true);
+    // Safari drops the answer of an input that is not in the page.
+    body.append_child(&input).map_err(|_| refused())?;
+    let closed = Promise::new(&mut |resolve: Function, _| {
+        let answered = Closure::<dyn FnMut()>::new(move || {
+            // Resolving a promise only throws when its reactions do, and this one has none of its own.
+            resolve.call0(&wasm_bindgen::JsValue::NULL).ok();
+        });
+        for event in ["change", "cancel"] {
+            // The input was just made, so it takes listeners.
+            input
+                .add_event_listener_with_callback(event, answered.as_ref().unchecked_ref())
+                .ok();
+        }
+        // Lives as long as the input it is on.
+        answered.forget();
+    });
+    input.click();
+    Ok(async move {
+        let failed = || cardinal_i18n::tr!("files.browser_refused").to_string();
+        JsFuture::from(closed).await.map_err(|_| failed())?;
+        input.remove();
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return Ok(None);
+        };
+        let buffer = JsFuture::from(file.array_buffer())
+            .await
+            .map_err(|_| failed())?;
+        Ok(Some((file.name(), Uint8Array::new(&buffer).to_vec())))
+    })
 }
 
 /// What the Web Share API is handed to share `bytes` as a file named `name`.

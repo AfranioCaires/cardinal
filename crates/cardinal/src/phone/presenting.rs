@@ -27,6 +27,8 @@ const TURNED: f32 = 0.25;
 const FLING: f32 = 0.4;
 /// A hold that moves less than this, in pixels, is a tap.
 const TAP_SLOP: f32 = 10.0;
+/// How long the controls show when the slides open, so their way out is seen before they leave the slide alone.
+const FIRST_SHOWN: Duration = Duration::from_millis(3000);
 /// How much of a swipe past the first or the last slide the slide follows.
 const PAST_END: f32 = 0.3;
 /// The distance from the close button to the left edge of the screen.
@@ -38,6 +40,9 @@ const ARROWS_WIDTH: f32 = 100.0;
 
 /// Emitted when the presentation is left.
 pub(super) struct Closed;
+
+/// The user asked to change the text of the slides.
+pub(super) struct Write;
 
 /// One slide: its size in points and its picture once drawn.
 struct Slide {
@@ -73,14 +78,23 @@ pub(super) struct Presenting {
     controls_fade: Glide,
     /// How much of the controls showed in the last frame.
     controls_shown: f32,
+    /// Hides the controls the slides opened with.
+    first_shown: Option<Task<()>>,
     _drawing: Option<Task<()>>,
 }
 
 impl EventEmitter<Closed> for Presenting {}
+impl EventEmitter<Write> for Presenting {}
 
 impl Presenting {
-    pub(super) fn new(doc: Document, tokens: Tokens) -> Self {
+    pub(super) fn new(doc: Document, tokens: Tokens, cx: &mut Context<Self>) -> Self {
         let now = Instant::now();
+        cx.on_release(|this, cx| {
+            let slides = std::mem::take(&mut this.slides);
+            let images = slides.into_iter().map(|slide| slide.image).collect();
+            crate::render::picture::drop_images(images, cx);
+        })
+        .detach();
         Self {
             doc,
             tokens,
@@ -91,11 +105,37 @@ impl Presenting {
             drift: Glide::over(0.0, now, Duration::ZERO),
             swipe: None,
             width: 0.0,
-            controls: false,
-            controls_fade: Glide::over(0.0, now, Duration::ZERO),
-            controls_shown: 0.0,
+            controls: true,
+            controls_fade: Glide::over(1.0, now, Duration::ZERO),
+            controls_shown: 1.0,
+            first_shown: Some(Self::hide_later(cx)),
             _drawing: None,
         }
+    }
+
+    /// Hides the controls after a moment, unless the user touches the slides before.
+    fn hide_later(cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FIRST_SHOWN).await;
+            let Some(this) = this.upgrade() else { return };
+            this.update(cx, |this, cx| {
+                if this.first_shown.take().is_some() && this.controls {
+                    this.toggle_controls(cx);
+                }
+            });
+        })
+    }
+
+    /// Takes back the document [`Self::take`] gave, to go on at the slide it was left at.
+    pub(super) fn put_back(&mut self, doc: Document) {
+        self.doc = doc;
+        self.drawn_for = None;
+    }
+
+    pub(super) fn set_look(&mut self, tokens: Tokens, cx: &mut Context<Self>) {
+        self.tokens = tokens;
+        self.drawn_for = None;
+        cx.notify();
     }
 
     /// Gives the document back.
@@ -150,7 +190,9 @@ impl Presenting {
                 match drawn {
                     Ok(slides) => {
                         this.index = this.index.min(slides.len().saturating_sub(1));
-                        this.slides = slides;
+                        let old = std::mem::replace(&mut this.slides, slides);
+                        let old = old.into_iter().map(|slide| slide.image).collect();
+                        crate::render::picture::drop_images(old, cx);
                         this.error = None;
                     }
                     Err(error) => this.error = Some(format!("{error:#}")),
@@ -201,6 +243,7 @@ impl Presenting {
     }
 
     fn toggle_controls(&mut self, cx: &mut Context<Self>) {
+        self.first_shown = None;
         self.controls = !self.controls;
         self.controls_fade = Glide::over(self.controls_shown, Instant::now(), FADE);
         cx.notify();
@@ -303,6 +346,26 @@ impl Presenting {
                         .child(scale::icon(IconName::X, scale::GLYPH, scale::glass_ink()))
                         .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Closed))),
                 )
+                .child(
+                    Self::glass()
+                        .id("phone-present-write")
+                        .absolute()
+                        .top(top)
+                        .right(px(space::ROWS
+                            + if count > 0 {
+                                COUNT_WIDTH + space::RELATED
+                            } else {
+                                0.0
+                            }))
+                        .w(px(TAP))
+                        .occlude()
+                        .child(scale::icon(
+                            IconName::Pencil,
+                            scale::GLYPH,
+                            scale::glass_ink(),
+                        ))
+                        .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Write))),
+                )
                 .when(count > 0, |layer| {
                     layer.child(
                         Self::glass()
@@ -396,7 +459,12 @@ impl Render for Presenting {
         if self.drawn_for != Some(drawn) && room.0 > 50.0 && room.1 > 50.0 {
             self.draw(drawn, cx);
         }
-        let target = if self.controls { 1.0 } else { 0.0 };
+        // With nothing to show but an error, the way out stays in sight.
+        let target = if self.controls || self.error.is_some() {
+            1.0
+        } else {
+            0.0
+        };
         self.controls_shown = self.controls_fade.at(target, now);
         if self.drift.moving(now) || self.controls_fade.moving(now) {
             window.request_animation_frame();

@@ -41,7 +41,7 @@ impl Board {
     }
 
     /// Lowers the sheet, and drops it once it is down.
-    fn close_hold(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_hold(&mut self, cx: &mut Context<Self>) {
         let reduced = cx.reduce_motion();
         let now = ui::motion::now(cx);
         let Some(held) = self.held.as_mut().filter(|held| !held.sheet.closing()) else {

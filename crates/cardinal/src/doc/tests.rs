@@ -310,3 +310,22 @@ fn the_tab_code_follows_the_open_paper_or_presentation() {
     doc.add_presentation(Presentation::new(ModelId::default(), "p"));
     assert_eq!(doc.open_chip(), tr!("shell.chip.presentation"));
 }
+
+#[test]
+fn renaming_a_file_with_only_a_document_or_slides_renames_it() {
+    let paper = Paper::new(ModelId("m1".into()), "old");
+    let mut project = Project::new("old");
+    project.papers.push(paper);
+    let mut doc = Document::from_project(1, project);
+    doc.rename("new".into());
+    assert_eq!(doc.title(), "new");
+
+    let mut project = Project::new("old");
+    let id = ModelId("m1".into());
+    project
+        .presentations
+        .push(cardinal_core::presentation::Presentation::new(id, "old"));
+    let mut doc = Document::from_project(1, project);
+    doc.rename("new".into());
+    assert_eq!(doc.title(), "new");
+}
