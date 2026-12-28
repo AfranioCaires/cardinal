@@ -18,6 +18,8 @@ mod logical;
 mod look;
 /// Paint order and locking of elements.
 mod order;
+/// Where a new element goes when nobody points at a place for it.
+mod place;
 mod sizing;
 
 pub use code::*;
@@ -28,6 +30,7 @@ pub use legend::*;
 pub use logical::*;
 pub use look::*;
 pub use order::*;
+pub use place::*;
 pub use sizing::*;
 
 use crate::model::{Diagram, ElementId};

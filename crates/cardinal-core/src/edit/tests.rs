@@ -508,3 +508,22 @@ fn duplicate_copies_the_shapes_and_the_line_between_them_beside_the_originals() 
         .unwrap();
     assert!(copies.contains(&copied_line.a.element.unwrap()));
 }
+
+#[test]
+fn a_field_is_written_as_its_name_and_type_and_keeps_the_type_left_out() {
+    let mut diagram = Diagram::new(DiagramKind::Logical, "t");
+    let table = create(
+        &mut diagram,
+        ElementKind::Table(Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let i = add_field(&mut diagram, table, false, false).unwrap();
+    let shown =
+        |diagram: &Diagram| field_text(&diagram.get(table).unwrap().table().unwrap().fields[i]);
+    write_field(&mut diagram, table, i, " email : TEXT ");
+    assert_eq!(shown(&diagram), "email: TEXT");
+    write_field(&mut diagram, table, i, "login");
+    assert_eq!(shown(&diagram), "login: TEXT");
+    write_field(&mut diagram, table, i, " : INT");
+    assert_eq!(shown(&diagram), "login: TEXT");
+}

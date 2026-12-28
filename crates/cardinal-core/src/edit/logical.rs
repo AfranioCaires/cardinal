@@ -37,6 +37,33 @@ pub fn add_field(diagram: &mut Diagram, table: ElementId, pk: bool, fk: bool) ->
     Some(i)
 }
 
+/// `field` as one line of text, `name: TYPE`, or the name alone without a type.
+pub fn field_text(field: &Field) -> String {
+    if field.data_type.is_empty() {
+        return field.name.clone();
+    }
+    format!("{}: {}", field.name, field.data_type)
+}
+
+/// Gives field `i` of `table` the name and type of `text`, written as [`field_text`] writes it; without a colon the
+/// type stays. A text without a name changes nothing.
+pub fn write_field(diagram: &mut Diagram, table: ElementId, i: usize, text: &str) {
+    let (name, data_type) = match text.split_once(':') {
+        Some((name, data_type)) => (name.trim(), Some(data_type.trim())),
+        None => (text.trim(), None),
+    };
+    let Some(field) = table_mut(diagram, table).and_then(|t| t.fields.get_mut(i)) else {
+        return;
+    };
+    if name.is_empty() {
+        return;
+    }
+    field.name = name.to_string();
+    if let Some(data_type) = data_type {
+        field.data_type = data_type.to_string();
+    }
+}
+
 /// Sets or clears the primary-key flag of `field` and keeps the table's single primary-key constraint in sync, creating or removing it as needed. Out-of-range indices are ignored.
 pub fn set_primary_key(diagram: &mut Diagram, table: ElementId, field: usize, on: bool) {
     let Some(target) = table_mut(diagram, table) else {
