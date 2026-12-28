@@ -1359,7 +1359,7 @@ impl Render for Board {
         self.follow_pinch(window);
         #[cfg(target_family = "wasm")]
         self.follow_glide(window);
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let bar = if self.writing.is_some() {
             look::canvas::ROW
         } else {

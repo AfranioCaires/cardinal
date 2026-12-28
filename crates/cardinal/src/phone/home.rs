@@ -161,7 +161,7 @@ impl Phone {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let header = div()
             .h(px(BAR))
             .flex_none()
@@ -829,7 +829,7 @@ impl Phone {
             return div().into_any_element();
         };
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let content = if self.new_all {
             crate::kinds::Category::ALL
                 .into_iter()

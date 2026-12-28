@@ -45,7 +45,7 @@ use cardinal_core::presentation::{self, Presentation, SlideLayout};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::DiagramKind;
 use cardinal_i18n::tr;
-use gpui::{div, prelude::*, px, App, AppContext, Context, Entity, Window};
+use gpui::{div, prelude::*, px, App, AppContext, Context, Edges, Entity, Pixels, Window};
 
 use crate::doc::Document;
 use crate::settings::Settings;
@@ -58,6 +58,19 @@ pub(crate) use board::Board;
 pub(crate) const TAP: f32 = crate::theme::tokens::Control::Touch.height();
 /// The height of a screen's top bar, the same on every screen so the title stays put when one opens another.
 pub(crate) const BAR: f32 = TAP + 8.0;
+
+/// What covers each edge of the screen: the notch, the home indicator and the open keyboard.
+fn insets(window: &Window) -> Edges<Pixels> {
+    let size = window.viewport_size();
+    // The browser reports its keyboard only as a smaller visible area, never as an inset.
+    let visible = window.fully_visible_bounds();
+    Edges {
+        top: visible.top(),
+        right: (size.width - visible.right()).max(px(0.0)),
+        bottom: (size.height - visible.bottom()).max(px(0.0)),
+        left: visible.left(),
+    }
+}
 
 /// Whether this page should open the phone app instead of the desktop one.
 ///
@@ -583,5 +596,31 @@ mod tests {
         });
         let doc = reader.update(cx, |reader, _| reader.take());
         assert_eq!(doc.open_item(), &second);
+    }
+
+    struct Blank;
+
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui::test]
+    fn the_keyboard_of_a_browser_covers_the_bottom_of_the_screen(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| Blank);
+        let screen = window
+            .update(cx, |_, window, _| {
+                assert_eq!(insets(window), Edges::default());
+                window.viewport_size()
+            })
+            .expect("the window is open");
+        let visible = gpui::size(screen.width, screen.height - px(300.0));
+        cx.simulate_window_visual_viewport_change(
+            window.into(),
+            gpui::Bounds::new(gpui::Point::default(), visible),
+        );
+        let covered = window.update(cx, |_, window, _| insets(window).bottom);
+        assert_eq!(covered.expect("the window is open"), px(300.0));
     }
 }
