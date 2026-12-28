@@ -45,6 +45,8 @@ pub(in crate::phone) const ROW_GAP: f32 = 14.0;
 /// The floating bar of tools: its height, its corners, those of a tool in it, and its distance from the home
 /// indicator.
 pub(in crate::phone) const DOCK: f32 = 60.0;
+/// The widest the bar gets, on a phone on its side.
+pub(in crate::phone) const DOCK_MOST: f32 = 412.0;
 pub(in crate::phone) const DOCK_RADIUS: f32 = 14.0;
 pub(in crate::phone) const TOOL_RADIUS: f32 = 10.0;
 pub(in crate::phone) const DOCK_LIFT: f32 = space::RELATED;
@@ -66,6 +68,10 @@ pub(in crate::phone) const GRAB: f32 = 5.0;
 pub(in crate::phone) const RING_OUT: f32 = 4.0;
 pub(in crate::phone) const RING_RADIUS: f32 = 11.0;
 pub(in crate::phone) const RING_LINE: f32 = 1.5;
+/// A line being dragged out of a shape: its width, and its dashes and the gaps between them.
+pub(in crate::phone) const NEW_LINE: f32 = 2.0;
+pub(in crate::phone) const NEW_LINE_DASH: f32 = 6.0;
+pub(in crate::phone) const NEW_LINE_GAP: f32 = 4.0;
 /// A handle of the ring: its side with its line, half of which runs outside a 12 px square, and its corners.
 pub(in crate::phone) const HANDLE: f32 = 12.0 + RING_LINE;
 pub(in crate::phone) const HANDLE_RADIUS: f32 = 3.0;

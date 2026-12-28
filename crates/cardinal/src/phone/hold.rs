@@ -30,7 +30,7 @@ impl Board {
         let Some(element) = self.doc.diagram.get(id).cloned() else {
             return;
         };
-        self.shapes_open = false;
+        self.shapes = None;
         self.props = None;
         self.held = Some(Held {
             sheet: Drawer::opening(ui::motion::now(cx), cx.reduce_motion()),
@@ -49,6 +49,7 @@ impl Board {
         };
         let number = held.sheet.close(now, reduced);
         let duration = held.sheet.duration();
+        self.let_go_of_locked();
         Self::after_hold_closes(duration, number, cx);
     }
 
@@ -78,7 +79,10 @@ impl Board {
         let closed = held.sheet.follow(phase, y, now, reduced);
         let duration = held.sheet.duration();
         match closed {
-            Some(number) => Self::after_hold_closes(duration, number, cx),
+            Some(number) => {
+                self.let_go_of_locked();
+                Self::after_hold_closes(duration, number, cx)
+            }
             None => cx.notify(),
         }
     }
@@ -100,7 +104,28 @@ impl Board {
         cx.notify();
     }
 
-    /// Locks the selection in place and lets go of it: a locked shape can no longer be picked.
+    /// Clears the selection when it holds a locked shape: only the sheet acts on one.
+    pub(super) fn let_go_of_locked(&mut self) {
+        let locked = |id: &cardinal_core::ElementId| {
+            let element = self.doc.diagram.get(*id);
+            element.is_some_and(|element| element.locked)
+        };
+        if self.doc.selection.iter().any(locked) {
+            self.doc.select(Vec::new());
+        }
+    }
+
+    /// Unlocks the held shape and keeps it selected.
+    fn unlock_held(&mut self, cx: &mut Context<Self>) {
+        let ids = self.doc.selection.clone();
+        self.doc.edit(tr!("workspace.edit.unlock"), |diagram| {
+            edit::set_locked(diagram, &ids, false)
+        });
+        self.close_hold(cx);
+        cx.emit(Edited);
+    }
+
+    /// Locks the selection in place and lets go of it: only another long press reaches a locked shape.
     fn lock_held(&mut self, cx: &mut Context<Self>) {
         self.arrange(tr!("workspace.edit.lock"), cx, |diagram, ids| {
             edit::set_locked(diagram, ids, true)
@@ -149,6 +174,15 @@ impl Board {
             cx,
         );
         let line = element.kind.is_line();
+        let attached = super::board::attached(element);
+        let unlock = div().child(
+            row(
+                "phone-hold-unlock",
+                look::canvas::own("unlock"),
+                tr!("phone.unlock"),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.unlock_held(cx))),
+        );
         let actions = div()
             .flex()
             .flex_col()
@@ -176,21 +210,23 @@ impl Board {
                     )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.close_hold(cx);
-                        this.start_link(cx);
+                        this.toggle_link(cx);
                     })),
                 )
             })
-            .child(
-                row(
-                    "phone-hold-duplicate",
-                    IconName::Copy.path(),
-                    tr!("phone.duplicate"),
+            .when(!attached, |list| {
+                list.child(
+                    row(
+                        "phone-hold-duplicate",
+                        IconName::Copy.path(),
+                        tr!("phone.duplicate"),
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.close_hold(cx);
+                        this.duplicate_selection(cx);
+                    })),
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.close_hold(cx);
-                    this.duplicate_selection(cx);
-                })),
-            )
+            })
             .child(
                 row(
                     "phone-hold-front",
@@ -211,14 +247,16 @@ impl Board {
                     this.arrange(tr!("phone.to_back"), cx, edit::send_to_back)
                 })),
             )
-            .child(
-                row(
-                    "phone-hold-lock",
-                    look::canvas::own("lock"),
-                    tr!("phone.lock"),
+            .when(!attached, |list| {
+                list.child(
+                    row(
+                        "phone-hold-lock",
+                        look::canvas::own("lock"),
+                        tr!("phone.lock"),
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lock_held(cx))),
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lock_held(cx))),
-            )
+            })
             .child(
                 div()
                     .mx(px(space::GROUPS))
@@ -288,7 +326,7 @@ impl Board {
                         ))
                         .child(look::canvas::grab_bar(&tokens))
                         .child(header)
-                        .child(actions),
+                        .child(if element.locked { unlock } else { actions }),
                 )
                 .into_any_element(),
         )
@@ -325,6 +363,17 @@ mod tests {
 
             board.open_hold(id, cx);
             board.lock_held(cx);
+            assert!(board.doc.diagram.get(id).is_some_and(|e| e.locked));
+            assert!(board.doc.selection.is_empty());
+
+            board.open_hold(id, cx);
+            board.close_hold(cx);
+            assert!(board.doc.selection.is_empty());
+            board.open_hold(id, cx);
+            board.unlock_held(cx);
+            assert!(board.doc.diagram.get(id).is_some_and(|e| !e.locked));
+            assert_eq!(board.doc.selection, vec![id]);
+            board.undo(cx);
             assert!(board.doc.diagram.get(id).is_some_and(|e| e.locked));
             assert!(board.doc.selection.is_empty());
         });

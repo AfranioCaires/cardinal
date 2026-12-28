@@ -305,6 +305,7 @@ mod widget;
 pub(crate) use shape::label_is_bold;
 
 use element::element;
+pub(crate) use link::arrowheads;
 use link::{card, line};
 
 struct Style<'a> {

@@ -223,20 +223,77 @@ fn a_move_reshapes_the_group_around_a_moved_member() {
     assert!(whole.reshaped.is_empty());
 }
 
-#[test]
-fn a_finger_reaches_a_box_just_outside_its_edge_and_prefers_it_to_a_line() {
-    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Reach");
+const FINGER: Reach = Reach {
+    shape: 12.0,
+    line: 20.0,
+};
+
+fn boxed(diagram: &mut Diagram, y: f32) -> ElementId {
     let shape = ElementKind::Shape {
         shape: "rect".into(),
     };
-    let top = diagram.add(shape, Rect::new(0.0, 0.0, 100.0, 60.0), "");
+    diagram.add(shape, Rect::new(0.0, y, 100.0, 60.0), "")
+}
+
+#[test]
+fn a_finger_reaches_a_box_just_outside_its_edge() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Reach");
+    let top = boxed(&mut diagram, 0.0);
+    let hit = |x, y| hit_within(&diagram, Point::new(x, y), FINGER);
+    assert_eq!(hit(108.0, 30.0), Some(Hit::Element(top)));
+    assert_eq!(hit(130.0, 30.0), None);
+    assert_eq!(hit(50.0, 55.0), Some(Hit::Element(top)));
+}
+
+#[test]
+fn a_finger_between_two_close_boxes_picks_the_line_that_joins_them() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Reach");
+    let top = boxed(&mut diagram, 0.0);
+    let below = boxed(&mut diagram, 80.0);
+    let line = crate::edit::connect(&mut diagram, top, below).unwrap()[0];
+    let hit = |x, y| hit_within(&diagram, Point::new(x, y), FINGER);
+    assert_eq!(hit(54.0, 70.0), Some(Hit::Element(line)));
     assert_eq!(
-        hit_within(&diagram, Point::new(108.0, 30.0), 12.0),
-        Some(Hit::Element(top))
+        hit(80.0, 64.0),
+        Some(Hit::Element(top)),
+        "the box is nearer"
     );
-    assert_eq!(hit_within(&diagram, Point::new(130.0, 30.0), 12.0), None);
+    assert_eq!(hit(50.0, 55.0), Some(Hit::Element(top)), "inside the box");
+}
+
+#[test]
+fn a_finger_picks_a_line_by_its_text_and_from_inside_a_container() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Reach");
+    let top = boxed(&mut diagram, 0.0);
+    let below = boxed(&mut diagram, 200.0);
+    let line = crate::edit::connect(&mut diagram, top, below).unwrap()[0];
+    diagram.get_mut(line).unwrap().text = "Approved today".into();
+    let zone = diagram.add(
+        ElementKind::Shape {
+            shape: "uml_system".into(),
+        },
+        Rect::new(-50.0, -50.0, 400.0, 400.0),
+        "",
+    );
+    let hit = |x, y| hit_within(&diagram, Point::new(x, y), FINGER);
+    assert_eq!(hit(140.0, 130.0), Some(Hit::Element(line)), "on its text");
     assert_eq!(
-        hit_within(&diagram, Point::new(50.0, 55.0), 12.0),
-        Some(Hit::Element(top))
+        hit(35.0, 100.0),
+        Some(Hit::Element(line)),
+        "beside its path"
     );
+    assert_eq!(hit(250.0, 130.0), Some(Hit::Element(zone)));
+}
+
+#[test]
+fn a_line_keeps_the_course_it_is_given() {
+    let mut line = Line {
+        points: vec![Point::default(); 4],
+        ..Line::default()
+    };
+    for course in Course::ALL {
+        line.set_course(course);
+        assert_eq!(line.course(), course);
+    }
+    assert_eq!(line.points.len(), 2);
 }

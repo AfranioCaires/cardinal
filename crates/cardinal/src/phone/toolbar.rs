@@ -8,6 +8,7 @@ use gpui::{
 
 use super::board::Board;
 use super::look;
+use super::sheet::{self, Drawer};
 use crate::theme::tokens::{space, Control};
 use crate::tools::Tool;
 use crate::ui::{self, ButtonSize, ButtonVariant};
@@ -38,7 +39,8 @@ impl Board {
 
     /// Places `tool`'s element in the middle of the view, selects it and closes the sheet.
     pub(super) fn place(&mut self, tool: Tool, cx: &mut Context<Self>) {
-        self.shapes_open = false;
+        self.close_shapes(cx);
+        self.stop_linking();
         let at = self.view_center();
         let mut made = None;
         self.doc.edit(&tool.place_label(), |diagram| {
@@ -110,15 +112,14 @@ impl Board {
 
     /// The bar of tools floating over the bottom of the canvas.
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
-        let selecting = !self.link_tool;
-        look::canvas::float(&self.tokens, look::canvas::DOCK_RADIUS)
+        let picking = self.shapes.as_ref().is_some_and(|sheet| !sheet.closing());
+        let selecting = !self.link_tool && !picking;
+        let bar = look::canvas::float(&self.tokens, look::canvas::DOCK_RADIUS)
             .bg(self.tokens.raised)
             .occlude()
-            .absolute()
-            .left(px(space::GROUPS))
-            .right(px(space::GROUPS))
-            .bottom(px(self.covered.1 - look::canvas::DOCK))
-            .h(px(look::canvas::DOCK))
+            .w_full()
+            .max_w(px(look::canvas::DOCK_MOST))
+            .h_full()
             .p(px(space::INSIDE))
             .flex()
             .gap(px(look::canvas::TOOLS_APART))
@@ -130,8 +131,7 @@ impl Board {
                     selecting,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.link_tool = false;
-                    this.linking = None;
+                    this.stop_linking();
                     cx.notify();
                 })),
             )
@@ -140,11 +140,12 @@ impl Board {
                     "phone-tool-shape",
                     Face::Own("shape"),
                     tr!("phone.shape").into(),
-                    self.shapes_open,
+                    picking,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.props = None;
-                    this.shapes_open = !this.shapes_open;
+                    this.stop_linking();
+                    this.shapes = Some(Drawer::opening(ui::motion::now(cx), cx.reduce_motion()));
                     cx.notify();
                 })),
             )
@@ -155,11 +156,7 @@ impl Board {
                     tr!("tools.label.link").into(),
                     self.link_tool,
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.link_tool = !this.link_tool;
-                    this.linking = None;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_link(cx))),
             )
             .child(
                 self.tool_button(
@@ -171,24 +168,64 @@ impl Board {
                 .on_click(
                     cx.listener(|this, _: &ClickEvent, window, cx| this.write_new(window, cx)),
                 ),
-            )
+            );
+        div()
+            .absolute()
+            .left(px(space::GROUPS))
+            .right(px(space::GROUPS))
+            .bottom(px(self.covered.1 - look::canvas::DOCK))
+            .h(px(look::canvas::DOCK))
+            .flex()
+            .justify_center()
+            .child(bar)
             .into_any_element()
     }
 
+    /// Lowers the sheet of shapes, and drops it once it is down.
     fn close_shapes(&mut self, cx: &mut Context<Self>) {
-        self.shapes_open = false;
+        let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
+        let Some(sheet) = self.shapes.as_mut().filter(|sheet| !sheet.closing()) else {
+            return;
+        };
+        let number = sheet.close(now, reduced);
+        let duration = sheet.duration();
+        Self::after_shapes_close(duration, number, cx);
+    }
+
+    fn after_shapes_close(duration: std::time::Duration, number: u64, cx: &mut Context<Self>) {
+        sheet::after_close(
+            duration,
+            move |this: &Self| this.shapes.as_ref().is_some_and(|sheet| sheet.gone(number)),
+            |this, cx| {
+                this.shapes = None;
+                cx.notify();
+            },
+            cx,
+        );
         cx.notify();
+    }
+
+    fn pull_shapes(&mut self, phase: gpui::TouchPhase, y: f32, cx: &mut Context<Self>) {
+        let (now, reduced) = (ui::motion::now(cx), cx.reduce_motion());
+        let Some(sheet) = &mut self.shapes else {
+            return;
+        };
+        let closed = sheet.follow(phase, y, now, reduced);
+        let duration = sheet.duration();
+        match closed {
+            Some(number) => Self::after_shapes_close(duration, number, cx),
+            None => cx.notify(),
+        }
     }
 
     /// The sheet of the kind's shapes, over the bottom of the canvas.
     pub(super) fn render_shapes(
         &self,
         bottom: gpui::Pixels,
+        window: &gpui::Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.shapes_open {
-            return None;
-        }
+        let sheet = self.shapes.as_ref()?;
         let tokens = self.tokens;
         let color = tokens.text_muted;
         let cells: Vec<_> = self
@@ -234,41 +271,68 @@ impl Board {
                     )
             })
             .collect();
+        let closing = sheet.closing();
+        let (offset, scrim) = sheet::sample(sheet, window, cx);
+        let panel = div()
+            .id("phone-shapes")
+            .occlude()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(px(-offset))
+            .pb(bottom + px(space::RELATED))
+            .flex()
+            .flex_col()
+            .bg(tokens.raised)
+            .rounded_t(px(look::canvas::DOCK_RADIUS))
+            .shadow(look::canvas::sheet_shadow(&tokens))
+            .child(sheet.measure())
+            .child(sheet::below(tokens.raised))
+            .child(sheet::grip(sheet.grasp(), cx.entity(), Self::pull_shapes))
+            .child(look::canvas::grab_bar(&tokens))
+            .child(look::canvas::sheet_header(
+                &tokens,
+                tr!("phone.shape"),
+                None,
+                "phone-shapes-close",
+                Self::close_shapes,
+                cx,
+            ))
+            .child(
+                div()
+                    .id("phone-shapes-list")
+                    .max_h(px(SHAPES_MOST))
+                    .overflow_y_scroll()
+                    .track_scroll(sheet.grasp().content())
+                    .px(px(space::GROUPS))
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(space::INSIDE))
+                    .children(cells),
+            );
         Some(
             div()
-                .id("phone-shapes")
-                .occlude()
                 .absolute()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .pb(bottom + px(space::RELATED))
-                .flex()
-                .flex_col()
-                .bg(tokens.raised)
-                .rounded_t(px(look::canvas::DOCK_RADIUS))
-                .shadow(look::canvas::sheet_shadow(&tokens))
-                .child(look::canvas::grab_bar(&tokens))
-                .child(look::canvas::sheet_header(
-                    &tokens,
-                    tr!("phone.shape"),
-                    None,
-                    "phone-shapes-close",
-                    Self::close_shapes,
-                    cx,
-                ))
+                .inset_0()
                 .child(
                     div()
-                        .id("phone-shapes-list")
-                        .max_h(px(SHAPES_MOST))
-                        .overflow_y_scroll()
-                        .px(px(space::GROUPS))
-                        .flex()
-                        .flex_wrap()
-                        .justify_center()
-                        .gap(px(space::INSIDE))
-                        .children(cells),
+                        .id("phone-shapes-scrim")
+                        .absolute()
+                        .inset_0()
+                        .bg(gpui::black()
+                            .opacity(scrim * look::canvas::scrim(&tokens) / sheet::SCRIM))
+                        .when(!closing, |scrim| {
+                            // A tap outside the sheet closes it; the sheet's own close button is the control for it.
+                            scrim.occlude().on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
+                                    this.close_shapes(cx)
+                                }),
+                            )
+                        }),
                 )
+                .child(panel)
                 .into_any_element(),
         )
     }

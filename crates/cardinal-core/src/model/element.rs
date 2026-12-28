@@ -151,6 +151,40 @@ impl Line {
         std::mem::swap(&mut self.a, &mut self.line_end);
         self.points.reverse();
     }
+
+    /// How the line runs between its ends, of the three ways offered as one choice.
+    pub fn course(&self) -> Course {
+        match (self.path, self.bends) {
+            (LinePath::Orthogonal, _) => Course::Elbow,
+            (LinePath::Straight, Bends::Curved) => Course::Curved,
+            (LinePath::Straight, _) => Course::Straight,
+        }
+    }
+
+    /// Makes the line run as `course` says. An elbow drops the bends made by hand, so the router finds its corners.
+    pub fn set_course(&mut self, course: Course) {
+        (self.path, self.bends) = match course {
+            Course::Straight => (LinePath::Straight, Bends::Sharp),
+            Course::Curved => (LinePath::Straight, Bends::Curved),
+            Course::Elbow => (LinePath::Orthogonal, Bends::Sharp),
+        };
+        if course == Course::Elbow {
+            self.points.truncate(2);
+            self.smart = true;
+        }
+    }
+}
+
+/// The ways a line runs offered as one choice: [`LinePath`] and [`Bends`] together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Course {
+    Straight,
+    Curved,
+    Elbow,
+}
+
+impl Course {
+    pub const ALL: [Course; 3] = [Course::Straight, Course::Curved, Course::Elbow];
 }
 
 /// What an element is and the data specific to it.

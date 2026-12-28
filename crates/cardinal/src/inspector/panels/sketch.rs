@@ -1,6 +1,6 @@
 use crate::theme::tokens::space;
 use cardinal_core::extra::{FillStyle, StrokeStyle};
-use cardinal_core::{extra, rgb, Bends, Color, Element, ElementKind, Font, LinePath};
+use cardinal_core::{extra, rgb, Color, Course, Element, ElementKind, Font};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement, Styled};
 
@@ -151,11 +151,8 @@ impl Workspace {
         }
         let freehand = extra::freehand(&element.extra);
         if let Some(line) = element.line().filter(|_| !freehand) {
-            let kind = if line.path == LinePath::Orthogonal {
-                2
-            } else {
-                (line.bends == Bends::Curved) as usize
-            };
+            let course = line.course();
+            let kind = Course::ALL.iter().position(|c| *c == course).unwrap_or(0);
             out.push(self.sketch_pick(
                 tokens,
                 "sk-arrow",
@@ -168,14 +165,8 @@ impl Workspace {
                 kind,
                 cx,
                 |element, i| {
-                    if let Some(line) = element.line_mut() {
-                        line.path =
-                            [LinePath::Straight, LinePath::Straight, LinePath::Orthogonal][i];
-                        line.bends = [Bends::Sharp, Bends::Curved, Bends::Sharp][i];
-                        if i == 2 {
-                            line.points.truncate(2);
-                            line.smart = true;
-                        }
+                    if let (Some(line), Some(course)) = (element.line_mut(), Course::ALL.get(i)) {
+                        line.set_course(*course);
                     }
                 },
             ));

@@ -359,6 +359,7 @@ phone_icons! {
     "shape",
     "to-back",
     "to-front",
+    "unlock",
 }
 
 /// The SVG served at `path` as drawn, without its optics.

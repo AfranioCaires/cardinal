@@ -6,12 +6,12 @@ use cardinal_core::{edit, Element, ElementId, Point, Rect, TextAlign};
 use cardinal_i18n::tr;
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, Bounds, ClickEvent, Context, DispatchPhase, Entity,
-    EventEmitter, FontWeight, HitboxBehavior, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PinchEvent, Pixels, Rgba, ScrollEvent, SharedString, TouchDragEvent, TouchPhase,
-    Window,
+    EventEmitter, FontWeight, HitboxBehavior, LongPressEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Rgba, ScrollEvent, SharedString,
+    TouchDragEvent, TouchPhase, Window,
 };
 use gpui_component::input::{Position, TextareaState};
-use gpui_component::{Disableable as _, Selectable as _};
+use gpui_component::Disableable as _;
 use gpui_kit_assets::IconName;
 use web_time::{Duration, Instant};
 
@@ -26,14 +26,28 @@ use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// How far from a shape, in screen pixels, a finger still picks it: a fingertip covers far more than a pointer.
 const TOUCH_HIT_PX: f32 = 12.0;
+/// The same for a line, which has no inside to land on.
+const TOUCH_LINE_PX: f32 = 20.0;
 
 /// How long after a tap on a shape a second one on it opens its text.
 const DOUBLE_TAP: Duration = Duration::from_millis(350);
+/// How far apart, in screen pixels, two taps on the empty canvas still count as one double tap.
+const DOUBLE_TAP_PX: f32 = 40.0;
+
+/// How long the view takes to fly back to the whole diagram.
+const FLIGHT: Duration = Duration::from_millis(280);
+
+/// How near an edge of the canvas, in screen pixels, a finger that carries a shape starts moving the view, and the
+/// fastest it moves, in pixels per millisecond.
+const EDGE_PX: f32 = 36.0;
+const EDGE_MOST: f32 = 0.6;
 
 /// From a selected shape to the row of actions over it, clear of its ring and handles.
 const ACTIONS_OUT: f32 = 40.0;
 /// How wide the row of actions gets: past it, its words would drift apart.
 const ACTIONS_MOST: f32 = 412.0;
+/// The same for a line between two shapes, which has fewer.
+const LINE_ACTIONS_MOST: f32 = 300.0;
 /// The least width a text is typed in, whatever the width of its shape.
 const LEAST_EDITOR: f32 = 120.0;
 /// The least room under the floating bar of tools, for a phone without a home indicator.
@@ -79,10 +93,19 @@ enum Gesture {
         start: Point,
         recorded: bool,
     },
-    /// Moving the view with the mouse, last at `last`.
+    /// Moving the view with the mouse, last at `last`, or tapping `picked`, a line that cannot be dragged.
     Pan {
         last: gpui::Point<Pixels>,
         travelled: bool,
+        picked: Option<ElementId>,
+    },
+    /// Linking with the finger pressed at `start` on the shape `pressed`, now at `at`; `dragged` once it drew a line
+    /// out of it instead of tapping it.
+    Link {
+        pressed: Option<ElementId>,
+        start: gpui::Point<Pixels>,
+        at: gpui::Point<Pixels>,
+        dragged: bool,
     },
 }
 
@@ -93,6 +116,53 @@ struct Writing {
     /// Where the canvas stood before it moved to keep the element over the keyboard, and the room it moved for.
     resting_oy: f32,
     cleared_for: Option<f32>,
+}
+
+/// Where the view of the canvas is: the zoom, and the place of the diagram's origin in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
+    zoom: f32,
+    ox: f32,
+    oy: f32,
+}
+
+impl View {
+    fn of(doc: &Document) -> Self {
+        Self {
+            zoom: doc.zoom,
+            ox: doc.ox,
+            oy: doc.oy,
+        }
+    }
+
+    fn show(self, doc: &mut Document) {
+        (doc.zoom, doc.ox, doc.oy) = (self.zoom, self.ox, self.oy);
+    }
+
+    /// The view the share `t` of the way to `to`.
+    fn toward(self, to: View, t: f32) -> View {
+        let mix = |from: f32, to: f32| from + (to - from) * t;
+        View {
+            zoom: mix(self.zoom, to.zoom),
+            ox: mix(self.ox, to.ox),
+            oy: mix(self.oy, to.oy),
+        }
+    }
+}
+
+/// The view flying from one place to another since `started`.
+#[derive(Clone, Copy)]
+struct Flight {
+    from: View,
+    to: View,
+    started: Instant,
+}
+
+/// How fast, in pixels per millisecond, the view moves along one axis for a finger at `at` between the edges `first`
+/// and `last` of the canvas: nothing in the middle, faster the nearer it gets to an edge.
+fn edge_speed(at: f32, first: f32, last: f32) -> f32 {
+    let into = |gap: f32| ((EDGE_PX - gap) / EDGE_PX).clamp(0.0, 1.0);
+    (into(at - first) - into(last - at)) * EDGE_MOST
 }
 
 /// Where the view was when a pinch began.
@@ -165,8 +235,8 @@ pub(crate) struct Board {
     refused: Option<String>,
     /// Whether the Link tool is on: the next tap on a shape starts a line, the one after ends it.
     pub(super) link_tool: bool,
-    /// Whether the sheet of shapes to add is open.
-    pub(super) shapes_open: bool,
+    /// The sheet of shapes to add, while it is open.
+    pub(super) shapes: Option<super::sheet::Drawer>,
     /// The text being typed, while the keyboard is up.
     writing: Option<Writing>,
     /// The field the text is typed in, made the first time it is needed (it needs a window).
@@ -177,8 +247,18 @@ pub(crate) struct Board {
     pub(super) held: Option<super::hold::Held>,
     /// Opens that sheet if the finger that landed on a shape is still resting there when it fires.
     hold_timer: Option<gpui::Task<()>>,
-    /// The shape last tapped, and when.
-    tapped: Option<(ElementId, Instant)>,
+    /// What was last tapped, `None` for the empty canvas, where and when.
+    tapped: Option<(Option<ElementId>, gpui::Point<Pixels>, Instant)>,
+    /// The selection as the finger found it, to give back when its touch turns into a pinch.
+    selected_before: Option<Vec<ElementId>>,
+    /// The view flying back to the whole diagram.
+    flight: Option<Flight>,
+    /// The view the diagram was last fitted in, to tell whether the user moved it since.
+    fitted: Option<View>,
+    /// The size of the canvas and the room the bars covered when the view was last placed in it.
+    placed_in: Option<(gpui::Size<Pixels>, (f32, f32))>,
+    /// Where the finger that carries a shape or a new line is, and when the view last moved for it.
+    carrying: Option<(gpui::Point<Pixels>, Instant)>,
     /// Whether the menu of the top bar is open, and how many times it opened, which numbers its arrival.
     menu_open: bool,
     menu_openings: u64,
@@ -214,6 +294,7 @@ impl Board {
                 out: look::canvas::RING_OUT,
                 radius: look::canvas::RING_RADIUS,
                 grows: false,
+                heads: true,
             }),
             tokens,
             access,
@@ -233,13 +314,18 @@ impl Board {
             linking: None,
             refused: None,
             link_tool: false,
-            shapes_open: false,
+            shapes: None,
             writing: None,
             text_input: None,
             props: None,
             held: None,
             hold_timer: None,
             tapped: None,
+            selected_before: None,
+            flight: None,
+            fitted: None,
+            placed_in: None,
+            carrying: None,
             menu_open: false,
             menu_openings: 0,
             covered: (0.0, 0.0),
@@ -275,7 +361,7 @@ impl Board {
 
     /// The shape a finger at `point` picks, leaving out lines: what a line can start or end on.
     fn pick_shape(&self, point: gpui::Point<Pixels>) -> Option<ElementId> {
-        self.pick(point)
+        self.pick_near(point, 0.0)
             .filter(|id| self.doc.diagram.get(*id).is_some_and(|e| !e.kind.is_line()))
     }
 
@@ -298,6 +384,9 @@ impl Board {
 
     /// The one selected element that can be sized, when its handles have room.
     fn sizable(&self) -> Option<&Element> {
+        if self.link_tool {
+            return None;
+        }
         let [only] = self.doc.selection.as_slice() else {
             return None;
         };
@@ -349,11 +438,48 @@ impl Board {
     }
 
     /// The element a finger at `point` picks, as the selection would take it.
-    fn pick(&self, point: gpui::Point<Pixels>) -> Option<cardinal_core::ElementId> {
+    fn pick(&self, point: gpui::Point<Pixels>) -> Option<ElementId> {
+        self.pick_near(point, TOUCH_LINE_PX)
+    }
+
+    /// [`Self::pick`], taking lines up to `line_px` screen pixels away.
+    fn pick_near(&self, point: gpui::Point<Pixels>, line_px: f32) -> Option<ElementId> {
         let at = self.to_diagram(point);
         let diagram = &self.doc.diagram;
-        let hit = layout::hit_within(diagram, at, TOUCH_HIT_PX / self.doc.zoom)?;
+        let reach = layout::Reach {
+            shape: TOUCH_HIT_PX / self.doc.zoom,
+            line: line_px / self.doc.zoom,
+        };
+        let hit = layout::hit_within(diagram, at, reach)?;
         Some(diagram.pick_target(hit.id(), &self.doc.selection))
+    }
+
+    /// The locked element under `point`, which only a long press reaches, to unlock it.
+    fn pick_locked(&self, point: gpui::Point<Pixels>) -> Option<ElementId> {
+        let hit = layout::hit_any(&self.doc.diagram, self.to_diagram(point), 1.0)?;
+        self.doc
+            .diagram
+            .get(hit.id())
+            .filter(|element| element.locked && !self.doc.read_only)
+            .map(|element| element.id)
+    }
+
+    /// Whether dragging `id` moves it. A line between two shapes goes where they go, so a drag on it moves the view.
+    fn draggable(&self, id: ElementId) -> bool {
+        !self.doc.read_only
+            && self
+                .doc
+                .diagram
+                .get(id)
+                .is_some_and(|element| !attached(element))
+    }
+
+    /// Whether a finger that lands at `point` holds something it can drag; elsewhere its drag moves the view.
+    fn grabs(&self, point: gpui::Point<Pixels>) -> bool {
+        if self.link_tool {
+            return self.pick_shape(point).is_some();
+        }
+        self.grip_under(point).is_some() || self.pick(point).is_some_and(|id| self.draggable(id))
     }
 
     /// Starts a gesture at `point`: on a shape it selects the shape and starts moving the selection, elsewhere it
@@ -365,20 +491,15 @@ impl Board {
             cx.notify();
             return;
         }
-        self.shapes_open = false;
-        if let Some(from) = self.linking.take() {
-            if let Some(to) = self.pick_shape(point).filter(|to| *to != from) {
-                self.link(from, to, cx);
-            }
-            self.link_tool = false;
-            cx.notify();
-            return;
-        }
+        self.flight = None;
+        self.selected_before = Some(self.doc.selection.clone());
         if self.link_tool {
-            if let Some(id) = self.pick_shape(point) {
-                self.doc.select(vec![id]);
-                self.linking = Some(id);
-            }
+            self.gesture = Gesture::Link {
+                pressed: self.pick_shape(point),
+                start: point,
+                at: point,
+                dragged: false,
+            };
             cx.notify();
             return;
         }
@@ -393,7 +514,7 @@ impl Board {
             return;
         }
         match self.pick(point) {
-            Some(id) if !self.doc.read_only => {
+            Some(id) if self.draggable(id) => {
                 if !self.doc.selection.contains(&id) {
                     self.doc.select(vec![id]);
                 }
@@ -403,10 +524,11 @@ impl Board {
                     recorded: false,
                 };
             }
-            _ => {
+            picked => {
                 self.gesture = Gesture::Pan {
                     last: point,
                     travelled: false,
+                    picked: picked.filter(|_| !self.doc.read_only),
                 }
             }
         }
@@ -416,12 +538,34 @@ impl Board {
     fn drag(&mut self, point: gpui::Point<Pixels>, cx: &mut Context<Self>) {
         match self.gesture {
             Gesture::None => {}
-            Gesture::Pan { last, .. } => {
+            Gesture::Pan { last, picked, .. } => {
                 self.doc.ox += f32::from(point.x - last.x);
                 self.doc.oy += f32::from(point.y - last.y);
                 self.gesture = Gesture::Pan {
                     last: point,
                     travelled: true,
+                    picked,
+                };
+                cx.notify();
+            }
+            Gesture::Link {
+                pressed,
+                start,
+                dragged,
+                ..
+            } => {
+                let away = f32::from(point.x - start.x).hypot(f32::from(point.y - start.y));
+                let dragged = dragged || (pressed.is_some() && away > HOLD_SLOP_PX);
+                if let (true, None, Some(id)) = (dragged, self.linking, pressed) {
+                    self.linking = Some(id);
+                    self.doc.select(vec![id]);
+                }
+                self.carry(point);
+                self.gesture = Gesture::Link {
+                    pressed,
+                    start,
+                    at: point,
+                    dragged,
                 };
                 cx.notify();
             }
@@ -460,6 +604,7 @@ impl Board {
                 let at = self.to_diagram(point);
                 let total = Point::new(at.x - start.x, at.y - start.y);
                 let (dx, dy) = (total.x - moved.x, total.y - moved.y);
+                self.carry(point);
                 if dx.abs() + dy.abs() < 0.01 {
                     return;
                 }
@@ -488,16 +633,68 @@ impl Board {
         }
     }
 
+    /// Remembers where the finger that carries something is, for [`Self::follow_edge`].
+    fn carry(&mut self, point: gpui::Point<Pixels>) {
+        let since = self.carrying.map_or_else(Instant::now, |(_, since)| since);
+        self.carrying = Some((point, since));
+    }
+
+    /// Moves the view while the finger carries something near an edge of the canvas, so it can go further than the
+    /// screen, and asks for the next step.
+    fn follow_edge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let carries = matches!(
+            self.gesture,
+            Gesture::Move { recorded: true, .. } | Gesture::Link { dragged: true, .. }
+        );
+        let Some((point, since)) = self.carrying.filter(|_| carries) else {
+            self.carrying = None;
+            return;
+        };
+        let now = Instant::now();
+        self.carrying = Some((point, now));
+        let canvas = self.bounds.get();
+        let (top, bottom) = self.covered;
+        let (left, right) = (f32::from(canvas.left()), f32::from(canvas.right()));
+        let (above, below) = (
+            f32::from(canvas.top()) + top,
+            f32::from(canvas.bottom()) - bottom,
+        );
+        let vx = edge_speed(f32::from(point.x), left, right);
+        let vy = edge_speed(f32::from(point.y), above, below);
+        if vx == 0.0 && vy == 0.0 {
+            return;
+        }
+        // A finger that waited in the middle, or a slow frame, must not make the view jump.
+        let ms = (now.saturating_duration_since(since).as_secs_f32() * 1000.0).min(32.0);
+        cx.on_next_frame(window, move |this, _, cx| {
+            this.doc.ox += vx * ms;
+            this.doc.oy += vy * ms;
+            this.drag(point, cx);
+            cx.notify();
+        });
+    }
+
     /// Ends the gesture. A move drops the selection where it is; a press on the empty canvas that did not move the
     /// view clears the selection.
     fn release(&mut self, cx: &mut Context<Self>) {
+        self.selected_before = None;
+        self.carrying = None;
         match std::mem::replace(&mut self.gesture, Gesture::None) {
             Gesture::None => {}
-            Gesture::Pan { travelled, .. } => {
-                if !travelled && !self.doc.selection.is_empty() {
-                    self.doc.select(Vec::new());
+            Gesture::Pan {
+                travelled, picked, ..
+            } => {
+                let picked: Vec<_> = picked.into_iter().collect();
+                if !travelled && self.doc.selection != picked {
+                    self.doc.select(picked);
                 }
             }
+            Gesture::Link {
+                pressed,
+                at,
+                dragged,
+                ..
+            } => self.end_link(pressed, at, dragged, cx),
             Gesture::Move { recorded, .. } => {
                 let before = self.before_move.take();
                 if let (true, Some(before)) = (recorded, before) {
@@ -526,8 +723,9 @@ impl Board {
         cx.notify();
     }
 
-    /// Ends the gesture as [`Self::release`] does; the second of two quick taps on a shape opens its text.
-    fn lift(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Ends the gesture of a finger or the mouse at `point` as [`Self::release`] does; the second of two quick taps
+    /// opens the text of what it hits, or shows the whole diagram on the empty canvas.
+    fn lift(&mut self, point: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let still = matches!(
             self.gesture,
             Gesture::Move {
@@ -536,23 +734,105 @@ impl Board {
             } | Gesture::Resize {
                 recorded: false,
                 ..
+            } | Gesture::Pan {
+                travelled: false,
+                ..
             }
         );
         self.release(cx);
         let before = self.tapped.take();
-        let [only] = self.doc.selection.as_slice() else {
-            return;
-        };
         if !still {
             return;
         }
-        let (only, now) = (*only, Instant::now());
-        let again = before
-            .is_some_and(|(id, at)| id == only && now.saturating_duration_since(at) <= DOUBLE_TAP);
-        if again {
-            self.start_writing(window, cx);
+        let only = match self.doc.selection.as_slice() {
+            [] => None,
+            [only] => Some(*only),
+            _ => return,
+        };
+        let now = Instant::now();
+        let again = before.is_some_and(|(tapped, at, when)| {
+            let apart = f32::from(point.x - at.x).hypot(f32::from(point.y - at.y));
+            tapped == only
+                && (only.is_some() || apart <= DOUBLE_TAP_PX)
+                && now.saturating_duration_since(when) <= DOUBLE_TAP
+        });
+        match (again, only) {
+            (true, Some(_)) => self.start_writing(window, cx),
+            (true, None) => self.show_all(cx),
+            (false, _) => self.tapped = Some((only, point, now)),
+        }
+    }
+
+    /// Flies the view to the whole diagram, in the room the bars leave.
+    fn show_all(&mut self, cx: &mut Context<Self>) {
+        let from = View::of(&self.doc);
+        self.fit();
+        let to = View::of(&self.doc);
+        if !cx.reduce_motion() {
+            from.show(&mut self.doc);
+            self.flight = Some(Flight {
+                from,
+                to,
+                started: Instant::now(),
+            });
+        }
+        cx.notify();
+    }
+
+    /// Fits the whole diagram in the room the bars leave.
+    fn fit(&mut self) {
+        let size = self.bounds.get().size;
+        let (top, bottom) = self.covered;
+        let height = f32::from(size.height) - top - bottom;
+        crate::workspace::fit(&mut self.doc, f32::from(size.width), height);
+        self.doc.oy += top;
+        self.fitted = Some(View::of(&self.doc));
+    }
+
+    /// Moves the view along its flight, if it is in one, and asks for the next frame.
+    fn follow_flight(&mut self, window: &mut Window) {
+        let Some(flight) = self.flight else {
+            return;
+        };
+        let elapsed = Instant::now().saturating_duration_since(flight.started);
+        let t = (elapsed.as_secs_f32() / FLIGHT.as_secs_f32()).min(1.0);
+        let eased = 1.0 - (1.0 - t).powi(3);
+        flight.from.toward(flight.to, eased).show(&mut self.doc);
+        if t < 1.0 {
+            window.request_animation_frame();
         } else {
-            self.tapped = Some((only, now));
+            flight.to.show(&mut self.doc);
+            self.flight = None;
+        }
+    }
+
+    /// Places the view again after the phone turned: a diagram shown whole is shown whole again, any other view keeps
+    /// what was in its middle there.
+    fn follow_turn(&mut self) {
+        let size = self.bounds.get().size;
+        if self.placed_in.is_some_and(|(before, _)| before == size) {
+            return;
+        }
+        let placed = self.placed_in.replace((size, self.covered));
+        // The keyboard changes only the height.
+        let Some((before, covered)) = placed.filter(|(before, _)| {
+            before.width != size.width && before.width > px(0.0) && self.writing.is_none()
+        }) else {
+            return;
+        };
+        self.flight = None;
+        if self.fitted == Some(View::of(&self.doc)) {
+            self.fit();
+        } else {
+            let middle = |size: gpui::Size<Pixels>, (top, bottom): (f32, f32)| {
+                (
+                    f32::from(size.width) / 2.0,
+                    (f32::from(size.height) + top - bottom) / 2.0,
+                )
+            };
+            let (from, to) = (middle(before, covered), middle(size, self.covered));
+            self.doc.ox += to.0 - from.0;
+            self.doc.oy += to.1 - from.1;
         }
     }
 
@@ -575,10 +855,20 @@ impl Board {
         }));
     }
 
-    /// Drops the move or the sizing in progress, if any, putting the shapes back as it found them, and stops waiting
-    /// for the finger to rest long enough to open the shape's actions.
+    /// Drops the move, the sizing or the link in progress, if any, putting the shapes and the selection back as it
+    /// found them, and stops waiting for the finger to rest long enough to open the shape's actions.
     fn cancel_move(&mut self) {
         self.hold_timer = None;
+        self.tapped = None;
+        if let Some(before) = self.selected_before.take() {
+            self.doc.select(before);
+        }
+        if let Gesture::Link { dragged, .. } = self.gesture {
+            self.gesture = Gesture::None;
+            if dragged {
+                self.linking = None;
+            }
+        }
         if let Gesture::Move { .. } | Gesture::Resize { .. } = self.gesture {
             self.gesture = Gesture::None;
             if let Some(before) = self.before_move.take() {
@@ -603,6 +893,7 @@ impl Board {
     }
 
     fn scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        self.flight = None;
         // While two fingers pinch, the engine still pans with the first one; the pinch moves the view instead, on the
         // frame this asks for.
         #[cfg(target_family = "wasm")]
@@ -694,6 +985,7 @@ impl Board {
             return;
         };
         self.cancel_move();
+        self.flight = None;
         self.pan_muted = true;
         let start = *self.pinch.get_or_insert(PinchStart {
             zoom: self.doc.zoom,
@@ -720,9 +1012,11 @@ impl Board {
         window.request_animation_frame();
     }
 
-    fn undo(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn undo(&mut self, cx: &mut Context<Self>) {
         self.finish_writing(cx);
+        self.stop_linking();
         if self.doc.undo().is_some() {
+            self.let_go_of_locked();
             cx.emit(Edited);
             cx.notify();
         }
@@ -730,7 +1024,9 @@ impl Board {
 
     fn redo(&mut self, cx: &mut Context<Self>) {
         self.finish_writing(cx);
+        self.stop_linking();
         if self.doc.redo().is_some() {
+            self.let_go_of_locked();
             cx.emit(Edited);
             cx.notify();
         }
@@ -770,17 +1066,73 @@ impl Board {
         cx.notify();
     }
 
-    /// Draws a line from `from` to `to` the way the diagram's kind links shapes, and selects what it made.
+    /// Ends a touch of the link tool at `at` that began on `pressed`. A tap picks the shape the line starts from, then
+    /// the one it goes to; a drag draws it from one to the other. A tap on nothing, or on the first shape again, lets
+    /// go of the tool.
+    fn end_link(
+        &mut self,
+        pressed: Option<ElementId>,
+        at: gpui::Point<Pixels>,
+        dragged: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let target = if dragged {
+            self.pick_shape(at)
+        } else {
+            pressed
+        };
+        match (self.linking, target) {
+            (Some(from), Some(to)) if from != to => self.link(from, to, cx),
+            (Some(_), _) if dragged => self.linking = None,
+            (Some(_), _) => self.stop_linking(),
+            (None, Some(from)) => {
+                self.doc.select(vec![from]);
+                self.linking = Some(from);
+            }
+            (None, None) => {}
+        }
+    }
+
+    /// Draws a line from `from` to `to` the way the diagram's kind links shapes, and selects what it made. When the
+    /// kind does not link them it says why, and the tool stays on for another shape.
     fn link(&mut self, from: ElementId, to: ElementId, cx: &mut Context<Self>) {
         let mut next = self.doc.diagram.clone();
         match edit::connect(&mut next, from, to) {
             Ok(made) => {
                 self.doc.commit(tr!("phone.link"), next);
                 self.doc.select(made.into_iter().take(1).collect());
+                self.stop_linking();
                 cx.emit(Edited);
             }
             Err(reason) => self.refused = Some(reason),
         }
+    }
+
+    /// Lets go of the link tool.
+    pub(super) fn stop_linking(&mut self) {
+        self.link_tool = false;
+        self.linking = None;
+    }
+
+    /// Takes the link tool, or lets go of it. The one selected shape is where the line starts.
+    pub(super) fn toggle_link(&mut self, cx: &mut Context<Self>) {
+        if self.link_tool {
+            self.stop_linking();
+        } else {
+            self.link_tool = true;
+            self.linking = match self.doc.selection.as_slice() {
+                [only] => Some(*only),
+                _ => None,
+            }
+            .filter(|id| {
+                let element = self.doc.diagram.get(*id);
+                element.is_some_and(|e| !e.kind.is_line() && !e.locked)
+            });
+            if self.linking.is_none() {
+                self.doc.select(Vec::new());
+            }
+        }
+        cx.notify();
     }
 
     /// Opens the keyboard on the text of the one selected element.
@@ -791,6 +1143,7 @@ impl Board {
         let Some(was) = self.doc.diagram.get(*only).cloned() else {
             return;
         };
+        self.stop_linking();
         let text = was.text.clone();
         let input = self
             .text_input
@@ -847,10 +1200,18 @@ impl Board {
         self.rise_above(room);
     }
 
-    /// Moves the canvas up so the selection shows above `room` pixels from its top, without pushing the selection's
-    /// top under the top bar.
+    /// Moves the canvas up so the selection, or the text being written on a line, shows above `room` pixels from its
+    /// top, without pushing its top under the top bar.
     pub(super) fn rise_above(&mut self, room: f32) {
-        let Some(rect) = guides::selection_bounds(&self.doc.diagram, &self.doc.selection) else {
+        let diagram = &self.doc.diagram;
+        let written = self
+            .writing
+            .as_ref()
+            .filter(|writing| writing.was.kind.is_line())
+            .and_then(|writing| layout::line_text_slot(&layout::drawn_route(diagram, &writing.was)))
+            .map(|(place, _)| place);
+        let Some(rect) = written.or_else(|| guides::drawn_extent(diagram, &self.doc.selection))
+        else {
             return;
         };
         let clear = space::ROWS + look::canvas::HANDLE;
@@ -886,7 +1247,17 @@ impl Board {
     fn render_field(&self, window: &Window, cx: &gpui::App) -> Option<AnyElement> {
         let was = &self.writing.as_ref()?.was;
         let input = self.text_input.as_ref()?;
-        let place = crate::canvas::text_edit::text_place(&self.doc.diagram, was);
+        // The text of a line is typed where it is drawn, beside its path.
+        let route = was
+            .kind
+            .is_line()
+            .then(|| layout::drawn_route(&self.doc.diagram, was));
+        let slot = route.and_then(|route| layout::line_text_slot(&route));
+        let place = slot.map_or_else(
+            || crate::canvas::text_edit::text_place(&self.doc.diagram, was),
+            |(place, _)| place,
+        );
+        let align = slot.map_or(was.style.align, |(_, align)| Some(align));
         let (x, y) = self.on_canvas(Point::new(place.x, place.y));
         let (w, h) = (place.w * self.doc.zoom, place.h * self.doc.zoom);
         let size = crate::text_style::font_size(was) * self.doc.zoom;
@@ -896,12 +1267,17 @@ impl Board {
             .map_or(self.tokens.ink, crate::inspector::colors::rgba);
         // The kit aligns only one-line fields, so the field is as wide as its text and sits where the text goes.
         let text = input.read(cx).value();
+        // The text of a line is drawn in one row, however long.
+        let most = match slot {
+            Some(_) => f32::from(self.bounds.get().size.width),
+            None => (w - TEXT_MARGINS * self.doc.zoom).max(LEAST_EDITOR),
+        };
         let longest = text
             .split('\n')
             .map(|line| text_width(line, size, window))
             .fold(0.0, f32::max)
-            .min((w - TEXT_MARGINS * self.doc.zoom).max(LEAST_EDITOR));
-        let left = match was.style.align {
+            .min(most);
+        let left = match align {
             Some(TextAlign::Left) => x,
             Some(TextAlign::Right) => x + w - longest,
             _ => x + (w - longest) / 2.0,
@@ -978,15 +1354,6 @@ impl Board {
                 )
                 .into_any_element(),
         )
-    }
-
-    /// Starts a line from the one selected shape; the next tap on a shape ends it, anywhere else cancels it.
-    pub(super) fn start_link(&mut self, cx: &mut Context<Self>) {
-        self.linking = match self.doc.selection.as_slice() {
-            [only] if self.linking.is_none() => Some(*only),
-            _ => None,
-        };
-        cx.notify();
     }
 
     /// The line under the top bar saying the last change is not stored, or why a link could not be made.
@@ -1207,18 +1574,24 @@ impl Board {
         if self.writing.is_some()
             || self.props.is_some()
             || self.held.is_some()
+            || self.link_tool
             || self.doc.selection.is_empty()
             || !matches!(self.gesture, Gesture::None)
         {
             return None;
         }
         let rect = guides::drawn_extent(&self.doc.diagram, &self.doc.selection)?;
-        let only_lines = self.doc.selection.iter().all(|id| {
-            self.doc
-                .diagram
-                .get(*id)
-                .is_some_and(|element| element.kind.is_line())
-        });
+        let all = |test: fn(&Element) -> bool| {
+            let mut selected = self.doc.selection.iter();
+            selected.all(|id| self.doc.diagram.get(*id).is_some_and(test))
+        };
+        let only_lines = all(|element| element.kind.is_line());
+        let only_attached = all(attached);
+        let most = if only_attached {
+            LINE_ACTIONS_MOST
+        } else {
+            ACTIONS_MOST
+        };
         let canvas = self.bounds.get();
         let (w, h) = (f32::from(canvas.size.width), f32::from(canvas.size.height));
         let (left, top) = (
@@ -1276,7 +1649,7 @@ impl Board {
                         .flex_none()
                         // A tap on the row would reach the canvas too, which would clear the selection the row acts on.
                         .occlude()
-                        .w(px((w - 2.0 * space::RELATED).min(ACTIONS_MOST)))
+                        .w(px((w - 2.0 * space::RELATED).min(most)))
                         .h(px(TAP))
                         .px(px(space::INSIDE))
                         .flex()
@@ -1289,21 +1662,19 @@ impl Board {
                         )
                         .when(!only_lines, |row| {
                             row.child(line()).child(
-                                action("phone-link", tr!("phone.link"), tokens.text)
-                                    .toggled(self.linking.is_some())
-                                    .selected(self.linking.is_some())
+                                action("phone-link", tr!("phone.link"), tokens.text).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_link(cx)),
+                                ),
+                            )
+                        })
+                        .when(!only_attached, |row| {
+                            row.child(line()).child(
+                                action("phone-duplicate", tr!("phone.duplicate"), tokens.text)
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.start_link(cx)
+                                        this.duplicate_selection(cx)
                                     })),
                             )
                         })
-                        .child(line())
-                        .child(
-                            action("phone-duplicate", tr!("phone.duplicate"), tokens.text)
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.duplicate_selection(cx)
-                                })),
-                        )
                         .child(line())
                         .child(
                             action("phone-properties", tr!("side.properties"), tokens.text)
@@ -1320,6 +1691,69 @@ impl Board {
                             ),
                         ),
                 )
+                .into_any_element(),
+        )
+    }
+
+    /// The line being dragged out of a shape, and the ring around the shape it would end on.
+    fn render_new_line(&self) -> Option<AnyElement> {
+        let Gesture::Link {
+            at, dragged: true, ..
+        } = self.gesture
+        else {
+            return None;
+        };
+        let from = self.linking?;
+        let element = self.doc.diagram.get(from)?;
+        let target = self
+            .pick_shape(at)
+            .filter(|id| *id != from)
+            .and_then(|id| self.doc.diagram.get(id));
+        let color = self.tokens.selection;
+        let start = self.on_canvas(layout::anchor(element));
+        let origin = self.bounds.get().origin;
+        let end = target.map_or(
+            (f32::from(at.x - origin.x), f32::from(at.y - origin.y)),
+            |target| self.on_canvas(layout::anchor(target)),
+        );
+        let ring = target.map(|target| {
+            let rect = layout::element_rect(&self.doc.diagram, target)
+                .inflate(look::canvas::RING_OUT / self.doc.zoom);
+            let (x, y) = self.on_canvas(Point::new(rect.x, rect.y));
+            div()
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px(rect.w * self.doc.zoom))
+                .h(px(rect.h * self.doc.zoom))
+                .rounded(px(look::canvas::RING_RADIUS))
+                .border(px(look::canvas::RING_LINE))
+                .border_color(color)
+        });
+        let line = canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let place = |(x, y): (f32, f32)| bounds.origin + gpui::point(px(x), px(y));
+                let mut path = gpui::PathBuilder::stroke(px(look::canvas::NEW_LINE)).dash_array(&[
+                    px(look::canvas::NEW_LINE_DASH),
+                    px(look::canvas::NEW_LINE_GAP),
+                ]);
+                path.move_to(place(start));
+                path.line_to(place(end));
+                // A line without length has no path to paint.
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color);
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(line)
+                .children(ring)
                 .into_any_element(),
         )
     }
@@ -1372,14 +1806,11 @@ impl Render for Board {
         self.fill_props(window, cx);
         self.clear_props(window);
         self.clear_writing();
-        let canvas_size = self.bounds.get().size;
-        if self.doc.needs_fit && f32::from(canvas_size.width) > 50.0 {
-            crate::workspace::fit(
-                &mut self.doc,
-                f32::from(canvas_size.width),
-                f32::from(canvas_size.height) - self.covered.0 - self.covered.1,
-            );
-            self.doc.oy += self.covered.0;
+        self.follow_turn();
+        self.follow_flight(window);
+        self.follow_edge(window, cx);
+        if self.doc.needs_fit && self.bounds.get().size.width > px(50.0) {
+            self.fit();
         }
         if let Some(until) = self.zoom_shown {
             let left = until.saturating_duration_since(Instant::now());
@@ -1433,6 +1864,7 @@ impl Render for Board {
                 )
                 .size_full(),
             )
+            .children(self.render_new_line())
             .children(self.render_grips())
             .children(self.render_field(window, cx));
         let screen = div()
@@ -1448,15 +1880,16 @@ impl Render for Board {
                 this.child(self.render_toolbar(cx))
             })
             .children(self.render_writing(insets.bottom, cx))
-            .children(self.render_shapes(insets.bottom, cx))
             .children(self.render_props(window, cx))
             .children(self.render_menu(insets.top, window, cx));
-        let sheet = self.held.as_ref().map(|held| &held.sheet);
+        let held = self.held.as_ref().map(|held| &held.sheet);
+        let sheet = held.or(self.shapes.as_ref());
         div()
             .size_full()
             .relative()
             .font_family(look::canvas::FONT)
             .child(backdrop::behind(screen, sheet, window, cx))
+            .children(self.render_shapes(insets.bottom, window, cx))
             .children(self.render_hold(insets.bottom, window, cx))
     }
 }
@@ -1478,10 +1911,18 @@ fn text_width(line: &str, size: f32, window: &Window) -> f32 {
     f32::from(shaped.width())
 }
 
+/// Whether `element` is a line between two shapes, which has no place of its own.
+pub(super) fn attached(element: &Element) -> bool {
+    element
+        .line()
+        .is_some_and(|line| line.a.element.is_some() && line.line_end.element.is_some())
+}
+
 /// What the shape `element` is called, such as "Process".
 pub(super) fn kind_name(element: &Element) -> Option<&'static str> {
     match &element.kind {
         cardinal_core::ElementKind::Text => Some(tr!("tools.label.text")),
+        cardinal_core::ElementKind::Line(_) => Some(tr!("phone.line")),
         _ => element
             .shape_def()
             .map(|def| cardinal_i18n::get(def.label_key)),
@@ -1508,9 +1949,7 @@ fn listen(
         board.update(cx, |this, cx| match event.phase {
             TouchPhase::Started => {
                 let position = event.start_position;
-                if canvas_hitbox.is_hovered(window)
-                    && (this.pick(position).is_some() || this.grip_under(position).is_some())
-                {
+                if canvas_hitbox.is_hovered(window) && this.grabs(position) {
                     window.prevent_default();
                     this.press(event.start_position, cx);
                     this.arm_hold(event.start_position, cx);
@@ -1528,7 +1967,7 @@ fn listen(
             }
             TouchPhase::Ended | TouchPhase::Cancelled => {
                 this.hold_timer = None;
-                this.lift(window, cx)
+                this.lift(event.position, window, cx)
             }
         });
     });
@@ -1553,9 +1992,34 @@ fn listen(
         if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
             board.update(cx, |this, cx| {
                 if !matches!(this.gesture, Gesture::None) {
-                    this.lift(window, cx);
+                    this.lift(event.position, window, cx);
                 }
             });
+        }
+    });
+    let board = entity.clone();
+    let canvas_hitbox = hitbox.clone();
+    // What a drag does not hold, a line between two shapes or a locked shape, still answers to a long press.
+    window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+        if phase != DispatchPhase::Bubble
+            || event.phase != TouchPhase::Started
+            || !canvas_hitbox.is_hovered(window)
+        {
+            return;
+        }
+        let held = board.update(cx, |this, cx| {
+            if this.link_tool || this.writing.is_some() || this.doc.read_only {
+                return false;
+            }
+            let point = event.start_position;
+            let Some(id) = this.pick(point).or_else(|| this.pick_locked(point)) else {
+                return false;
+            };
+            this.open_hold(id, cx);
+            true
+        });
+        if held {
+            window.prevent_default();
         }
     });
     let board = entity.clone();
@@ -1658,11 +2122,15 @@ pub(super) mod tests {
                 (Background::Plain, Tokens::light().grid),
             );
             board.doc.needs_fit = false;
-            (board.doc.zoom, board.doc.ox, board.doc.oy) = (1.0, 0.0, 0.0);
             board.doc.select(vec![id]);
             board
         });
         cx.simulate_resize(size(px(390.0), px(844.0)));
+        cx.run_until_parked();
+        board.update(cx, |board, cx| {
+            (board.doc.zoom, board.doc.ox, board.doc.oy) = (1.0, 0.0, 0.0);
+            cx.notify();
+        });
         cx.run_until_parked();
         (board, cx)
     }
@@ -1798,12 +2266,12 @@ pub(super) mod tests {
             board.update(cx, |board, cx| {
                 let mut tap = |board: &mut Board, cx: &mut Context<Board>| {
                     board.press(point(px(50.0), px(30.0)), cx);
-                    board.lift(window, cx);
+                    board.lift(point(px(50.0), px(30.0)), window, cx);
                 };
                 tap(board, cx);
                 board.tapped = Instant::now()
                     .checked_sub(DOUBLE_TAP * 2)
-                    .map(|long_ago| (id, long_ago));
+                    .map(|long_ago| (Some(id), point(px(50.0), px(30.0)), long_ago));
                 tap(board, cx);
                 assert!(board.writing.is_none());
                 tap(board, cx);
@@ -1884,7 +2352,7 @@ pub(super) mod tests {
                 "",
             );
             board.doc.select(vec![id]);
-            board.start_link(cx);
+            board.toggle_link(cx);
             board.press(point(px(50.0), px(190.0)), cx);
             board.release(cx);
             let line = board.doc.diagram.elements.iter().find_map(|e| e.line());
@@ -1946,7 +2414,7 @@ pub(super) mod tests {
                 Rect::new(0.0, 160.0, 100.0, 60.0),
                 "",
             );
-            board.link_tool = true;
+            board.toggle_link(cx);
             board.press(point(px(50.0), px(30.0)), cx);
             board.release(cx);
             board.press(point(px(50.0), px(190.0)), cx);
@@ -1956,6 +2424,166 @@ pub(super) mod tests {
             assert_eq!(ends, Some((Some(id), Some(below))));
             assert!(!board.link_tool);
         });
+    }
+
+    /// A second box under the first one, 100 px below it.
+    fn below(board: &mut Board) -> ElementId {
+        let shape = ElementKind::Shape {
+            shape: "rect".into(),
+        };
+        let place = Rect::new(0.0, 160.0, 100.0, 60.0);
+        board.doc.diagram.add(shape, place, "")
+    }
+
+    fn ends(board: &Board) -> Option<(Option<ElementId>, Option<ElementId>)> {
+        let line = board.doc.diagram.elements.iter().find_map(|e| e.line())?;
+        Some((line.a.element, line.line_end.element))
+    }
+
+    #[gpui::test]
+    fn the_link_tool_draws_a_line_dragged_from_one_shape_to_another(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let to = below(board);
+            board.toggle_link(cx);
+            board.press(point(px(50.0), px(30.0)), cx);
+            board.drag(point(px(200.0), px(120.0)), cx);
+            board.release(cx);
+            assert_eq!(ends(board), None, "let go on nothing");
+            assert!(board.link_tool && board.linking.is_none());
+            board.press(point(px(50.0), px(30.0)), cx);
+            board.drag(point(px(50.0), px(190.0)), cx);
+            board.release(cx);
+            assert_eq!(ends(board), Some((Some(id), Some(to))));
+            assert!(!board.link_tool);
+        });
+    }
+
+    #[gpui::test]
+    fn the_link_tool_starts_from_the_selected_shape_and_a_pinch_links_nothing(
+        cx: &mut TestAppContext,
+    ) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let to = below(board);
+            board.doc.select(vec![id]);
+            board.toggle_link(cx);
+            assert_eq!(board.linking, Some(id));
+            board.press(point(px(50.0), px(190.0)), cx);
+            board.cancel_move();
+            board.release(cx);
+            assert_eq!(ends(board), None);
+            board.press(point(px(50.0), px(190.0)), cx);
+            board.release(cx);
+            assert_eq!(ends(board), Some((Some(id), Some(to))));
+        });
+    }
+
+    #[gpui::test]
+    fn a_tap_on_nothing_or_an_undo_lets_go_of_the_link_tool(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            board.doc.select(vec![id]);
+            board.toggle_link(cx);
+            board.press(point(px(300.0), px(400.0)), cx);
+            board.release(cx);
+            assert!(!board.link_tool && board.linking.is_none());
+            assert_eq!(board.doc.selection, vec![id]);
+            board.toggle_link(cx);
+            board.undo(cx);
+            assert!(!board.link_tool && board.linking.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn a_drag_on_a_line_between_two_shapes_moves_the_view_and_a_tap_selects_it(
+        cx: &mut TestAppContext,
+    ) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let to = below(board);
+            let made = edit::connect(&mut board.doc.diagram, id, to).unwrap_or_default();
+            let middle = point(px(50.0), px(110.0));
+            assert!(!board.grabs(middle));
+            board.press(middle, cx);
+            board.drag(point(px(70.0), px(140.0)), cx);
+            board.release(cx);
+            assert_eq!((board.doc.ox, board.doc.oy), (20.0, 30.0));
+            assert!(board.doc.selection.is_empty() && !board.doc.can_undo());
+            board.press(point(px(70.0), px(140.0)), cx);
+            board.release(cx);
+            assert_eq!(board.doc.selection, made);
+        });
+    }
+
+    #[gpui::test]
+    fn a_pinch_gives_the_selection_back(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, cx| {
+            let other = below(board);
+            board.doc.select(vec![other]);
+            board.press(point(px(50.0), px(30.0)), cx);
+            assert_eq!(board.doc.selection, vec![id]);
+            board.cancel_move();
+            assert_eq!(board.doc.selection, vec![other]);
+        });
+    }
+
+    #[gpui::test]
+    fn two_quick_taps_on_the_empty_canvas_show_the_whole_diagram(cx: &mut TestAppContext) {
+        let (board, _) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                (board.doc.ox, board.doc.oy) = (900.0, 900.0);
+                let mut tap = |board: &mut Board, x: f32| {
+                    let at = point(px(x), px(400.0));
+                    board.press(at, cx);
+                    board.lift(at, window, cx);
+                };
+                tap(board, 300.0);
+                tap(board, 100.0);
+                assert!(
+                    board.flight.is_none() && board.fitted.is_none(),
+                    "far apart"
+                );
+                tap(board, 110.0);
+                let end = board.flight.map(|flight| flight.to);
+                assert_eq!(end.or(board.fitted), board.fitted);
+                assert!(board.fitted.is_some_and(|view| view.ox < 390.0));
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn turning_the_phone_keeps_the_middle_of_the_view_or_the_whole_diagram(
+        cx: &mut TestAppContext,
+    ) {
+        let (board, _) = board(cx);
+        board.update(cx, |board, _| {
+            let turn = |board: &mut Board, w: f32, h: f32| {
+                let size = size(px(w), px(h));
+                board.bounds.set(Bounds::new(point(px(0.0), px(0.0)), size));
+                board.follow_turn();
+            };
+            turn(board, 390.0, 700.0);
+            let middle = board.view_center();
+            turn(board, 700.0, 390.0);
+            assert_eq!(board.view_center(), middle);
+            board.fit();
+            let wide = View::of(&board.doc);
+            turn(board, 390.0, 700.0);
+            assert_ne!(View::of(&board.doc), wide);
+            assert_eq!(board.fitted, Some(View::of(&board.doc)));
+        });
+    }
+
+    #[test]
+    fn the_view_follows_a_finger_only_near_an_edge() {
+        assert_eq!(edge_speed(200.0, 0.0, 390.0), 0.0);
+        assert_eq!(edge_speed(0.0, 0.0, 390.0), EDGE_MOST);
+        assert_eq!(edge_speed(420.0, 0.0, 390.0), -EDGE_MOST);
+        assert!(edge_speed(20.0, 0.0, 390.0) < edge_speed(10.0, 0.0, 390.0));
     }
 
     #[gpui::test]
@@ -1989,6 +2617,40 @@ pub(super) mod tests {
             board.undo(cx);
             let bounds = board.doc.diagram.get(id).map(|e| e.bounds);
             assert_eq!(bounds.map(|b| (b.x, b.w)), Some((0.0, 100.0)));
+        });
+    }
+
+    #[gpui::test]
+    fn the_text_of_a_line_rises_over_the_keyboard(cx: &mut TestAppContext) {
+        let (board, from) = board(cx);
+        board.update(cx, |board, cx| {
+            let shape = ElementKind::Shape {
+                shape: "rect".into(),
+            };
+            let to = board
+                .doc
+                .diagram
+                .add(shape, Rect::new(0.0, 600.0, 100.0, 60.0), "");
+            board.link_tool = true;
+            board.link(from, to, cx);
+            let [line] = board.doc.selection.as_slice() else {
+                panic!("the new line is selected");
+            };
+            let was = board.doc.diagram.get(*line).cloned();
+            let route = was
+                .as_ref()
+                .map(|line| layout::drawn_route(&board.doc.diagram, line));
+            let (text, _) = route
+                .and_then(|route| layout::line_text_slot(&route))
+                .expect("the line has room for a text");
+            board.writing = was.map(|was| Writing {
+                was,
+                resting_oy: 0.0,
+                cleared_for: None,
+            });
+            board.rise_above(300.0);
+            assert!(text.bottom() > 300.0);
+            assert!(text.bottom() + board.doc.oy < 300.0);
         });
     }
 }

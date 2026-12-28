@@ -234,6 +234,55 @@ fn route_now(diagram: &Diagram, le: &Element) -> Vec<Point> {
     pts
 }
 
+/// The size of a line's text when it has no font of its own.
+pub const LINE_TEXT: f32 = 11.5;
+
+/// Where the text of a line running along `route` goes, wider than most texts, and the side it starts from: beside
+/// the point halfway along a steep stretch, centered over it otherwise.
+pub fn line_text_slot(route: &[Point]) -> Option<(Rect, TextAlign)> {
+    let total: f32 = route.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = total / 2.0;
+    for w in route.windows(2) {
+        let len = w[0].distance(w[1]);
+        if left > len {
+            left -= len;
+            continue;
+        }
+        let len = len.max(1e-3);
+        let along = ((w[1].x - w[0].x) / len, (w[1].y - w[0].y) / len);
+        let mid = Point::new(w[0].x + along.0 * left, w[0].y + along.1 * left);
+        return Some(if along.0.abs() < 0.5 {
+            (
+                Rect::new(mid.x + 8.0, mid.y - 7.0, 200.0, 14.0),
+                TextAlign::Left,
+            )
+        } else {
+            (
+                Rect::new(mid.x - 100.0, mid.y - 17.0, 200.0, 14.0),
+                TextAlign::Center,
+            )
+        });
+    }
+    None
+}
+
+/// The box around the text of `line`, which runs along `route`; `None` when it has no text. The width is estimated.
+pub fn line_text(line: &Element, route: &[Point]) -> Option<Rect> {
+    let text = line.text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let (slot, align) = line_text_slot(route)?;
+    let size = line.style.font.as_ref().map_or(LINE_TEXT, |f| f.size);
+    let w = (text.chars().count() as f32 * size * 0.6).min(slot.w);
+    let x = match align {
+        TextAlign::Left => slot.x,
+        TextAlign::Center => slot.x + (slot.w - w) / 2.0,
+        TextAlign::Right => slot.right() - w,
+    };
+    Some(Rect::new(x, slot.y, w, slot.h))
+}
+
 /// Text of a cardinality label: the cardinality followed by the trimmed role, such as `(1,n) enrolls`.
 pub fn card_text(card_label: &CardLabel) -> String {
     if card_label.role.trim().is_empty() {

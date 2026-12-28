@@ -7,7 +7,7 @@
 //! and in UML diagrams their text is drawn beside the middle of the route.
 
 use cardinal_core::layout::{self};
-use cardinal_core::{Diagram, Element, ElementKind, LineEnd, Marker, Point, Rect};
+use cardinal_core::{Diagram, Element, ElementKind, LineEnd, Marker, Point, Rect, TextAlign};
 use gpui::Rgba;
 
 use super::*;
@@ -15,19 +15,41 @@ use crate::render::notation::{self, Notation};
 
 /// Appends an arrowhead of 10 units length at `tip`, oriented along the direction from `from` to `tip`. Open arrowheads are an outline, closed ones are filled.
 pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba) {
-    let (dx, dy) = (tip.x - from.x, tip.y - from.y);
-    let len = (dx * dx + dy * dy).sqrt().max(1e-3);
-    let (ux, uy) = (dx / len, dy / len);
-    let (length, w) = (10.0, 4.5);
-    let base = Point::new(tip.x - ux * length, tip.y - uy * length);
-    let left = Point::new(base.x - uy * w, base.y + ux * w);
-    let right = Point::new(base.x + uy * w, base.y - ux * w);
     cx.out.push(Prim::Path {
-        pts: vec![left, tip, right],
+        pts: head(tip, from),
         closed: !open,
         fill: (!open).then_some(color),
         stroke: cx.stroke(color),
     });
+}
+
+/// The corners of the arrowhead at `tip` of a line that comes from `from`: one wing, the tip and the other wing.
+fn head(tip: Point, from: Point) -> Vec<Point> {
+    let ((ux, uy), _) = axes(tip, from);
+    let (length, w) = (10.0, 4.5);
+    let base = Point::new(tip.x - ux * length, tip.y - uy * length);
+    let left = Point::new(base.x - uy * w, base.y + ux * w);
+    let right = Point::new(base.x + uy * w, base.y - ux * w);
+    vec![left, tip, right]
+}
+
+/// The plain arrowheads of the line `element` along `route`, drawn again with `stroke` to outline them.
+pub(crate) fn arrowheads(element: &Element, route: &[Point], stroke: Stroke) -> Vec<Prim> {
+    let (Some(line), [first, second, ..], [.., before, last]) = (element.line(), route, route)
+    else {
+        return Vec::new();
+    };
+    let open = line.open_arrow;
+    [(&line.a, *first, *second), (&line.line_end, *last, *before)]
+        .into_iter()
+        .filter(|(end, ..)| end.arrow && end.marker.is_none())
+        .map(|(_, tip, from)| Prim::Path {
+            pts: head(tip, from),
+            closed: !open,
+            fill: (!open).then_some(stroke.color),
+            stroke: Some(stroke),
+        })
+        .collect()
 }
 
 /// Appends the polyline of a link and its arrowheads. Lines with fewer than two route points are skipped.
@@ -322,29 +344,18 @@ fn end_label(cx: &mut Ctx, text: &str, tip: Point, from: Point, color: Rgba) {
     cx.text(rect, text.trim(), 11.0, color, Align::Center, false, false);
 }
 
-/// Draws the line's text beside the point halfway along `pts`: above a mostly horizontal segment, to the right
-/// of a mostly vertical one.
+/// Draws the line's text where [`layout::line_text_slot`] puts it.
 fn middle_label(cx: &mut Ctx, element: &Element, pts: &[Point], color: Rgba) {
-    let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
-    let mut left = total / 2.0;
-    for w in pts.windows(2) {
-        let len = w[0].distance(w[1]);
-        if left > len {
-            left -= len;
-            continue;
-        }
-        let (along, _) = axes(w[1], w[0]);
-        let mid = Point::new(w[0].x + along.0 * left, w[0].y + along.1 * left);
-        let text = element.text.replace('\n', " ");
-        if along.0.abs() < 0.5 {
-            let label_rect = Rect::new(mid.x + 8.0, mid.y - 7.0, 200.0, 14.0);
-            cx.label(element, label_rect, &text, color, 11.5, false, Align::Left);
-            return;
-        }
-        let rect = Rect::new(mid.x - 100.0, mid.y - 17.0, 200.0, 14.0);
-        cx.label(element, rect, &text, color, 11.5, false, Align::Center);
+    let Some((slot, align)) = layout::line_text_slot(pts) else {
         return;
-    }
+    };
+    let align = match align {
+        TextAlign::Left => Align::Left,
+        _ => Align::Center,
+    };
+    let text = element.text.replace('\n', " ");
+    let size = layout::LINE_TEXT;
+    cx.label(element, slot, &text, color, size, false, align);
 }
 
 /// Appends the cardinality label of `element`: the crow's-foot symbol when that notation is active, plus the text from [`notation::card_text`] if any.
