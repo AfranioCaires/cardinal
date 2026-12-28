@@ -1,15 +1,24 @@
 name: Build
 
-# Every push and pull request runs the tests; only what lands on main is built for every platform and released.
+# Every push and pull request runs the tests. Releases come from two branches (docs/releasing.md):
+# - main: release-please keeps a Release PR; merging it tags vX.Y.Z, and only then is every platform built into that
+#   release and the site deployed to production.
+# - next (Cardinal Next): every push publishes a pre-release vX.Y.Z-next.<run> and deploys the site to
+#   next-cardinal.afran.io; running this workflow by hand on next with `rc` publishes vX.Y.Z-rc.<run> instead.
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      rc:
+        description: On next, publish a release candidate (vX.Y.Z-rc.N) instead of a next build
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer push cancels the run of an older one, except on main, where every commit gets its release.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # A newer push cancels the run of an older one, except on main and next, where a run may publish.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/next' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -50,17 +59,77 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check -p cardinal --target wasm32-unknown-unknown --locked
 
-  # The web app, deployed to Vercel.
+  # Opens or updates the Release PR on main, and tags the release when that PR is merged.
+  release-please:
+    name: Release PR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # What this run publishes, if anything: the tag, whether it is a pre-release, and where the site goes.
+  version:
+    name: Version
+    needs: [test, web, release-please]
+    if: >-
+      !cancelled() && needs.test.result == 'success' && needs.web.result == 'success'
+      && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.v.outputs.publish }}
+      number: ${{ steps.v.outputs.number }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          RC: ${{ inputs.rc }}
+          CREATED: ${{ needs.release-please.outputs.created }}
+          STABLE: ${{ needs.release-please.outputs.version }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if [ "$REF" = refs/heads/main ] && [ "$CREATED" = true ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "number=$STABLE" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          elif [ "$REF" = refs/heads/next ]; then
+            # The next stable is assumed to be a minor step past the last one in version.txt; release-please may cut
+            # a patch instead, which only makes the pre-releases' numbers run ahead of it.
+            IFS=. read -r major minor _ < version.txt
+            channel=next; [ "$EVENT" = workflow_dispatch ] && [ "$RC" = true ] && channel=rc
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "number=${major}.$((minor + 1)).0-${channel}.${RUN}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The web app, deployed to Vercel: production for a stable release, next-cardinal.afran.io for Cardinal Next.
   site:
     name: Web app
+    needs: [version]
     # Without a Vercel project, as in a fork, there is nowhere to publish to.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_PROJECT_ID
-    needs: [test, web]
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' && vars.VERCEL_PROJECT_ID }}
     runs-on: ubuntu-22.04
     env:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+      NEXT_DOMAIN: next-cardinal.afran.io
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -79,33 +148,31 @@ jobs:
         working-directory: crates/cardinal/web
         env:
           CARGO_PROFILE_RELEASE_LTO: 'thin'
+          CARDINAL_VERSION: ${{ needs.version.outputs.number }}
         run: sh build-wasm.sh
       - run: npm install --global vercel@69.10.0
-      - run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-      - run: vercel build --prod --token="$VERCEL_TOKEN"
+      - name: Deploy
         env:
           # The address the site is served at, for the link-preview tags; vite.config.js has the default.
-          SITE_URL: ${{ vars.SITE_URL }}
-      - run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
-
-  # The version of this release: the workspace's major and minor, with the run number as the patch.
-  version:
-    name: Version
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, web]
-    runs-on: ubuntu-latest
-    outputs:
-      number: ${{ steps.v.outputs.number }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: v
+          STABLE_URL: ${{ vars.SITE_URL }}
         run: |
-          base=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2 | cut -d. -f1,2)
-          echo "number=${base}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          if [ "$PRERELEASE" = true ]; then
+            export SITE_URL="https://$NEXT_DOMAIN"
+            vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
+            vercel build --token="$VERCEL_TOKEN"
+            url=$(vercel deploy --prebuilt --token="$VERCEL_TOKEN")
+            vercel alias set "$url" "$NEXT_DOMAIN" --token="$VERCEL_TOKEN"
+          else
+            export SITE_URL="$STABLE_URL"
+            vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+            vercel build --prod --token="$VERCEL_TOKEN"
+            vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          fi
 
   build:
     name: ${{ matrix.name }}
     needs: [version]
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' }}
     runs-on: ${{ matrix.os }}
     env:
       CARDINAL_VERSION: ${{ needs.version.outputs.number }}
@@ -243,6 +310,7 @@ jobs:
   release:
     name: Release
     needs: [version, build]
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -251,11 +319,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # Creates the tag on the commit. The in-app updater reads the latest release, so this is not a prerelease.
+      # A stable release already exists, made by release-please with its changelog; this attaches the builds to it. A
+      # pre-release is made here, tagged on the commit. The in-app updater reads only the latest release, which a
+      # pre-release never becomes, so Cardinal Next does not update stable installs.
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.version.outputs.number }}
           target_commitish: ${{ github.sha }}
           files: dist/*
-          make_latest: true
-          generate_release_notes: true
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.version.outputs.prerelease == 'true' && 'false' || 'true' }}
+          generate_release_notes: ${{ needs.version.outputs.prerelease == 'true' }}
