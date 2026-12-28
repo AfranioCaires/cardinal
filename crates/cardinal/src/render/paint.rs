@@ -234,6 +234,36 @@ fn stroke_poly(
     pen.paint(path_builder.build(), hsla(stroke.color), view, window);
 }
 
+/// The outline of `rect` with its corners rounded by `radius`, as a polygon for a dashed stroke, which quads lack.
+fn rounded_outline(rect: Rect, radius: f32) -> Vec<Point> {
+    const STEPS: usize = 6;
+    let radius = radius.min(rect.w / 2.0).min(rect.h / 2.0);
+    let corners = [
+        (rect.x, rect.y, 1.0, 1.0),
+        (rect.right(), rect.y, -1.0, 1.0),
+        (rect.right(), rect.bottom(), -1.0, -1.0),
+        (rect.x, rect.bottom(), 1.0, -1.0),
+    ];
+    if radius <= 0.0 {
+        return corners.iter().map(|c| Point::new(c.0, c.1)).collect();
+    }
+    let quarter = std::f32::consts::FRAC_PI_2;
+    corners
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &(x, y, right, down))| {
+            let center = Point::new(x + right * radius, y + down * radius);
+            (0..=STEPS).map(move |step| {
+                let angle = quarter * (i as f32 + 2.0 + step as f32 / STEPS as f32);
+                Point::new(
+                    center.x + radius * angle.cos(),
+                    center.y + radius * angle.sin(),
+                )
+            })
+        })
+        .collect()
+}
+
 fn extent(prim: &Prim) -> Rect {
     let pad = |s: &Option<Stroke>| s.as_ref().map_or(0.0, |s| s.width);
     match prim {
@@ -451,12 +481,7 @@ fn paint_prim(
                         Default::default(),
                     ));
                 }
-                let pts = [
-                    Point::new(r.x, r.y),
-                    Point::new(r.right(), r.y),
-                    Point::new(r.right(), r.bottom()),
-                    Point::new(r.x, r.bottom()),
-                ];
+                let pts = rounded_outline(*r, *radius);
                 stroke_poly(view, &pts, true, dashed, pen, window);
             } else {
                 let bg = fill.map(hsla).unwrap_or(gpui::transparent_black());

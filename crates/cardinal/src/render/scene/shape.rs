@@ -6,7 +6,7 @@
 
 use cardinal_core::layout::{self};
 use cardinal_core::shapes::Glyph;
-use cardinal_core::{uml, Element, Point};
+use cardinal_core::{uml, Element, Point, TextAlign};
 
 use super::*;
 
@@ -318,10 +318,17 @@ pub(super) fn stacked(
     bold: bool,
     align: Align,
 ) {
-    let align = element.style.align.map_or(align, Align::from);
     let size = element.style.font.as_ref().map_or(12.0, |f| f.size);
     let step = LABEL_LINE * size / 12.0;
     let lines = super::label_lines(element, &element.text, rect.w - 8.0, size);
+    // A text moved to a side by hand keeps the room the wrapping left there; the shape's own alignment already has it.
+    let rect = match element.style.align {
+        Some(TextAlign::Left | TextAlign::Right) => {
+            Rect::new(rect.x + 4.0, rect.y, rect.w - 8.0, rect.h)
+        }
+        _ => rect,
+    };
+    let align = element.style.align.map_or(align, Align::from);
     let top = rect.center().y - lines.len() as f32 * step / 2.0;
     for (i, line) in lines.iter().enumerate() {
         let lr = Rect::new(rect.x, top + i as f32 * step, rect.w, step);

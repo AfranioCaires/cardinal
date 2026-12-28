@@ -28,7 +28,7 @@ pub(super) fn text(cx: &mut Ctx, element: &Element, style: &Style) {
             r: b,
             fill: Some(paper),
             stroke: Some(Stroke {
-                color: t.hairline_strong,
+                color: element.style.border.map_or(t.hairline_strong, rgba),
                 width: 1.0,
                 dash: None,
             }),
@@ -54,7 +54,11 @@ pub(super) fn text(cx: &mut Ctx, element: &Element, style: &Style) {
     }
     let align = element.style.align.map_or(Align::Left, Align::from);
     let step = 16.0 * element.style.font.as_ref().map_or(12.0, |f| f.size) / 12.0;
-    for ln in element.text.lines() {
+    let lines = match element.style.wrap {
+        Some(true) => super::wrap(&element.text, b.w - 16.0, step * 12.0 / 16.0),
+        _ => element.text.lines().map(str::to_string).collect(),
+    };
+    for ln in &lines {
         if y > b.bottom() - 8.0 {
             break;
         }
