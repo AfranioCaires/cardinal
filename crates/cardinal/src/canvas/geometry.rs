@@ -181,6 +181,8 @@ pub(crate) struct Ring {
     pub radius: f32,
     /// Whether `out` and `radius` are in diagram units, growing with the zoom, instead of screen pixels.
     pub grows: bool,
+    /// Whether the outline of a line covers its arrowheads too.
+    pub heads: bool,
 }
 
 impl Ring {
@@ -204,6 +206,7 @@ impl Default for Ring {
             out: 3.0,
             radius: 3.0,
             grows: true,
+            heads: false,
         }
     }
 }
@@ -222,6 +225,10 @@ pub(crate) fn push_outline(
     match &element.kind {
         ElementKind::Line(_) => {
             let pts = layout::drawn_route(diagram, element);
+            // A whiteboard's arrow stops short of its shape, so its head is not at the end of the route.
+            if ring.heads && !diagram.kind.spec().whiteboard {
+                over.extend(crate::render::scene::arrowheads(element, &pts, base));
+            }
             over.push(Prim::Path {
                 pts,
                 closed: false,

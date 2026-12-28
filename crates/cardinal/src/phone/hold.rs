@@ -117,7 +117,7 @@ impl Board {
     }
 
     /// Lets go of a shape that is locked: it was selected only for its sheet.
-    fn drop_locked(&mut self) {
+    pub(super) fn drop_locked(&mut self) {
         let diagram = &self.doc.diagram;
         self.doc
             .selection
@@ -186,10 +186,11 @@ impl Board {
             cx,
         );
         let line = element.kind.is_line();
+        let attached = super::board::attached(element);
         let unlock = div().child(
             row(
                 "phone-hold-unlock",
-                IconName::LockOpen.path(),
+                look::canvas::own("unlock"),
                 tr!("phone.unlock"),
             )
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.unlock_held(cx))),
@@ -221,7 +222,7 @@ impl Board {
                     )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.close_hold(cx);
-                        this.start_link(cx);
+                        this.toggle_link(cx);
                     })),
                 )
             })
@@ -233,17 +234,19 @@ impl Board {
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.gather(cx))),
             )
-            .child(
-                row(
-                    "phone-hold-duplicate",
-                    IconName::Copy.path(),
-                    tr!("phone.duplicate"),
+            .when(!attached, |list| {
+                list.child(
+                    row(
+                        "phone-hold-duplicate",
+                        IconName::Copy.path(),
+                        tr!("phone.duplicate"),
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.close_hold(cx);
+                        this.duplicate_selection(cx);
+                    })),
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.close_hold(cx);
-                    this.duplicate_selection(cx);
-                })),
-            )
+            })
             .child(
                 row(
                     "phone-hold-front",
@@ -264,14 +267,16 @@ impl Board {
                     this.arrange(tr!("phone.to_back"), cx, edit::send_to_back)
                 })),
             )
-            .child(
-                row(
-                    "phone-hold-lock",
-                    look::canvas::own("lock"),
-                    tr!("phone.lock"),
+            .when(!attached, |list| {
+                list.child(
+                    row(
+                        "phone-hold-lock",
+                        look::canvas::own("lock"),
+                        tr!("phone.lock"),
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lock_held(cx))),
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lock_held(cx))),
-            )
+            })
             .child(
                 div()
                     .mx(px(space::GROUPS))
@@ -388,6 +393,9 @@ mod tests {
             board.unlock_held(cx);
             assert!(board.doc.diagram.get(id).is_some_and(|e| !e.locked));
             assert_eq!(board.doc.selection, vec![id]);
+            board.undo(cx);
+            assert!(board.doc.diagram.get(id).is_some_and(|e| e.locked));
+            assert!(board.doc.selection.is_empty());
         });
     }
 }

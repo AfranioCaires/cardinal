@@ -156,6 +156,7 @@ impl Board {
     pub(super) fn place(&mut self, tool: Tool, window: &mut Window, cx: &mut Context<Self>) {
         self.finish_writing(cx);
         self.close_shapes(cx);
+        self.stop_linking();
         self.gathering = false;
         if self.doc.read_only {
             return;
@@ -241,14 +242,12 @@ impl Board {
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let adding = self.shapes.as_ref().is_some_and(|sheet| !sheet.closing());
         let selecting = !self.link_tool && !adding;
-        look::canvas::float(&self.tokens, look::canvas::DOCK_RADIUS)
+        let bar = look::canvas::float(&self.tokens, look::canvas::DOCK_RADIUS)
             .bg(self.tokens.raised)
             .occlude()
-            .absolute()
-            .left(px(space::GROUPS))
-            .right(px(space::GROUPS))
-            .bottom(px(self.covered.1 - look::canvas::DOCK))
-            .h(px(look::canvas::DOCK))
+            .w_full()
+            .max_w(px(look::canvas::DOCK_MOST))
+            .h_full()
             .p(px(space::INSIDE))
             .flex()
             .gap(px(look::canvas::TOOLS_APART))
@@ -260,8 +259,7 @@ impl Board {
                     selecting,
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.link_tool = false;
-                    this.linking = None;
+                    this.stop_linking();
                     cx.notify();
                 })),
             )
@@ -281,13 +279,9 @@ impl Board {
                     "phone-tool-link",
                     Face::Own("link"),
                     tr!("tools.label.link").into(),
-                    self.link_tool && !adding,
+                    self.link_tool,
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.link_tool = !this.link_tool;
-                    this.linking = None;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_link(cx))),
             )
             .child(
                 self.tool_button(
@@ -299,7 +293,16 @@ impl Board {
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.place(Tool::Text, window, cx)
                 })),
-            )
+            );
+        div()
+            .absolute()
+            .left(px(space::GROUPS))
+            .right(px(space::GROUPS))
+            .bottom(px(self.covered.1 - look::canvas::DOCK))
+            .h(px(look::canvas::DOCK))
+            .flex()
+            .justify_center()
+            .child(bar)
             .into_any_element()
     }
 
@@ -309,6 +312,7 @@ impl Board {
             return;
         }
         self.props = None;
+        self.stop_linking();
         self.shapes = Some(Drawer::opening(ui::motion::now(cx), cx.reduce_motion()));
         cx.notify();
     }
@@ -358,7 +362,8 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let sheet = self.shapes.as_ref()?;
-        let (offset, _) = sheet::sample(sheet, window, cx);
+        let closing = sheet.closing();
+        let (offset, scrim) = sheet::sample(sheet, window, cx);
         let room = f32::from(self.bounds.get().size.width) - 2.0 * space::GROUPS;
         let tools = self.placeable();
         let longest = tools
@@ -423,45 +428,66 @@ impl Board {
                     )
             })
             .collect();
+        let panel = div()
+            .id("phone-shapes")
+            .occlude()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(px(-offset))
+            .pb(bottom + px(space::RELATED))
+            .flex()
+            .flex_col()
+            .bg(tokens.raised)
+            .rounded_t(px(look::canvas::DOCK_RADIUS))
+            .shadow(look::canvas::sheet_shadow(&tokens))
+            .child(sheet.measure())
+            .child(sheet::below(tokens.raised))
+            .child(sheet::grip(sheet.grasp(), cx.entity(), Self::pull_shapes))
+            .child(look::canvas::grab_bar(&tokens))
+            .child(look::canvas::sheet_header(
+                &tokens,
+                tr!("phone.shape"),
+                None,
+                "phone-shapes-close",
+                Self::close_shapes,
+                cx,
+            ))
+            .child(
+                div()
+                    .id("phone-shapes-list")
+                    .max_h(px(SHAPES_MOST))
+                    .overflow_y_scroll()
+                    .track_scroll(sheet.grasp().content())
+                    .px(px(space::GROUPS))
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap_y(px(space::INSIDE))
+                    .children(cells),
+            );
         Some(
             div()
-                .id("phone-shapes")
-                .occlude()
                 .absolute()
-                .left_0()
-                .right_0()
-                .bottom(px(-offset))
-                .pb(bottom + px(space::RELATED))
-                .flex()
-                .flex_col()
-                .bg(tokens.raised)
-                .rounded_t(px(look::canvas::DOCK_RADIUS))
-                .shadow(look::canvas::sheet_shadow(&tokens))
-                .child(sheet.measure())
-                .child(sheet::below(tokens.raised))
-                .child(sheet::grip(sheet.grasp(), cx.entity(), Self::pull_shapes))
-                .child(look::canvas::grab_bar(&tokens))
-                .child(look::canvas::sheet_header(
-                    &tokens,
-                    tr!("phone.shape"),
-                    None,
-                    "phone-shapes-close",
-                    Self::close_shapes,
-                    cx,
-                ))
+                .inset_0()
                 .child(
                     div()
-                        .id("phone-shapes-list")
-                        .max_h(px(SHAPES_MOST))
-                        .overflow_y_scroll()
-                        .track_scroll(sheet.grasp().content())
-                        .px(px(space::GROUPS))
-                        .flex()
-                        .flex_wrap()
-                        .items_start()
-                        .gap_y(px(space::INSIDE))
-                        .children(cells),
+                        .id("phone-shapes-scrim")
+                        .absolute()
+                        .inset_0()
+                        .bg(gpui::black()
+                            .opacity(scrim * look::canvas::scrim(&tokens) / sheet::SCRIM))
+                        .when(!closing, |scrim| {
+                            // A tap outside the sheet closes it; the sheet's own close button is the control for it.
+                            scrim.occlude().on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
+                                    this.close_shapes(cx)
+                                }),
+                            )
+                        }),
                 )
+                .child(panel)
                 .into_any_element(),
         )
     }

@@ -282,7 +282,7 @@ impl Presenting {
         if shown <= 0.0 {
             return None;
         }
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         // The side insets are left out: a phone on its side has its notch at mid-height, clear of the corners.
         let edge = px(space::SECTIONS);
         let top = insets.top.max(edge);
@@ -379,7 +379,7 @@ impl Presenting {
 impl Render for Presenting {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let viewport = window.viewport_size();
         let w = f32::from(viewport.width);
         let h = f32::from(viewport.height);

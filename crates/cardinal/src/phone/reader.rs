@@ -293,7 +293,7 @@ impl Reader {
             return None;
         }
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let frame = ui::motion::popover_arrival(
             SharedString::from(format!("phone-reader-menu-{}", self.menu_openings)),
             window,
@@ -386,7 +386,7 @@ impl Reader {
 impl Render for Reader {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = self.tokens;
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let width = f32::from(window.viewport_size().width) - 2.0 * MARGIN;
         let drawn_width = width * window.scale_factor();
         if self.drawn_for != Some(drawn_width) && width > 50.0 {

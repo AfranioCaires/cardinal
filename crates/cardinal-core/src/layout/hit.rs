@@ -78,32 +78,55 @@ pub fn hit(diagram: &Diagram, point: Point, tol: f32) -> Option<Hit> {
     })
 }
 
-/// Like [`hit`], for a finger: what is right under `point` wins, then any element (lines included) within `reach`
-/// diagram units, the nearest one first. A tap just inside a box near its edge so picks the box, not a line leaving it.
-pub fn hit_within(diagram: &Diagram, point: Point, reach: f32) -> Option<Hit> {
-    if let Some(hit) = hit(diagram, point, 1.0) {
-        return Some(hit);
+/// How far, in diagram units, a finger still picks what it did not land on.
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    /// From the edge of a shape.
+    pub shape: f32,
+    /// From the path or the text of a line, which are too thin to land on.
+    pub line: f32,
+}
+
+/// Like [`hit`], for a finger: what is right under `point` wins, then the nearest element within `reach`, lines
+/// measured to their path or their text. A container only wins when nothing in it is that near.
+pub fn hit_within(diagram: &Diagram, point: Point, reach: Reach) -> Option<Hit> {
+    let exact = hit(diagram, point, 1.0);
+    let contained = |id| diagram.get(id).is_some_and(crate::shapes::is_container);
+    if exact.is_some_and(|hit| !contained(hit.id())) {
+        return exact;
     }
     crate::route::with_routes(diagram, || {
-        let gap = |rect: Rect| {
-            let dx = (rect.x - point.x).max(point.x - (rect.x + rect.w)).max(0.0);
-            let dy = (rect.y - point.y).max(point.y - (rect.y + rect.h)).max(0.0);
-            (dx * dx + dy * dy).sqrt()
-        };
-        let line = hit_inner(diagram, point, reach, |e| {
-            diagram.pickable(e) && matches!(e.kind, ElementKind::Line(_))
-        });
-        let shape = diagram
+        diagram
             .elements
             .iter()
             .filter(|e| diagram.pickable(e) && !crate::shapes::is_container(e))
-            .filter(|e| !matches!(e.kind, ElementKind::Line(_) | ElementKind::Group))
-            .map(|e| (gap(element_rect(diagram, e)), e.id))
-            .filter(|(distance, _)| *distance <= reach)
+            .filter(|e| !matches!(e.kind, ElementKind::Group))
+            .filter_map(|e| {
+                let (distance, most) = if e.kind.is_line() {
+                    (line_distance(diagram, e, point)?, reach.line)
+                } else {
+                    (dist_rect(&element_rect(diagram, e), point), reach.shape)
+                };
+                (distance <= most).then_some((distance, e.id))
+            })
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, id)| Hit::Element(id));
-        shape.or(line)
+            .map(|(_, id)| Hit::Element(id))
     })
+    .or(exact)
+}
+
+/// How far `point` is from the drawn path of `line` or from its text, the nearer of the two.
+fn line_distance(diagram: &Diagram, line: &Element, point: Point) -> Option<f32> {
+    let route = drawn_route(diagram, line);
+    let path = route
+        .windows(2)
+        .filter_map(|ends| match ends {
+            [start, end] => Some(dist_segment(point, *start, *end)),
+            _ => None,
+        })
+        .min_by(f32::total_cmp)?;
+    let text = line_text(line, &route).map_or(f32::MAX, |text| dist_rect(&text, point));
+    Some(path.min(text))
 }
 
 /// Like [`hit`], but locked elements and locked layers count too, for the context menu that unlocks them.

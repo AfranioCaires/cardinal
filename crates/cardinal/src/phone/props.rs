@@ -2,7 +2,7 @@
 //! size. Every change lands at once; there is nothing to apply.
 
 use cardinal_core::extra::StrokeStyle;
-use cardinal_core::{layout, Color, Element, ElementId, TextAlign};
+use cardinal_core::{layout, Color, Course, Element, ElementId, TextAlign};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     canvas, div, point, prelude::*, px, relative, AnyElement, ClickEvent, Context, Entity,
@@ -17,12 +17,16 @@ use super::look;
 use super::sheet::{self, Glide, Grasp};
 use crate::canvas::LEAST_SIDE;
 use crate::inspector::colors::Slot;
+use crate::render::notation::Notation;
 use crate::text_style::{alignable, font_size, step_font_size};
 use crate::theme::tokens::{optical, space, Component, Control};
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
 /// The outline widths offered, in diagram units.
 const WIDTHS: [f32; 4] = [1.0, 1.5, 2.0, 3.0];
+
+/// The ends of a line that carry an arrow, the start and the end, for each option offered.
+const HEADS: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
 
 /// The side of a color swatch, inside the room a finger needs.
 const SWATCH: f32 = 32.0;
@@ -237,7 +241,8 @@ impl Room {
 
 /// Where a sheet resting at `full` height or half goes when it is let go at `height`, after moving `moved` pixels down
 /// at `velocity` pixels per millisecond in a window `viewport` tall, by the rules of Vaul's snap points: a very fast
-/// release goes all the way, a short fling to the next height, and anything else to the nearest height.
+/// release goes all the way, a short fling to the next height, and anything else to the nearest height. Unlike Vaul,
+/// the bottom of the window counts as a height too, so a sheet pulled down to it slowly closes.
 fn settle(
     full: bool,
     height: f32,
@@ -257,7 +262,9 @@ fn settle(
             (false, _) => Rest::Full,
         };
     }
-    if (height - half).abs() < (height - tall).abs() {
+    if height < half / 2.0 {
+        Rest::Closed
+    } else if (height - half).abs() < (height - tall).abs() {
         Rest::Half
     } else {
         Rest::Full
@@ -739,6 +746,57 @@ impl Board {
             .into_any_element()
     }
 
+    /// Which ends of the line `element` carry an arrow.
+    fn render_heads(&self, element: &Element, cx: &mut Context<Self>) -> AnyElement {
+        let now = element
+            .line()
+            .map(|line| (line.a.arrow, line.line_end.arrow));
+        let options = [
+            tr!("phone.arrows_none"),
+            tr!("phone.arrows_start"),
+            tr!("phone.arrows_end"),
+            tr!("phone.arrows_both"),
+        ];
+        self.choices(
+            "phone-arrows",
+            options.map(|name| (name.into(), None)).to_vec(),
+            (true, HEADS.iter().position(|heads| Some(*heads) == now)),
+            cx,
+            |this, i, cx| {
+                let (start, end) = HEADS.get(i).copied().unwrap_or_default();
+                this.restyle(tr!("inspector.edit.arrow"), cx, |element| {
+                    if let Some(line) = element.line_mut() {
+                        (line.a.arrow, line.line_end.arrow) = (start, end);
+                    }
+                })
+            },
+        )
+    }
+
+    /// How the line `element` runs between its ends.
+    fn render_course(&self, element: &Element, cx: &mut Context<Self>) -> AnyElement {
+        let now = element.line().map(|line| line.course());
+        let options = [
+            tr!("inspector.sketch.arrow_sharp"),
+            tr!("inspector.sketch.arrow_curved"),
+            tr!("inspector.sketch.arrow_elbow"),
+        ];
+        self.choices(
+            "phone-course",
+            options.map(|name| (name.into(), None)).to_vec(),
+            (true, Course::ALL.iter().position(|c| Some(*c) == now)),
+            cx,
+            |this, i, cx| {
+                let course = Course::ALL.get(i).copied().unwrap_or(Course::Straight);
+                this.restyle(tr!("inspector.line_path"), cx, |element| {
+                    if let Some(line) = element.line_mut() {
+                        line.set_course(course);
+                    }
+                })
+            },
+        )
+    }
+
     fn render_text_size(&self, size: f32, cx: &mut Context<Self>) -> AnyElement {
         let tokens = self.tokens;
         let step = |id: &'static str, icon: IconName, label: &'static str, up: bool| {
@@ -874,6 +932,13 @@ impl Board {
         let tokens = self.tokens;
         let line = element.line().is_some();
         let one = self.doc.selection.len() == 1;
+        // The other notations end their lines with symbols of their own.
+        let headed = matches!(
+            Notation::of(&self.doc.diagram),
+            Notation::MinMax | Notation::Chen
+        ) && element
+            .line()
+            .is_some_and(|line| line.a.marker.is_none() && line.line_end.marker.is_none());
         let kind = super::board::kind_name(element);
         let several = tr_n!("inspector.elements_n", self.doc.selection.len());
         let dash = element.stroke_dash();
@@ -972,6 +1037,14 @@ impl Board {
                     },
                 ),
             ))
+            .when(headed, |body| {
+                body.child(self.section(tr!("phone.arrows"), self.render_heads(element, cx)))
+            })
+            .when(line, |body| {
+                body.child(
+                    self.section(tr!("inspector.line_path"), self.render_course(element, cx)),
+                )
+            })
             .when(!element.text.is_empty() || !line, |body| {
                 body.child(self.render_text_size(font_size(element), cx))
             })
@@ -1154,7 +1227,9 @@ mod tests {
         assert_eq!(let_go(false, -200.0, -0.2), Rest::Full);
         assert_eq!(let_go(true, 100.0, 0.3), Rest::Full);
         assert_eq!(let_go(true, 200.0, 0.3), Rest::Half);
-        assert_eq!(let_go(false, 300.0, 0.3), Rest::Half);
+        assert_eq!(let_go(false, 200.0, 0.3), Rest::Half);
+        assert_eq!(let_go(false, 300.0, 0.3), Rest::Closed);
+        assert_eq!(let_go(true, 700.0, 0.3), Rest::Closed);
         assert_eq!(let_go(true, 340.0, 0.5), Rest::Half);
     }
 
