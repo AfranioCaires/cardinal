@@ -9,6 +9,10 @@ repository.workspace = true
 [dependencies]
 sys-locale = "0.3"
 
+# In a browser the locale is the page's, which only the `js` feature reads.
+[target.'cfg(target_family = "wasm")'.dependencies]
+sys-locale = { version = "0.3", features = ["js"] }
+
 [build-dependencies]
 toml = "0.8"
 

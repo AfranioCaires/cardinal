@@ -242,6 +242,102 @@ fn mermaid_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError
         })
 }
 
+/// Reads `text` of kind `kind` into a diagram laid out for the screen; `name` names what the text leaves unnamed.
+fn read_text(
+    kind: ImportKind,
+    text: &str,
+    name: &str,
+) -> Result<Imported, cardinal_reverse::ReverseError> {
+    match kind {
+        ImportKind::Bpmn => cardinal_drawio::bpmn::read_bpmn(text, name)
+            .map(|diagram| Imported {
+                diagram,
+                warnings: Vec::new(),
+            })
+            .map_err(|e| cardinal_reverse::ReverseError::Unsupported(e.to_string())),
+        ImportKind::Outline => cardinal_interop::outline::mind_map_from_markdown(text, name)
+            .map(|mut diagram| {
+                cardinal_layout::keep_arranged(&mut diagram);
+                Imported {
+                    diagram,
+                    warnings: Vec::new(),
+                }
+            })
+            .ok_or(cardinal_reverse::ReverseError::Unsupported(
+                tr!("workspace.outline_empty").into(),
+            )),
+        ImportKind::Json => cardinal_interop::nosql::diagram_from_json(text, name)
+            .map(|mut diagram| {
+                cardinal_layout::arrange(&mut diagram, &Default::default());
+                Imported {
+                    diagram,
+                    warnings: Vec::new(),
+                }
+            })
+            .map_err(cardinal_reverse::ReverseError::Unsupported),
+        ImportKind::Sql => cardinal_reverse::import_sql(text, sniff_dialect(text)).map(arranged),
+        ImportKind::Dbml => cardinal_reverse::import_dbml(text).map(arranged),
+        ImportKind::Prisma => cardinal_reverse::import_prisma(text).map(arranged),
+        ImportKind::Mermaid => mermaid_import(text),
+        ImportKind::Eraser => eraser_import(text),
+    }
+}
+
+/// The diagram of `import`, called `name` when it has no name of its own, with the import's warnings in its notes.
+fn noted(import: Imported, name: &str) -> cardinal_core::Diagram {
+    let Imported {
+        mut diagram,
+        warnings,
+    } = import;
+    if diagram.name.is_empty() {
+        diagram.name = name.to_string();
+    }
+    if !warnings.is_empty() {
+        diagram.notes = tr!(
+            "workspace.import_warnings_note",
+            list = warnings.join("\n- ")
+        );
+    }
+    diagram
+}
+
+/// Reads the text file `file` of kind `kind` into a project, with one diagram per block when it is Markdown with
+/// several Mermaid blocks.
+///
+/// # Errors
+///
+/// When the text is not UTF-8 or holds nothing its kind can read.
+pub(crate) fn read_text_file(
+    kind: ImportKind,
+    file: &str,
+    bytes: Vec<u8>,
+) -> anyhow::Result<cardinal_core::project::Project> {
+    let text = String::from_utf8(bytes)?;
+    let name = std::path::Path::new(file)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let blocks = match kind {
+        ImportKind::Mermaid => cardinal_interop::mermaid_blocks(&text),
+        _ => Vec::new(),
+    };
+    let texts = if blocks.is_empty() {
+        vec![text]
+    } else {
+        blocks
+    };
+    let mut project = cardinal_core::project::Project::new(name.clone());
+    for (i, text) in texts.iter().enumerate() {
+        let title = if i == 0 {
+            name.clone()
+        } else {
+            format!("{name} {}", i + 1)
+        };
+        project.add_model(noted(read_text(kind, text, &name)?, &title));
+    }
+    Ok(project)
+}
+
 /// Reads Eraser diagram-as-code, with the statements it skipped as warnings.
 fn eraser_import(text: &str) -> Result<Imported, cardinal_reverse::ReverseError> {
     cardinal_interop::parse_eraser(text)
@@ -550,41 +646,7 @@ impl Workspace {
             );
             return;
         }
-        let res = match kind {
-            ImportKind::Bpmn => cardinal_drawio::bpmn::read_bpmn(&text, &stem)
-                .map(|diagram| Imported {
-                    diagram,
-                    warnings: Vec::new(),
-                })
-                .map_err(|e| cardinal_reverse::ReverseError::Unsupported(e.to_string())),
-            ImportKind::Outline => cardinal_interop::outline::mind_map_from_markdown(&text, &stem)
-                .map(|mut diagram| {
-                    cardinal_layout::keep_arranged(&mut diagram);
-                    Imported {
-                        diagram,
-                        warnings: Vec::new(),
-                    }
-                })
-                .ok_or(cardinal_reverse::ReverseError::Unsupported(
-                    tr!("workspace.outline_empty").into(),
-                )),
-            ImportKind::Json => cardinal_interop::nosql::diagram_from_json(&text, &stem)
-                .map(|mut diagram| {
-                    cardinal_layout::arrange(&mut diagram, &Default::default());
-                    Imported {
-                        diagram,
-                        warnings: Vec::new(),
-                    }
-                })
-                .map_err(cardinal_reverse::ReverseError::Unsupported),
-            ImportKind::Sql => {
-                cardinal_reverse::import_sql(&text, sniff_dialect(&text)).map(arranged)
-            }
-            ImportKind::Dbml => cardinal_reverse::import_dbml(&text).map(arranged),
-            ImportKind::Prisma => cardinal_reverse::import_prisma(&text).map(arranged),
-            ImportKind::Mermaid => mermaid_import(&text),
-            ImportKind::Eraser => eraser_import(&text),
-        };
+        let res = read_text(kind, &text, &stem);
         match res {
             Ok(imp) => {
                 self.open_imported(imp, &stem, cx);
@@ -650,19 +712,7 @@ impl Workspace {
                 opened = true;
                 continue;
             }
-            let Imported {
-                mut diagram,
-                warnings,
-            } = imp;
-            if diagram.name.is_empty() {
-                diagram.name = format!("{name} {}", i + 1);
-            }
-            if !warnings.is_empty() {
-                diagram.notes = tr!(
-                    "workspace.import_warnings_note",
-                    list = warnings.join("\n- ")
-                );
-            }
+            let diagram = noted(imp, &format!("{name} {}", i + 1));
             if let Some(doc) = self.doc_mut() {
                 doc.add_model(diagram);
             }
@@ -675,19 +725,8 @@ impl Workspace {
 
     /// Opens an import result as a new tab, putting any warnings in the diagram notes and a count in the status bar.
     pub fn open_imported(&mut self, imp: Imported, name: &str, cx: &mut Context<Self>) {
-        let Imported {
-            mut diagram,
-            warnings,
-        } = imp;
-        if diagram.name.is_empty() {
-            diagram.name = name.to_string();
-        }
-        if !warnings.is_empty() {
-            diagram.notes = tr!(
-                "workspace.import_warnings_note",
-                list = warnings.join("\n- ")
-            );
-        }
+        let w = imp.warnings.len();
+        let diagram = noted(imp, name);
         let (noun, n) = ImportedNoun::count(&diagram);
         let id = self.new_doc_id();
         let dialect = cardinal_reverse::dbml_dialect(&diagram);
@@ -698,7 +737,6 @@ impl Workspace {
         doc.needs_fit = true;
         doc.dirty = true;
         self.add_doc(doc, cx);
-        let w = warnings.len();
         let line = match (noun, w) {
             (ImportedNoun::Tables, 0) => tr_n!("workspace.imported_tables", n),
             (ImportedNoun::Entities, 0) => tr_n!("workspace.imported_entities", n),

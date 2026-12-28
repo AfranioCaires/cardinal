@@ -38,20 +38,22 @@ impl Phone {
         };
         appearance.save(&mut self.settings);
         self.settings.save();
-        self.tokens = appearance.resolve_with(
-            crate::workspace::os_dark(window),
-            &self.settings.accessibility,
-        );
-        look::apply(&self.tokens, &self.settings.accessibility, cx);
-        self.pictures.borrow_mut().clear();
-        cx.notify();
+        self.follow_appearance(window, cx);
     }
 
     /// Picks the interface language `code`, or the system's when `None`, and saves it.
-    fn set_language(&mut self, code: Option<&'static str>, cx: &mut Context<Self>) {
+    fn set_language(
+        &mut self,
+        code: Option<&'static str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings.language = code.map(str::to_string);
         self.settings.save();
         ui::set_language(code.unwrap_or_else(|| cardinal_i18n::system_language()));
+        self.search.update(cx, |search, cx| {
+            search.set_placeholder(tr!("phone.search"), window, cx);
+        });
         self.show(Screen::Settings(Page::Main), false, cx);
     }
 
@@ -299,7 +301,9 @@ impl Phone {
             tr!("phone.language_system"),
             chosen.is_none(),
         )
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_language(None, cx)))
+        .on_click(
+            cx.listener(|this, _: &ClickEvent, window, cx| this.set_language(None, window, cx)),
+        )
         .into_any_element()];
         rows.extend(cardinal_i18n::languages().iter().map(|code| {
             let code: &'static str = code;
@@ -308,9 +312,9 @@ impl Phone {
                 cardinal_i18n::language_name(code),
                 chosen == Some(code),
             )
-            .on_click(
-                cx.listener(move |this, _: &ClickEvent, _, cx| this.set_language(Some(code), cx)),
-            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.set_language(Some(code), window, cx)
+            }))
             .into_any_element()
         }));
         vec![section(tokens, "", vec![card(tokens, rows)])]

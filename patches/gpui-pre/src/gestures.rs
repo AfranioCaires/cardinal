@@ -1106,6 +1106,16 @@ impl TouchGestureRecognizer {
         self.momentum.is_some()
     }
 
+    /// Ends the fling in progress, returning the event that closes its scroll stream.
+    pub(crate) fn stop_momentum(&mut self) -> Option<RecognizedTouchGesture> {
+        let momentum = self.momentum.take()?;
+        Some(RecognizedTouchGesture::Scroll(scroll_event(
+            momentum.position,
+            Point::default(),
+            TouchPhase::Ended,
+        )))
+    }
+
     /// Whether a finger rests on the screen and can still resolve into a tap:
     /// it has not moved past the slop, been held into a long press or been
     /// claimed as a drag.

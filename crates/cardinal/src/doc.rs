@@ -905,13 +905,21 @@ impl Document {
     }
 
     /// Gives the document the name [`Document::title`] shows, without an undo step: the project's name, and the
-    /// diagram's too when it is the document's only item.
+    /// diagram's too when it is the document's only item, or the first document's or presentation's when it has no
+    /// diagram.
     pub fn rename(&mut self, name: String) {
         let alone = self.project.models.len() <= 1
             && self.project.papers.is_empty()
             && self.project.presentations.is_empty();
         if alone {
             self.diagram.name = name.clone();
+        }
+        if self.project.models.is_empty() {
+            let papers = self.project.papers.iter_mut().map(|paper| &mut paper.name);
+            let presentations = self.project.presentations.iter_mut().map(|p| &mut p.name);
+            if let Some(shown) = papers.chain(presentations).next() {
+                shown.clone_from(&name);
+            }
         }
         self.project.name = name;
         self.path = None;

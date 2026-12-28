@@ -1656,6 +1656,7 @@ impl Element for List {
                     return;
                 }
                 list_state.0.borrow_mut().glide.stop();
+                window.note_scrolled(bounds);
                 accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
                 let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
                 list_state.0.borrow_mut().scroll(

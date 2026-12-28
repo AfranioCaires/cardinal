@@ -3533,6 +3533,7 @@ impl Interactivity {
                         scroll_offset.y += delta_y;
                         scroll_offset.x += delta_x;
                         if *scroll_offset != old_scroll_offset {
+                            window.note_scrolled(hitbox.bounds);
                             cx.notify(current_view);
                         }
                         return;
@@ -3561,6 +3562,7 @@ impl Interactivity {
                     } else {
                         ongoing_scroll.glide.stop();
                         *scroll_offset = to;
+                        window.note_scrolled(hitbox.bounds);
                     }
                     cx.stop_propagation();
                     cx.notify(current_view);

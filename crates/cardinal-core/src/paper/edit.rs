@@ -232,6 +232,75 @@ pub fn autoformat(list: &mut impl BlockList, block: BlockId) -> bool {
     true
 }
 
+/// Replaces the text of block `block` with the lines of `text`, for a field that holds more than one paragraph. Every
+/// line after the first becomes a block after it: one more item while the lines before it are items of a list, a
+/// paragraph otherwise. A line that starts with a Markdown marker becomes what the marker means (see [`autoformat`]),
+/// and an empty line only ends a list. Code keeps its lines as they are.
+///
+/// A text without any line removes the block, unless it is the only one. Returns the last block written, or `None`
+/// when `block` is missing, holds no text or was removed.
+pub fn write_lines(list: &mut impl BlockList, block: BlockId, text: &str) -> Option<BlockId> {
+    let kind = &list.block_mut(block)?.kind;
+    if !kind.is_text() {
+        return None;
+    }
+    if matches!(kind, BlockKind::Code { .. }) {
+        set_text(list, block, text);
+        return Some(block);
+    }
+    if text.trim().is_empty() {
+        if list.blocks().len() > 1 {
+            remove_block(list, block);
+            return None;
+        }
+        set_text(list, block, "");
+        return Some(block);
+    }
+    let mut last = None;
+    let mut item = None;
+    for line in text.lines().map(str::trim_end) {
+        if line.trim().is_empty() {
+            item = None;
+            continue;
+        }
+        let written = match (last, item) {
+            (None, _) => {
+                set_text(list, block, line);
+                block
+            }
+            (Some(last), Some((ordered, level))) => {
+                let text = RichText::new(without_item_marker(line));
+                let kind = BlockKind::ListItem {
+                    ordered,
+                    level,
+                    text,
+                };
+                insert_block(list, Some(last), kind)
+            }
+            (Some(last), None) => insert_block(list, Some(last), BlockKind::paragraph(line)),
+        };
+        autoformat(list, written);
+        item = match list.block_mut(written).map(|b| &b.kind) {
+            Some(BlockKind::ListItem { ordered, level, .. }) => Some((*ordered, *level)),
+            _ => None,
+        };
+        last = Some(written);
+    }
+    last
+}
+
+/// `line` without the bullet or the number someone typed before an item of a list.
+fn without_item_marker(line: &str) -> &str {
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    let rest = line.get(digits..).unwrap_or_default();
+    if let Some(item) = rest.strip_prefix(". ").filter(|_| digits > 0) {
+        return item;
+    }
+    line.strip_prefix("- ")
+        .or_else(|| line.strip_prefix("* "))
+        .unwrap_or(line)
+}
+
 /// The length of the Markdown marker `text` starts with and the empty block it stands for.
 pub(crate) fn markdown_marker(text: &str) -> Option<(usize, BlockKind)> {
     let empty = RichText::new("");
@@ -326,6 +395,44 @@ mod tests {
     use super::*;
     use crate::model::Flag;
     use crate::paper::Paper;
+
+    #[test]
+    fn typed_lines_become_blocks_and_a_list_goes_on_until_an_empty_line() {
+        let (mut paper, id) = paper_with(BlockKind::heading(1, ""));
+        write_lines(
+            &mut paper,
+            id,
+            "Plan\nFirst step\n- milk\neggs\n\nThe end\n1. one\n2. two\n",
+        );
+        let item = |ordered, text: &str| BlockKind::ListItem {
+            ordered,
+            level: 0,
+            text: RichText::new(text),
+        };
+        let kinds: Vec<_> = paper.blocks.iter().map(|b| b.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            [
+                BlockKind::heading(1, "Plan"),
+                BlockKind::paragraph("First step"),
+                item(false, "milk"),
+                item(false, "eggs"),
+                BlockKind::paragraph("The end"),
+                item(true, "one"),
+                item(true, "two"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_emptied_block_goes_away_unless_it_is_the_only_one() {
+        let (mut paper, first) = paper_with(BlockKind::paragraph("a"));
+        let second = insert_block(&mut paper, Some(first), BlockKind::paragraph("b"));
+        assert_eq!(write_lines(&mut paper, second, "  \n"), None);
+        assert_eq!(write_lines(&mut paper, first, ""), Some(first));
+        assert_eq!(paper.blocks.len(), 1);
+        assert_eq!(write_lines(&mut paper, second, "gone"), None);
+    }
 
     fn paper_with(kind: BlockKind) -> (Paper, BlockId) {
         let mut paper = Paper::new(ModelId("m1".into()), "doc");

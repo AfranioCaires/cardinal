@@ -69,7 +69,7 @@ impl Phone {
     }
 
     /// Lowers the sheet, and drops it once it is down.
-    fn stop_managing(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn stop_managing(&mut self, cx: &mut Context<Self>) {
         let reduced = cx.reduce_motion();
         let now = ui::motion::now(cx);
         let Some(managed) = self
@@ -175,7 +175,7 @@ impl Phone {
         };
         let (project, title) = (doc.project(), doc.title());
         let mut copy = Document::from_project(self.next_id(), project);
-        copy.rename(tr!("phone.copy_of", name = title));
+        copy.rename(self.free_name(&tr!("phone.copy_of", name = title)));
         self.failure = Self::store(&copy).err();
         self.reload();
     }

@@ -374,6 +374,37 @@ impl Board {
         &self.doc
     }
 
+    /// Paints the canvas and its bars with `tokens` from now on.
+    pub(super) fn set_look(
+        &mut self,
+        tokens: Tokens,
+        background: (Background, Rgba),
+        cx: &mut Context<Self>,
+    ) {
+        self.tokens = tokens;
+        self.background = background;
+        cx.notify();
+    }
+
+    /// Closes what is open over the canvas, or leaves it when nothing is.
+    #[cfg(any(target_family = "wasm", test))]
+    pub(super) fn step_back(&mut self, cx: &mut Context<Self>) {
+        if self.writing.is_some() {
+            self.finish_writing(cx);
+        } else if self.held.is_some() {
+            self.close_hold(cx);
+        } else if self.props.is_some() {
+            self.close_props(cx);
+        } else if self.shapes.as_ref().is_some_and(|sheet| !sheet.closing()) {
+            self.close_shapes(cx);
+        } else if self.menu_open {
+            self.menu_open = false;
+            cx.notify();
+        } else {
+            cx.emit(Closed);
+        }
+    }
+
     /// Shows, or clears with `None`, why the document could not be stored.
     pub(crate) fn set_unsaved(&mut self, reason: Option<String>, cx: &mut Context<Self>) {
         if self.unsaved != reason {

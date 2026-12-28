@@ -243,14 +243,37 @@ impl Phone {
                 .rounded(ui::radius(ui::Component::Menu))
                 .bg(tokens.danger_wash)
                 .flex()
-                .flex_col()
-                .gap(px(look::UNDER_NAME))
-                .child(div().phone_text(Text::Button).child(failure.title.clone()))
                 .child(
                     div()
-                        .phone_text(Text::Label)
-                        .text_color(tokens.text_muted)
-                        .child(failure.detail.clone()),
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(look::UNDER_NAME))
+                        .child(div().phone_text(Text::Button).child(failure.title.clone()))
+                        .child(
+                            div()
+                                .phone_text(Text::Label)
+                                .text_color(tokens.text_muted)
+                                .child(failure.detail.clone()),
+                        ),
+                )
+                .child(
+                    // The button reaches the notice's corner, so its icon lines up with the text's first line.
+                    look::icon_button(
+                        "phone-failure-close",
+                        IconName::X,
+                        tokens.text_muted,
+                        look::Icon::Control,
+                    )
+                    .flex_none()
+                    .mt(px(-space::ROWS))
+                    .mr(px(-space::ROWS))
+                    .tooltip(tr!("phone.close"))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.failure = None;
+                        cx.notify();
+                    })),
                 )
         });
         let actions = div()
@@ -303,24 +326,26 @@ impl Phone {
             .child(title)
             .children(tools)
             .children(failure)
-            .child(div().flex_1().min_h(px(0.0)).relative().child(list).when(
-                !self.docs.is_empty() || self.loading,
-                |list| {
-                    list.child(
-                        div()
-                            .absolute()
-                            .bottom_0()
-                            .left_0()
-                            .right_0()
-                            .h(px(FADE))
-                            .bg(gpui::linear_gradient(
-                                180.0,
-                                gpui::linear_color_stop(clear, 0.0),
-                                gpui::linear_color_stop(tokens.chrome, 1.0),
-                            )),
-                    )
-                },
-            ))
+            .child(
+                leave_search(div().flex_1().min_h(px(0.0)).relative().child(list)).when(
+                    !self.docs.is_empty() || self.loading,
+                    |list| {
+                        list.child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left_0()
+                                .right_0()
+                                .h(px(FADE))
+                                .bg(gpui::linear_gradient(
+                                    180.0,
+                                    gpui::linear_color_stop(clear, 0.0),
+                                    gpui::linear_color_stop(tokens.chrome, 1.0),
+                                )),
+                        )
+                    },
+                ),
+            )
             .child(div().flex_none().h(px(BORDER)).bg(tokens.hairline))
             .child(actions);
         let sheet = self
@@ -343,6 +368,22 @@ impl Phone {
         let tokens = self.tokens;
         use gpui::Focusable as _;
         let searching = self.search.read(cx).focus_handle(cx).is_focused(window);
+        let clear = (!self.search.read(cx).value().is_empty()).then(|| {
+            look::icon_button(
+                "phone-search-clear",
+                IconName::X,
+                tokens.text_muted,
+                look::Icon::Segment,
+            )
+            // The button is as tall as the field, which leaves this much at its end.
+            .mr(px(-space::ROWS))
+            .tooltip(tr!("phone.search_clear"))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.search
+                    .update(cx, |search, cx| search.set_value("", window, cx));
+                cx.notify();
+            }))
+        });
         let sort = if self.by_name {
             tr!("phone.sort_name")
         } else {
@@ -368,7 +409,8 @@ impl Phone {
                             IconName::Search,
                             tokens.text_faint,
                             look::Icon::Control,
-                        )),
+                        ))
+                        .when_some(clear, |field, clear| field.suffix(clear)),
                 ),
             )
             .child(
@@ -542,16 +584,16 @@ impl Phone {
             .fill()
     }
 
-    /// The files the list shows: those whose name holds the searched words, in the chosen order.
+    /// The files the list shows: those the searched words find, in the chosen order.
     fn shown(&self, cx: &Context<Self>) -> Vec<&crate::doc::Document> {
-        let query = self.search.read(cx).value().trim().to_lowercase();
+        let query = self.search.read(cx).value();
         let mut shown: Vec<_> = self
             .docs
             .iter()
-            .filter(|doc| query.is_empty() || doc.title().to_lowercase().contains(&query))
+            .filter(|doc| found(&query, &doc.title(), file_kind(doc)))
             .collect();
         if self.by_name {
-            shown.sort_by_cached_key(|doc| doc.title().to_lowercase());
+            shown.sort_by_cached_key(|doc| cardinal_core::text::fold(&doc.title()));
         }
         shown
     }
@@ -634,7 +676,14 @@ impl Phone {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.manage(id, cx)));
             file_row(&tokens, i > 0)
                 .pr(px(space::INSIDE))
-                .child(div().flex_1().min_w(px(0.0)).child(button))
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(button)
+                        .child(held(cx.entity(), move |this, cx| this.manage(id, cx))),
+                )
                 .child(more)
         });
         div()
@@ -643,6 +692,7 @@ impl Phone {
             .flex()
             .flex_col()
             .overflow_y_scroll()
+            .track_scroll(&self.list)
             .children(self.render_nearly_full())
             .children(rows)
             .child(div().flex_none().h(px(FADE)))
@@ -695,7 +745,7 @@ impl Phone {
     }
 
     /// Lowers the sheet of new diagrams, and drops it once it is down.
-    fn close_new(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_new(&mut self, cx: &mut Context<Self>) {
         let reduced = cx.reduce_motion();
         let now = ui::motion::now(cx);
         let Some(drawer) = self.new_sheet.as_mut().filter(|drawer| !drawer.closing()) else {
@@ -948,6 +998,45 @@ impl Phone {
     }
 }
 
+/// Whether the words of `query` are all in the `name` or the `kind` a file's row shows, whatever their case and accents.
+fn found(query: &str, name: &str, kind: &str) -> bool {
+    let row = cardinal_core::text::fold(&format!("{name} {kind}"));
+    cardinal_core::text::fold(query)
+        .split_whitespace()
+        .all(|word| row.contains(word))
+}
+
+/// `list` letting go of the search field, and so of the keyboard, when it is touched.
+fn leave_search(list: gpui::Div) -> gpui::Div {
+    list.capture_any_mouse_down(|_, window, cx| window.blur(cx))
+        .on_scroll(|_, window, cx| window.blur(cx))
+}
+
+/// A layer over a row that calls `act` when a finger rests on it, and keeps that finger's release from opening the row.
+fn held(
+    phone: gpui::Entity<Phone>,
+    act: impl Fn(&mut Phone, &mut Context<Phone>) + 'static,
+) -> impl IntoElement {
+    gpui::canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &gpui::LongPressEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Bubble
+                    && event.phase == gpui::TouchPhase::Started
+                    && hitbox.is_hovered(window)
+                    && !window.default_prevented()
+                {
+                    window.capture_long_press(&phone);
+                    window.prevent_default();
+                    phone.update(cx, |phone, cx| act(phone, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 /// The top line of a sheet, with its `title` after the button `back`, if any; its other buttons go after it.
 pub(super) fn sheet_header(
     tokens: &Tokens,
@@ -1164,6 +1253,14 @@ mod tests {
         assert_eq!(ago(72), "editado há 3 dias");
         assert_eq!(ago(24 * 14), "editado em 12 dez");
         assert_eq!(ago(24 * 365), "editado em 26 dez 2025");
+    }
+
+    #[test]
+    fn a_search_finds_a_file_by_its_name_or_its_kind_whatever_the_accents() {
+        assert!(found("", "Vendas", "Fluxograma"));
+        assert!(found("  acao ", "Plano de Ação", "Quadro branco"));
+        assert!(found("fluxo ven", "Vendas", "Fluxograma"));
+        assert!(!found("vendas mapa", "Vendas", "Fluxograma"));
     }
 
     #[test]
