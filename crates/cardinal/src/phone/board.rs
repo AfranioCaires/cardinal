@@ -1,8 +1,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use cardinal_core::layout::{self, guides};
-use cardinal_core::{edit, Element, ElementId, Point, Rect, TextAlign};
+use cardinal_core::layout::{self, guides, Hit};
+use cardinal_core::{edit, Diagram, Element, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, Bounds, ClickEvent, Context, DispatchPhase, Entity,
@@ -10,7 +10,7 @@ use gpui::{
     MouseUpEvent, PinchEvent, Pixels, Rgba, ScrollEvent, SharedString, TouchDragEvent, TouchPhase,
     Window,
 };
-use gpui_component::input::{Position, TextareaState};
+use gpui_component::input::{InputEvent, Position, SelectAll, TextareaState};
 use gpui_component::{Disableable as _, Selectable as _};
 use gpui_kit_assets::IconName;
 use web_time::{Duration, Instant};
@@ -19,6 +19,7 @@ use super::{backdrop, look, TAP};
 use crate::canvas::layer;
 use crate::canvas::surface::{HostsSurface, Look, Surface};
 use crate::doc::Document;
+use crate::render::scene::Align;
 use crate::settings::{Accessibility, Background};
 use crate::theme::tokens::{space, Control, TextRole};
 use crate::theme::Tokens;
@@ -34,7 +35,7 @@ const DOUBLE_TAP: Duration = Duration::from_millis(350);
 const ACTIONS_OUT: f32 = 40.0;
 /// How wide the row of actions gets: past it, its words would drift apart.
 const ACTIONS_MOST: f32 = 412.0;
-/// The least width a text is typed in, whatever the width of its shape.
+/// The least width the text of a line is typed in.
 const LEAST_EDITOR: f32 = 120.0;
 /// The least room under the floating bar of tools, for a phone without a home indicator.
 const LEAST_LIFT: f32 = space::GROUPS;
@@ -45,8 +46,19 @@ const FIELD_INSET: f32 = 10.0;
 const CARET_ROOM: f32 = 12.0;
 /// How much of a disabled step of the history shows.
 const FAINT: f32 = 0.55;
-/// How tall a line of the text being typed is, in times its size.
-const TYPED_LEADING: f32 = 1.3;
+/// How tall a line of the text being typed is, in times its size, in a note and in any other shape: as they are drawn.
+const NOTE_LEADING: f32 = 16.0 / 12.0;
+const TYPED_LEADING: f32 = 15.0 / 12.0;
+/// From the top of the field to its first line.
+const FIELD_ABOVE: f32 = 8.0;
+/// From the corner of a note to its text, in diagram units.
+const NOTE_INSET: (f32, f32) = (8.0, 6.0);
+/// From the left of a table to its name, in diagram units.
+const TABLE_NAME_INSET: f32 = 10.0;
+/// From the left of a table to the names of its fields, in diagram units.
+const FIELD_NAMES: f32 = 30.0;
+/// The most lines the text being typed shows before it scrolls.
+const TYPED_LINES: usize = 40;
 
 /// How long the zoom stays shown after a pinch ends.
 const ZOOM_SHOWN: Duration = Duration::from_secs(1);
@@ -90,9 +102,27 @@ enum Gesture {
 struct Writing {
     /// The element as it was: its text is taken off the diagram while the field shows it in its place.
     was: Element,
+    /// The diagram as it was, since a longer name also moves what is beside its element.
+    start: Diagram,
+    /// The field of the table `was` being written, instead of the table's name.
+    row: Option<usize>,
+    /// When the element or the row was made to be written, the diagram without it and the name of the step that
+    /// makes it, so making and writing undo together.
+    made: Option<(Diagram, String)>,
     /// Where the canvas stood before it moved to keep the element over the keyboard, and the room it moved for.
     resting_oy: f32,
     cleared_for: Option<f32>,
+}
+
+/// What a finger landed on, before it is known whether it taps or drags.
+#[derive(Clone, Copy, Default)]
+struct Landed {
+    /// The shape was the whole selection already.
+    chosen: bool,
+    /// The field of a table under the finger.
+    row: Option<(ElementId, usize)>,
+    /// The shape to take out of a selection of several if this is a tap.
+    leaves: Option<ElementId>,
 }
 
 /// Where the view was when a pinch began.
@@ -156,7 +186,7 @@ pub(crate) struct Board {
     unsaved: Option<String>,
     /// The diagram as it was when the move in progress began: the undo step is recorded only when the finger lifts,
     /// so a second finger that turns the move into a pinch puts it back without leaving one.
-    before_move: Option<cardinal_core::Diagram>,
+    before_move: Option<Diagram>,
     /// The repaint that hides the zoom percentage; each frame replaces it, which cancels the one before.
     zoom_hide: Option<gpui::Task<()>>,
     /// The shape a line starts from, between a tap on Link and the tap on the shape it goes to.
@@ -165,12 +195,17 @@ pub(crate) struct Board {
     refused: Option<String>,
     /// Whether the Link tool is on: the next tap on a shape starts a line, the one after ends it.
     pub(super) link_tool: bool,
-    /// Whether the sheet of shapes to add is open.
-    pub(super) shapes_open: bool,
+    /// The sheet of shapes to add, while it is open.
+    pub(super) shapes: Option<super::sheet::Drawer>,
+    /// Whether a tap on a shape adds it to the selection or takes it out, instead of selecting it alone.
+    pub(super) gathering: bool,
+    /// What the finger landed on, for the tap it may turn out to be.
+    landed: Landed,
     /// The text being typed, while the keyboard is up.
     writing: Option<Writing>,
     /// The field the text is typed in, made the first time it is needed (it needs a window).
     text_input: Option<Entity<TextareaState>>,
+    typing: Option<gpui::Subscription>,
     /// The sheet of properties, while it is open.
     pub(super) props: Option<super::props::Props>,
     /// Whether the sheet of the held shape's actions is open.
@@ -233,9 +268,12 @@ impl Board {
             linking: None,
             refused: None,
             link_tool: false,
-            shapes_open: false,
+            shapes: None,
+            gathering: false,
+            landed: Landed::default(),
             writing: None,
             text_input: None,
+            typing: None,
             props: None,
             held: None,
             hold_timer: None,
@@ -260,7 +298,9 @@ impl Board {
 
     /// Gives the document back, leaving a blank one in its place.
     pub(crate) fn take(&mut self) -> Document {
-        self.put_text_back();
+        if let Some((before, _)) = self.put_text_back().and_then(|writing| writing.made) {
+            self.doc.diagram = before;
+        }
         let blank = Document::blank(self.doc.id, self.doc.diagram.kind, 1);
         std::mem::replace(&mut self.doc, blank)
     }
@@ -271,6 +311,21 @@ impl Board {
         let mut center = self.bounds.get().center();
         center.y += px((top - bottom) / 2.0);
         self.to_diagram(center)
+    }
+
+    /// The part of the diagram the bars leave uncovered, less a margin.
+    pub(super) fn free_view(&self) -> Rect {
+        let size = self.bounds.get().size;
+        let (top, bottom) = self.covered;
+        let margin = space::GROUPS;
+        let zoom = self.doc.zoom.max(f32::EPSILON);
+        let (w, h) = (
+            f32::from(size.width) - 2.0 * margin,
+            f32::from(size.height) - top - bottom - 2.0 * margin,
+        );
+        let center = self.view_center();
+        let (w, h) = (w.max(0.0) / zoom, h.max(0.0) / zoom);
+        Rect::new(center.x - w / 2.0, center.y - h / 2.0, w, h)
     }
 
     /// The shape a finger at `point` picks, leaving out lines: what a line can start or end on.
@@ -305,6 +360,7 @@ impl Board {
             element.kind.is_box()
                 && !element.locked
                 && !self.doc.read_only
+                && !self.gathering
                 && crate::canvas::grips_fit(layout::drawn_bounds(element), self.doc.zoom)
         })
     }
@@ -348,8 +404,30 @@ impl Board {
             .map(|(handle, ..)| (handle, bounds))
     }
 
-    /// The element a finger at `point` picks, as the selection would take it.
-    fn pick(&self, point: gpui::Point<Pixels>) -> Option<cardinal_core::ElementId> {
+    /// The locked element a finger at `point` is on, when nothing that can be picked is over it.
+    fn locked_under(&self, point: gpui::Point<Pixels>) -> Option<ElementId> {
+        if self.doc.read_only {
+            return None;
+        }
+        let diagram = &self.doc.diagram;
+        let hit = layout::hit_any(diagram, self.to_diagram(point), 1.0)?;
+        diagram.get(hit.id()).filter(|e| e.locked).map(|e| e.id)
+    }
+
+    /// The field of a table under a finger at `point`.
+    fn row_under(&self, point: gpui::Point<Pixels>) -> Option<(ElementId, usize)> {
+        match layout::hit_within(&self.doc.diagram, self.to_diagram(point), 1.0)? {
+            Hit::Field(table, i) => Some((table, i)),
+            _ => None,
+        }
+    }
+
+    /// The element a finger at `point` picks, as the selection would take it. A locked one under the finger hides what
+    /// is behind it.
+    fn pick(&self, point: gpui::Point<Pixels>) -> Option<ElementId> {
+        if self.locked_under(point).is_some() {
+            return None;
+        }
         let at = self.to_diagram(point);
         let diagram = &self.doc.diagram;
         let hit = layout::hit_within(diagram, at, TOUCH_HIT_PX / self.doc.zoom)?;
@@ -360,12 +438,14 @@ impl Board {
     /// starts moving the view.
     fn press(&mut self, point: gpui::Point<Pixels>, cx: &mut Context<Self>) {
         self.refused = None;
+        self.hold_timer = None;
+        self.landed = Landed::default();
         if self.writing.is_some() {
             self.finish_writing(cx);
             cx.notify();
             return;
         }
-        self.shapes_open = false;
+        self.close_shapes(cx);
         if let Some(from) = self.linking.take() {
             if let Some(to) = self.pick_shape(point).filter(|to| *to != from) {
                 self.link(from, to, cx);
@@ -394,8 +474,18 @@ impl Board {
         }
         match self.pick(point) {
             Some(id) if !self.doc.read_only => {
+                self.landed = Landed {
+                    chosen: self.doc.selection == [id],
+                    row: self.row_under(point).filter(|(table, _)| *table == id),
+                    leaves: (self.gathering && self.doc.selection.contains(&id)).then_some(id),
+                };
                 if !self.doc.selection.contains(&id) {
-                    self.doc.select(vec![id]);
+                    let mut chosen = Vec::new();
+                    if self.gathering {
+                        chosen = self.doc.selection.clone();
+                    }
+                    chosen.push(id);
+                    self.doc.select(chosen);
                 }
                 self.gesture = Gesture::Move {
                     start: self.to_diagram(point),
@@ -494,8 +584,11 @@ impl Board {
         match std::mem::replace(&mut self.gesture, Gesture::None) {
             Gesture::None => {}
             Gesture::Pan { travelled, .. } => {
-                if !travelled && !self.doc.selection.is_empty() {
-                    self.doc.select(Vec::new());
+                if !travelled {
+                    self.gathering = false;
+                    if !self.doc.selection.is_empty() {
+                        self.doc.select(Vec::new());
+                    }
                 }
             }
             Gesture::Move { recorded, .. } => {
@@ -540,6 +633,16 @@ impl Board {
         );
         self.release(cx);
         let before = self.tapped.take();
+        let landed = std::mem::take(&mut self.landed);
+        if self.gathering {
+            if let Some(id) = landed.leaves.filter(|_| still) {
+                let rest = self.doc.selection.iter().copied();
+                self.doc.select(rest.filter(|other| *other != id).collect());
+                self.gathering = !self.doc.selection.is_empty();
+                cx.notify();
+            }
+            return;
+        }
         let [only] = self.doc.selection.as_slice() else {
             return;
         };
@@ -550,8 +653,10 @@ impl Board {
         let again = before
             .is_some_and(|(id, at)| id == only && now.saturating_duration_since(at) <= DOUBLE_TAP);
         if again {
+            self.doc.field = landed.row;
             self.start_writing(window, cx);
         } else {
+            self.doc.field = landed.row.filter(|_| landed.chosen);
             self.tapped = Some((only, now));
         }
     }
@@ -559,7 +664,10 @@ impl Board {
     /// Waits for the finger that just landed on a shape at `point` to rest there long enough to open the sheet of its
     /// actions. The engine offers no long press once a drag has claimed the touch, so the board times it itself.
     fn arm_hold(&mut self, point: gpui::Point<Pixels>, cx: &mut Context<Self>) {
-        if !matches!(self.gesture, Gesture::Move { .. }) {
+        let on_shape = matches!(self.gesture, Gesture::Move { .. });
+        let on_locked =
+            matches!(self.gesture, Gesture::Pan { .. }) && self.locked_under(point).is_some();
+        if !on_shape && !on_locked {
             return;
         }
         self.hold_timer = Some(cx.spawn(async move |this, cx| {
@@ -567,8 +675,11 @@ impl Board {
             if let Some(this) = this.upgrade() {
                 this.update(cx, |this, cx| {
                     this.hold_timer = None;
-                    let Some(id) = this.pick(point) else { return };
+                    let Some(id) = this.pick(point).or_else(|| this.locked_under(point)) else {
+                        return;
+                    };
                     this.cancel_move();
+                    this.gesture = Gesture::None;
                     this.open_hold(id, cx);
                 });
             }
@@ -687,6 +798,9 @@ impl Board {
     /// Follows the pinch of two fingers on the page, if one is in progress, and keeps drawing frames while it lasts.
     #[cfg(target_family = "wasm")]
     fn follow_pinch(&mut self, window: &mut Window) {
+        if self.held.is_some() || self.menu_open {
+            return;
+        }
         let Some(pinch) = super::fingers::current() else {
             if self.pinch.take().is_some() {
                 self.zoom_shown = Some(Instant::now() + ZOOM_SHOWN);
@@ -721,7 +835,9 @@ impl Board {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        self.finish_writing(cx);
+        if self.finish_writing(cx) == Written::Dropped {
+            return;
+        }
         if self.doc.undo().is_some() {
             cx.emit(Edited);
             cx.notify();
@@ -741,6 +857,16 @@ impl Board {
         if ids.is_empty() {
             return;
         }
+        if let Some((table, i)) = self.doc.field.take() {
+            self.doc
+                .edit(tr!("workspace.edit.delete_field"), |diagram| {
+                    edit::remove_field(diagram, table, i)
+                });
+            cx.emit(Edited);
+            cx.notify();
+            return;
+        }
+        self.gathering = false;
         let label = if ids.len() == 1 {
             tr!("workspace.edit.delete_element")
         } else {
@@ -766,6 +892,7 @@ impl Board {
             copies = edit::duplicate(diagram, &ids, 24.0);
         });
         self.doc.select(copies);
+        self.reveal_selection();
         cx.emit(Edited);
         cx.notify();
     }
@@ -783,52 +910,139 @@ impl Board {
         }
     }
 
-    /// Opens the keyboard on the text of the one selected element.
+    /// Whether the selection is one element whose text is written on the canvas.
+    pub(super) fn writable(&self) -> bool {
+        let [only] = self.doc.selection.as_slice() else {
+            return false;
+        };
+        self.doc.diagram.get(*only).is_some_and(|e| {
+            crate::canvas::text_edit::editable_in_place(e) || cardinal_core::uml::is_class_box(e)
+        })
+    }
+
+    /// Opens the keyboard on the text of the one selected element, or of the field of it that is selected.
     pub(super) fn start_writing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write(None, window, cx);
+    }
+
+    /// Opens the keyboard as [`Self::start_writing`] does, on what was `made` to be written: the diagram without it
+    /// and the name of the step that makes it.
+    pub(super) fn write(
+        &mut self,
+        made: Option<(Diagram, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let [only] = self.doc.selection.as_slice() else {
             return;
         };
+        if !self.writable() {
+            return;
+        }
         let Some(was) = self.doc.diagram.get(*only).cloned() else {
             return;
         };
-        let text = was.text.clone();
-        let input = self
-            .text_input
-            .get_or_insert_with(|| cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6)))
-            .clone();
+        let row = self
+            .doc
+            .field
+            .filter(|(table, _)| *table == was.id)
+            .map(|(_, i)| i);
+        let field = row.and_then(|i| was.table()?.fields.get(i));
+        let text = field.map_or_else(|| was.text.clone(), edit::field_text);
+        let last = text.matches('\n').count() as u32;
+        let replaces = made.is_some();
+        let input = self.text_input.clone().unwrap_or_else(|| {
+            let input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, TYPED_LINES));
+            self.typing = Some(cx.subscribe(
+                &input,
+                |this: &mut Self, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        this.follow_typing(cx);
+                    }
+                },
+            ));
+            self.text_input = Some(input.clone());
+            input
+        });
         input.update(cx, |state, cx| state.set_value(text, window, cx));
-        let last = was.text.matches('\n').count() as u32;
         // Deferred: the tap that opened the field would hand the focus back to the canvas. The caret goes to the end, where
-        // a correction or an addition usually starts; the field stops it at the end of the line.
+        // a correction or an addition usually starts; the field stops it at the end of the line. The name a new element
+        // starts with is selected whole, for the first letter typed to replace it.
         cx.defer_in(window, move |_, window, cx| {
             input.update(cx, |state, cx| {
                 state.set_cursor_position(Position::new(last, u32::MAX), window, cx)
             });
+            if replaces {
+                window.dispatch_action(Box::new(SelectAll), cx);
+            }
         });
-        if let Some(element) = self.doc.diagram.get_mut(was.id) {
+        self.close_shapes(cx);
+        self.writing = Some(Writing {
+            was,
+            start: self.doc.diagram.clone(),
+            row,
+            made,
+            resting_oy: self.doc.oy,
+            cleared_for: None,
+        });
+        self.hide_written();
+        cx.notify();
+    }
+
+    /// Takes the text being written off the diagram, where the field stands in for it.
+    fn hide_written(&mut self) {
+        let Some((id, row)) = self.writing.as_ref().map(|w| (w.was.id, w.row)) else {
+            return;
+        };
+        let Some(element) = self.doc.diagram.get_mut(id) else {
+            return;
+        };
+        if let (ElementKind::Table(table), Some(i)) = (&mut element.kind, row) {
+            if let Some(field) = table.fields.get_mut(i) {
+                field.name.clear();
+                field.data_type.clear();
+            }
+        } else {
+            if cardinal_core::uml::is_class_box(element) {
+                // The lines between its parts are typed too, which makes the text taller than the box.
+                let lines = element.text.split('\n').count() as f32;
+                let line = crate::text_style::font_size(element) * TYPED_LEADING;
+                let typed = lines * line + 2.0 * NOTE_INSET.1;
+                element.bounds.h = element.bounds.h.max(typed.ceil());
+            }
             element.text.clear();
             element.rich = None;
         }
         self.doc.touch();
-        self.writing = Some(Writing {
-            was,
-            resting_oy: self.doc.oy,
-            cleared_for: None,
-        });
+    }
+
+    /// Gives the element the size its text needs as it is typed, so the text never runs out of its shape.
+    fn follow_typing(&mut self, cx: &mut Context<Self>) {
+        let (Some(writing), Some(input)) = (&self.writing, &self.text_input) else {
+            return;
+        };
+        let (id, row) = (writing.was.id, writing.row);
+        let text = input.read(cx).value().to_string();
+        let before = self.doc.diagram.get(id).map(|e| e.bounds);
+        self.doc.diagram = writing.start.clone();
+        if row.is_none() {
+            crate::text_style::rewrite(&mut self.doc.diagram, id, text);
+        }
+        self.hide_written();
+        let grew = self.doc.diagram.get(id).map(|e| e.bounds) != before;
+        if let Some(writing) = self.writing.as_mut().filter(|_| grew) {
+            writing.cleared_for = None;
+        }
         cx.notify();
     }
 
-    /// Gives the element being written the text it had, and the canvas its place, ending the writing. Returns the
-    /// element's id.
-    fn put_text_back(&mut self) -> Option<ElementId> {
+    /// Gives the element being written the text it had, and the canvas its place, ending the writing.
+    fn put_text_back(&mut self) -> Option<Writing> {
         let writing = self.writing.take()?;
-        let id = writing.was.id;
-        if let Some(element) = self.doc.diagram.get_mut(id) {
-            *element = writing.was;
-        }
+        self.doc.diagram = writing.start.clone();
         self.doc.touch();
         self.doc.oy = writing.resting_oy;
-        Some(id)
+        Some(writing)
     }
 
     /// Moves the canvas up so what is being written shows over the keyboard, again when the room over it changes.
@@ -862,65 +1076,207 @@ impl Board {
         }
     }
 
-    /// Keeps what was typed, as one undo step, and lowers the keyboard.
-    fn finish_writing(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.put_text_back() else {
-            return;
+    /// Keeps what was typed, as one undo step, and lowers the keyboard. A new note left empty goes away.
+    pub(super) fn finish_writing(&mut self, cx: &mut Context<Self>) -> Written {
+        let Some(writing) = self.put_text_back() else {
+            return Written::Nothing;
         };
         let Some(input) = &self.text_input else {
+            return Written::Nothing;
+        };
+        cx.notify();
+        let text = input.read(cx).value().trim_end().to_string();
+        let (id, row) = (writing.was.id, writing.row);
+        let note = matches!(writing.was.kind, ElementKind::Text);
+        let bare = note && edit::bare_text(&self.doc.diagram, &writing.was);
+        let empty = text.trim().is_empty();
+        let change = |diagram: &mut Diagram| match row {
+            Some(i) => edit::write_field(diagram, id, i, &text),
+            None if bare && empty => edit::delete(diagram, &[id]),
+            None => crate::text_style::rewrite(diagram, id, text.clone()),
+        };
+        if let Some((before, label)) = writing.made {
+            if note && empty {
+                self.doc.diagram = before;
+                self.doc.touch();
+                self.doc.select(Vec::new());
+                return Written::Dropped;
+            }
+            let mut after = std::mem::replace(&mut self.doc.diagram, before);
+            change(&mut after);
+            self.doc.commit(&label, after);
+            self.reveal_selection();
+            cx.emit(Edited);
+            return Written::Kept;
+        }
+        let same = match row.and_then(|i| writing.was.table()?.fields.get(i)) {
+            Some(field) => edit::field_text(field) == text,
+            None => writing.was.text == text,
+        };
+        if same {
+            return Written::Nothing;
+        }
+        self.doc.edit(tr!("canvas.edit.write_text"), change);
+        let diagram = &self.doc.diagram;
+        self.doc.selection.retain(|id| diagram.get(*id).is_some());
+        self.reveal_selection();
+        cx.emit(Edited);
+        Written::Kept
+    }
+
+    /// Moves the view the least that brings the whole selection out from under the bars and in from the sides, when it
+    /// fits there.
+    pub(super) fn reveal_selection(&mut self) {
+        let Some(rect) = guides::drawn_extent(&self.doc.diagram, &self.doc.selection) else {
             return;
         };
-        let text = input.read(cx).value().trim_end().to_string();
-        if self.doc.diagram.get(id).is_some_and(|e| e.text != text) {
-            self.doc.edit(tr!("canvas.edit.write_text"), |diagram| {
-                if let Some(element) = diagram.get_mut(id) {
-                    element.set_text(text);
-                }
-            });
-            cx.emit(Edited);
+        let size = self.bounds.get().size;
+        let (width, height) = (f32::from(size.width), f32::from(size.height));
+        let margin = space::ROWS + look::canvas::HANDLE;
+        let (covered_top, covered_bottom) = self.covered;
+        let (left, top) = self.on_canvas(Point::new(rect.x, rect.y));
+        let (right, bottom) = self.on_canvas(Point::new(rect.right(), rect.bottom()));
+        self.doc.ox += nudge((left, right), (margin, width - margin));
+        self.doc.oy += nudge(
+            (top, bottom),
+            (covered_top + margin, height - covered_bottom - margin),
+        );
+    }
+
+    /// Keeps the middle of the view where it was when the canvas changes from `before` to its size now, as it does
+    /// when the phone is turned, and the selection in view.
+    fn keep_middle(&mut self, before: gpui::Size<Pixels>) {
+        let now = self.bounds.get().size;
+        if before.width <= px(0.0) || before.width == now.width {
+            return;
         }
-        cx.notify();
+        self.doc.ox += f32::from(now.width - before.width) / 2.0;
+        let down = f32::from(now.height - before.height) / 2.0;
+        self.doc.oy += down;
+        if let Some(writing) = &mut self.writing {
+            writing.resting_oy += down;
+        } else {
+            self.reveal_selection();
+        }
     }
 
     /// The field where the text is typed, over the place it has on the canvas.
     fn render_field(&self, window: &Window, cx: &gpui::App) -> Option<AnyElement> {
-        let was = &self.writing.as_ref()?.was;
+        let writing = self.writing.as_ref()?;
+        let was = &writing.was;
         let input = self.text_input.as_ref()?;
-        let place = crate::canvas::text_edit::text_place(&self.doc.diagram, was);
+        let element = self.doc.diagram.get(was.id)?;
+        let note = matches!(was.kind, ElementKind::Text);
+        let table = matches!(was.kind, ElementKind::Table(_));
+        let class = cardinal_core::uml::is_class_box(was);
+        let label = (!note && !table && !class && was.line().is_none())
+            .then_some(element)
+            .and_then(|e| super::label::label_of(&self.doc.diagram, e, &self.tokens));
+        let units = label.map_or_else(|| crate::text_style::font_size(was), |label| label.size);
+        let leading = if note { NOTE_LEADING } else { TYPED_LEADING };
+        let down = note || class || label.is_some_and(|label| label.down);
+        let bounds = element.bounds;
+        let inside = |(x, y): (f32, f32)| {
+            Rect::new(
+                bounds.x + x,
+                bounds.y + y,
+                bounds.w - 2.0 * x,
+                bounds.h - 2.0 * y,
+            )
+        };
+        let place = match (writing.row, label) {
+            (Some(i), _) => {
+                let row = was.table()?.rows().iter().position(|r| *r == i)?;
+                let bounds = layout::drawn_bounds(element);
+                let top = layout::row_top(bounds, row);
+                Rect::new(
+                    bounds.x + FIELD_NAMES,
+                    top,
+                    bounds.w - FIELD_NAMES,
+                    layout::ROW_H,
+                )
+            }
+            (None, Some(label)) => {
+                let middle = label.line.center().y;
+                let (top, h) = if down {
+                    let top = middle - units * leading / 2.0;
+                    (top, bounds.bottom() - top)
+                } else {
+                    (middle - bounds.h / 2.0, bounds.h)
+                };
+                Rect::new(label.line.x, top, label.line.w, h)
+            }
+            (None, None) if note || class => inside(NOTE_INSET),
+            (None, None) => crate::canvas::text_edit::text_place(&self.doc.diagram, element),
+        };
         let (x, y) = self.on_canvas(Point::new(place.x, place.y));
         let (w, h) = (place.w * self.doc.zoom, place.h * self.doc.zoom);
-        let size = crate::text_style::font_size(was) * self.doc.zoom;
+        let size = units * self.doc.zoom;
         let color = was
             .style
             .text_color
             .map_or(self.tokens.ink, crate::inspector::colors::rgba);
-        // The kit aligns only one-line fields, so the field is as wide as its text and sits where the text goes.
-        let text = input.read(cx).value();
-        let longest = text
-            .split('\n')
-            .map(|line| text_width(line, size, window))
-            .fold(0.0, f32::max)
-            .min((w - TEXT_MARGINS * self.doc.zoom).max(LEAST_EDITOR));
-        let left = match was.style.align {
-            Some(TextAlign::Left) => x,
-            Some(TextAlign::Right) => x + w - longest,
-            _ => x + (w - longest) / 2.0,
+        let align = match (label, was.style.align) {
+            (Some(label), _) => label.align,
+            (None, Some(align)) => align.into(),
+            (None, None) if note || table || class => Align::Left,
+            (None, None) => Align::Center,
         };
+        let name = table && writing.row.is_none();
+        let bold = name || label.is_some_and(|label| label.bold);
+        let weight = if bold {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::NORMAL
+        };
+        // The kit aligns only one-line fields, so the field is as wide as its longest line and sits where the text goes.
+        let text = input.read(cx).value();
+        let room = match label {
+            Some(_) => w - TEXT_MARGINS * self.doc.zoom,
+            None if note => w,
+            None => w.max(LEAST_EDITOR),
+        };
+        let lines = crate::render::scene::wrap(&text, room / self.doc.zoom, units);
+        let longest = if note && lines.len() <= text.lines().count() {
+            w
+        } else if writing.row.is_some() || crate::text_style::named(&was.kind) {
+            text_width(&text, size, weight, window)
+        } else {
+            lines
+                .iter()
+                .map(|line| text_width(line, size, weight, window))
+                .fold(0.0, f32::max)
+        };
+        let name = if name {
+            TABLE_NAME_INSET * self.doc.zoom
+        } else {
+            0.0
+        };
+        let left = match align {
+            Align::Left => x + name,
+            Align::Right => x + w - longest,
+            Align::Center => x + (w - longest) / 2.0,
+        };
+        // The kit breaks a line when the space after its last word does not fit.
+        let caret = CARET_ROOM + text_width(" ", size, weight, window);
+        let above = if down { FIELD_ABOVE } else { 0.0 };
         Some(
             div()
                 .id("phone-text-field")
                 .occlude()
                 .absolute()
                 .left(px(left - FIELD_INSET))
-                .top(px(y))
-                .w(px(longest + 2.0 * FIELD_INSET + CARET_ROOM))
-                .h(px(h))
+                .top(px(y - above))
+                .w(px(longest + 2.0 * FIELD_INSET + caret))
+                .h(px(h + 2.0 * above))
                 .flex()
                 .items_center()
+                .when(down, |field| field.items_start())
                 .font_family(crate::theme::UI_FONT)
+                .font_weight(weight)
                 .text_color(color)
                 .child(
-                    ui::inline_textarea_sized(input, size, TYPED_LEADING)
+                    ui::inline_textarea_sized(input, size, leading)
                         .aria_label(tr!("canvas.text_edit")),
                 )
                 .into_any_element(),
@@ -929,7 +1285,11 @@ impl Board {
 
     /// The bar over the keyboard while a text is typed: the kind of shape it is on, and the button that ends it.
     fn render_writing(&self, bottom: Pixels, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let was = &self.writing.as_ref()?.was;
+        let writing = self.writing.as_ref()?;
+        let name = match writing.row {
+            Some(_) => tr!("tools.label.field"),
+            None => kind_name(&writing.was).unwrap_or_default(),
+        };
         let tokens = self.tokens;
         Some(
             div()
@@ -954,7 +1314,7 @@ impl Board {
                             div()
                                 .text_size(px(look::canvas::ACTION_TEXT))
                                 .text_color(tokens.text_muted)
-                                .child(kind_name(was).unwrap_or_default()),
+                                .child(name),
                         )
                         .child(
                             ui::control(
@@ -971,9 +1331,11 @@ impl Board {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(tr!("phone.done")),
                             )
-                            .on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| this.finish_writing(cx)),
-                            ),
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| {
+                                    this.finish_writing(cx);
+                                },
+                            )),
                         ),
                 )
                 .into_any_element(),
@@ -1202,6 +1564,25 @@ impl Board {
             .collect()
     }
 
+    /// The wash over the selected field of the selected table.
+    fn render_row(&self) -> Option<AnyElement> {
+        let (table, i) = self.doc.field.filter(|_| self.writing.is_none())?;
+        let element = self.doc.diagram.get(table)?;
+        let row = element.table()?.rows().iter().position(|r| *r == i)?;
+        let bounds = layout::drawn_bounds(element);
+        let (x, y) = self.on_canvas(Point::new(bounds.x, layout::row_top(bounds, row)));
+        Some(
+            div()
+                .absolute()
+                .left(px(x))
+                .top(px(y))
+                .w(px(bounds.w * self.doc.zoom))
+                .h(px(layout::ROW_H * self.doc.zoom))
+                .bg(self.tokens.selection_wash)
+                .into_any_element(),
+        )
+    }
+
     /// The row of actions over the selection, while nothing is being dragged.
     fn render_selection_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.writing.is_some()
@@ -1213,12 +1594,15 @@ impl Board {
             return None;
         }
         let rect = guides::drawn_extent(&self.doc.diagram, &self.doc.selection)?;
-        let only_lines = self.doc.selection.iter().all(|id| {
-            self.doc
-                .diagram
-                .get(*id)
-                .is_some_and(|element| element.kind.is_line())
-        });
+        let one = self.doc.selection.len() == 1 && !self.gathering;
+        let writable = one && self.writable();
+        let linkable = one
+            && self.doc.selection.iter().any(|id| {
+                self.doc
+                    .diagram
+                    .get(*id)
+                    .is_some_and(|element| !element.kind.is_line())
+            });
         let canvas = self.bounds.get();
         let (w, h) = (f32::from(canvas.size.width), f32::from(canvas.size.height));
         let (left, top) = (
@@ -1281,14 +1665,17 @@ impl Board {
                         .px(px(space::INSIDE))
                         .flex()
                         .items_center()
-                        .child(
-                            action("phone-edit-text", tr!("phone.edit_text"), tokens.text)
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.start_writing(window, cx)
-                                })),
-                        )
-                        .when(!only_lines, |row| {
-                            row.child(line()).child(
+                        .when(writable, |row| {
+                            row.child(
+                                action("phone-edit-text", tr!("phone.edit_text"), tokens.text)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                        this.start_writing(window, cx)
+                                    })),
+                            )
+                            .child(line())
+                        })
+                        .when(linkable, |row| {
+                            row.child(
                                 action("phone-link", tr!("phone.link"), tokens.text)
                                     .toggled(self.linking.is_some())
                                     .selected(self.linking.is_some())
@@ -1296,8 +1683,8 @@ impl Board {
                                         this.start_link(cx)
                                     })),
                             )
+                            .child(line())
                         })
-                        .child(line())
                         .child(
                             action("phone-duplicate", tr!("phone.duplicate"), tokens.text)
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1359,7 +1746,7 @@ impl Render for Board {
         self.follow_pinch(window);
         #[cfg(target_family = "wasm")]
         self.follow_glide(window);
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         let bar = if self.writing.is_some() {
             look::canvas::ROW
         } else {
@@ -1423,9 +1810,17 @@ impl Render for Board {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        if bounds_cell.replace(bounds).size != bounds.size || needs_fit {
+                        let before = bounds_cell.replace(bounds).size;
+                        if before != bounds.size || needs_fit {
                             let board = resized;
-                            cx.defer(move |cx| board.update(cx, |_, cx| cx.notify()));
+                            cx.defer(move |cx| {
+                                board.update(cx, |this, cx| {
+                                    if !needs_fit {
+                                        this.keep_middle(before);
+                                    }
+                                    cx.notify()
+                                })
+                            });
                         }
                         window.insert_hitbox(bounds, HitboxBehavior::Normal)
                     },
@@ -1433,6 +1828,7 @@ impl Render for Board {
                 )
                 .size_full(),
             )
+            .children(self.render_row())
             .children(self.render_grips())
             .children(self.render_field(window, cx));
         let screen = div()
@@ -1448,7 +1844,7 @@ impl Render for Board {
                 this.child(self.render_toolbar(cx))
             })
             .children(self.render_writing(insets.bottom, cx))
-            .children(self.render_shapes(insets.bottom, cx))
+            .children(self.render_shapes(insets.bottom, window, cx))
             .children(self.render_props(window, cx))
             .children(self.render_menu(insets.top, window, cx));
         let sheet = self.held.as_ref().map(|held| &held.sheet);
@@ -1461,11 +1857,31 @@ impl Render for Board {
     }
 }
 
+/// How far to move a span from `start` to `end` so it lies between `least` and `most`; nothing when it is longer.
+fn nudge((start, end): (f32, f32), (least, most): (f32, f32)) -> f32 {
+    if end - start > most - least {
+        return 0.0;
+    }
+    (least - start).max(0.0) + (most - end).min(0.0)
+}
+
+/// What the end of a text did to the document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Written {
+    Nothing,
+    Kept,
+    /// The element made to be written was left empty and is gone.
+    Dropped,
+}
+
 /// How wide `line` is in the canvas's type at `size` pixels.
-fn text_width(line: &str, size: f32, window: &Window) -> f32 {
+pub(super) fn text_width(line: &str, size: f32, weight: FontWeight, window: &Window) -> f32 {
     let run = gpui::TextRun {
         len: line.len(),
-        font: gpui::font(crate::theme::UI_FONT),
+        font: gpui::Font {
+            weight,
+            ..gpui::font(crate::theme::UI_FONT)
+        },
         color: gpui::black(),
         background_color: None,
         underline: None,
@@ -1481,7 +1897,18 @@ fn text_width(line: &str, size: f32, window: &Window) -> f32 {
 /// What the shape `element` is called, such as "Process".
 pub(super) fn kind_name(element: &Element) -> Option<&'static str> {
     match &element.kind {
-        cardinal_core::ElementKind::Text => Some(tr!("tools.label.text")),
+        ElementKind::Text => Some(tr!("tools.label.text")),
+        ElementKind::Entity => Some(tr!("tools.label.entity")),
+        ElementKind::AssociativeEntity => Some(tr!("tools.label.associative")),
+        ElementKind::Relationship => Some(tr!("tools.label.relationship")),
+        ElementKind::Attribute(attribute) if attribute.identifier => {
+            Some(tr!("tools.label.identifier"))
+        }
+        ElementKind::Attribute(_) => Some(tr!("tools.label.attribute")),
+        ElementKind::Specialization(_) => Some(tr!("tools.label.specialization")),
+        ElementKind::Union(_) => Some(tr!("tools.label.union")),
+        ElementKind::Table(_) => Some(tr!("tools.label.table")),
+        ElementKind::Line(_) => Some(tr!("phone.line")),
         _ => element
             .shape_def()
             .map(|def| cardinal_i18n::get(def.label_key)),
@@ -1509,7 +1936,9 @@ fn listen(
             TouchPhase::Started => {
                 let position = event.start_position;
                 if canvas_hitbox.is_hovered(window)
-                    && (this.pick(position).is_some() || this.grip_under(position).is_some())
+                    && (this.pick(position).is_some()
+                        || this.grip_under(position).is_some()
+                        || this.locked_under(position).is_some())
                 {
                     window.prevent_default();
                     this.press(event.start_position, cx);
@@ -1919,20 +2348,128 @@ pub(super) mod tests {
     #[gpui::test]
     fn a_shape_from_the_sheet_lands_in_the_middle_of_the_view_selected(cx: &mut TestAppContext) {
         let (board, _) = board(cx);
-        board.update(cx, |board, cx| {
-            let Some(tool) = board.placeable().into_iter().find(|t| t.shape().is_some()) else {
-                panic!("a flowchart offers shapes");
-            };
-            board.place(tool, cx);
-            let [made] = board.doc.selection.as_slice() else {
-                panic!("the new shape is selected");
-            };
-            let center = board.doc.diagram.get(*made).map(|e| e.bounds.center());
-            assert_eq!(
-                center.map(|c| (c.x.round(), c.y.round())),
-                Some((195.0, 350.0))
-            );
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let Some(tool) = board.placeable().into_iter().find(|t| t.shape().is_some()) else {
+                    panic!("a flowchart offers shapes");
+                };
+                board.place(tool, window, cx);
+                let [made] = board.doc.selection.as_slice() else {
+                    panic!("the new shape is selected");
+                };
+                let center = board.doc.diagram.get(*made).map(|e| e.bounds.center());
+                assert_eq!(
+                    center.map(|c| (c.x.round(), c.y.round())),
+                    Some((195.0, 350.0))
+                );
+            });
         });
+    }
+
+    /// Opens the keyboard on a new field of the diagram of `board`, which becomes a logical one.
+    fn write_field(
+        board: &mut Board,
+        window: &mut Window,
+        cx: &mut Context<Board>,
+    ) -> (ElementId, usize) {
+        board.doc.diagram = Diagram::new(DiagramKind::Logical, "Tables");
+        board.place(crate::tools::Tool::Field, window, cx);
+        board.doc.field.expect("the new field is selected")
+    }
+
+    fn type_in(board: &Board, text: &str, window: &mut Window, cx: &mut Context<Board>) {
+        let input = board.text_input.clone().expect("the keyboard is open");
+        input.update(cx, |state, cx| state.set_value(text, window, cx));
+    }
+
+    #[gpui::test]
+    fn a_field_made_and_named_is_one_undo_step(cx: &mut TestAppContext) {
+        let (board, _) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let (table, i) = write_field(board, window, cx);
+                type_in(board, "price: DECIMAL", window, cx);
+                assert_eq!(board.finish_writing(cx), Written::Kept);
+                let element = board.doc.diagram.get(table).expect("the table stays");
+                let field = &element.table().expect("a table").fields[i];
+                assert_eq!((&*field.name, &*field.data_type), ("price", "DECIMAL"));
+                assert!(board.doc.undo().is_some());
+                assert!(board.doc.diagram.elements.is_empty());
+                assert!(board.doc.undo().is_none());
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn deleting_with_a_field_selected_takes_only_the_field(cx: &mut TestAppContext) {
+        let (board, _) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let (table, i) = write_field(board, window, cx);
+                board.finish_writing(cx);
+                board.doc.field = Some((table, i));
+                board.delete_selection(cx);
+                let element = board.doc.diagram.get(table).expect("the table stays");
+                assert_eq!(element.table().expect("a table").fields.len(), i);
+                assert_eq!(board.doc.selection, vec![table]);
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn taps_gather_shapes_until_one_lands_on_nothing(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        let window = cx.add_empty_window();
+        window.update(|window, cx| {
+            board.update(cx, |board, cx| {
+                let below = board.doc.diagram.add(
+                    ElementKind::Entity,
+                    Rect::new(0.0, 160.0, 100.0, 60.0),
+                    "",
+                );
+                let mut tap = |board: &mut Board, y: f32| {
+                    board.press(point(px(50.0), px(y)), cx);
+                    board.lift(window, cx);
+                };
+                tap(board, 30.0);
+                board.gathering = true;
+                tap(board, 190.0);
+                assert_eq!(board.doc.selection, vec![id, below]);
+                assert!(!board.writable());
+                tap(board, 30.0);
+                assert_eq!(board.doc.selection, vec![below]);
+                tap(board, 400.0);
+                assert!(board.doc.selection.is_empty() && !board.gathering);
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn a_locked_shape_hides_the_one_behind_it_and_is_found_by_a_hold(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, _| {
+            let over =
+                board
+                    .doc
+                    .diagram
+                    .add(ElementKind::Entity, Rect::new(20.0, 10.0, 60.0, 40.0), "");
+            edit::set_locked(&mut board.doc.diagram, &[over], true);
+            let at = point(px(50.0), px(30.0));
+            assert_eq!((board.pick(at), board.locked_under(at)), (None, Some(over)));
+            let beside = point(px(8.0), px(30.0));
+            assert_eq!(board.pick(beside), Some(id));
+        });
+    }
+
+    #[test]
+    fn a_nudge_is_the_least_that_brings_a_span_in() {
+        assert_eq!(nudge((-10.0, 50.0), (20.0, 300.0)), 30.0);
+        assert_eq!(nudge((280.0, 340.0), (20.0, 300.0)), -40.0);
+        assert_eq!(nudge((30.0, 90.0), (20.0, 300.0)), 0.0);
+        assert_eq!(nudge((-10.0, 500.0), (20.0, 300.0)), 0.0);
     }
 
     #[gpui::test]

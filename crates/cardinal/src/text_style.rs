@@ -1,8 +1,19 @@
 //! Changes to the whole text of an element, made the same way from the desktop's format bar and the phone's sheet.
 
-use cardinal_core::{Element, ElementKind, Font};
+use cardinal_core::{edit, Diagram, Element, ElementId, ElementKind, Font, Rect};
 
-use crate::render::scene::label_is_bold;
+use crate::render::glyphs;
+use crate::render::scene::{label_is_bold, wrap, CHAR_EM};
+
+/// What the drawing keeps free beside a label, both sides together, and above and below it.
+const LABEL_BESIDE: f32 = 8.0;
+const LABEL_AROUND: f32 = 12.0;
+/// The height of a line of text over its size, the most any shape draws it with.
+const LINE: f32 = 16.0 / 12.0;
+/// The estimated width of a character of a name in bold, in ems.
+const NAME_EM: f32 = 0.55;
+/// The widest a shape grows for one long word.
+const WIDEST_WORD: f32 = 400.0;
 
 /// Font sizes the size buttons step through, within what the canvas draws.
 const SIZES: [f32; 14] = [
@@ -39,4 +50,240 @@ pub(crate) fn step_font_size(element: &mut Element, up: bool) {
             italic: false,
         })
         .size = size;
+}
+
+/// Whether the text of an element of `kind` is a name, drawn on one line.
+pub(crate) fn named(kind: &ElementKind) -> bool {
+    matches!(
+        kind,
+        ElementKind::Entity
+            | ElementKind::AssociativeEntity
+            | ElementKind::Relationship
+            | ElementKind::Attribute(_)
+            | ElementKind::Table(_)
+    )
+}
+
+/// Gives element `id` the text `text`, and the room to show it whole when it had too little.
+pub(crate) fn rewrite(diagram: &mut Diagram, id: ElementId, text: String) {
+    let name = diagram.get(id).is_some_and(|e| named(&e.kind));
+    let text = if name {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    } else {
+        text
+    };
+    match diagram.get(id).map(|e| &e.kind) {
+        Some(ElementKind::Relationship) => edit::rename_relationship(diagram, id, text),
+        Some(_) => {
+            if let Some(element) = diagram.get_mut(id) {
+                element.set_text(text);
+            }
+        }
+        None => return,
+    }
+    make_room(diagram, id);
+}
+
+/// Grows element `id` until its text fits in it. Nothing shrinks but bare text and class boxes, which are exactly as
+/// big as their text.
+pub(crate) fn make_room(diagram: &mut Diagram, id: ElementId) {
+    let bare = diagram.get(id).is_some_and(|e| edit::bare_text(diagram, e));
+    let Some(element) = diagram.get_mut(id) else {
+        return;
+    };
+    if element.picture.is_some() {
+        return;
+    }
+    let size = font_size(element);
+    let bounds = element.bounds;
+    match &element.kind {
+        ElementKind::Text if cardinal_core::extra::is_code(&element.extra) => {}
+        ElementKind::Text if bare => {
+            let (w, h) = edit::text_size(&element.text, size);
+            element.bounds = Rect::new(bounds.x, bounds.y, w, h);
+        }
+        ElementKind::Text => {
+            if element.style.wrap.is_none() {
+                element.style.wrap = Some(true);
+            }
+            grow(element, size, |bounds| {
+                Some(Rect::new(
+                    bounds.x + 4.0,
+                    bounds.y,
+                    bounds.w - LABEL_BESIDE,
+                    bounds.h,
+                ))
+            });
+        }
+        ElementKind::Attribute(attribute) => {
+            let w = edit::attribute_width(&element.text);
+            let circle_right = attribute.direction != 0;
+            if circle_right {
+                element.bounds.x = bounds.right() - w;
+            }
+            element.bounds.w = w;
+        }
+        ElementKind::Entity | ElementKind::AssociativeEntity => {
+            let w = element.text.chars().count() as f32 * size * NAME_EM + LABEL_BESIDE * 2.0;
+            let more = ((w - bounds.w) / 2.0).ceil().max(0.0);
+            element.bounds.x -= more;
+            element.bounds.w += 2.0 * more;
+            spread_attributes(diagram, id, more);
+        }
+        ElementKind::Shape { .. } if cardinal_core::uml::is_class_box(element) => {
+            cardinal_core::uml::fit_class_box(element)
+        }
+        ElementKind::Shape { .. } => {
+            let Some(glyph) = element.glyph() else {
+                return;
+            };
+            grow(element, size, |bounds| glyphs::label_rect(glyph, bounds))
+        }
+        _ => {}
+    }
+}
+
+/// Moves the attributes of element `owner` `by` farther out, each to its own side, as `owner` grew by that to both.
+fn spread_attributes(diagram: &mut Diagram, owner: ElementId, by: f32) {
+    let Some(center) = diagram.get(owner).map(|e| e.bounds.center()) else {
+        return;
+    };
+    for id in diagram.neighbors(owner) {
+        let attribute = diagram
+            .get(id)
+            .filter(|e| matches!(e.kind, ElementKind::Attribute(_)));
+        let Some(side) = attribute.map(|e| e.bounds.center().x - center.x) else {
+            continue;
+        };
+        let away = if side < 0.0 { -by } else { by };
+        cardinal_core::layout::move_elements(diagram, &[id], away, 0.0);
+    }
+}
+
+/// Grows `element` downward, and sideways for a long word, until its text at `size` fits the area `label` gives it
+/// for its bounds. An area outside the shape, or one that does not grow with it, is left alone.
+fn grow(element: &mut Element, size: f32, label: impl Fn(Rect) -> Option<Rect>) {
+    let start = element.bounds;
+    let Some(area) = label(start).filter(|area| {
+        area.y >= start.y - 1.0 && area.bottom() <= start.bottom() + 1.0 && area.w <= start.w
+    }) else {
+        return;
+    };
+    let word = element
+        .text
+        .split_whitespace()
+        .map(|word| word.chars().count())
+        .max()
+        .unwrap_or(0) as f32;
+    let wanted = (word * size * CHAR_EM + 1.0).min(WIDEST_WORD);
+    if wanted > area.w && element.style.wrap != Some(false) {
+        element.bounds.w = (start.w * wanted / area.w.max(1.0)).min(WIDEST_WORD.max(start.w));
+        element.bounds.w = element.bounds.w.round();
+    }
+    // Each round adds what is missing; an area that is a share of the shape needs a few of them.
+    for _ in 0..12 {
+        let Some(area) = label(element.bounds) else {
+            break;
+        };
+        let lines = match element.style.wrap {
+            Some(false) => element.text.lines().count(),
+            _ => wrap(&element.text, area.w - LABEL_BESIDE, size).len(),
+        };
+        let missing = lines as f32 * size * LINE + LABEL_AROUND - area.h;
+        if lines < 2 || missing <= 0.5 {
+            return;
+        }
+        element.bounds.h = (element.bounds.h + missing).round();
+        let grew = label(element.bounds).is_some_and(|now| now.h > area.h);
+        if !grew {
+            break;
+        }
+    }
+    element.bounds.h = start.h;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cardinal_core::{DiagramKind, Point};
+
+    const LONG: &str =
+        "Check the stock and set the units aside for the customer before the end of the day";
+
+    fn shape(id: &str) -> (Diagram, ElementId) {
+        let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+        let def = cardinal_core::shapes::def(id).unwrap();
+        let id = edit::create_shape(&mut diagram, def, Point::new(0.0, 0.0));
+        (diagram, id)
+    }
+
+    #[test]
+    fn a_shape_grows_down_until_its_text_fits_and_a_short_text_leaves_it_alone() {
+        for name in [
+            "flow_process",
+            "flow_decision",
+            "flow_terminator",
+            "flow_connector",
+        ] {
+            let (mut diagram, id) = shape(name);
+            let before = diagram.get(id).unwrap().bounds;
+            rewrite(&mut diagram, id, "Go".into());
+            assert_eq!(diagram.get(id).unwrap().bounds, before, "{name}");
+            rewrite(&mut diagram, id, LONG.into());
+            let element = diagram.get(id).unwrap();
+            let area = glyphs::label_rect(element.glyph().unwrap(), element.bounds).unwrap();
+            let lines = wrap(LONG, area.w - LABEL_BESIDE, 12.0).len() as f32;
+            assert!(lines * 15.0 <= area.h, "{name}: {lines} lines in {area:?}");
+            assert_eq!((element.bounds.x, element.bounds.y), (before.x, before.y));
+        }
+    }
+
+    #[test]
+    fn a_note_wraps_and_grows_and_shows_every_line() {
+        let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
+        let id = edit::create(&mut diagram, ElementKind::Text, Point::new(0.0, 0.0));
+        rewrite(&mut diagram, id, format!("{LONG}\n\nlast"));
+        let tokens = crate::theme::Tokens::light();
+        let paint = crate::render::scene::Paint::plain(&tokens);
+        let drawn: Vec<String> = crate::render::scene::build(&diagram, &paint)
+            .into_iter()
+            .filter_map(|prim| match prim {
+                crate::render::scene::Prim::Text(text) => Some(text.text),
+                _ => None,
+            })
+            .collect();
+        assert!(drawn.len() > 3);
+        assert_eq!(drawn.last().map(String::as_str), Some("last"));
+    }
+
+    #[test]
+    fn an_entity_with_a_longer_name_grows_to_both_sides_and_keeps_its_attributes_beside_it() {
+        let mut diagram = Diagram::new(DiagramKind::Conceptual, "t");
+        let entity = edit::create(&mut diagram, ElementKind::Entity, Point::new(0.0, 0.0));
+        let attributes: Vec<ElementId> = ["code", "name"]
+            .into_iter()
+            .filter_map(|name| {
+                edit::add_attribute(&mut diagram, entity, name)
+                    .first()
+                    .copied()
+            })
+            .collect();
+        rewrite(
+            &mut diagram,
+            entity,
+            "Wholesale customer with a contract".into(),
+        );
+        let bounds = diagram.get(entity).unwrap().bounds;
+        assert!(bounds.w > 180.0 && bounds.center().x.abs() < 1.0);
+        for id in attributes {
+            assert!(!diagram.get(id).unwrap().bounds.intersects(&bounds));
+        }
+    }
+
+    #[test]
+    fn a_word_longer_than_its_shape_widens_it() {
+        let (mut diagram, id) = shape("flow_process");
+        rewrite(&mut diagram, id, "Internationalizationally-checked".into());
+        assert!(diagram.get(id).unwrap().bounds.w > 200.0);
+    }
 }

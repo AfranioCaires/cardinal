@@ -1,7 +1,7 @@
 //! The sheet a long press on a shape opens: every action on it, in words.
 
 use cardinal_core::edit;
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context};
 use gpui_kit_assets::IconName;
 
@@ -19,21 +19,25 @@ pub(super) struct Held {
     element: cardinal_core::Element,
     /// How many shapes the actions apply to.
     count: usize,
+    /// Whether the shape is locked, when all there is to do is to unlock it.
+    locked: bool,
 }
 
 impl Board {
     /// Selects the shape a finger rests on and opens the sheet of its actions.
     pub(super) fn open_hold(&mut self, id: cardinal_core::ElementId, cx: &mut Context<Self>) {
         if !self.doc.selection.contains(&id) {
+            self.gathering = false;
             self.doc.select(vec![id]);
         }
         let Some(element) = self.doc.diagram.get(id).cloned() else {
             return;
         };
-        self.shapes_open = false;
+        self.close_shapes(cx);
         self.props = None;
         self.held = Some(Held {
             sheet: Drawer::opening(ui::motion::now(cx), cx.reduce_motion()),
+            locked: element.locked,
             element,
             count: self.doc.selection.len(),
         });
@@ -49,6 +53,7 @@ impl Board {
         };
         let number = held.sheet.close(now, reduced);
         let duration = held.sheet.duration();
+        self.drop_locked();
         Self::after_hold_closes(duration, number, cx);
     }
 
@@ -78,7 +83,10 @@ impl Board {
         let closed = held.sheet.follow(phase, y, now, reduced);
         let duration = held.sheet.duration();
         match closed {
-            Some(number) => Self::after_hold_closes(duration, number, cx),
+            Some(number) => {
+                self.drop_locked();
+                Self::after_hold_closes(duration, number, cx);
+            }
             None => cx.notify(),
         }
     }
@@ -108,6 +116,34 @@ impl Board {
         self.doc.select(Vec::new());
     }
 
+    /// Lets go of a shape that is locked: it was selected only for its sheet.
+    fn drop_locked(&mut self) {
+        let diagram = &self.doc.diagram;
+        self.doc
+            .selection
+            .retain(|id| diagram.get(*id).is_some_and(|e| !e.locked));
+    }
+
+    /// Lets the held shape be picked and moved again, and keeps it selected.
+    fn unlock_held(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.held.as_ref().map(|held| held.element.id) else {
+            return;
+        };
+        self.doc.edit(tr!("workspace.edit.unlock"), |diagram| {
+            edit::set_locked(diagram, &[id], false)
+        });
+        self.close_hold(cx);
+        cx.emit(Edited);
+        cx.notify();
+    }
+
+    /// Lets every following tap add a shape to the selection or take it out.
+    fn gather(&mut self, cx: &mut Context<Self>) {
+        self.close_hold(cx);
+        self.gathering = true;
+        cx.notify();
+    }
+
     /// The sheet of a held shape's actions, over a dimmed canvas.
     pub(super) fn render_hold(
         &self,
@@ -119,15 +155,16 @@ impl Board {
         let element = &held.element;
         let tokens = self.tokens;
         let one = held.count == 1;
-        let kind = super::board::kind_name(element);
+        let kind = super::board::kind_name(element).filter(|_| one);
+        let several = (!one).then(|| tr_n!("inspector.elements_n", held.count));
         let name = element
             .text
             .lines()
             .next()
             .filter(|line| !line.trim().is_empty())
             .map(str::to_string)
-            .or_else(|| kind.map(str::to_string))
-            .unwrap_or_default();
+            .or_else(|| kind.map(str::to_string));
+        let name = several.or(name).unwrap_or_default();
         let row = |id: &'static str, path: gpui::SharedString, label: &'static str| {
             look::canvas::row(
                 id,
@@ -149,10 +186,18 @@ impl Board {
             cx,
         );
         let line = element.kind.is_line();
+        let unlock = div().child(
+            row(
+                "phone-hold-unlock",
+                IconName::LockOpen.path(),
+                tr!("phone.unlock"),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.unlock_held(cx))),
+        );
         let actions = div()
             .flex()
             .flex_col()
-            .when(one, |list| {
+            .when(one && self.writable(), |list| {
                 list.child(
                     row(
                         "phone-hold-text",
@@ -180,6 +225,14 @@ impl Board {
                     })),
                 )
             })
+            .child(
+                row(
+                    "phone-hold-more",
+                    look::canvas::own("select"),
+                    tr!("phone.select_more"),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.gather(cx))),
+            )
             .child(
                 row(
                     "phone-hold-duplicate",
@@ -288,7 +341,7 @@ impl Board {
                         ))
                         .child(look::canvas::grab_bar(&tokens))
                         .child(header)
-                        .child(actions),
+                        .child(if held.locked { unlock } else { actions }),
                 )
                 .into_any_element(),
         )
@@ -327,6 +380,14 @@ mod tests {
             board.lock_held(cx);
             assert!(board.doc.diagram.get(id).is_some_and(|e| e.locked));
             assert!(board.doc.selection.is_empty());
+
+            board.open_hold(id, cx);
+            board.close_hold(cx);
+            assert!(board.doc.selection.is_empty());
+            board.open_hold(id, cx);
+            board.unlock_held(cx);
+            assert!(board.doc.diagram.get(id).is_some_and(|e| !e.locked));
+            assert_eq!(board.doc.selection, vec![id]);
         });
     }
 }

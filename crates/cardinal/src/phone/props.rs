@@ -3,7 +3,7 @@
 
 use cardinal_core::extra::StrokeStyle;
 use cardinal_core::{layout, Color, Element, ElementId, TextAlign};
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use gpui::{
     canvas, div, point, prelude::*, px, relative, AnyElement, ClickEvent, Context, Entity,
     FontWeight, MouseButton, PathBuilder, SharedString, Subscription, TouchPhase, Window,
@@ -137,6 +137,14 @@ impl Measure {
     }
 }
 
+/// What the fields of the sheet show of `element`.
+fn seen(element: &Element) -> (String, [f32; 4]) {
+    (
+        element.text.clone(),
+        Measure::ALL.map(|measure| measure.of(element)),
+    )
+}
+
 /// A hold on the sheet.
 #[derive(Clone, Copy)]
 struct Pulled {
@@ -166,6 +174,8 @@ pub(super) struct Props {
     leaving: Option<u64>,
     departures: u64,
     filled_for: Vec<ElementId>,
+    /// The text, place and size the fields show, to fill them again when something else changes the element.
+    seen: Option<(String, [f32; 4])>,
     text: Entity<TextareaState>,
     measures: Vec<(Measure, Entity<InputState>)>,
     _subscriptions: Vec<Subscription>,
@@ -208,7 +218,7 @@ struct Room {
 
 impl Room {
     fn of(window: &Window) -> Self {
-        let insets = window.insets().effective();
+        let insets = super::insets(window);
         Self {
             height: f32::from(window.viewport_size().height),
             top: f32::from(insets.top),
@@ -260,7 +270,7 @@ impl Board {
         if self.doc.selection.is_empty() {
             return;
         }
-        self.shapes_open = false;
+        self.close_shapes(cx);
         let text = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4));
         let mut subscriptions = vec![cx.subscribe_in(
             &text,
@@ -298,6 +308,7 @@ impl Board {
             leaving: None,
             departures: 0,
             filled_for: Vec::new(),
+            seen: None,
             text,
             measures,
             _subscriptions: subscriptions,
@@ -315,24 +326,32 @@ impl Board {
             self.props = None;
             return;
         }
-        if props.filled_for == self.doc.selection {
-            return;
-        }
-        props.filled_for = self.doc.selection.clone();
         let first = self
             .doc
             .selection
             .first()
             .and_then(|id| self.doc.diagram.get(*id));
-        let text = first.map(|e| e.text.clone()).unwrap_or_default();
-        props
-            .text
-            .update(cx, |state, cx| state.set_value(text, window, cx));
-        for (measure, input) in &props.measures {
-            let shown = first
-                .map(|e| show_number(measure.of(e)))
-                .unwrap_or_default();
-            input.update(cx, |state, cx| state.set_value(shown, window, cx));
+        let other = props.filled_for != self.doc.selection;
+        let now = first.map(seen);
+        if !other && props.seen == now {
+            return;
+        }
+        props.filled_for = self.doc.selection.clone();
+        let before = std::mem::replace(&mut props.seen, now.clone()).filter(|_| !other);
+        let text = now.as_ref().map(|(text, _)| text.clone());
+        if other || before.as_ref().map(|(text, _)| text) != text.as_ref() {
+            let text = text.unwrap_or_default();
+            props
+                .text
+                .update(cx, |state, cx| state.set_value(text, window, cx));
+        }
+        for (i, (_, input)) in props.measures.iter().enumerate() {
+            let now = now.as_ref().and_then(|(_, sides)| sides.get(i).copied());
+            let before = before.as_ref().and_then(|(_, sides)| sides.get(i).copied());
+            if other || before != now {
+                let shown = now.map(show_number).unwrap_or_default();
+                input.update(cx, |state, cx| state.set_value(shown, window, cx));
+            }
         }
     }
 
@@ -465,12 +484,13 @@ impl Board {
         self.doc.edit_coalesced(
             &format!("phone-text-{}", id.0),
             tr!("canvas.edit.write_text"),
-            |diagram| {
-                if let Some(element) = diagram.get_mut(id) {
-                    element.set_text(text);
-                }
-            },
+            |diagram| crate::text_style::rewrite(diagram, id, text),
         );
+        let text = self.only().map(|e| e.text.clone());
+        let shown = self.props.as_mut().and_then(|props| props.seen.as_mut());
+        if let (Some(shown), Some(text)) = (shown, text) {
+            shown.0 = text;
+        }
         cx.emit(Edited);
         cx.notify();
     }
@@ -511,6 +531,28 @@ impl Board {
                 }
             },
         );
+        let side = Measure::ALL.iter().position(|other| *other == measure);
+        let now = self.only().map(|e| measure.of(e));
+        let shown = self.props.as_mut().and_then(|props| props.seen.as_mut());
+        let shown = shown.and_then(|(_, sides)| sides.get_mut(side?));
+        if let (Some(shown), Some(now)) = (shown, now) {
+            *shown = now;
+        }
+        cx.emit(Edited);
+        cx.notify();
+    }
+
+    /// Makes the type of the selection one step bigger, or smaller when not `up`, with the room it needs.
+    fn step_text_size(&mut self, up: bool, cx: &mut Context<Self>) {
+        let ids = self.doc.selection.clone();
+        self.doc.edit(tr!("workspace.edit.format"), |diagram| {
+            for id in &ids {
+                if let Some(element) = diagram.get_mut(*id) {
+                    step_font_size(element, up);
+                }
+                crate::text_style::make_room(diagram, *id);
+            }
+        });
         cx.emit(Edited);
         cx.notify();
     }
@@ -710,11 +752,7 @@ impl Board {
             .w(relative(PART))
             .h_full()
             .rounded_none()
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.restyle(tr!("workspace.edit.format"), cx, |element| {
-                    step_font_size(element, up)
-                })
-            }))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.step_text_size(up, cx)))
         };
         div()
             .flex()
@@ -837,6 +875,7 @@ impl Board {
         let line = element.line().is_some();
         let one = self.doc.selection.len() == 1;
         let kind = super::board::kind_name(element);
+        let several = tr_n!("inspector.elements_n", self.doc.selection.len());
         let dash = element.stroke_dash();
         let width = element.stroke_width();
         let align = element.style.align.unwrap_or(TextAlign::Center);
@@ -855,7 +894,7 @@ impl Board {
         let header = look::canvas::sheet_header(
             &tokens,
             tr!("side.properties"),
-            kind,
+            if one { kind } else { Some(&*several) },
             "phone-props-close",
             Self::close_props,
             cx,
@@ -901,7 +940,7 @@ impl Board {
             .flex()
             .flex_col()
             .gap(px(space::GROUPS))
-            .when(one, |body| {
+            .when(one && self.writable(), |body| {
                 body.child(
                     self.section(
                         tr!("phone.text"),
