@@ -2001,7 +2001,7 @@ impl Board {
         {
             return None;
         }
-        let rect = guides::drawn_extent(&self.doc.diagram, &self.doc.selection)?;
+        let rect = self.actions_clear_of()?;
         let one = self.doc.selection.len() == 1 && !self.gathering;
         let writable = one && self.writable();
         let linkable = one
@@ -2365,6 +2365,32 @@ pub(super) fn text_width(line: &str, size: f32, weight: FontWeight, window: &Win
     f32::from(shaped.width())
 }
 
+impl Board {
+    /// What the row of actions keeps clear of: the selection, and for lines alone the shapes they join too, so the
+    /// row never covers the shape a selected line starts from.
+    fn actions_clear_of(&self) -> Option<Rect> {
+        let diagram = &self.doc.diagram;
+        let rect = guides::drawn_extent(diagram, &self.doc.selection)?;
+        let lines: Vec<&Element> = self
+            .doc
+            .selection
+            .iter()
+            .filter_map(|id| diagram.get(*id))
+            .collect();
+        if !lines.iter().all(|element| element.kind.is_line()) {
+            return Some(rect);
+        }
+        let ends = lines
+            .iter()
+            .filter_map(|element| element.line())
+            .flat_map(|line| [line.a.element, line.line_end.element])
+            .flatten()
+            .filter_map(|id| diagram.get(id))
+            .map(|element| element.bounds);
+        Some(ends.fold(rect, |all, bounds| all.union(&bounds)))
+    }
+}
+
 /// Whether `element` is a line between two shapes, which has no place of its own.
 pub(super) fn attached(element: &Element) -> bool {
     element
@@ -2667,6 +2693,27 @@ pub(super) mod tests {
             let line = cardinal_core::edit::connect(&mut board.doc.diagram, id, below);
             assert!(line.is_ok());
             assert_eq!(board.pick(point(px(50.0), px(55.0))), Some(id));
+        });
+    }
+
+    #[gpui::test]
+    fn the_row_over_a_selected_line_keeps_clear_of_the_shapes_it_joins(cx: &mut TestAppContext) {
+        let (board, id) = board(cx);
+        board.update(cx, |board, _| {
+            let below = board.doc.diagram.add(
+                ElementKind::Shape {
+                    shape: "rect".into(),
+                },
+                Rect::new(0.0, 160.0, 100.0, 60.0),
+                "",
+            );
+            let line = cardinal_core::edit::connect(&mut board.doc.diagram, id, below);
+            let Ok(line) = line else {
+                panic!("the shapes join");
+            };
+            board.doc.select(line);
+            let clear = board.actions_clear_of().map(|rect| (rect.y, rect.bottom()));
+            assert_eq!(clear, Some((0.0, 220.0)));
         });
     }
 
