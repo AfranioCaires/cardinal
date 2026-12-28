@@ -816,10 +816,22 @@ impl Workspace {
 /// The title bar around `content`, which the system drags like its own caption.
 #[cfg(not(windows))]
 fn frame(tokens: &Tokens, _window: &Window, content: Vec<AnyElement>) -> AnyElement {
+    // TitleBar's own row never shrinks below its content, so a zero-width row that grows into it keeps the tab
+    // strip inside the window, where it scrolls.
     TitleBar::new()
         .bg(tokens.chrome)
         .border_color(tokens.hairline)
-        .children(content)
+        .child(
+            div()
+                .h_full()
+                .w(px(0.0))
+                .min_w(px(0.0))
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_between()
+                .children(content),
+        )
         .into_any_element()
 }
 
