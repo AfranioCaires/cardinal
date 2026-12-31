@@ -4,7 +4,7 @@ name: Build
 # - main: release-please keeps a Release PR; merging it tags vX.Y.Z, and only then is every platform built into that
 #   release and the site deployed to production.
 # - next (Cardinal Next): every push publishes a pre-release vX.Y.Z-next.<run> and deploys the site to
-#   next-cardinal.afran.io; running this workflow by hand on next with `rc` publishes vX.Y.Z-rc.<run> instead.
+#   cardinal-next.afran.io; running this workflow by hand on next with `rc` publishes vX.Y.Z-rc.<run> instead.
 on:
   push:
   pull_request:
@@ -123,7 +123,7 @@ jobs:
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # The web app, deployed to Vercel: production for a stable release, next-cardinal.afran.io for Cardinal Next.
+  # The web app, deployed to Vercel: production for a stable release, cardinal-next.afran.io for Cardinal Next.
   site:
     name: Web app
     needs: [version]
@@ -135,7 +135,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
-      NEXT_DOMAIN: next-cardinal.afran.io
+      NEXT_DOMAIN: cardinal-next.afran.io
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -312,6 +312,8 @@ jobs:
           name: cardinal-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
+          # The release job attaches these to the GitHub release; the copies only bridge the two jobs.
+          retention-days: 1
 
   release:
     name: Release
