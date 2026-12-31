@@ -175,11 +175,31 @@ jobs:
             vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
           fi
 
-  build:
-    name: ${{ matrix.name }}
+  # The release the builds upload into. A stable release already exists, made by release-please with its changelog.
+  # A pre-release starts here as a draft on this commit, so a half-built one is never shown; reruns reuse it.
+  draft:
+    name: Draft release
     needs: [version]
     if: ${{ !cancelled() && needs.version.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.number }}
+    steps:
+      - run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+
+  build:
+    name: ${{ matrix.name }}
+    needs: [version, draft]
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' && needs.draft.result == 'success' }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     env:
       CARDINAL_VERSION: ${{ needs.version.outputs.number }}
     # 32-bit and ARM Windows are untested GPUI targets: their failure must not block a release.
@@ -307,13 +327,13 @@ jobs:
           cp "target/${{ matrix.target }}/release/cardinal$ext" "dist/$name"
           cd dist && { sha256sum "$name" 2>/dev/null || shasum -a 256 "$name"; } > "$name.sha256"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: cardinal-${{ matrix.target }}
-          path: dist/*
-          if-no-files-found: error
-          # The release job attaches these to the GitHub release; the copies only bridge the two jobs.
-          retention-days: 1
+      # Straight into the release: Actions artifact storage has a quota that blocked whole releases.
+      - name: Upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "v$CARDINAL_VERSION" dist/* --clobber
 
   release:
     name: Release
@@ -322,19 +342,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.number }}
+    # The in-app updater reads only the latest release, which a pre-release never becomes, so Cardinal Next does not
+    # update stable installs.
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      # A stable release already exists, made by release-please with its changelog; this attaches the builds to it. A
-      # pre-release is made here, tagged on the commit. The in-app updater reads only the latest release, which a
-      # pre-release never becomes, so Cardinal Next does not update stable installs.
-      - uses: softprops/action-gh-release@v3
-        with:
-          tag_name: v${{ needs.version.outputs.number }}
-          target_commitish: ${{ github.sha }}
-          files: dist/*
-          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.version.outputs.prerelease == 'true' && 'false' || 'true' }}
-          generate_release_notes: ${{ needs.version.outputs.prerelease == 'true' }}
+      - if: needs.version.outputs.prerelease == 'true'
+        run: gh release edit "$TAG" --draft=false --prerelease --latest=false
+      - if: needs.version.outputs.prerelease != 'true'
+        run: gh release edit "$TAG" --latest
