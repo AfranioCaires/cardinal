@@ -30,6 +30,7 @@ cardinal-excalidraw.workspace = true
 cardinal-astah.workspace = true
 cardinal-uml.workspace = true
 cardinal-paper.workspace = true
+cardinal-editor.workspace = true
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 # Single-threaded: the multithreaded wasm build needs nightly Rust. Turning the defaults off also drops the Linux
 # window backends, so they are named again; they only reach the Linux build.

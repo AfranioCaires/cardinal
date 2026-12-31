@@ -1,0 +1,16 @@
+[package]
+name = "cardinal-editor"
+description = "Editing state shared by Cardinal's interfaces: the open document, its undo history, and the canvas gestures and hit tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cardinal-core.workspace = true
+cardinal-i18n.workspace = true
+web-time = "1.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
+
+[lints]
+workspace = true

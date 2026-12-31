@@ -117,8 +117,8 @@ impl Workspace {
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
-                doc.ox = ox + f32::from(ev.position.x - start.x);
-                doc.oy = oy + f32::from(ev.position.y - start.y);
+                doc.ox = ox + (f32::from(ev.position.x) - start.x);
+                doc.oy = oy + (f32::from(ev.position.y) - start.y);
                 cx.notify();
             }
             Drag::Move {

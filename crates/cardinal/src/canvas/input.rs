@@ -6,7 +6,6 @@
 //! tests they share. Hit tolerances are given in pixels and divided by the zoom, so they feel the
 //! same at any scale. Every mutation of the diagram goes through the document so that it lands in the undo history; during a move or resize only the first motion records a step (`recorded`).
 
-use super::*;
 use cardinal_i18n::tr;
 
 use cardinal_core::layout::{self};
@@ -62,19 +61,10 @@ impl Workspace {
     /// Only a lone selected, resizable element shows handles, and only while the Select tool is active. The grab area is
     /// the handle size or 4 pixels, whichever is larger.
     pub(crate) fn handle_at(&self, point: Point) -> Option<(ElementId, usize, Rect)> {
-        let doc = self.doc()?;
-        if doc.selection.len() != 1 || self.tool != Tool::Select {
+        if self.tool != Tool::Select {
             return None;
         }
-        let element = doc.diagram.get(doc.selection[0])?;
-        if !element.kind.is_box() || !grips_fit(layout::drawn_bounds(element), doc.zoom) {
-            return None;
-        }
-        let tol = (HANDLE / doc.zoom).max(4.0);
-        handle_points(element, doc.zoom)
-            .iter()
-            .position(|h| (h.x - point.x).abs() <= tol && (h.y - point.y).abs() <= tol)
-            .map(|i| (element.id, i, element.bounds))
+        cardinal_editor::hit::handle_at(self.doc()?, point)
     }
 
     /// Handles the wheel and trackpad.
@@ -280,37 +270,17 @@ impl Workspace {
 
     /// The connectable, unlocked top-level element whose neighborhood (22 pixels around it) contains `point`, topmost first. This decides whose link ports appear. Only in Select mode.
     pub(crate) fn port_owner_near(&self, point: Point) -> Option<ElementId> {
-        let doc = self.doc()?;
-        if self.tool != Tool::Select || doc.diagram.kind.spec().free_lines {
+        if self.tool != Tool::Select {
             return None;
         }
-        let reach = 22.0 / doc.zoom;
-        doc.hit_index()
-            .near(point, reach)
-            .into_iter()
-            .rev()
-            .filter_map(|at| doc.diagram.elements.get(at))
-            .filter(|e| {
-                crate::canvas::connectable(&e.kind) && e.parent.is_none() && doc.diagram.pickable(e)
-            })
-            .find(|e| layout::drawn_bounds(e).inflate(reach).contains(point))
-            .map(|e| e.id)
+        cardinal_editor::hit::port_owner_near(self.doc()?, point)
     }
 
     /// The element whose link port lies under `point`, if the ports are currently shown and `point` is within a port plus 2 pixels.
     pub(crate) fn port_at(&self, point: Point) -> Option<ElementId> {
         let doc = self.doc()?;
         let id = self.port_owner.or_else(|| self.port_owner_near(point))?;
-        let element = doc.diagram.get(id)?;
-        if !crate::canvas::grips_fit(layout::drawn_bounds(element), doc.zoom) {
-            return None;
-        }
-        let tol = (crate::canvas::PORT_R + 2.0) / doc.zoom;
-        crate::canvas::ports(layout::drawn_bounds(element), doc.zoom)
-            .iter()
-            .map(|&q| layout::to_world(element, q))
-            .any(|q| (q.x - point.x).abs() <= tol && (q.y - point.y).abs() <= tol)
-            .then_some(id)
+        cardinal_editor::hit::on_port(doc, id, point).then_some(id)
     }
 
     fn attribute_owner_selected(&self) -> bool {

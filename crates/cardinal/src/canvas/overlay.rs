@@ -9,7 +9,7 @@ use cardinal_core::{ElementId, Rect};
 use gpui::CursorStyle;
 
 use super::{
-    grips_fit, handle_cursor, handle_points, ports, push_outline, Ring, HANDLE, KNOB, PORT_R,
+    grips_fit, handle_cursor_style, handle_points, ports, push_outline, Ring, HANDLE, KNOB, PORT_R,
 };
 use crate::doc::Document;
 use crate::render::scene::{Prim, Stroke, DASH};
@@ -297,7 +297,7 @@ impl Workspace {
             .filter(|e| layout::turns(e))
             .map_or(0.0, |e| e.rotation);
         match (resizing, &self.drag, self.tool) {
-            (Some(handle), _, _) => handle_cursor(handle, degrees),
+            (Some(handle), _, _) => handle_cursor_style(handle, degrees),
             (_, Drag::Link { .. }, _) => CursorStyle::Crosshair,
             _ if on_port => CursorStyle::Crosshair,
             (_, Drag::None, Tool::Select) if self.over_link => CursorStyle::PointingHand,

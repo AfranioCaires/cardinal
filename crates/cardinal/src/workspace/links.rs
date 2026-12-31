@@ -3,7 +3,7 @@ use cardinal_core::layout::drawn_bounds;
 use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::presentation::SlideId;
 use cardinal_core::project::ModelId;
-use cardinal_core::refs::{is_project_link, LinkTarget, Refs, Use};
+use cardinal_core::refs::{is_project_link, LinkTarget, Use};
 use cardinal_core::{DiagramKind, Element, ElementId, ElementKind, Point, Rect};
 use cardinal_i18n::tr;
 use gpui::Context;
@@ -43,16 +43,6 @@ fn ensure_page(doc: &mut Document, id: &ModelId) -> String {
         });
     }
     page
-}
-
-impl Document {
-    /// The project as its element links see it, with the diagram being edited.
-    pub(crate) fn refs(&self) -> Refs<'_> {
-        Refs {
-            project: self.project_ref(),
-            live: Some((&self.active_model, &self.diagram)),
-        }
-    }
 }
 
 /// The first line of the element's text, else the name of its kind.

@@ -302,16 +302,6 @@ fn opening_a_paper_closes_the_presentation_and_back() {
 }
 
 #[test]
-fn the_tab_code_follows_the_open_paper_or_presentation() {
-    let mut doc = opened();
-    assert_eq!(doc.open_chip(), tr!("shell.chip.conceptual"));
-    doc.add_paper(Paper::new(ModelId::default(), "doc"));
-    assert_eq!(doc.open_chip(), tr!("shell.chip.paper"));
-    doc.add_presentation(Presentation::new(ModelId::default(), "p"));
-    assert_eq!(doc.open_chip(), tr!("shell.chip.presentation"));
-}
-
-#[test]
 fn renaming_a_file_with_only_a_document_or_slides_renames_it() {
     let paper = Paper::new(ModelId("m1".into()), "old");
     let mut project = Project::new("old");

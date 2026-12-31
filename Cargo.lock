@@ -942,6 +942,7 @@ dependencies = [
  "cardinal-brmodelo",
  "cardinal-core",
  "cardinal-drawio",
+ "cardinal-editor",
  "cardinal-excalidraw",
  "cardinal-i18n",
  "cardinal-interop",
@@ -1036,6 +1037,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "cardinal-editor"
+version = "0.1.0"
+dependencies = [
+ "cardinal-core",
+ "cardinal-i18n",
+ "chrono",
+ "web-time",
 ]
 
 [[package]]
