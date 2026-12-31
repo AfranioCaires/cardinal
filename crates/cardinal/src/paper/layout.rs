@@ -20,8 +20,21 @@ use super::cover_cache::CoverFile;
 use crate::render::picture::free_textures;
 use crate::workspace::Workspace;
 
-/// Most device pixels per point a page is drawn at; finer adds memory and no sharpness on screen.
-const MAX_SCALE: f32 = 2.5;
+/// Most device pixels per point a page is drawn at. An A4 page is then 2380 × 3368 pixels, 32 MB, and up to nine
+/// pages are kept around the current one.
+const MAX_SCALE: f32 = 4.0;
+/// The zooms a page is drawn for. Each zoom is drawn at the next step up, so a zoom by the wheel draws the pages
+/// again only when it crosses a step.
+const DRAWN_ZOOMS: [f32; 8] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
+
+/// Device pixels per point the pages are drawn at, for a window scale of `screen` and the editor's `zoom`.
+pub(crate) fn raster_scale(screen: f32, zoom: f32) -> f32 {
+    let drawn = DRAWN_ZOOMS
+        .into_iter()
+        .find(|step| zoom <= *step)
+        .unwrap_or(zoom);
+    (super::ZOOM * drawn * screen).min(MAX_SCALE)
+}
 /// Pixels per point the template covers on the start screen are drawn at.
 const COVER_SCALE: f32 = 0.5;
 
@@ -650,7 +663,7 @@ impl Workspace {
     /// laid out before is taken from the layout cache instead of Typst; only its visible page may need drawing.
     pub(crate) fn paper_relayout(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.paper_follow_theme(cx);
-        let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
+        let scale = raster_scale(window.scale_factor(), self.paper.zoom);
         let scale_bits = (scale * 100.0) as u32;
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.active_paper.clone() else {
@@ -773,7 +786,7 @@ impl Workspace {
     /// Keeps the current revision from being laid out, so a screenshot can catch the page before Typst's layout lands.
     #[cfg(feature = "perf")]
     pub(crate) fn paper_hold_layout(&mut self, window: &Window) {
-        let scale = (super::ZOOM * window.scale_factor()).min(MAX_SCALE);
+        let scale = raster_scale(window.scale_factor(), self.paper.zoom);
         let Some(doc) = self.doc() else { return };
         let Some(paper) = doc.active_paper.clone() else {
             return;
@@ -1386,7 +1399,7 @@ const SAMPLE_BLOCKS: usize = 12;
 
 #[cfg(test)]
 mod tests {
-    use super::{keeps_picture, wanted_pages, ImageCache};
+    use super::{keeps_picture, raster_scale, wanted_pages, ImageCache, MAX_SCALE};
     use gpui::RenderImage;
     use std::sync::Arc;
 
@@ -1419,6 +1432,15 @@ mod tests {
     #[test]
     fn the_view_wants_the_current_page_first_then_its_neighbours_then_the_cover() {
         assert_eq!(wanted_pages(10, 49, false), vec![10, 11, 9, 12, 8, 0]);
+    }
+
+    #[test]
+    fn a_zoomed_page_is_drawn_finer_in_steps_up_to_the_cap() {
+        let at_100 = raster_scale(1.0, 1.0);
+        assert_eq!(raster_scale(1.0, 1.1), raster_scale(1.0, 1.5));
+        assert!(raster_scale(1.0, 2.0) > at_100 * 1.9);
+        assert!(raster_scale(1.0, 0.3) < at_100);
+        assert_eq!(raster_scale(3.0, 4.0), MAX_SCALE);
     }
 
     #[test]
