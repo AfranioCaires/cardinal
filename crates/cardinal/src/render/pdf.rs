@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use cardinal_core::Diagram;
 
 use crate::render::scene::{self, Paint, Prim};
-use crate::theme::Tokens;
+use cardinal_scene::Palette;
 
 mod fonts;
 mod page;
@@ -42,8 +42,8 @@ fn today() -> String {
 /// The drawing is scaled to fit the printable area but never above 0.75 points per diagram unit (96 to 72 dpi), so small
 /// diagrams are not blown up. Uses the light theme regardless of the app's theme.
 pub fn pdf(diagram: &Diagram) -> Vec<u8> {
-    let tokens = Tokens::light();
-    let prims = scene::build(diagram, &Paint::plain(&tokens));
+    let palette = Palette::light();
+    let prims = scene::build(diagram, &Paint::plain(palette));
     let bounds = scene::bounds_of(diagram, &prims).inflate(8.0);
     let landscape = bounds.w > bounds.h;
     let (pw, ph) = if landscape { (A4.1, A4.0) } else { A4 };
@@ -59,8 +59,8 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
     page.op(format!("1 0 0 -1 0 {ph} cm"));
     page.op("1 J 1 j");
 
-    let ink = tokens.ink;
-    let muted = tokens.ink_muted;
+    let ink = palette.ink;
+    let muted = palette.ink_muted;
     let title = if diagram.name.trim().is_empty() {
         tr!("render.pdf.diagram")
     } else {
@@ -83,9 +83,9 @@ pub fn pdf(diagram: &Diagram) -> Vec<u8> {
     }
     page.op(format!(
         "{:.3} {:.3} {:.3} RG 0.5 w [] 0 d {MARGIN} {y} m {} {y} l S",
-        rgb(tokens.hairline_strong).0,
-        rgb(tokens.hairline_strong).1,
-        rgb(tokens.hairline_strong).2,
+        rgb(palette.hairline_strong).0,
+        rgb(palette.hairline_strong).1,
+        rgb(palette.hairline_strong).2,
         pw - MARGIN,
         y = MARGIN + HEADER - 8.0
     ));

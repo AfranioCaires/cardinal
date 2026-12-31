@@ -3,7 +3,7 @@ use cardinal_core::shapes::{Glyph, C4};
 use cardinal_core::{Element, Rect};
 
 use super::*;
-use crate::render::glyphs;
+use crate::glyphs;
 
 /// Height of one line of a C4 description.
 const DESCRIPTION_LINE: f32 = 14.0;
@@ -11,7 +11,7 @@ const DESCRIPTION_LINE: f32 = 14.0;
 /// Draws C4 element `e` of kind `k`: its outline (a head over the box for people, a drum for databases, a dashed
 /// frame for boundaries, greyed for external systems), then its name, type line and description.
 pub(super) fn c4(cx: &mut Ctx, element: &Element, c4: C4, style: &Style) {
-    let fill = [style.fill, style.tokens.header_fill][(c4 == C4::External) as usize];
+    let fill = [style.fill, style.palette.header_fill][(c4 == C4::External) as usize];
     let fill = (c4 != C4::Boundary).then_some(fill);
     cx.parts(
         glyphs::parts(Glyph::C4(c4), style.bounds),

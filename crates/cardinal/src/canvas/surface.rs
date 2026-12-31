@@ -307,11 +307,10 @@ impl Surface {
 pub(crate) fn with_paint<R>(look: &Look, run: impl FnOnce(&Paint) -> R) -> R {
     let none = HashSet::new();
     run(&Paint {
-        tokens: look.tokens,
         highlight: look.highlight.unwrap_or(&none),
         dim_others: look.highlight.is_some(),
         keep_ink: true,
-        ..Paint::plain(look.tokens)
+        ..Paint::plain(look.tokens.palette())
     }
     .for_screen(look.access.stroke_scale(), look.access.color_vision))
 }

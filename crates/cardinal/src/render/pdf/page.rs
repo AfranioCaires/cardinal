@@ -6,7 +6,7 @@
 use super::*;
 
 use cardinal_core::{Point, Rect};
-use gpui::Rgba;
+use cardinal_scene::Rgba;
 
 use crate::render::scene::{Align, Stroke, TextPrim};
 

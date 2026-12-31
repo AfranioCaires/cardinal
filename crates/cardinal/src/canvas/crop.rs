@@ -4,6 +4,7 @@ use gpui::Context;
 
 use super::geometry::dragged_edges;
 use crate::render::scene::{Prim, Stroke, DASH};
+use crate::render::ToScene as _;
 use crate::theme::Tokens;
 use crate::workspace::{Tone, Workspace};
 
@@ -119,7 +120,7 @@ impl Workspace {
             pic: pic.clone(),
             frame: w,
             radius: 0.0,
-            placeholder: tokens.recessed,
+            placeholder: tokens.recessed.to_scene(),
         });
         let mut veil = tokens.sheet;
         veil.a = 0.65;
@@ -132,7 +133,7 @@ impl Workspace {
             if band.w > 0.0 && band.h > 0.0 {
                 over.push(Prim::Rect {
                     r: band,
-                    fill: Some(veil),
+                    fill: Some(veil.to_scene()),
                     stroke: None,
                     radius: 0.0,
                 });
@@ -142,7 +143,7 @@ impl Workspace {
             r: w,
             fill: None,
             stroke: Some(Stroke {
-                color: tokens.selection,
+                color: tokens.selection.to_scene(),
                 width: 1.0 / zoom,
                 dash: Some(DASH.map(|d| d / zoom)),
             }),

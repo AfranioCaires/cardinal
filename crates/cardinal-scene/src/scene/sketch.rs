@@ -119,7 +119,7 @@ fn extent(pts: &[Point]) -> (f32, f32) {
 fn options(
     look: Look,
     stroke: Option<Stroke>,
-    fill: Option<gpui::Rgba>,
+    fill: Option<crate::Rgba>,
     w: f32,
     h: f32,
     linear: bool,
@@ -171,7 +171,7 @@ fn emit(
     sets: &[OpSet<f64>],
     origin: Point,
     stroke: Option<Stroke>,
-    fill: Option<gpui::Rgba>,
+    fill: Option<crate::Rgba>,
 ) {
     let width = stroke.map_or(1.0, |s| s.width) * WIDTH_SCALE;
     for set in sets {
@@ -300,8 +300,8 @@ mod tests {
     use super::*;
     use cardinal_core::Rect;
 
-    fn ink() -> gpui::Rgba {
-        gpui::Rgba {
+    fn ink() -> crate::Rgba {
+        crate::Rgba {
             r: 0.0,
             g: 0.0,
             b: 0.0,

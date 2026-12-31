@@ -1,0 +1,27 @@
+[package]
+name = "cardinal-scene"
+description = "The drawing of a diagram as a flat list of primitives, shared by every painter: the desktop canvas, the exports and the web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64 = "=0.22.1"
+cardinal-core.workspace = true
+cardinal-drawio.workspace = true
+cardinal-i18n.workspace = true
+resvg = "=0.45.1"
+# The rough.js port with its seeded generator, so a scene drawn from an Excalidraw seed looks as Excalidraw draws it.
+roughr = { package = "roughr-merman", version = "=0.12.6", default-features = false }
+
+[build-dependencies]
+serde_json = "=1.0.154"
+
+[dev-dependencies]
+cardinal-brmodelo.workspace = true
+cardinal-excalidraw.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

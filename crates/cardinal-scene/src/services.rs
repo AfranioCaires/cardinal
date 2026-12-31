@@ -260,13 +260,13 @@ impl ServiceIcon {
 /// out, so no empty box is written.
 pub fn cards_as_text(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram {
     use cardinal_core::ElementKind;
-    let notation = crate::render::notation::Notation::of(diagram);
+    let notation = crate::notation::Notation::of(diagram);
     let mut out = diagram.clone();
     out.elements.retain_mut(|element| {
         let ElementKind::Cardinality(card_label) = &element.kind else {
             return true;
         };
-        let Some(text) = crate::render::notation::card_text(card_label, notation) else {
+        let Some(text) = crate::notation::card_text(card_label, notation) else {
             return false;
         };
         element.bounds = cardinal_core::layout::card_rect(diagram, element);
@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn cardinalities_reach_drawio_and_excalidraw_as_the_text_the_canvas_prints() {
         let diagram = cardinal_brmodelo::open(
-            include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
+            include_bytes!("../../cardinal-brmodelo/fixtures/rich.brM3"),
             "rich",
         )
         .expect("fixture")

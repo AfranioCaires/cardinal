@@ -118,14 +118,14 @@ impl ArtCache {
         if let Some(art) = self.entries.borrow().get(&key) {
             return art.clone();
         }
-        let light = Tokens::light();
-        let whole = scene::build(diagram, &Paint::plain(&light));
+        let light = cardinal_scene::Palette::light();
+        let whole = scene::build(diagram, &Paint::plain(light));
         let bounds = scene::bounds_of(diagram, &whole).inflate(DIAGRAM_MARGIN);
         let prims = match (hidden.is_empty(), remove) {
             (true, _) => whole,
             (false, true) => scene::build(
                 &crate::render::export::part(diagram, &shown),
-                &Paint::plain(&light),
+                &Paint::plain(light),
             ),
             (false, false) => {
                 let highlight = shown.iter().copied().collect();
@@ -135,7 +135,7 @@ impl ArtCache {
                         highlight: &highlight,
                         dim_others: true,
                         keep_ink: true,
-                        ..Paint::plain(&light)
+                        ..Paint::plain(light)
                     },
                 )
             }
@@ -257,7 +257,7 @@ fn styled(text: &RichText) -> StyledText {
 /// `content` in the tint of `tone`, under its label.
 fn callout(tone: CalloutTone, content: AnyElement, scale: f32) -> AnyElement {
     let labels = crate::paper::callout_labels();
-    let hue = scene::rgba(tone.hue());
+    let hue = crate::render::rgba(tone.hue());
     div()
         .flex_1()
         .min_w(px(0.0))

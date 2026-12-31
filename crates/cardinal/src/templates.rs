@@ -580,9 +580,9 @@ mod tests {
     }
 
     /// `color` laid over `back`.
-    fn over(color: gpui::Rgba, back: gpui::Rgba) -> gpui::Rgba {
+    fn over(color: cardinal_scene::Rgba, back: cardinal_scene::Rgba) -> cardinal_scene::Rgba {
         let mix = |top: f32, bottom: f32| top * color.a + bottom * (1.0 - color.a);
-        gpui::Rgba {
+        cardinal_scene::Rgba {
             r: mix(color.r, back.r),
             g: mix(color.g, back.g),
             b: mix(color.b, back.b),
@@ -590,8 +590,8 @@ mod tests {
         }
     }
 
-    fn ratio(a: gpui::Rgba, b: gpui::Rgba) -> f32 {
-        let color = |c: gpui::Rgba| {
+    fn ratio(a: cardinal_scene::Rgba, b: cardinal_scene::Rgba) -> f32 {
+        let color = |c: cardinal_scene::Rgba| {
             let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
             cardinal_core::Color(byte(c.r), byte(c.g), byte(c.b), 255)
         };
@@ -599,7 +599,12 @@ mod tests {
     }
 
     /// What is painted under `at` before primitive `upto`: the last opaque filled shape there, or the sheet.
-    fn backdrop(prims: &[Prim], upto: usize, at: Point, sheet: gpui::Rgba) -> gpui::Rgba {
+    fn backdrop(
+        prims: &[Prim],
+        upto: usize,
+        at: Point,
+        sheet: cardinal_scene::Rgba,
+    ) -> cardinal_scene::Rgba {
         let filled = |prim: &Prim| match prim {
             Prim::Rect { r, fill, .. } | Prim::Ellipse { r, fill, .. } => {
                 fill.filter(|f| f.a >= 0.5 && r.contains(at))
@@ -656,13 +661,13 @@ mod tests {
     fn every_template_reads_on_the_canvas_in_both_themes() {
         let mut failures = Vec::new();
         for tokens in [Tokens::light(), Tokens::dark()] {
-            let paint = Paint::plain(&tokens)
+            let paint = Paint::plain(tokens.palette())
                 .for_screen(1.0, cardinal_core::palette::ColorVision::Standard);
             for template in Template::ALL {
                 let prims = build(&template.build(), &paint);
                 for (i, prim) in prims.iter().enumerate() {
                     let Some(at) = center(prim) else { continue };
-                    let back = backdrop(&prims, i, at, tokens.sheet);
+                    let back = backdrop(&prims, i, at, tokens.palette().sheet);
                     let (color, least) = match prim {
                         Prim::Text(text) if !text.text.trim().is_empty() => (text.color, 4.5),
                         Prim::Rect {
@@ -683,7 +688,7 @@ mod tests {
                     // A mark outlined in its own fill color, like an arrowhead, has nothing to stand against.
                     let own_fill = found == 1.0 && least < 4.5;
                     if found < least && !own_fill {
-                        let hex = |c: gpui::Rgba| {
+                        let hex = |c: cardinal_scene::Rgba| {
                             format!(
                                 "#{:02X}{:02X}{:02X}/{:.2}",
                                 (c.r * 255.0) as u8,

@@ -27,7 +27,7 @@ pub(super) fn label_of(diagram: &Diagram, element: &Element, tokens: &Tokens) ->
         let mut element = element.clone();
         element.set_text(text.to_string());
         alone.elements.push(element);
-        scene::build(&alone, &Paint::plain(tokens))
+        scene::build(&alone, &Paint::plain(tokens.palette()))
             .into_iter()
             .filter_map(|prim| match prim {
                 Prim::Text(line) if line.text == PROBE => Some(line),

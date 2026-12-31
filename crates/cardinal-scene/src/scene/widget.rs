@@ -2,9 +2,7 @@ use cardinal_core::shapes::Widget;
 use cardinal_core::{Element, Rect};
 
 use super::*;
-use crate::render::widgets::{
-    self, cells, label_rect, tab_names, tab_rects, table_columns, table_rows,
-};
+use crate::widgets::{self, cells, label_rect, tab_names, tab_rects, table_columns, table_rows};
 
 /// Draws wireframe widget `w` for element `e`: its parts, then its text where the widget keeps it, the tab names
 /// on their tabs and the table text in its cells.

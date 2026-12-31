@@ -15,7 +15,7 @@ use gpui_component::tab::{RaisedSegment, SegmentedStyle};
 use gpui_kit_assets::IconName;
 
 use super::TAP;
-use crate::render::scene::mix;
+use crate::render::mix;
 use crate::settings::Accessibility;
 use crate::theme::tokens::{optical, space, Component, Control};
 use crate::theme::{Tokens, DISPLAY_FONT, MONO_FONT};

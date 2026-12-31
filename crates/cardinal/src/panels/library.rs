@@ -360,7 +360,7 @@ impl Workspace {
     fn library_row(&self, tokens: &Tokens, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let item = &self.library[i];
         let diagram = item.diagram();
-        let prims = Rc::new(scene::build(&diagram, &Paint::plain(tokens)));
+        let prims = Rc::new(scene::build(&diagram, &Paint::plain(tokens.palette())));
         let editing = self.library_rename.as_ref().filter(|r| r.index == i);
         let name: AnyElement = match editing {
             Some(draft) => div()

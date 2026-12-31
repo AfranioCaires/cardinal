@@ -296,14 +296,6 @@ impl Tool {
     }
 }
 
-/// Ink of the writing on sticky notes, dark on the paper in both themes.
-pub const STICKY_PEN: Rgba = Rgba {
-    r: 0.13,
-    g: 0.14,
-    b: 0.16,
-    a: 1.0,
-};
-
 /// How a [`Mark`] is painted.
 #[derive(Clone, Copy, Debug)]
 pub enum Paint {

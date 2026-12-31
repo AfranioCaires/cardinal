@@ -45,11 +45,10 @@ impl Workspace {
         let lprims = scene::build(
             &review.source,
             &Paint {
-                tokens,
                 highlight: &hl,
                 dim_others: dim,
                 keep_ink: false,
-                ..Paint::plain(tokens)
+                ..Paint::plain(tokens.palette())
             },
         );
         let syncing = review.sync.is_some();
@@ -57,11 +56,10 @@ impl Workspace {
         let rprims = scene::build(
             review.result(),
             &Paint {
-                tokens,
                 highlight: if syncing { &no_hl } else { &hr },
                 dim_others: dim && !syncing,
                 keep_ink: false,
-                ..Paint::plain(tokens)
+                ..Paint::plain(tokens.palette())
             },
         );
         let tables = review

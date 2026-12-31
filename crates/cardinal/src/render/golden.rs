@@ -4,6 +4,7 @@ use std::sync::Arc;
 use resvg::tiny_skia::Pixmap;
 use resvg::usvg::fontdb::Database;
 
+use crate::render::ToScene as _;
 use crate::templates::Template;
 use crate::theme::Tokens;
 
@@ -30,7 +31,7 @@ fn bundled_fonts() -> Arc<Database> {
 }
 
 fn draw(diagram: &cardinal_core::Diagram, tokens: &Tokens, fonts: &Arc<Database>) -> Pixmap {
-    let paper = super::export::col(tokens.sheet);
+    let paper = super::export::col(tokens.sheet.to_scene());
     let svg = super::export::svg_in(diagram, tokens, Some(&paper), "", "");
     let opt = resvg::usvg::Options {
         fontdb: fonts.clone(),

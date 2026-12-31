@@ -17,14 +17,14 @@ use super::{note, shape, table};
 /// User colors are kept on both themes: [`Ctx::fill_of`] darkens light fills on a dark theme, and the text color is
 /// checked against the fill so a label stays readable.
 pub(super) fn element(cx: &mut Ctx, element: &Element) {
-    let tokens = cx.paint.tokens;
+    let palette = cx.paint.palette;
     let (ink, tc) = cx.state(element.id);
     let fill = cx.fill_of(element);
     let ink = cx.border_of(element, ink);
     let tc = cx.text_on(element, tc, fill);
     let bounds = layout::drawn_bounds(element);
     let style = Style {
-        tokens,
+        palette,
         ink,
         tc,
         fill,
@@ -123,7 +123,7 @@ pub(super) fn element(cx: &mut Ctx, element: &Element) {
                 } else if cx.paint.screen_style {
                     fill
                 } else {
-                    tokens.sheet
+                    palette.sheet
                 }),
                 stroke,
             });

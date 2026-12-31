@@ -3,7 +3,7 @@ use cardinal_core::shapes::Bpmn;
 use cardinal_core::{Element, Point, Rect};
 
 use super::*;
-use crate::render::glyphs;
+use crate::glyphs;
 
 /// Height of one line of a BPMN label.
 const LINE: f32 = 15.0;

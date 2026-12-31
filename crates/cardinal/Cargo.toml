@@ -30,6 +30,7 @@ cardinal-excalidraw.workspace = true
 cardinal-astah.workspace = true
 cardinal-uml.workspace = true
 cardinal-paper.workspace = true
+cardinal-scene.workspace = true
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 # Single-threaded: the multithreaded wasm build needs nightly Rust. Turning the defaults off also drops the Linux
 # window backends, so they are named again; they only reach the Linux build.
@@ -53,9 +54,6 @@ serde_json.workspace = true
 dirs = "6"
 web-time = "1.1"
 semver = "1"
-
-[build-dependencies]
-serde_json = "=1.0.154"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sha2 = "0.10"

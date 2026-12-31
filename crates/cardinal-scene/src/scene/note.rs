@@ -11,7 +11,7 @@ use super::*;
 /// is bare, as Excalidraw draws it.
 pub(super) fn text(cx: &mut Ctx, element: &Element, style: &Style) {
     let Style {
-        tokens: t,
+        palette: t,
         tc,
         bounds: b,
         ..
@@ -83,7 +83,7 @@ pub(super) fn legend(
     style: &Style,
 ) {
     let Style {
-        tokens: t,
+        palette: t,
         ink,
         tc,
         bounds: b,
@@ -224,7 +224,7 @@ pub(super) fn code(cx: &mut Ctx, element: &Element, style: &Style) {
     const ROW: f32 = 15.0;
     const GUTTER: f32 = 30.0;
     let Style {
-        tokens: t,
+        palette: t,
         tc,
         bounds: b,
         ..

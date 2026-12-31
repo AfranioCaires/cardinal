@@ -114,7 +114,7 @@ pub(crate) fn color_cover(template: Template, tokens: &Tokens, w: u16, h: u16) -
 }
 
 fn cover_as(template: Template, tokens: &Tokens, look: Look, fit: Fit) -> AnyElement {
-    let tones = mono::Tones::of(tokens);
+    let tones = mono::Tones::of(&tokens.palette());
     let key = (
         format!("{template:?}"),
         cardinal_i18n::language(),
@@ -150,7 +150,7 @@ pub(crate) fn counts(template: Template) -> (usize, usize) {
     (diagram.elements.len() - lines, lines)
 }
 
-fn rgba_key(color: gpui::Rgba) -> u32 {
+fn rgba_key(color: cardinal_scene::Rgba) -> u32 {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
     byte(color.r) << 24 | byte(color.g) << 16 | byte(color.b) << 8 | byte(color.a)
 }
@@ -184,7 +184,7 @@ impl Thumbnail {
 
 /// `diagram` in the colors it has on the canvas, to be shown by `fit` in a space `w` by `h` pixels.
 fn draw_in_color(diagram: &Diagram, tokens: &Tokens, fit: Fit, w: f32, h: f32) -> Drawn {
-    let mut prims = scene::build(diagram, &Paint::plain(tokens));
+    let mut prims = scene::build(diagram, &Paint::plain(tokens.palette()));
     let rect = scene::bounds_of(diagram, &prims).inflate(EDGE);
     let space = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));
     thin_strokes(&mut prims, fit.view(rect, space).zoom);
@@ -196,10 +196,10 @@ fn draw_in_color(diagram: &Diagram, tokens: &Tokens, fit: Fit, w: f32, h: f32) -
 }
 
 fn draw(diagram: &Diagram, tokens: &Tokens) -> Drawn {
-    let light = Tokens::light();
-    let mut prims = scene::build(diagram, &Paint::plain(&light));
+    let light = cardinal_scene::Palette::light();
+    let mut prims = scene::build(diagram, &Paint::plain(light));
     let rect = scene::bounds_of(diagram, &prims);
-    mono::monochrome(&mut prims, &mono::Tones::of(tokens));
+    mono::monochrome(&mut prims, &mono::Tones::of(&tokens.palette()));
     Drawn {
         prims,
         rect,
@@ -252,7 +252,7 @@ mod tests {
                 r: cardinal_core::Rect::new(0.0, 0.0, 10.0, 10.0),
                 fill: None,
                 stroke: Some(Stroke {
-                    color: gpui::rgb(0),
+                    color: cardinal_scene::rgb(0),
                     width: 1.5,
                     dash: None,
                 }),

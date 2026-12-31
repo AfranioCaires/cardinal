@@ -1,7 +1,7 @@
 //! Free-form shapes of flowcharts, activity diagrams and the like.
 //!
 //! A shape definition in `cardinal_core::shapes` names a [`Glyph`](cardinal_core::shapes::Glyph); [`glyph_shape`] draws it
-//! through [`crate::render::glyphs`]. Shapes whose id is not in the registry (typically from imported files) fall back to
+//! through [`crate::glyphs`]. Shapes whose id is not in the registry (typically from imported files) fall back to
 //! [`outline_shape`], which uses the generic outline geometry from `cardinal_core::layout`.
 
 use cardinal_core::layout::{self};
@@ -11,7 +11,7 @@ use cardinal_core::{uml, Element, Point, TextAlign};
 use super::*;
 
 /// Whether the label of `element` is drawn bold where its text has no stretch saying otherwise.
-pub(crate) fn label_is_bold(element: &Element) -> bool {
+pub fn label_is_bold(element: &Element) -> bool {
     if let Some(font) = &element.style.font {
         return font.bold;
     }
@@ -22,7 +22,7 @@ pub(crate) fn label_is_bold(element: &Element) -> bool {
     }
 }
 
-/// Draws a registered shape from its glyph parts, with the label placed by [`crate::render::glyphs::label_rect`].
+/// Draws a registered shape from its glyph parts, with the label placed by [`crate::glyphs::label_rect`].
 ///
 /// Class boxes are drawn by [`class_box`] instead, since their dividers depend on the text.
 pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &Style) {
@@ -88,12 +88,12 @@ pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &
     let label_chars = element.text.lines().next().map_or(0, |l| l.chars().count());
     let (parts, label) = match glyph {
         Glyph::Fragment => {
-            let (parts, tag) = crate::render::glyphs::fragment(b, label_chars);
+            let (parts, tag) = crate::glyphs::fragment(b, label_chars);
             (parts, Some(tag))
         }
         _ => (
-            crate::render::glyphs::parts(glyph, b),
-            crate::render::glyphs::label_rect(glyph, b),
+            crate::glyphs::parts(glyph, b),
+            crate::glyphs::label_rect(glyph, b),
         ),
     };
     if let (Glyph::Rect, Some(sides)) = (glyph, element.style.sides) {
@@ -114,10 +114,8 @@ pub(super) fn glyph_shape(cx: &mut Ctx, element: &Element, shape: &str, style: &
             r: b,
             fill: Some(fill),
             stroke,
-            radius: [
-                cx.node_radius(0.0),
-                crate::render::glyphs::rounded_radius(b),
-            ][(glyph == Glyph::Rounded) as usize],
+            radius: [cx.node_radius(0.0), crate::glyphs::rounded_radius(b)]
+                [(glyph == Glyph::Rounded) as usize],
         }),
         _ => None,
     };
@@ -143,7 +141,7 @@ fn picture_radius(element: &Element, bounds: Rect) -> f32 {
     element
         .style
         .corner_radius
-        .unwrap_or([0.0, crate::render::glyphs::rounded_radius(bounds)][round as usize])
+        .unwrap_or([0.0, crate::glyphs::rounded_radius(bounds)][round as usize])
 }
 
 /// Side of the badge a service shows on a shape that is not a tile, in diagram units.
@@ -157,16 +155,16 @@ fn service_emblem(
     element: &Element,
     glyph: Glyph,
     bounds: Rect,
-    parts: Vec<crate::render::glyphs::Part>,
-) -> (Vec<crate::render::glyphs::Part>, Option<Prim>) {
-    let Some(icon) = crate::render::services::bound(element) else {
+    parts: Vec<crate::glyphs::Part>,
+) -> (Vec<crate::glyphs::Part>, Option<Prim>) {
+    let Some(icon) = crate::services::bound(element) else {
         return (parts, None);
     };
     let (parts, rect) = match glyph {
-        Glyph::Tile(_) if bounds.w <= crate::render::glyphs::BARE_TILE => (Vec::new(), bounds),
+        Glyph::Tile(_) if bounds.w <= crate::glyphs::BARE_TILE => (Vec::new(), bounds),
         Glyph::Tile(_) => (
             parts.into_iter().take(1).collect(),
-            crate::render::glyphs::tile_icon(bounds),
+            crate::glyphs::tile_icon(bounds),
         ),
         _ => (
             parts,
@@ -186,8 +184,8 @@ const FRAME_NAME_GAP: f32 = 22.0;
 
 /// An Excalidraw frame: a thin gray outline, filled only when given a color, with its name above the top left corner.
 fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
-    let tokens = cx.paint.tokens;
-    let gray = mix(tokens.ink, tokens.sheet, 0.55);
+    let palette = cx.paint.palette;
+    let gray = mix(palette.ink, palette.sheet, 0.55);
     let ink = cx.border_of(element, gray);
     cx.out.push(Prim::Rect {
         r: style.bounds,
@@ -205,7 +203,7 @@ fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
         style.bounds.w.max(40.0),
         18.0,
     );
-    let tc = cx.text_on(element, gray, tokens.sheet);
+    let tc = cx.text_on(element, gray, palette.sheet);
     stacked(cx, element, name, tc, false, Align::Left);
 }
 
@@ -256,7 +254,7 @@ const LABEL_LINE: f32 = 15.0;
 /// Draws the element's image or service icon filling `bounds`, or a dashed box when it has neither, with the label
 /// lines running down from just below it.
 fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
-    let icon = crate::render::services::bound(element);
+    let icon = crate::services::bound(element);
     match (&element.picture, icon) {
         (Some(pic), _) => {
             let radius = picture_radius(element, bounds);
@@ -265,7 +263,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
                 pic: pic.clone(),
                 frame: bounds,
                 radius,
-                placeholder: cx.paint.tokens.recessed,
+                placeholder: cx.paint.palette.recessed,
             };
             match element.crop {
                 Some(_) => cx
@@ -294,7 +292,7 @@ fn service(cx: &mut Ctx, element: &Element, bounds: Rect, ink: Rgba, tc: Rgba) {
             radius: 6.0,
         }),
     }
-    let Some(rect) = crate::render::glyphs::label_rect(Glyph::Service, bounds) else {
+    let Some(rect) = crate::glyphs::label_rect(Glyph::Service, bounds) else {
         return;
     };
     let size = element.style.font.as_ref().map_or(12.0, |f| f.size);

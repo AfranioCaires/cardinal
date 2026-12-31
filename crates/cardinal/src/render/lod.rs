@@ -4,7 +4,7 @@
 
 use cardinal_core::lod::{self, Band};
 use cardinal_core::{ElementId, Point, Rect};
-use gpui::Rgba;
+use cardinal_scene::Rgba;
 
 use super::scene::{Part, Prim, Stroke};
 

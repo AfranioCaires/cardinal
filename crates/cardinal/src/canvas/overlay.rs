@@ -13,6 +13,7 @@ use super::{
 };
 use crate::doc::Document;
 use crate::render::scene::{Prim, Stroke, DASH};
+use crate::render::ToScene as _;
 use crate::theme::Tokens;
 use crate::tools::Tool;
 use crate::workspace::{Drag, Workspace};
@@ -47,7 +48,7 @@ impl Workspace {
                         &doc.diagram,
                         element,
                         Stroke {
-                            color: outline,
+                            color: outline.to_scene(),
                             width: 1.0 / zoom,
                             dash: None,
                         },
@@ -80,9 +81,9 @@ impl Workspace {
                         world(base.x + uy * size, base.y - ux * size),
                     ],
                     closed: true,
-                    fill: Some(tokens.accent),
+                    fill: Some(tokens.accent.to_scene()),
                     stroke: Some(Stroke {
-                        color: tokens.raised,
+                        color: tokens.raised.to_scene(),
                         width: 1.0 / zoom,
                         dash: None,
                     }),
@@ -102,20 +103,20 @@ impl Workspace {
             let size = [7.0, 6.0][split as usize] / zoom;
             let rect = Rect::new(handle.x - size / 2.0, handle.y - size / 2.0, size, size);
             let stroke = Some(Stroke {
-                color: tokens.selection,
+                color: tokens.selection.to_scene(),
                 width: 1.25 / zoom,
                 dash: None,
             });
             over.push(if split {
                 Prim::Ellipse {
                     r: rect,
-                    fill: Some(tokens.sheet),
+                    fill: Some(tokens.sheet.to_scene()),
                     stroke,
                 }
             } else {
                 Prim::Rect {
                     r: rect,
-                    fill: Some(tokens.selection),
+                    fill: Some(tokens.selection.to_scene()),
                     stroke,
                     radius: 1.0 / zoom,
                 }
@@ -127,7 +128,7 @@ impl Workspace {
                 closed: false,
                 fill: None,
                 stroke: Some(Stroke {
-                    color: tokens.selection,
+                    color: tokens.selection.to_scene(),
                     width: 1.0 / zoom,
                     dash: None,
                 }),
@@ -145,7 +146,7 @@ impl Workspace {
                     0,
                     Prim::Rect {
                         r: Rect::new(bounds.x + 2.0, y, bounds.w - 4.0, layout::ROW_H),
-                        fill: Some(tokens.selection_wash),
+                        fill: Some(tokens.selection_wash.to_scene()),
                         stroke: None,
                         radius: 2.0,
                     },
@@ -171,7 +172,7 @@ impl Workspace {
                         closed: false,
                         fill: None,
                         stroke: Some(Stroke {
-                            color: tokens.selection,
+                            color: tokens.selection.to_scene(),
                             width: 1.0 / zoom,
                             dash: None,
                         }),
@@ -183,9 +184,9 @@ impl Workspace {
                             size * 1.4,
                             size * 1.4,
                         ),
-                        fill: Some(tokens.sheet),
+                        fill: Some(tokens.sheet.to_scene()),
                         stroke: Some(Stroke {
-                            color: tokens.selection,
+                            color: tokens.selection.to_scene(),
                             width: 1.25 / zoom,
                             dash: None,
                         }),
@@ -194,9 +195,9 @@ impl Workspace {
                 for &handle in pts.iter().take(8) {
                     over.push(Prim::Rect {
                         r: Rect::new(handle.x - size / 2.0, handle.y - size / 2.0, size, size),
-                        fill: Some(tokens.sheet),
+                        fill: Some(tokens.sheet.to_scene()),
                         stroke: Some(Stroke {
-                            color: tokens.selection,
+                            color: tokens.selection.to_scene(),
                             width: 1.25 / zoom,
                             dash: None,
                         }),
@@ -213,7 +214,7 @@ impl Workspace {
                     closed: false,
                     fill: None,
                     stroke: Some(Stroke {
-                        color: tokens.ink,
+                        color: tokens.ink.to_scene(),
                         width: 1.5,
                         dash: None,
                     }),
@@ -222,9 +223,9 @@ impl Workspace {
             Drag::Band { start, cur, .. } => {
                 over.push(Prim::Rect {
                     r: Rect::from_points(*start, *cur),
-                    fill: Some(tokens.selection_wash),
+                    fill: Some(tokens.selection_wash.to_scene()),
                     stroke: Some(Stroke {
-                        color: tokens.selection,
+                        color: tokens.selection.to_scene(),
                         width: 1.0 / zoom,
                         dash: None,
                     }),
@@ -237,9 +238,9 @@ impl Workspace {
                         0,
                         Prim::Rect {
                             r: rect.inflate(4.0 / zoom),
-                            fill: Some(tokens.selection_wash),
+                            fill: Some(tokens.selection_wash.to_scene()),
                             stroke: Some(Stroke {
-                                color: tokens.selection,
+                                color: tokens.selection.to_scene(),
                                 width: 1.5 / zoom,
                                 dash: Some(DASH),
                             }),
@@ -254,7 +255,7 @@ impl Workspace {
                     closed: false,
                     fill: None,
                     stroke: Some(Stroke {
-                        color: tokens.selection,
+                        color: tokens.selection.to_scene(),
                         width: 1.5 / zoom,
                         dash: Some(DASH),
                     }),
@@ -267,7 +268,7 @@ impl Workspace {
                         closed: false,
                         fill: None,
                         stroke: Some(Stroke {
-                            color: tokens.selection,
+                            color: tokens.selection.to_scene(),
                             width: 1.5 / zoom,
                             dash: Some(DASH),
                         }),
@@ -339,13 +340,13 @@ fn fold_buttons(over: &mut Vec<Prim>, doc: &Document, zoom: f32, tokens: &Tokens
     });
     for rect in open.filter_map(|id| cardinal_core::mind::fold_badge(diagram, &links, *id)) {
         let stroke = Some(Stroke {
-            color: tokens.selection,
+            color: tokens.selection.to_scene(),
             width: 1.25 / zoom,
             dash: None,
         });
         over.push(Prim::Ellipse {
             r: rect,
-            fill: Some(tokens.raised),
+            fill: Some(tokens.raised.to_scene()),
             stroke,
         });
         let point = rect.center();
@@ -367,15 +368,15 @@ fn link_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
     let rect = crate::workspace::links::badge_rect(bounds, zoom);
     let unit = 1.0 / zoom;
     let stroke = Some(Stroke {
-        color: tokens.accent_text,
+        color: tokens.accent_text.to_scene(),
         width: 1.3 * unit,
         dash: None,
     });
     over.push(Prim::Rect {
         r: rect,
-        fill: Some(tokens.raised),
+        fill: Some(tokens.raised.to_scene()),
         stroke: Some(Stroke {
-            color: tokens.hairline_strong,
+            color: tokens.hairline_strong.to_scene(),
             width: unit,
             dash: None,
         }),
@@ -460,7 +461,7 @@ pub(super) fn outlines(doc: &Document, tokens: &Tokens, ring: Ring) -> Vec<Prim>
     let zoom = doc.zoom;
     let ring = ring.at(zoom);
     let selected = Stroke {
-        color: tokens.selection,
+        color: tokens.selection.to_scene(),
         width: ring.line / zoom,
         dash: None,
     };
@@ -495,14 +496,14 @@ fn lock_badge(over: &mut Vec<Prim>, bounds: Rect, zoom: f32, tokens: &Tokens) {
         closed: false,
         fill: None,
         stroke: Some(Stroke {
-            color: ink,
+            color: ink.to_scene(),
             width: 1.4 * unit,
             dash: None,
         }),
     });
     over.push(Prim::Rect {
         r: Rect::new(x, y + 5.0 * unit, 10.0 * unit, 7.5 * unit),
-        fill: Some(ink),
+        fill: Some(ink.to_scene()),
         stroke: None,
         radius: 1.5 * unit,
     });

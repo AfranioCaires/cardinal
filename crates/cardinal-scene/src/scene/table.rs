@@ -23,7 +23,7 @@ pub(super) fn table(cx: &mut Ctx, element: &Element, tb: &cardinal_core::Table, 
 /// The box of a table or collection: the body, the tinted header with the name and the rule under it.
 pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
     let Style {
-        tokens: t,
+        palette: t,
         ink,
         tc,
         bounds: b,
@@ -92,11 +92,11 @@ pub(super) fn frame(cx: &mut Ctx, element: &Element, style: &Style) {
 }
 
 /// The color of the secondary text of element `e`: types, tags and markers.
-pub(super) fn muted(cx: &Ctx, element: &Element, style: &Style) -> gpui::Rgba {
+pub(super) fn muted(cx: &Ctx, element: &Element, style: &Style) -> crate::Rgba {
     match cx.look(element.id) {
-        Look::Highlighted => style.tokens.accent_text,
+        Look::Highlighted => style.palette.accent_text,
         Look::Faded => style.tc,
-        Look::Normal => style.tokens.ink_muted,
+        Look::Normal => style.palette.ink_muted,
     }
 }
 

@@ -1,3 +1,4 @@
+use crate::render::ToScene as _;
 use crate::theme::tokens::{inset, space};
 use std::cell::Cell;
 use std::collections::HashSet;
@@ -62,11 +63,10 @@ impl Workspace {
         };
         let hover: HashSet<_> = compare.hover.into_iter().collect();
         let paint = Paint {
-            tokens,
             highlight: &hover,
             dim_others: !hover.is_empty(),
             keep_ink: true,
-            ..Paint::plain(tokens)
+            ..Paint::plain(tokens.palette())
         };
         let marks = |d: &Diagram, keep: fn(&Change) -> bool| -> Vec<Prim> {
             compare
@@ -82,7 +82,7 @@ impl Workspace {
                         r: layout::drawn_bounds(element).inflate(5.0),
                         fill: None,
                         stroke: Some(Stroke {
-                            color,
+                            color: color.to_scene(),
                             width: 2.0,
                             dash: None,
                         }),

@@ -3,7 +3,7 @@ use cardinal_core::shapes::Dfd;
 use cardinal_core::{Element, Point, Rect};
 
 use super::*;
-use crate::render::glyphs;
+use crate::glyphs;
 
 /// Height of one line of a data flow element's name.
 const LINE: f32 = 16.0;

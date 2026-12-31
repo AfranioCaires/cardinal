@@ -22,7 +22,7 @@ pub(super) fn folded(cx: &mut Ctx, element: &Element, style: &Style) {
         rect,
         count.to_string(),
         rect.h * 0.62,
-        gpui::rgb(COUNT_INK),
+        crate::rgb(COUNT_INK),
         Align::Center,
         false,
         true,

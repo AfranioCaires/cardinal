@@ -4,16 +4,16 @@
 //! then links; then every other element; then cardinality labels, which must stay on top of the lines they
 //! annotate. The per-kind drawing is in the sub-modules: `element` dispatches on the element kind and uses
 //! `table`, `note` and `shape` for the complex ones, while `link` draws lines, arrowheads, cardinality text
-//! and crow's-foot symbols. Colors come from [`Tokens`] so the same code serves the dark canvas and the always-light exports.
+//! and crow's-foot symbols. Colors come from [`Palette`] so the same code serves the dark canvas and the always-light exports.
 
 use std::collections::HashSet;
 
+use crate::Rgba;
 use cardinal_core::extra::{self, StrokeStyle};
 use cardinal_core::layout::{self};
 use cardinal_core::{Color, Diagram, Element, ElementId, ElementKind, Point, Rect};
-use gpui::Rgba;
 
-use crate::theme::Tokens;
+use crate::Palette;
 
 /// Outline style of a primitive.
 #[derive(Clone, Copy, Debug)]
@@ -153,10 +153,10 @@ pub enum Prim {
         stroke: Option<Stroke>,
     },
     Text(TextPrim),
-    /// A service icon ([`crate::render::services`]) fitted into `r`, keeping its proportions.
+    /// A service icon ([`crate::services`]) fitted into `r`, keeping its proportions.
     Image {
         r: Rect,
-        icon: crate::render::services::Icon,
+        icon: crate::services::Icon,
     },
     /// An image embedded in the diagram, stretched over `r` and shown inside `frame`, whose corners are rounded by
     /// `radius`; `frame` is `r` unless the image is cropped. While the image is being decoded the canvas fills
@@ -189,7 +189,7 @@ pub fn clip_end(prims: &[Prim]) -> usize {
 
 /// Options for [`build`].
 pub struct Paint<'a> {
-    pub tokens: &'a Tokens,
+    pub palette: Palette,
     /// Elements to emphasize, for example the members of the active view.
     pub highlight: &'a HashSet<ElementId>,
     /// Fades everything outside `highlight`; ignored when `highlight` is empty.
@@ -200,7 +200,7 @@ pub struct Paint<'a> {
     pub stroke_scale: f32,
     /// Remaps the colors of the drawing to a set that stays apart in this colour vision.
     pub vision: cardinal_core::palette::ColorVision,
-    /// Draws links that have no color of their own in `Tokens::edge`; only the live canvas does.
+    /// Draws links that have no color of their own in `Palette::edge`; only the live canvas does.
     pub edge_links: bool,
     /// Draws elements in the design system node style (1px border-token outline, rounded corners); only the live
     /// canvas does, so exports keep their look.
@@ -213,9 +213,9 @@ static NO_HIGHLIGHT: std::sync::LazyLock<HashSet<ElementId>> =
 
 impl<'a> Paint<'a> {
     /// Draws every element in its own colors, with nothing highlighted.
-    pub fn plain(tokens: &'a Tokens) -> Self {
+    pub fn plain(palette: Palette) -> Self {
         Paint {
-            tokens,
+            palette,
             highlight: &NO_HIGHLIGHT,
             dim_others: false,
             keep_ink: false,
@@ -236,7 +236,7 @@ impl<'a> Paint<'a> {
     }
 }
 
-pub(crate) fn rgba(color: Color) -> Rgba {
+pub fn rgba(color: Color) -> Rgba {
     Rgba {
         r: color.0 as f32 / 255.0,
         g: color.1 as f32 / 255.0,
@@ -249,7 +249,7 @@ fn lum(color: Rgba) -> f32 {
     0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 }
 
-pub(crate) fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
+pub fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
     Rgba {
         r: from.r + (to.r - from.r) * amount,
         g: from.g + (to.g - from.g) * amount,
@@ -302,14 +302,14 @@ mod turn;
 /// Drawing of wireframe widgets and their text.
 mod widget;
 
-pub(crate) use shape::label_is_bold;
+pub use shape::label_is_bold;
 
 use element::element;
-pub(crate) use link::arrowheads;
+pub use link::arrowheads;
 use link::{card, line};
 
-struct Style<'a> {
-    tokens: &'a Tokens,
+struct Style {
+    palette: Palette,
     ink: Rgba,
     tc: Rgba,
     fill: Rgba,
@@ -342,26 +342,26 @@ impl Ctx<'_> {
     }
 
     fn state(&self, id: ElementId) -> (Rgba, Rgba) {
-        let tokens = self.paint.tokens;
+        let palette = self.paint.palette;
         match self.look(id) {
-            Look::Highlighted => (tokens.accent, tokens.accent_text),
+            Look::Highlighted => (palette.accent, palette.accent_text),
             Look::Faded => (
-                faded(tokens.ink, tokens.sheet),
-                faded(tokens.ink, tokens.sheet),
+                faded(palette.ink, palette.sheet),
+                faded(palette.ink, palette.sheet),
             ),
-            Look::Normal => (tokens.ink, tokens.ink),
+            Look::Normal => (palette.ink, palette.ink),
         }
     }
 
     fn adapt(&self, color: Rgba) -> Rgba {
-        let tokens = self.paint.tokens;
-        let illegible = if tokens.dark {
+        let palette = self.paint.palette;
+        let illegible = if palette.dark {
             lum(color) < 0.35
         } else {
             lum(color) > 0.8
         };
         if illegible {
-            return mix(color, tokens.ink, 0.6);
+            return mix(color, palette.ink, 0.6);
         }
         color
     }
@@ -369,9 +369,9 @@ impl Ctx<'_> {
     /// A highlighter color behind text: light colors are toned toward the theme fill in a dark theme, so the light
     /// text of that theme stays readable on them.
     fn wash(&self, color: Rgba) -> Rgba {
-        let tokens = self.paint.tokens;
-        if tokens.dark && lum(color) > 0.45 {
-            return mix(color, tokens.shape_fill, 0.6);
+        let palette = self.paint.palette;
+        if palette.dark && lum(color) > 0.45 {
+            return mix(color, palette.shape_fill, 0.6);
         }
         color
     }
@@ -383,13 +383,15 @@ impl Ctx<'_> {
 
     /// The fill of `element`: its own color, toned down toward the theme fill when a light color meets a dark theme.
     fn fill_of(&self, element: &Element) -> Rgba {
-        let tokens = self.paint.tokens;
+        let palette = self.paint.palette;
         match element.style.fill.map(rgba) {
             // A see-through fill stays see-through rather than being toned toward the theme fill.
             Some(color) if color.a == 0.0 => color,
-            Some(color) if tokens.dark && lum(color) > 0.45 => mix(color, tokens.shape_fill, 0.72),
+            Some(color) if palette.dark && lum(color) > 0.45 => {
+                mix(color, palette.shape_fill, 0.72)
+            }
             Some(color) => color,
-            None => tokens.shape_fill,
+            None => palette.shape_fill,
         }
     }
 
@@ -413,7 +415,7 @@ impl Ctx<'_> {
         // Text over a see-through fill is read against the sheet behind it.
         let fill = Some(fill)
             .filter(|f| f.a > 0.0)
-            .unwrap_or(self.paint.tokens.sheet);
+            .unwrap_or(self.paint.palette.sheet);
         if (lum(want) - lum(fill)).abs() >= 0.4 {
             return want;
         }
@@ -559,7 +561,7 @@ impl Ctx<'_> {
     /// The outline of a node: 1px on screen, 1.5px in exports; the accent of a selection keeps 1.5px.
     fn outline(&self, color: Rgba) -> Option<Stroke> {
         let width = match self.paint.screen_style {
-            true if color == self.paint.tokens.accent => STROKE,
+            true if color == self.paint.palette.accent => STROKE,
             true => 1.0,
             false => STROKE,
         };
@@ -621,7 +623,7 @@ impl Ctx<'_> {
     /// outlined in the `ink`, dashed where the part asks.
     fn parts(
         &mut self,
-        parts: Vec<crate::render::glyphs::Part>,
+        parts: Vec<crate::glyphs::Part>,
         fill: Option<Rgba>,
         ink: Rgba,
         stroked: bool,
@@ -735,7 +737,7 @@ fn build_inner(
             appearance::mermaid_theme(&mut cx[from..], &theme, element.kind.is_line());
         }
         if !element.kind.is_line() {
-            appearance::apply(cx, from, preset, own, paint.tokens);
+            appearance::apply(cx, from, preset, own, &paint.palette);
         }
         let frame = cardinal_core::shapes::is_frame(element);
         if sketchy && !frame && !extra::freehand(&element.extra) {
@@ -821,7 +823,7 @@ fn pen(out: &mut [Prim], element: &Element, excalidraw: bool) {
                 r, stroke, radius, ..
             } => {
                 if round && *radius < 0.5 {
-                    *radius = crate::render::glyphs::rounded_radius(*r);
+                    *radius = crate::glyphs::rounded_radius(*r);
                 }
                 stroke
             }
@@ -875,7 +877,7 @@ pub fn key_tag(field: &cardinal_core::Field) -> &'static str {
 /// Besides the elements this covers what is drawn outside them, such as line labels and self-loops; text
 /// width is estimated at [`CHAR_EM`] per character.
 pub fn bounds(diagram: &Diagram) -> Rect {
-    bounds_of(diagram, &build(diagram, &Paint::plain(&Tokens::light())))
+    bounds_of(diagram, &build(diagram, &Paint::plain(Palette::light())))
 }
 
 /// Like [`bounds`], measuring `prims`, the primitives [`build`] made for `diagram` in any colors.
@@ -949,7 +951,7 @@ enum Look {
 }
 
 /// Estimated width of one character, in ems, for text measured without shaping it.
-pub(crate) const CHAR_EM: f32 = 0.56;
+pub const CHAR_EM: f32 = 0.56;
 
 /// Font size that makes `text` fit `width`, estimating each character as [`CHAR_EM`], clamped between 7 and `size`.
 fn fitting_size(text: &str, width: f32, size: f32) -> f32 {
@@ -959,7 +961,7 @@ fn fitting_size(text: &str, width: f32, size: f32) -> f32 {
 
 /// Splits `text` into lines no wider than `width` at font `size`, breaking between words and keeping explicit
 /// line breaks. A single word wider than `width` stays on its own line. Widths are estimated at [`CHAR_EM`] per character.
-pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
+pub fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
     let max = ((width / (size * CHAR_EM)).floor() as usize).max(1);
     let mut out = Vec::new();
     for para in text.lines() {
@@ -981,7 +983,7 @@ pub(crate) fn wrap(text: &str, width: f32, size: f32) -> Vec<String> {
 
 /// The lines of `text`, a label of `element`: wrapped like [`wrap`], or split only at its own line breaks when the
 /// element turns wrapping off.
-pub(crate) fn label_lines(element: &Element, text: &str, width: f32, size: f32) -> Vec<String> {
+pub fn label_lines(element: &Element, text: &str, width: f32, size: f32) -> Vec<String> {
     if element.style.wrap == Some(false) {
         return text.lines().map(str::to_string).collect();
     }
@@ -1008,8 +1010,8 @@ mod wrap_tests {
             "a label far longer than the shape is wide",
         );
         diagram.get_mut(id).unwrap().style.wrap = wrap;
-        let tokens = crate::theme::Tokens::light();
-        super::build(&diagram, &super::Paint::plain(&tokens))
+        let palette = crate::Palette::light();
+        super::build(&diagram, &super::Paint::plain(palette))
             .into_iter()
             .filter_map(|prim| match prim {
                 super::Prim::Text(text) => Some(text.text),
@@ -1099,12 +1101,12 @@ mod tests {
 
     #[test]
     fn thick_lines_do_not_reach_export() {
-        let tokens = Tokens::light();
+        let palette = Palette::light();
         let diagram = two_entities();
-        let plain = build(&diagram, &Paint::plain(&tokens));
+        let plain = build(&diagram, &Paint::plain(palette));
         let thick = build(
             &diagram,
-            &Paint::plain(&tokens).for_screen(2.0, ColorVision::Standard),
+            &Paint::plain(palette).for_screen(2.0, ColorVision::Standard),
         );
         let (plain_widths, thick_widths) = (widths(&plain), widths(&thick));
         assert!(!plain_widths.is_empty());
@@ -1112,9 +1114,6 @@ mod tests {
             assert_eq!(*normal, STROKE);
             assert_eq!(*wide, 2.0);
         }
-        let svg = crate::render::export::svg_in(&diagram, &tokens, None, "", "");
-        assert!(svg.contains(&format!("stroke-width=\"{STROKE}\"")));
-        assert!(!svg.contains(&format!("stroke-width=\"{}\"", STROKE * 2.0)));
     }
 
     fn rects(prims: &[Prim]) -> Vec<(f32, Option<Stroke>)> {
@@ -1129,46 +1128,46 @@ mod tests {
 
     #[test]
     fn screen_nodes_have_a_thin_ink_outline_and_round_corners() {
-        let tokens = Tokens::light();
+        let palette = Palette::light();
         let diagram = two_entities();
         let screen = rects(&build(
             &diagram,
-            &Paint::plain(&tokens).for_screen(1.0, ColorVision::Standard),
+            &Paint::plain(palette).for_screen(1.0, ColorVision::Standard),
         ));
         assert!(!screen.is_empty());
         for (radius, stroke) in screen {
             let stroke = stroke.unwrap();
             assert_eq!(radius, 8.0);
             assert_eq!(stroke.width, 1.0);
-            assert_eq!(stroke.color, tokens.ink);
+            assert_eq!(stroke.color, palette.ink);
         }
     }
 
     #[test]
     fn screen_node_outline_follows_the_stroke_scale() {
-        let tokens = Tokens::light();
+        let palette = Palette::light();
         let screen = rects(&build(
             &two_entities(),
-            &Paint::plain(&tokens).for_screen(2.0, ColorVision::Standard),
+            &Paint::plain(palette).for_screen(2.0, ColorVision::Standard),
         ));
         assert!(screen.iter().all(|(_, s)| s.as_ref().unwrap().width == 2.0));
     }
 
     #[test]
     fn export_nodes_keep_the_ink_outline_and_square_corners() {
-        let tokens = Tokens::light();
-        let plain = rects(&build(&two_entities(), &Paint::plain(&tokens)));
+        let palette = Palette::light();
+        let plain = rects(&build(&two_entities(), &Paint::plain(palette)));
         assert!(!plain.is_empty());
         for (radius, stroke) in plain {
             let stroke = stroke.unwrap();
             assert_eq!(radius, 0.0);
             assert_eq!(stroke.width, STROKE);
-            assert_eq!(stroke.color, tokens.ink);
+            assert_eq!(stroke.color, palette.ink);
         }
     }
     #[test]
     fn colour_vision_remaps_the_screen_but_not_the_export() {
-        let tokens = Tokens::light();
+        let palette = Palette::light();
         let mut diagram = two_entities();
         let green = Color(30, 160, 60, 255);
         for element in &mut diagram.elements {
@@ -1183,14 +1182,12 @@ mod tests {
                 })
                 .collect()
         };
-        let plain = fills(&build(&diagram, &Paint::plain(&tokens)));
+        let plain = fills(&build(&diagram, &Paint::plain(palette)));
         let remapped = fills(&build(
             &diagram,
-            &Paint::plain(&tokens).for_screen(1.0, ColorVision::Deuteranopia),
+            &Paint::plain(palette).for_screen(1.0, ColorVision::Deuteranopia),
         ));
         assert!(plain.contains(&rgba(green)));
         assert!(!remapped.contains(&rgba(green)));
-        let svg = crate::render::export::svg_in(&diagram, &tokens, None, "", "");
-        assert!(svg.contains(&crate::render::export::col(rgba(green))));
     }
 }

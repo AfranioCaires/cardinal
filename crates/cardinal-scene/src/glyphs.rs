@@ -274,7 +274,7 @@ fn document(rect: Rect) -> Vec<Point> {
 }
 
 /// Where a tile's icon sits: a square centered near the top of the tile, with the label below it.
-pub(crate) fn tile_icon(rect: Rect) -> Rect {
+pub fn tile_icon(rect: Rect) -> Rect {
     let side = (rect.h * 0.42).min(rect.w * 0.5).min(32.0);
     Rect::new(
         rect.center().x - side / 2.0,
@@ -285,7 +285,7 @@ pub(crate) fn tile_icon(rect: Rect) -> Rect {
 }
 
 /// Tiles no bigger than this are drawn as their bare icon, as on the tool rail.
-pub(crate) const BARE_TILE: f32 = 24.0;
+pub const BARE_TILE: f32 = 24.0;
 
 /// The avatar circle of an org chart card filling `rect`, at its left end.
 pub fn avatar(rect: Rect) -> Rect {

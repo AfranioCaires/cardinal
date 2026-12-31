@@ -1,10 +1,10 @@
 //! The diagram-level appearance presets, applied to the primitives of each shape after it is drawn.
+use crate::Rgba;
 use cardinal_core::extra::mermaid::ThemeColors;
 use cardinal_core::extra::StylePreset;
-use gpui::Rgba;
 
 use super::{mix, Prim, Stroke};
-use crate::theme::Tokens;
+use crate::Palette;
 
 /// Offset of the drop shadow of [`StylePreset::Shadow`], in diagram units.
 const SHADOW: f32 = 4.0;
@@ -74,7 +74,7 @@ pub(super) fn apply(
     from: usize,
     preset: StylePreset,
     own: bool,
-    tokens: &Tokens,
+    palette: &Palette,
 ) {
     if preset == StylePreset::Standard || (own && preset != StylePreset::Shadow) {
         return;
@@ -91,11 +91,11 @@ pub(super) fn apply(
                 0.0,
                 Rgba {
                     a: 0.2,
-                    ..tokens.ink
+                    ..palette.ink
                 },
             )),
             StylePreset::Watercolor => {
-                let wash = fill_color(prim).map_or(tokens.sheet, |fill| Rgba { a: 0.25, ..fill });
+                let wash = fill_color(prim).map_or(palette.sheet, |fill| Rgba { a: 0.25, ..fill });
                 Some(silhouette(prim, 0.0, 1.0, BLEED, wash))
             }
             _ => None,
@@ -111,20 +111,20 @@ pub(super) fn apply(
         match preset {
             StylePreset::Standard | StylePreset::Shadow => {}
             StylePreset::Pastel => {
-                *fill = Some(mix(color, tokens.sheet, 0.6));
+                *fill = Some(mix(color, palette.sheet, 0.6));
                 if let Some(stroke) = stroke {
                     stroke.color = mix(stroke.color, color, 0.5);
                 }
             }
             StylePreset::Bold => {
-                *fill = Some(mix(color, tokens.ink, 0.18));
+                *fill = Some(mix(color, palette.ink, 0.18));
                 if let Some(stroke) = stroke {
                     stroke.width *= 1.8;
                 }
             }
             StylePreset::Outline => {
                 *fill = Some(CLEAR);
-                let line = mix(color, tokens.ink, 0.45);
+                let line = mix(color, palette.ink, 0.45);
                 match stroke {
                     Some(stroke) => {
                         stroke.color = line;
@@ -142,7 +142,7 @@ pub(super) fn apply(
             StylePreset::Watercolor => {
                 *fill = Some(Rgba {
                     a: color.a * 0.55,
-                    ..mix(color, tokens.sheet, 0.25)
+                    ..mix(color, palette.sheet, 0.25)
                 });
                 if let Some(stroke) = stroke {
                     stroke.color.a *= 0.6;
@@ -195,8 +195,8 @@ mod tests {
     use cardinal_core::extra::{set_style_preset, StylePreset};
     use cardinal_core::{Color, Diagram, DiagramKind, ElementKind, Rect};
 
-    use crate::render::scene::{build, Paint, Prim};
-    use crate::theme::Tokens;
+    use crate::scene::{build, Paint, Prim};
+    use crate::Palette;
 
     fn drawn(preset: StylePreset) -> Vec<Prim> {
         drawn_with(preset, None)
@@ -209,7 +209,7 @@ mod tests {
             element.style.fill = fill;
         }
         set_style_preset(&mut diagram.extra, preset);
-        build(&diagram, &Paint::plain(&Tokens::light()))
+        build(&diagram, &Paint::plain(Palette::light()))
     }
 
     #[test]
@@ -292,15 +292,15 @@ mod tests {
             cardinal_core::extra::mermaid::CONFIG.into(),
             "theme: forest".into(),
         );
-        let painted: Vec<Option<gpui::Rgba>> = build(&diagram, &Paint::plain(&Tokens::light()))
+        let painted: Vec<Option<crate::Rgba>> = build(&diagram, &Paint::plain(Palette::light()))
             .iter()
             .filter_map(|prim| match prim {
                 Prim::Rect { fill, .. } => Some(*fill),
                 _ => None,
             })
             .collect();
-        let forest = crate::render::scene::rgba(Color(0xcd, 0xe4, 0x98, 255));
+        let forest = crate::scene::rgba(Color(0xcd, 0xe4, 0x98, 255));
         assert!(painted.contains(&Some(forest)), "{painted:?}");
-        assert!(painted.contains(&Some(crate::render::scene::rgba(red))));
+        assert!(painted.contains(&Some(crate::scene::rgba(red))));
     }
 }

@@ -950,6 +950,7 @@ dependencies = [
  "cardinal-paper",
  "cardinal-perf",
  "cardinal-reverse",
+ "cardinal-scene",
  "cardinal-sql",
  "cardinal-uml",
  "chrono",
@@ -1147,6 +1148,21 @@ dependencies = [
  "postgres",
  "serde_yaml",
  "sqlparser",
+]
+
+[[package]]
+name = "cardinal-scene"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cardinal-brmodelo",
+ "cardinal-core",
+ "cardinal-drawio",
+ "cardinal-excalidraw",
+ "cardinal-i18n",
+ "resvg 0.45.1",
+ "roughr-merman",
+ "serde_json",
 ]
 
 [[package]]

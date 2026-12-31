@@ -13,10 +13,13 @@ use std::sync::Arc;
 use cardinal_core::{Point, Rect};
 use gpui::{
     font, point, px, quad, size, App, Background, Bounds, Corners, FontStyle, FontWeight, Hsla,
-    PaintedPath, PathBuilder, Pixels, RenderImage, Rgba, TextAlign, TextRun, Window,
+    PaintedPath, PathBuilder, Pixels, RenderImage, TextAlign, TextRun, Window,
 };
 
+use cardinal_scene::Rgba;
+
 use crate::render::scene::{Align, Prim, Stroke};
+use crate::render::{ToGpui as _, ToScene as _};
 use crate::theme::{MONO_FONT, UI_FONT};
 
 /// The thinnest line painted, in pixels: a stroke scaled below it is painted this wide.
@@ -75,7 +78,7 @@ impl View {
 }
 
 fn hsla(color: Rgba) -> Hsla {
-    color.into()
+    color.to_gpui().into()
 }
 
 fn ellipse_pts(rect: Rect) -> Vec<Point> {
@@ -272,7 +275,9 @@ const GREEK_BELOW_PX: f32 = 5.5;
 fn picture_color(pic: &cardinal_core::Picture, frame: &Rect, view: &View) -> Option<Rgba> {
     let tiny =
         view.zoom < 1.0 && frame.w.max(frame.h) * view.zoom < cardinal_core::lod::PICTURE_TINY_PX;
-    tiny.then(|| crate::render::picture::color(pic)).flatten()
+    tiny.then(|| crate::render::picture::color(pic))
+        .flatten()
+        .map(|color| color.to_scene())
 }
 
 /// A picture's `frame`, its corners rounded by `radius`, filled with `color`: what stands in for the picture where
@@ -774,7 +779,7 @@ mod tests {
             zoom: 0.35,
         };
         let frame = Rect::new(100.0, 60.0, 256.0, 192.0);
-        let placeholder = picture_fill(frame, 8.0, gpui::rgb(0xeeeeee), &view);
+        let placeholder = picture_fill(frame, 8.0, cardinal_scene::rgb(0xeeeeee), &view);
         assert_eq!(placeholder.bounds, view.rect(frame));
         assert_eq!(placeholder.corner_radii, Corners::all(px(8.0 * view.zoom)));
     }

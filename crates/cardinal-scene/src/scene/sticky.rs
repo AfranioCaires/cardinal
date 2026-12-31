@@ -2,11 +2,17 @@ use cardinal_core::shapes::Sticky;
 use cardinal_core::{Element, Rect};
 
 use super::*;
-use crate::render::glyphs;
+use crate::glyphs;
 
 /// Height of one line of a sticky note's text.
 const LINE: f32 = 16.0;
-use crate::tools::STICKY_PEN as PEN;
+/// Ink of the writing on sticky notes, dark on the paper in both themes.
+const PEN: Rgba = Rgba {
+    r: 0.13,
+    g: 0.14,
+    b: 0.16,
+    a: 1.0,
+};
 
 /// Draws Event Storming sticky note `element` of kind `sticky`: paper in the method's color (or the fill picked for it)
 /// with a soft shadow, its kind written small in the corner and its text centered, with a mark on hotspots.
@@ -25,7 +31,7 @@ pub(super) fn sticky(cx: &mut Ctx, element: &Element, sticky: Sticky, style: &St
     };
     // Paper of the lighter colors is under 3:1 against a white sheet, so the card keeps an edge of its own; on a dark
     // sheet every paper already stands out.
-    let edge = (!cx.paint.tokens.dark).then_some(Stroke {
+    let edge = (!cx.paint.palette.dark).then_some(Stroke {
         color: Rgba { a: 0.55, ..PEN },
         width: 1.0,
         dash: None,

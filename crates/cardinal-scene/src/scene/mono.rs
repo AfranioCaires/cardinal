@@ -1,7 +1,7 @@
-use gpui::Rgba;
+use crate::Rgba;
 
 use super::{lum, Prim, Stroke};
-use crate::theme::Tokens;
+use crate::Palette;
 
 /// The three tones a monochrome picture is drawn in.
 #[derive(Clone, Copy)]
@@ -12,12 +12,12 @@ pub struct Tones {
 }
 
 impl Tones {
-    /// The tones of theme `tokens`: its sheet as paper, its ink, and a pale wash of ink between them.
-    pub fn of(tokens: &Tokens) -> Self {
+    /// The tones of theme `palette`: its sheet as paper, its ink, and a pale wash of ink between them.
+    pub fn of(palette: &Palette) -> Self {
         Tones {
-            paper: tokens.sheet,
-            tint: super::mix(tokens.sheet, tokens.ink, 0.13),
-            ink: tokens.ink,
+            paper: palette.sheet,
+            tint: super::mix(palette.sheet, palette.ink, 0.13),
+            ink: palette.ink,
         }
     }
 }
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn hues_fall_into_three_tones_and_light_text_stays_light() {
-        let tones = Tones::of(&Tokens::light());
+        let tones = Tones::of(&Palette::light());
         let mut prims = vec![
             Prim::Rect {
                 r: cardinal_core::Rect::new(0.0, 0.0, 10.0, 10.0),
@@ -145,7 +145,7 @@ mod tests {
             },
             Prim::Image {
                 r: cardinal_core::Rect::new(0.0, 0.0, 20.0, 10.0),
-                icon: crate::render::services::find("aws/lambda").unwrap().into(),
+                icon: crate::services::find("aws/lambda").unwrap().into(),
             },
         ];
         monochrome(&mut prims, &tones);

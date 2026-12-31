@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn chen_keeps_each_maximum_on_its_own_side() {
         let diagram = cardinal_brmodelo::open(
-            include_bytes!("../../../cardinal-brmodelo/fixtures/rich.brM3"),
+            include_bytes!("../../cardinal-brmodelo/fixtures/rich.brM3"),
             "rich",
         )
         .expect("fixture")

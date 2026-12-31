@@ -274,7 +274,7 @@ mod tests {
         let id = edit::create(&mut diagram, ElementKind::Text, Point::new(0.0, 0.0));
         rewrite(&mut diagram, id, format!("{LONG}\n\nlast"));
         let tokens = crate::theme::Tokens::light();
-        let paint = crate::render::scene::Paint::plain(&tokens);
+        let paint = crate::render::scene::Paint::plain(tokens.palette());
         let drawn: Vec<String> = crate::render::scene::build(&diagram, &paint)
             .into_iter()
             .filter_map(|prim| match prim {

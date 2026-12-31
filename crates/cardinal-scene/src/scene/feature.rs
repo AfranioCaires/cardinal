@@ -3,15 +3,15 @@ use cardinal_core::shapes::Glyph;
 use cardinal_core::Element;
 
 use super::*;
-use crate::render::glyphs;
+use crate::glyphs;
 
 /// The dot color of feature status `status`: grey until started, the warning color while in progress, the success
 /// color when done.
 fn status_color(style: &Style, status: Status) -> Rgba {
     match status {
-        Status::Planned => style.tokens.ink_muted,
-        Status::Doing => style.tokens.warning,
-        Status::Done => style.tokens.success,
+        Status::Planned => style.palette.ink_muted,
+        Status::Doing => style.palette.warning,
+        Status::Done => style.palette.success,
     }
 }
 

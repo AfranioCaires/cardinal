@@ -4,6 +4,7 @@ use cardinal_i18n::tr;
 use gpui::Context;
 
 use crate::render::scene::{Prim, Stroke, DASH};
+use crate::render::ToScene as _;
 use crate::theme::Tokens;
 use crate::workspace::{Drag, Workspace};
 
@@ -112,7 +113,7 @@ impl Workspace {
                 for element in doomed.iter().filter_map(|id| doc.diagram.get(*id)) {
                     over.push(Prim::Rect {
                         r: layout::element_rect(&doc.diagram, element).inflate(2.0),
-                        fill: Some(wash),
+                        fill: Some(wash.to_scene()),
                         stroke: None,
                         radius: 2.0,
                     });
@@ -124,7 +125,7 @@ impl Workspace {
                     closed: false,
                     fill: None,
                     stroke: Some(Stroke {
-                        color: ink,
+                        color: ink.to_scene(),
                         width: 5.0 / zoom,
                         dash: None,
                     }),
@@ -134,9 +135,9 @@ impl Workspace {
                 over.push(Prim::Path {
                     pts: pts.clone(),
                     closed: true,
-                    fill: Some(tokens.selection_wash),
+                    fill: Some(tokens.selection_wash.to_scene()),
                     stroke: Some(Stroke {
-                        color: tokens.selection,
+                        color: tokens.selection.to_scene(),
                         width: 1.0 / zoom,
                         dash: Some(DASH.map(|d| d / zoom)),
                     }),

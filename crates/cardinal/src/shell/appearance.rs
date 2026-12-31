@@ -5,7 +5,7 @@ use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
 use gpui_component::popover::Popover;
 
-use crate::render::scene::mix;
+use crate::render::mix;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;

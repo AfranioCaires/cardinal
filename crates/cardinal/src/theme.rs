@@ -136,6 +136,26 @@ fn from_color(color: Color, alpha: f32) -> Rgba {
 }
 
 impl Tokens {
+    /// The colors a diagram is drawn with in this theme.
+    pub fn palette(&self) -> cardinal_scene::Palette {
+        use crate::render::ToScene as _;
+        cardinal_scene::Palette {
+            dark: self.dark,
+            sheet: self.sheet.to_scene(),
+            ink: self.ink.to_scene(),
+            ink_muted: self.ink_muted.to_scene(),
+            shape_fill: self.shape_fill.to_scene(),
+            header_fill: self.header_fill.to_scene(),
+            hairline_strong: self.hairline_strong.to_scene(),
+            recessed: self.recessed.to_scene(),
+            accent: self.accent.to_scene(),
+            accent_text: self.accent_text.to_scene(),
+            warning: self.warning.to_scene(),
+            success: self.success.to_scene(),
+            edge: self.edge.to_scene(),
+        }
+    }
+
     /// These tokens adjusted for the user's colour vision and contrast settings.
     ///
     /// A colour-vision mode swaps the status colours and the selection colour for the safe ones of
@@ -703,6 +723,11 @@ mod tests {
 
     fn ratio(a: Rgba, b: Rgba) -> f32 {
         palette::contrast_ratio(to_color(a), to_color(b))
+    }
+
+    #[test]
+    fn the_scene_light_palette_is_the_light_theme() {
+        assert_eq!(Tokens::light().palette(), cardinal_scene::Palette::light());
     }
 
     #[test]

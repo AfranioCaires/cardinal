@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use cardinal_core::codec::escape_xml;
 use cardinal_core::{describe, layout, Diagram, ElementId, Rect};
-use gpui::Rgba;
+use cardinal_scene::Rgba;
 
 use crate::render::embed::{self, Payload};
 use crate::render::scene::{self, Align, Paint, Prim, Stroke};
@@ -147,7 +147,7 @@ fn svg_framed(
     metadata: &str,
     frame: Option<Rect>,
 ) -> String {
-    let prims = scene::build(diagram, &Paint::plain(tokens));
+    let prims = scene::build(diagram, &Paint::plain(tokens.palette()));
     let bounds = frame.unwrap_or_else(|| scene::bounds_of(diagram, &prims).inflate(24.0));
     let (x, y, w, h) = (
         bounds.x.floor(),
@@ -520,6 +520,25 @@ pub fn png_size(diagram: &Diagram, image_options: &ImageOptions, scale: f32) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_export_keeps_plain_line_widths_and_the_elements_own_colors() {
+        let mut diagram =
+            cardinal_core::Diagram::new(cardinal_core::DiagramKind::Flowchart, "Flow");
+        let step = cardinal_core::ElementKind::Shape {
+            shape: "flow_process".into(),
+        };
+        let id = diagram.add(step, cardinal_core::Rect::new(0.0, 0.0, 100.0, 40.0), "A");
+        let green = cardinal_core::Color(30, 160, 60, 255);
+        if let Some(element) = diagram.get_mut(id) {
+            element.style.fill = Some(green);
+        }
+        let svg = super::svg_in(&diagram, &crate::theme::Tokens::light(), None, "", "");
+        let stroke = crate::render::scene::STROKE;
+        assert!(svg.contains(&format!("stroke-width=\"{stroke}\"")));
+        assert!(!svg.contains(&format!("stroke-width=\"{}\"", stroke * 2.0)));
+        assert!(svg.contains(&super::col(crate::render::scene::rgba(green))));
+    }
+
     #[test]
     fn an_exported_svg_is_titled_and_described_for_screen_readers() {
         let mut diagram =

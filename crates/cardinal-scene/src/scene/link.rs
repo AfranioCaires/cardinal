@@ -6,12 +6,12 @@
 //! silently skipped if the line is gone. UML lines may instead carry a [`Marker`] and a label at each end,
 //! and in UML diagrams their text is drawn beside the middle of the route.
 
+use crate::Rgba;
 use cardinal_core::layout::{self};
 use cardinal_core::{Diagram, Element, ElementKind, LineEnd, Marker, Point, Rect, TextAlign};
-use gpui::Rgba;
 
 use super::*;
-use crate::render::notation::{self, Notation};
+use crate::notation::{self, Notation};
 
 /// Appends an arrowhead of 10 units length at `tip`, oriented along the direction from `from` to `tip`. Open arrowheads are an outline, closed ones are filled.
 pub(super) fn arrow(cx: &mut Ctx, tip: Point, from: Point, open: bool, color: Rgba) {
@@ -34,7 +34,7 @@ fn head(tip: Point, from: Point) -> Vec<Point> {
 }
 
 /// The plain arrowheads of the line `element` along `route`, drawn again with `stroke` to outline them.
-pub(crate) fn arrowheads(element: &Element, route: &[Point], stroke: Stroke) -> Vec<Prim> {
+pub fn arrowheads(element: &Element, route: &[Point], stroke: Stroke) -> Vec<Prim> {
     let (Some(line), [first, second, ..], [.., before, last]) = (element.line(), route, route)
     else {
         return Vec::new();
@@ -81,8 +81,8 @@ pub(super) fn line(cx: &mut Ctx, diagram: &Diagram, element: &Element) {
         .border
         .map(|c| cx.adapt(rgba(c)))
         .filter(|_| !cx.paint.highlight.contains(&element.id))
-        .unwrap_or(if cx.paint.edge_links && ink == cx.paint.tokens.ink {
-            cx.paint.tokens.edge
+        .unwrap_or(if cx.paint.edge_links && ink == cx.paint.palette.ink {
+            cx.paint.palette.edge
         } else {
             ink
         });
@@ -284,7 +284,7 @@ fn crow_marker(
         let point = at(offset, 0.0);
         cx.out.push(Prim::Ellipse {
             r: Rect::new(point.x - 4.0, point.y - 4.0, 8.0, 8.0),
-            fill: Some(cx.paint.tokens.sheet),
+            fill: Some(cx.paint.palette.sheet),
             stroke,
         });
     }
@@ -314,11 +314,11 @@ fn marker(cx: &mut Ctx, tip: Point, from: Point, marker: Marker, color: Rgba) {
         | Marker::ZeroOrOne => return,
         Marker::Triangle => (
             vec![tip, at(14.0, 8.0), at(14.0, -8.0)],
-            cx.paint.tokens.sheet,
+            cx.paint.palette.sheet,
         ),
         Marker::Diamond => (
             vec![tip, at(9.0, 6.0), at(18.0, 0.0), at(9.0, -6.0)],
-            cx.paint.tokens.sheet,
+            cx.paint.palette.sheet,
         ),
         Marker::FilledDiamond => (vec![tip, at(9.0, 6.0), at(18.0, 0.0), at(9.0, -6.0)], color),
     };
@@ -448,7 +448,7 @@ pub(super) fn crows_foot(
     let point = at(20.0, 0.0);
     cx.out.push(Prim::Ellipse {
         r: Rect::new(point.x - 4.0, point.y - 4.0, 8.0, 8.0),
-        fill: Some(cx.paint.tokens.sheet),
+        fill: Some(cx.paint.palette.sheet),
         stroke,
     });
 }

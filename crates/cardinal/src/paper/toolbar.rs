@@ -13,7 +13,7 @@ use gpui_component::{Disableable, Icon};
 use gpui_kit_assets::IconName;
 
 use super::editor::SlashItem;
-use crate::render::scene::rgba;
+use crate::render::rgba;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;

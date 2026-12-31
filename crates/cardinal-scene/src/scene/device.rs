@@ -4,7 +4,7 @@ use cardinal_core::shapes::Device;
 use cardinal_core::{Element, Rect};
 
 use super::*;
-use crate::render::devices;
+use crate::devices;
 
 /// Color of an address that is unreadable or outside its zone's subnet.
 const BAD_ADDRESS: u32 = 0xe03131;
@@ -34,7 +34,7 @@ pub(super) fn device(cx: &mut Ctx, element: &Element, device: Device, style: &St
     };
     let muted = super::table::muted(cx, element, style);
     let color =
-        [muted, gpui::rgb(BAD_ADDRESS)][address_problem(cx.diagram, element).is_some() as usize];
+        [muted, crate::rgb(BAD_ADDRESS)][address_problem(cx.diagram, element).is_some() as usize];
     cx.text(
         Rect::new(rect.x, rect.y + 15.0, rect.w, 14.0),
         ip.trim().to_string(),

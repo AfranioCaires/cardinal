@@ -3,7 +3,7 @@ use cardinal_core::shapes::Glyph;
 use cardinal_core::{Element, Rect};
 
 use super::*;
-use crate::render::glyphs;
+use crate::glyphs;
 
 /// Avatar colors, one per area: soft tints that keep dark initials readable in both themes.
 const AREA_COLORS: [u32; 8] = [
@@ -19,7 +19,7 @@ pub(crate) fn area_color(area: &str) -> Rgba {
         .to_lowercase()
         .bytes()
         .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
-    gpui::rgb(AREA_COLORS[h as usize % AREA_COLORS.len()])
+    crate::rgb(AREA_COLORS[h as usize % AREA_COLORS.len()])
 }
 
 /// Up to two capital letters from the first words of `name`.
@@ -49,7 +49,7 @@ pub(super) fn person(cx: &mut Ctx, element: &Element, style: &Style) {
         stroke: cx.outline(ink),
         radius: glyphs::card_radius(b),
     });
-    let tint = [area_color(area), cx.paint.tokens.header_fill][area.trim().is_empty() as usize];
+    let tint = [area_color(area), cx.paint.palette.header_fill][area.trim().is_empty() as usize];
     cx.out.push(Prim::Ellipse {
         r: avatar,
         fill: Some(tint),
@@ -62,7 +62,7 @@ pub(super) fn person(cx: &mut Ctx, element: &Element, style: &Style) {
         avatar,
         initials(name),
         avatar.h * 0.36,
-        gpui::rgb(AVATAR_INK),
+        crate::rgb(AVATAR_INK),
         Align::Center,
         false,
         true,
