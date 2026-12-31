@@ -50,7 +50,7 @@ mod commands;
 mod crash;
 mod cursor;
 mod devmeter;
-mod doc;
+use cardinal_editor::doc;
 /// The file formats Cardinal opens and saves, tried in order through one registry.
 mod formats;
 mod inspector;

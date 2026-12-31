@@ -51,7 +51,10 @@ impl Workspace {
                 return;
             };
             self.drag = Drag::Pan {
-                start: ev.position,
+                start: cardinal_core::Point::new(
+                    f32::from(ev.position.x),
+                    f32::from(ev.position.y),
+                ),
                 ox: doc.ox,
                 oy: doc.oy,
             };

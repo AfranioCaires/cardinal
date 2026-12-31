@@ -506,7 +506,7 @@ impl Workspace {
             };
             let active = self.active == Some(i) && !self.home_tab();
             let hov = tokens.hover;
-            let tag = document.open_chip();
+            let tag = crate::kinds::open_chip(document);
             let (ws, title, tokens) = (ws.clone(), document.title(), *tokens);
             let x_cell = self.project_x.clone();
             let edges = self.tab_edges.clone();

@@ -236,3 +236,36 @@ pub fn ui(kind: DiagramKind) -> KindUi {
         ),
     }
 }
+
+/// The short code of what the editor shows for `doc`, for its tab: the paper or presentation code, else the model
+/// kind's.
+pub fn open_chip(doc: &crate::doc::Document) -> &'static str {
+    if doc.active_paper.is_some() {
+        return tr!("shell.chip.paper");
+    }
+    if doc.active_presentation.is_some() {
+        return tr!("shell.chip.presentation");
+    }
+    (ui(doc.diagram.kind).chip)()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_chip;
+    use crate::doc::Document;
+    use cardinal_core::paper::Paper;
+    use cardinal_core::presentation::Presentation;
+    use cardinal_core::project::ModelId;
+    use cardinal_core::{Diagram, DiagramKind};
+    use cardinal_i18n::tr;
+
+    #[test]
+    fn the_tab_code_follows_the_open_paper_or_presentation() {
+        let mut doc = Document::new(1, Diagram::new(DiagramKind::Conceptual, "d"));
+        assert_eq!(open_chip(&doc), tr!("shell.chip.conceptual"));
+        doc.add_paper(Paper::new(ModelId::default(), "doc"));
+        assert_eq!(open_chip(&doc), tr!("shell.chip.paper"));
+        doc.add_presentation(Presentation::new(ModelId::default(), "p"));
+        assert_eq!(open_chip(&doc), tr!("shell.chip.presentation"));
+    }
+}
