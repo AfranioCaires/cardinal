@@ -106,6 +106,8 @@ pub struct PaperState {
     pub(crate) scroll_to: Option<usize>,
     /// Zoom of the pages, as a fraction of 100%.
     pub(crate) zoom: f32,
+    /// The point of a page to keep under the pointer on the next frame, after a zoom by the wheel.
+    pub(crate) zoom_anchor: Option<ZoomAnchor>,
     /// Where each page was drawn in the last frame, for finding what a click hit.
     pub(crate) page_bounds: Rc<std::cell::RefCell<Vec<gpui::Bounds<gpui::Pixels>>>>,
     /// The boxes of the properties and the paper they were filled from.
@@ -232,6 +234,7 @@ impl PaperState {
             scroll: ScrollHandle::new(),
             scroll_to: None,
             zoom: 1.0,
+            zoom_anchor: None,
             page_bounds: Default::default(),
             name_input,
             crop_inputs,
@@ -488,6 +491,15 @@ pub(crate) fn diagram_png(
     crate::render::export::png_area(diagram, area, 2.0).ok()
 }
 
+/// A point on page `page`, `x` and `y` points from its corner, that stays at window position `at` through a zoom.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ZoomAnchor {
+    page: usize,
+    x: f32,
+    y: f32,
+    at: gpui::Point<gpui::Pixels>,
+}
+
 impl Workspace {
     /// Whether the editor shows a paper instead of the canvas.
     pub(crate) fn paper_is_open(&self) -> bool {
@@ -514,6 +526,37 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Zooms the pages keeping the point under `at`, a window position, where it is.
+    pub(crate) fn zoom_paper_at(&mut self, zoom: f32, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let scale = self.paper_scale();
+        let anchor = {
+            let bounds = self.paper.page_bounds.borrow();
+            bounds
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b.size.height > px(0.0))
+                .min_by(|(_, a), (_, b)| {
+                    let gap = |r: &gpui::Bounds<gpui::Pixels>| {
+                        f32::from((r.top() - at.y).max(at.y - r.bottom()).max(px(0.0)))
+                    };
+                    gap(a).total_cmp(&gap(b))
+                })
+                .map(|(page, b)| ZoomAnchor {
+                    page,
+                    x: f32::from(at.x - b.origin.x) / scale,
+                    y: f32::from(at.y - b.origin.y) / scale,
+                    at,
+                })
+        };
+        if self.paper_grid() || anchor.is_none() {
+            self.set_paper_zoom(zoom, cx);
+            return;
+        }
+        self.paper.zoom = zoom.clamp(0.1, 4.0);
+        self.paper.zoom_anchor = anchor;
+        cx.notify();
+    }
+
     /// Listens, over the whole editor, for the wheel held with Ctrl, which zooms the pages instead of scrolling them.
     /// It listens before the page area does, so the pages do not also scroll.
     fn paper_wheel_zoom(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -532,7 +575,7 @@ impl Workspace {
                     cx.stop_propagation();
                     workspace.update(cx, |this, cx| {
                         let zoom = this.paper.zoom * factor;
-                        this.set_paper_zoom(zoom, cx)
+                        this.zoom_paper_at(zoom, event.position, cx)
                     });
                 });
             },
@@ -769,9 +812,10 @@ impl Workspace {
             .when(self.paper.autoscroll.is_some(), |area| {
                 area.cursor(gpui::CursorStyle::ResizeUpDown)
             })
-            .overflow_y_scroll();
+            .overflow_scroll();
         let scroll_to = self.paper.scroll_to.take();
         let scroll_block = self.paper.scroll_block.take();
+        let anchor = self.paper.zoom_anchor.take().filter(|_| !grid);
         if self.current_layout().is_none() {
             self.paper.scroll_to = scroll_to;
             self.paper.scroll_block = scroll_block;
@@ -802,14 +846,33 @@ impl Workspace {
                 .scroll
                 .set_offset(gpui::point(px(0.0), px(-top.max(0.0))));
         }
+        let view = self.paper.scroll.bounds();
+        let widest = layout.pages.iter().map(|p| p.w * scale).fold(0.0, f32::max);
+        let column = f32::from(view.size.width).max(widest + 2.0 * PAGE_GAP);
+        let page_top = |page: usize| -> f32 {
+            PAGE_GAP
+                + layout
+                    .pages
+                    .iter()
+                    .take(page)
+                    .map(|p| p.h * scale + PAGE_GAP)
+                    .sum::<f32>()
+        };
         if let Some(page) = scroll_to {
-            let top: f32 = layout
-                .pages
-                .iter()
-                .take(page)
-                .map(|p| p.h * scale + PAGE_GAP)
-                .sum();
-            self.paper.scroll.set_offset(gpui::point(px(0.0), px(-top)));
+            let left = (column - f32::from(view.size.width)) / 2.0;
+            let top = page_top(page) - PAGE_GAP;
+            self.paper
+                .scroll
+                .set_offset(gpui::point(px(-left), px(-top)));
+        }
+        if let Some((anchor, page)) = anchor.and_then(|a| Some((a, layout.pages.get(a.page)?))) {
+            let left = (column - page.w * scale) / 2.0 + anchor.x * scale;
+            let top = page_top(anchor.page) + anchor.y * scale;
+            let x = left - f32::from(anchor.at.x - view.origin.x);
+            let y = top - f32::from(anchor.at.y - view.origin.y);
+            self.paper
+                .scroll
+                .set_offset(gpui::point(px(-x.max(0.0)), px(-y.max(0.0))));
         }
         let bounds = self.paper.page_bounds.clone();
         bounds
@@ -1061,11 +1124,22 @@ impl Workspace {
                 .gap_y(px(space::REGION))
                 .p(px(inset::PAGE))
         } else {
-            area.flex()
-                .flex_col()
-                .items_center()
-                .gap(px(PAGE_GAP))
-                .py(px(PAGE_GAP))
+            // The column is as wide as the view or the widest page, so a zoomed page scrolls sideways from its edge.
+            return area
+                .flex()
+                .items_start()
+                .child(
+                    div()
+                        .flex_none()
+                        .min_w_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(PAGE_GAP))
+                        .p(px(PAGE_GAP))
+                        .children(pages),
+                )
+                .into_any_element();
         };
         area.children(pages).into_any_element()
     }

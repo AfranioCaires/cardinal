@@ -1598,3 +1598,49 @@ fn diagram_commands_leave_the_hidden_diagram_alone_while_a_paper_is_open(cx: &mu
     let after = workspace.read_with(cx, |this, _| this.doc().map(|doc| doc.diagram.clone()));
     assert_eq!(after, before);
 }
+
+#[gpui::test]
+fn a_wheel_zoom_keeps_the_point_under_the_pointer_and_a_wide_page_scrolls_sideways(
+    cx: &mut TestAppContext,
+) {
+    let (cx, workspace) = window(cx);
+    cx.update(|_, cx| {
+        workspace.update(cx, |this, cx| {
+            this.new_paper_doc("documento-de-arquitetura", cx)
+        })
+    });
+    settle(cx);
+    let first_page = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| {
+            this.paper
+                .page_bounds
+                .borrow()
+                .first()
+                .copied()
+                .unwrap_or_default()
+        })
+    };
+    let before = first_page(cx);
+    let at = gpui::point(
+        before.origin.x + before.size.width * 0.6,
+        before.origin.y + before.size.height * 0.3,
+    );
+    let share = |bounds: gpui::Bounds<gpui::Pixels>| {
+        (
+            f32::from(at.x - bounds.origin.x) / f32::from(bounds.size.width),
+            f32::from(at.y - bounds.origin.y) / f32::from(bounds.size.height),
+        )
+    };
+    cx.update(|_, cx| workspace.update(cx, |this, cx| this.zoom_paper_at(3.0, at, cx)));
+    settle(cx);
+    settle(cx);
+    let after = first_page(cx);
+    assert!(after.size.width > before.size.width * 2.5);
+    let (was, now) = (share(before), share(after));
+    assert!(
+        (was.0 - now.0).abs() < 0.01 && (was.1 - now.1).abs() < 0.01,
+        "{was:?} became {now:?}"
+    );
+    let sideways = workspace.read_with(cx, |this, _| f32::from(this.paper.scroll.offset().x));
+    assert!(sideways < 0.0, "{sideways}");
+}
