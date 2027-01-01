@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { openBoard, saveBoard, type Editor } from '../board/editor';
 import { catalog as readCatalog, documentText, exampleText, exportImage, importFile, open, primaryAction, readableExtensions, swatches, templateAdded, templateFile, type Catalog, type Reader } from '../core';
@@ -6,14 +6,13 @@ import { Desk } from '../desk/Desk';
 import type { Shelf } from '../files/shelf';
 import { saveEntry, storedEntry, storedSetting, type Mode } from '../files/store';
 import { kindLabel, tr } from '../i18n';
-import { DocumentReader } from '../reader/DocumentReader';
-import { Presenting } from '../reader/Presenting';
+import { WideReader } from '../reader/WideReader';
 import { exportAs, ExportDialog } from './ExportDialog';
 import { ImageDialog, type ImageFormat } from './ImageDialog';
 import { Palette, type PaletteCommand } from './Palette';
 import { SettingsDialog, type SettingsPage } from './SettingsDialog';
 import { SpaceNameDialog, spaceName, TEMPLATES } from './Space';
-import { TitleBar, type Tab } from './TitleBar';
+import { barButton, TitleBar, type Tab } from './TitleBar';
 import { WideHome } from './WideHome';
 
 /** A file open in a tab: a diagram on the desk, or a document or presentation to read. */
@@ -443,7 +442,7 @@ export function Shell({
   });
   if (homeTab) tabs.push({ key: HOME, chip: '', title: tr('shell.home_tab'), dirty: false, home: true });
 
-  const titleBar = () => (
+  const titleBar = (extra?: ReactNode) => (
     <TitleBar
       tabs={tabs.map((tab) => (tab.key === active && current?.editor ? { ...tab, dirty: current.editor.dirty() } : tab))}
       active={active}
@@ -454,15 +453,16 @@ export function Shell({
       space={space}
       onRenameSpace={() => setRenaming(true)}
       actions={
-        primary === 'sql' && (
+        extra ??
+        (primary === 'sql' && (
           <button
-            className="flex h-6 flex-none items-center rounded-[8px] bg-primary px-2.5 text-[11.375px] leading-4 font-medium text-primary-foreground transition-colors duration-[120ms] hover:bg-[var(--primary-hover)]"
+            className={barButton(true)}
             title="Ctrl Enter"
             onClick={() => run('panel:sql')}
           >
             {tr('shell.generate_sql')}
           </button>
-        )
+        ))
       }
     />
   );
@@ -488,23 +488,17 @@ export function Shell({
         pictures={deskPictures}
       />
     );
-  } else if (current?.reader && currentFile?.kind === 'paper') {
-    body = (
-      <div className="flex h-full flex-col">
-        {bar}
-        <div className="min-h-0 flex-1">
-          <DocumentReader key={current.id} reader={current.reader} paper={currentFile.item} title={currentFile.title} dark={dark} onBack={() => closeTab(String(current.id))} />
-        </div>
-      </div>
-    );
   } else if (current?.reader && currentFile) {
     body = (
-      <div className="flex h-full flex-col">
-        {bar}
-        <div className="min-h-0 flex-1">
-          <Presenting key={current.id} reader={current.reader} presentation={currentFile.item} dark={dark} onClose={() => closeTab(String(current.id))} />
-        </div>
-      </div>
+      <WideReader
+        key={current.id}
+        reader={current.reader}
+        item={currentFile.item}
+        kind={currentFile.kind === 'paper' ? 'paper' : 'presentation'}
+        title={currentFile.title}
+        dark={dark}
+        bar={titleBar}
+      />
     );
   } else {
     body = (

@@ -36,6 +36,17 @@ export function Keys({ keys, boxed = false, className }: { keys: string[]; boxed
   );
 }
 
+/**
+ * A text button of the title bar (ui::bar_button): as tall as the bar's other controls, Control type, 8 px from its
+ * edge, `primary` filled in ink and otherwise outlined (Kind::Quiet).
+ */
+export function barButton(primary: boolean) {
+  return cn(
+    'flex h-6 flex-none items-center rounded-[8px] px-2 text-[12.5px] leading-4 font-medium transition-colors duration-[120ms] disabled:opacity-50',
+    primary ? 'bg-primary text-primary-foreground hover:bg-[var(--primary-hover)]' : 'border border-[var(--hairline-strong)] bg-[var(--chrome)] px-[7px] hover:bg-[var(--hover)]',
+  );
+}
+
 /** The brand mark as the desktop paints it in the title bar (shell/titlebar.rs): 13 px tall, the bar in the accent. */
 function BrandMark() {
   const line = { strokeWidth: 5, strokeLinecap: 'round' as const };
@@ -88,9 +99,9 @@ export function TitleBar({
           <span className="max-w-[130px] truncate">{workspace}</span>
           <Icon svg={shellIcons.chevronDown} size={12} className="text-muted-foreground" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" alignOffset={-8} sideOffset={2} className="rounded-[12px] font-ui shadow-[var(--float-shadow),inset_0_0_0_1px_var(--hairline)]">
+        <DropdownMenuContent desk align="start" alignOffset={-8} sideOffset={2}>
           <DropdownMenuItem
-            className="h-7 gap-2 pr-1 text-[12px] [&_svg]:size-full"
+            desk
             onContextMenu={(event) => {
               if (!onRenameSpace) return;
               event.preventDefault();
@@ -164,7 +175,7 @@ export function TitleBar({
           <span>K</span>
         </span>
       </button>
-      {actions}
+      {actions && <span className="ml-1 flex flex-none items-center gap-2">{actions}</span>}
     </div>
   );
 }

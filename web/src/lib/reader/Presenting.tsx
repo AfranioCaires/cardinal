@@ -30,11 +30,24 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
  * A presentation shown on the phone, as the GPUI phone app shows it (crates/cardinal/src/phone/presenting.rs): one
  * slide at a time over black, fitted to the screen, turned by a swipe that follows the finger, its controls a tap away.
  */
-export function Presenting({ reader, presentation, dark, onClose }: { reader: Reader; presentation: string; dark: boolean; onClose: () => void }) {
+export function Presenting({
+  reader,
+  presentation,
+  dark,
+  start = 0,
+  onClose,
+}: {
+  reader: Reader;
+  presentation: string;
+  dark: boolean;
+  /** The slide shown first. */
+  start?: number;
+  onClose: () => void;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const [slides, setSlides] = useState<Slide[]>([]);
   const [failure, setFailure] = useState('');
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(start);
   const [offset, setOffset] = useState(0);
   const [gliding, setGliding] = useState(false);
   const [controls, setControls] = useState(true);
@@ -80,6 +93,20 @@ export function Presenting({ reader, presentation, dark, onClose }: { reader: Re
       window.clearTimeout(firstTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    // With a keyboard the arrows, the space bar and the clicker's page keys turn the slides, and Escape ends the show.
+    const keys = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) turn(1, 0);
+      else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) turn(-1, 0);
+      else if (event.key === 'Escape') onClose();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  });
 
   function fitted(slide: Slide) {
     const scale = Math.min(size.w / slide.w, size.h / slide.h);
