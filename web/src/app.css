@@ -177,8 +177,9 @@
     cursor: pointer;
   }
 
-  /* The kit's focus ring, the same on every control that does not draw its own. */
-  :focus-visible {
+  /* The kit's focus ring, the same on every control that does not draw its own. A text field shows its focus by its
+     caret and its own border, never this ring. */
+  :focus-visible:not(input, textarea, [contenteditable]) {
     outline: none;
     box-shadow:
       0 0 0 1px var(--accent),

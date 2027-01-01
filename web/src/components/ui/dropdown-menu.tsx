@@ -1,13 +1,14 @@
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from '@/lib/utils';
+import { closeFocus, noteOpener } from './focus';
 
 function DropdownMenu(props: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
-function DropdownMenuTrigger(props: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+function DropdownMenuTrigger({ onPointerDown, onKeyDown, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} {...noteOpener({ onPointerDown, onKeyDown })} />;
 }
 
 /** The desktop's popup menu (gpui-component's, as the title bar's menus draw it), in place of the phone's tall one. */
@@ -18,6 +19,7 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   desk = false,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & { desk?: boolean }) {
   return (
@@ -25,6 +27,7 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        onCloseAutoFocus={onCloseAutoFocus ?? closeFocus}
         className={cn(
           'z-50 flex w-[232px] flex-col rounded-lg bg-popover p-1 text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1 data-[state=open]:duration-[140ms] motion-reduce:animate-none',
           desk && DESK_MENU,
