@@ -119,7 +119,7 @@ function Choice({ value, options, onChange, label }: { value: string; options: [
 function Picker({ value, options, onChange, label, width }: { value: string; options: [string, string][]; onChange: (value: string) => void; label: string; width: number }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger style={{ width }} aria-label={label}>
+      <SelectTrigger className="text-[12.5px]" style={{ width }} aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -136,8 +136,27 @@ function Picker({ value, options, onChange, label, width }: { value: string; opt
 /** A little sheet in the colours of a theme, for the theme list. */
 function ThemeSheet({ sheet, edge, accent }: { sheet: string; edge: string; accent: string }) {
   return (
-    <span className="flex size-4 flex-none items-end justify-center rounded-[4px] border pb-[2px]" style={{ background: sheet, borderColor: edge }}>
-      <span className="h-[2px] w-2 rounded-full" style={{ background: accent }} />
+    <i className="flex size-4 flex-none items-end justify-center rounded-[4px] border pb-[2px]" style={{ background: sheet, borderColor: edge }}>
+      <i className="h-[2px] w-2 rounded-full" style={{ background: accent }} />
+    </i>
+  );
+}
+
+/** A sheet with the tool rail down its left side, its tools as dots, with their names beside them when `wide`. */
+function RailSheet({ wide }: { wide: boolean }) {
+  const shape = 'absolute h-[13px] w-[24px] rounded-[3px] border border-[var(--ink-muted)] bg-[var(--shape-fill)]';
+  return (
+    <span className="relative block h-[82px] w-[126px] bg-sheet">
+      <span className={cn('absolute inset-y-0 left-0 flex flex-col gap-[7px] border-r border-[var(--hairline)] bg-panel pt-2 pl-[7px]', wide ? 'w-[52px]' : 'w-[18px]')}>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <span key={i} className="flex items-center gap-[5px]">
+            <i className={cn('size-[5px] flex-none rounded-full', i === 0 ? 'bg-[var(--accent)]' : 'bg-[var(--hairline-strong)]')} />
+            {wide && <i className="h-[3px] w-[30px] rounded-full bg-[var(--hairline-strong)]" />}
+          </span>
+        ))}
+      </span>
+      <span className={shape} style={{ left: wide ? 80 : 46, top: 18 }} />
+      <span className={shape} style={{ left: wide ? 100 : 80, top: 48 }} />
     </span>
   );
 }
@@ -227,7 +246,6 @@ export function SettingsDialog({
   if (page === 'appearance') {
     const shownFamily = themes.find((entry) => entry.family === family) ? family : (themes[0]?.family ?? '');
     const current = `${shownFamily}:${dark ? 'dark' : 'light'}`;
-    const shown = themes.find((entry) => `${entry.family}:${entry.dark ? 'dark' : 'light'}` === current);
     const background = storedSetting('background', 'dots');
     body = (
       <div className="flex flex-col gap-6">
@@ -243,8 +261,7 @@ export function SettingsDialog({
                 if (picked) onFamily(picked, shade === 'dark' ? 'dark' : 'light');
               }}
             >
-              <SelectTrigger className="w-[220px]" aria-label={tr('settings.family')}>
-                {shown && <ThemeSheet {...shown} />}
+              <SelectTrigger className="w-[220px] text-[12.5px]" aria-label={tr('settings.family')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="min-w-[220px]">
@@ -297,7 +314,7 @@ export function SettingsDialog({
               {BACKGROUNDS.map((entry) => {
                 const on = entry === background;
                 return (
-                  <button key={entry} role="radio" aria-checked={on} className="group flex flex-col items-center gap-2" onClick={() => set('background', entry)}>
+                  <button key={entry} role="radio" aria-checked={on} className="group flex flex-col items-center gap-3" onClick={() => set('background', entry)}>
                     <span
                       className={cn(
                         'overflow-hidden rounded-[7px] border transition-colors duration-[120ms]',
@@ -356,15 +373,24 @@ export function SettingsDialog({
           {toggle('hide_pins', !storedSetting('hide_pins', false), tr('settings.pins'), true)}
           {toggle('floating_tools', storedSetting('floating_tools', false), tr('settings.floating_tools'))}
           <Row label={tr('settings.rail')}>
-            <Choice
-              value={storedSetting('tool_rail', 'compact')}
-              options={[
-                ['compact', tr('files.rail.compact')],
-                ['wide', tr('files.rail.wide')],
-              ]}
-              onChange={(value) => set('tool_rail', value)}
-              label={tr('settings.rail')}
-            />
+            <span className="flex gap-4 py-2" role="radiogroup" aria-label={tr('settings.rail')}>
+              {(['compact', 'wide'] as const).map((entry) => {
+                const on = storedSetting('tool_rail', 'compact') === entry;
+                return (
+                  <button key={entry} role="radio" aria-checked={on} className="group flex flex-col items-center gap-3" onClick={() => set('tool_rail', entry)}>
+                    <span
+                      className={cn(
+                        'overflow-hidden rounded-[7px] border transition-colors duration-[120ms]',
+                        on ? 'border-foreground' : 'border-[var(--hairline-strong)] group-hover:border-[var(--border-hover)]',
+                      )}
+                    >
+                      <RailSheet wide={entry === 'wide'} />
+                    </span>
+                    <span className={cn('text-[12.5px] leading-4', on ? 'font-medium text-foreground' : 'text-muted-foreground')}>{tr(`files.rail.${entry}`)}</span>
+                  </button>
+                );
+              })}
+            </span>
           </Row>
         </Group>
         <Group title={tr('settings.diagnostics')}>{toggle('frame_meter', storedSetting('frame_meter', false), tr('settings.frame_meter'))}</Group>
@@ -372,6 +398,7 @@ export function SettingsDialog({
           <Row label={tr('settings.author')}>
             <input
               defaultValue={author}
+              placeholder={tr('settings.author')}
               aria-label={tr('settings.author')}
               onChange={(event) => set('author', event.currentTarget.value.trim() || undefined)}
               className="h-7 w-[220px] rounded-md border border-input bg-background px-2 text-[13px] outline-none transition-colors duration-[120ms] hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-wash)]"
@@ -614,7 +641,7 @@ export function SettingsDialog({
               </label>
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{body}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 [scrollbar-width:thin]">{body}</div>
           {page === 'shortcuts' && (
             <footer className="flex h-14 flex-none items-center gap-2 border-t border-[var(--hairline)] px-5 text-[12.5px] leading-4 text-muted-foreground">
               <Icon svg={shellIcons.lock} size={16} />
