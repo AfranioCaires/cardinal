@@ -5,4 +5,5 @@ pub mod bends;
 pub mod doc;
 pub mod drag;
 pub mod geometry;
+pub mod gesture;
 pub mod hit;

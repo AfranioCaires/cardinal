@@ -1,10 +1,10 @@
 //! Mouse-move and mouse-up handling: advances and finishes the gesture started in `down`.
 
-use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::layout::{self, guides};
-use cardinal_core::{Point, Rect};
+use cardinal_core::layout;
+use cardinal_core::Point;
+use cardinal_editor::gesture;
 use gpui::{Context, MouseMoveEvent, MouseUpEvent, Window};
 
 use crate::tools::Tool;
@@ -101,9 +101,7 @@ impl Workspace {
                     cur: point,
                     arrow,
                 };
-                self.hover = self
-                    .doc()
-                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
+                self.hover = self.doc().and_then(|d| gesture::hit_at(d, point));
                 cx.notify();
             }
             Drag::None => {
@@ -117,8 +115,8 @@ impl Workspace {
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
-                doc.ox = ox + (f32::from(ev.position.x) - start.x);
-                doc.oy = oy + (f32::from(ev.position.y) - start.y);
+                let position = Point::new(f32::from(ev.position.x), f32::from(ev.position.y));
+                (doc.ox, doc.oy) = gesture::pan_offset(ox, oy, start, position);
                 cx.notify();
             }
             Drag::Move {
@@ -127,34 +125,19 @@ impl Workspace {
                 recorded,
                 then_pick,
             } => {
-                let raw = Point::new(point.x - start.x, point.y - start.y);
                 let free = ev.modifiers.alt != self.settings.snap_off;
-                let Some(doc) = self.doc_mut() else {
+                let Some(doc) = self.doc() else {
                     return;
                 };
-                let ids = doc.selection.clone();
-                let mut travelling = ids.clone();
-                travelling.extend(doc.diagram.held_by(&ids));
-                let snap = guides::selection_bounds(&doc.diagram, &ids)
-                    .filter(|_| !free)
-                    .map(|now| {
-                        let at = now.translate(raw.x - moved.x, raw.y - moved.y);
-                        let others = guides::other_bounds(&doc.diagram, &travelling);
-                        let straight = guides::linked_bounds(&doc.diagram, &travelling);
-                        guides::snap_straight(at, &others, &straight, 6.0 / doc.zoom)
-                    })
-                    .unwrap_or_default();
-                let total = Point::new(raw.x + snap.dx, raw.y + snap.dy);
-                let (dx, dy) = (total.x - moved.x, total.y - moved.y);
-                let shown = snap.guides;
-                if dx.abs() + dy.abs() < 0.01 {
-                    if shown != self.guides {
-                        self.guides = shown;
+                let step = gesture::move_step(doc, start, moved, point, free);
+                if step.is_still() {
+                    if step.guides != self.guides {
+                        self.guides = step.guides;
                         cx.notify();
                     }
                     return;
                 }
-                self.guides = shown;
+                self.guides = step.guides;
                 if !recorded {
                     self.begin_travel();
                 }
@@ -162,19 +145,11 @@ impl Workspace {
                     return;
                 };
                 let from = doc.rev;
-                if !recorded {
-                    doc.record(if ids.len() == 1 {
-                        tr!("canvas.edit.move_element")
-                    } else {
-                        tr!("canvas.edit.move_elements")
-                    });
-                }
-                layout::move_elements(&mut doc.diagram, &ids, dx, dy);
-                doc.touch();
+                gesture::apply_move(doc, step.dx, step.dy, recorded);
                 self.travel_stepped(from);
                 self.drag = Drag::Move {
                     start,
-                    moved: total,
+                    moved: step.total,
                     recorded: true,
                     then_pick,
                 };
@@ -215,15 +190,14 @@ impl Workspace {
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
-                if !recorded {
-                    doc.record(tr!("canvas.edit.resize"));
-                }
-                if let Some(element) = doc.diagram.get_mut(id) {
-                    let ratio = element.picture.is_some() && !ev.modifiers.shift;
-                    element.bounds =
-                        crate::canvas::resized(element, orig, handle, (start, point), ratio);
-                }
-                doc.touch();
+                gesture::resize_step(
+                    doc,
+                    id,
+                    (handle, orig),
+                    (start, point),
+                    ev.modifiers.shift,
+                    recorded,
+                );
                 self.drag = Drag::Resize {
                     id,
                     handle,
@@ -241,16 +215,7 @@ impl Workspace {
                 let Some(doc) = self.doc_mut() else {
                     return;
                 };
-                if !recorded {
-                    doc.record(tr!("canvas.edit.rotate"));
-                }
-                let raw = (point.y - center.y).atan2(point.x - center.x).to_degrees() + 90.0;
-                let step = [1.0, 15.0][ev.modifiers.shift as usize];
-                let degrees = ((raw / step).round() * step).rem_euclid(360.0);
-                if let Some(element) = doc.diagram.get_mut(id) {
-                    element.rotation = degrees;
-                }
-                doc.touch();
+                gesture::rotate_step(doc, id, center, point, ev.modifiers.shift, recorded);
                 self.drag = Drag::Rotate {
                     id,
                     center,
@@ -268,17 +233,14 @@ impl Workspace {
             } => {
                 let outside = self
                     .doc()
-                    .and_then(|d| d.diagram.get(from))
-                    .is_some_and(|e| !layout::drawn_bounds(e).contains(point));
+                    .is_some_and(|d| gesture::outside_source(d, from, point));
                 self.drag = Drag::Link {
                     from,
                     cur: point,
                     left: left || outside,
                     armed,
                 };
-                self.hover = self
-                    .doc()
-                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
+                self.hover = self.doc().and_then(|d| gesture::hit_at(d, point));
                 cx.notify();
             }
         }
@@ -290,11 +252,7 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else {
             return;
         };
-        let ids = doc.selection.clone();
-        doc.diagram.adopt(&ids);
-        // A node dragged by hand stays where it was dropped instead of snapping back into the layout.
-        cardinal_layout::placed_by_hand(&mut doc.diagram);
-        doc.touch();
+        gesture::finish_move(doc);
     }
 
     /// Ends the active drag.
@@ -334,27 +292,10 @@ impl Workspace {
                 from, start, arrow, ..
             } => self.finish_draw(from, start, point, arrow, ev.modifiers.control, cx),
             Drag::Band { start, cur, add } => {
-                let rect = Rect::from_points(start, cur);
-                if rect.w > 2.0 || rect.h > 2.0 {
-                    let Some(doc) = self.doc_mut() else {
-                        return;
-                    };
-                    let mut ids: Vec<ElementId> = Vec::new();
-                    for id in layout::in_rect(&doc.diagram, rect) {
-                        let top = doc.diagram.pick_target(id, &[]);
-                        if !ids.contains(&top) {
-                            ids.push(top);
-                        }
-                    }
-                    if add {
-                        for id in ids {
-                            if !doc.selection.contains(&id) {
-                                doc.selection.push(id);
-                            }
-                        }
-                    } else {
-                        doc.select(ids);
-                    }
+                let Some(doc) = self.doc_mut() else {
+                    return;
+                };
+                if gesture::finish_band(doc, start, cur, add) {
                     self.inspector.invalidate();
                 }
             }
@@ -389,7 +330,7 @@ impl Workspace {
                 }
                 let target = self
                     .doc()
-                    .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom))
+                    .and_then(|d| gesture::hit_at(d, point))
                     .map(|h| h.id());
                 if target == Some(from) && !left && !armed {
                     self.drag = Drag::Link {

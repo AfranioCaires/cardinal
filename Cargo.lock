@@ -1046,6 +1046,7 @@ version = "0.1.0"
 dependencies = [
  "cardinal-core",
  "cardinal-i18n",
+ "cardinal-layout",
  "chrono",
  "web-time",
 ]

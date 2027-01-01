@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 cardinal-core.workspace = true
 cardinal-i18n.workspace = true
+cardinal-layout.workspace = true
 web-time = "1.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 
