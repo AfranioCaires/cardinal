@@ -18,6 +18,7 @@ pub mod library;
 pub mod links;
 pub mod normalize;
 pub mod offer;
+pub mod optics;
 pub mod pictures;
 pub mod place;
 pub mod props;

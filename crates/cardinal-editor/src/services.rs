@@ -3,7 +3,7 @@
 
 use cardinal_core::{
     edit, extra, shapes, Diagram, DiagramKind, Element, ElementId, ElementKind, IconQuery, LayerId,
-    Point,
+    Point, Rect,
 };
 use cardinal_scene::services::{self, Icon, ServiceIcon, ICONS};
 
@@ -88,6 +88,44 @@ pub fn bind(diagram: &mut Diagram, id: ElementId, icon: &Icon) {
         element.text = icon.label().to_string();
     }
     element.extra.insert(extra::ICON.into(), icon.id().into());
+}
+
+/// Takes the service off shape `id`, which goes back to its own drawing and, while unnamed, its default text.
+pub fn unbind(diagram: &mut Diagram, id: ElementId) {
+    let Some(element) = diagram.get_mut(id) else {
+        return;
+    };
+    let Some(shape) = service_shape(element).map(str::to_string) else {
+        return;
+    };
+    if unnamed(element, &shape) {
+        element.text = shapes::def(&shape).map_or("", |def| def.text()).to_string();
+    }
+    element.extra.remove(extra::ICON);
+}
+
+/// Shows the service of shape `id` as the shape that plays its part, when `card`, or as its bare icon, keeping its
+/// centre, name and links.
+pub fn show_as(diagram: &mut Diagram, id: ElementId, card: bool) {
+    let Some(element) = diagram.get_mut(id) else {
+        return;
+    };
+    let Some(icon) = services::bound(element) else {
+        return;
+    };
+    let to = icon.shape(card);
+    let Some(def) = shapes::def(to) else { return };
+    let point = element.bounds.center();
+    let (w, h) = def.size;
+    element.kind = ElementKind::Shape {
+        shape: to.to_string(),
+    };
+    element.bounds = Rect::new(
+        (point.x - w / 2.0).round(),
+        (point.y - h / 2.0).round(),
+        w,
+        h,
+    );
 }
 
 /// Adds `icon` to `diagram` centred on `at`, on layer `layer`, labelled with its product name, inside the container

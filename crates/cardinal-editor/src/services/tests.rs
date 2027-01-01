@@ -57,3 +57,37 @@ fn binding_names_an_unnamed_shape_and_keeps_a_named_one() {
     assert_eq!(diagram.get(named).unwrap().text, "Fotos");
     assert!(bindable_shape(diagram.get(named).unwrap(), DiagramKind::SystemDesign).is_some());
 }
+
+#[test]
+fn unbinding_gives_an_unnamed_shape_back_its_own_text() {
+    let mut diagram = Diagram::new(DiagramKind::SystemDesign, "d");
+    let bucket = shapes::def("sys_bucket").unwrap();
+    let id = edit::create_shape(&mut diagram, bucket, Point::new(0.0, 0.0));
+    let s3: Icon = services::find("aws/s3").unwrap().into();
+    bind(&mut diagram, id, &s3);
+    unbind(&mut diagram, id);
+    let element = diagram.get(id).unwrap();
+    assert_eq!(element.text, bucket.text());
+    assert!(services::bound(element).is_none());
+}
+
+#[test]
+fn a_service_shows_as_its_bare_icon_and_back_keeping_its_centre() {
+    let mut diagram = Diagram::new(DiagramKind::SystemDesign, "d");
+    let s3: Icon = services::find("aws/s3").unwrap().into();
+    let id = place(&mut diagram, &s3, Point::new(100.0, 100.0), None).unwrap();
+    let centre = diagram.get(id).unwrap().bounds.center();
+    show_as(&mut diagram, id, false);
+    let bare = diagram.get(id).unwrap();
+    assert_eq!(
+        bindable_shape(bare, DiagramKind::SystemDesign),
+        Some(shapes::ICON_SHAPE)
+    );
+    assert!((bare.bounds.center().x - centre.x).abs() <= 0.5);
+    show_as(&mut diagram, id, true);
+    let card = diagram.get(id).unwrap();
+    assert_eq!(
+        bindable_shape(card, DiagramKind::SystemDesign),
+        Some("sys_bucket")
+    );
+}

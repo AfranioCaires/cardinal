@@ -341,7 +341,7 @@ fn add_custom_icons(workspace: &mut Workspace) {
         .diagram
         .elements
         .iter()
-        .find(|e| crate::panels::service::service_shape(e).is_some())
+        .find(|e| cardinal_editor::services::service_shape(e).is_some())
         .map(|e| e.id)
     else {
         return;

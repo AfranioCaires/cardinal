@@ -1,12 +1,12 @@
-use cardinal_core::{extra, shapes, ElementId, ElementKind, Rect};
+use cardinal_core::ElementId;
 use cardinal_i18n::tr;
 use gpui::Context;
 
 use crate::panels::drawer::Drawer;
-use crate::render::services::{self, Icon};
+use crate::render::services::Icon;
 use crate::workspace::Workspace;
 
-pub(crate) use cardinal_editor::services::{bindable_shape, service_shape, unnamed};
+pub(crate) use cardinal_editor::services::bindable_shape;
 
 impl Workspace {
     /// Opens the icons panel to choose the service the shape `id` stands for; the next icon clicked binds it.
@@ -39,18 +39,7 @@ impl Workspace {
     pub fn unbind_service(&mut self, id: ElementId, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("side.edit.unbind_service"), |diagram| {
-            let Some(element) = diagram.get_mut(id) else {
-                return;
-            };
-            let Some(shape) = service_shape(element).map(str::to_string) else {
-                return;
-            };
-            if unnamed(element, &shape) {
-                element.text = shapes::def(&shape)
-                    .map_or("", |diagram| diagram.text())
-                    .to_string();
-            }
-            element.extra.remove(extra::ICON);
+            cardinal_editor::services::unbind(diagram, id);
         });
         self.inspector.invalidate();
         cx.notify();
@@ -61,25 +50,7 @@ impl Workspace {
     pub fn show_service_as(&mut self, id: ElementId, card: bool, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
         doc.edit(tr!("side.edit.service_look"), |diagram| {
-            let Some(element) = diagram.get_mut(id) else {
-                return;
-            };
-            let Some(icon) = services::bound(element) else {
-                return;
-            };
-            let to = icon.shape(card);
-            let Some(def) = shapes::def(to) else { return };
-            let point = element.bounds.center();
-            let (w, h) = def.size;
-            element.kind = ElementKind::Shape {
-                shape: to.to_string(),
-            };
-            element.bounds = Rect::new(
-                (point.x - w / 2.0).round(),
-                (point.y - h / 2.0).round(),
-                w,
-                h,
-            );
+            cardinal_editor::services::show_as(diagram, id, card);
         });
         self.inspector.invalidate();
         cx.notify();
@@ -88,8 +59,9 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use cardinal_core::{edit, Diagram, DiagramKind, Point};
+    use crate::render::services;
+    use cardinal_editor::services::{service_shape, unnamed};
+    use cardinal_core::{edit, shapes, Diagram, DiagramKind, Point};
 
     #[test]
     fn services_play_the_part_of_their_shape() {
