@@ -125,7 +125,7 @@ fn laid_out(source: &Diagram, opts: &Options) -> Conversion {
 }
 
 /// The view that centres `diagram` in a pane of `size` pixels.
-fn fit(diagram: &Diagram, size: (f32, f32)) -> [f32; 3] {
+pub(super) fn fit(diagram: &Diagram, size: (f32, f32)) -> [f32; 3] {
     let rect = scene::bounds(diagram);
     let zoom = ((size.0 - PANE_MARGIN * 2.0) / rect.w.max(1.0))
         .min((size.1 - PANE_MARGIN * 2.0) / rect.h.max(1.0))

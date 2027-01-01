@@ -297,6 +297,7 @@ const KEYS: &[&str] = &[
     "palette.export_svg",
     "palette.find",
     "palette.find_replace",
+    "palette.compare",
     "palette.new_diagram_kind",
     "palette.new_view",
     "palette.no_match",

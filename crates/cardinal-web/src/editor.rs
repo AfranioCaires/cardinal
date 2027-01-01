@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use cardinal_core::extra::StrokeStyle;
 use cardinal_core::layout::{self, Hit};
-use cardinal_core::project::ModelId;
+use cardinal_core::project::{ModelId, Project};
 use cardinal_core::{edit, Color, Course, Diagram, Element, ElementId, ElementKind, Point, Rect};
 use cardinal_core::{format, TextAlign};
 use cardinal_editor::doc::Document;
@@ -26,6 +26,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{json, palette, shapes, Shape};
 
+mod compare;
 mod desk;
 mod drawers;
 mod find;
@@ -314,6 +315,10 @@ pub struct Board {
     access: prefs::Access,
     /// The conversion to a logical model being reviewed before it is applied.
     review: Option<review::Review>,
+    /// The open comparison with another version of the model.
+    compare: Option<compare::Compare>,
+    /// The project as it was opened or last saved, the first version a comparison offers.
+    saved: Project,
     find: Option<find::Find>,
     /// The shape whose service the icons drawer picks.
     icon_target: Option<ElementId>,
@@ -324,6 +329,7 @@ impl Board {
     pub fn open(bytes: &[u8], model: &str) -> Result<Board, String> {
         let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
         let project = format::read(text).map_err(|error| error.to_string())?;
+        let saved = project.clone();
         let mut doc = Document::from_project(1, project);
         if !model.is_empty() {
             doc.switch_model(&ModelId(model.to_string()));
@@ -351,6 +357,8 @@ impl Board {
             style_clip: None,
             access: prefs::Access::default(),
             review: None,
+            compare: None,
+            saved,
             find: None,
             icon_target: None,
         })
@@ -380,6 +388,7 @@ impl Board {
 
     pub fn saved(&mut self) {
         self.doc.dirty = false;
+        self.keep_saved();
     }
 
     /// Takes the canvas's size and the room its bars cover; the first size fits the diagram in the rest.
@@ -2118,6 +2127,73 @@ impl Editor {
     /// The words of the title bar's main action, or `undefined` for a kind without one.
     pub fn primary_label(&self, sql_shown: bool) -> Option<String> {
         self.0.primary_label(sql_shown)
+    }
+
+    /// Opens the comparison of the open model with its saved version.
+    pub fn open_compare(&mut self) -> bool {
+        self.0.open_compare()
+    }
+
+    pub fn comparing(&self) -> bool {
+        self.0.comparing()
+    }
+
+    /// Compares with source number `index` of the comparison's menu.
+    pub fn compare_with(&mut self, index: usize) -> bool {
+        self.0.compare_with(index)
+    }
+
+    /// Compares with the same model in the file `name` of `bytes`; `false`, saying why, when it cannot be read.
+    pub fn compare_file(&mut self, name: &str, bytes: Vec<u8>) -> bool {
+        self.0.compare_file(name, bytes)
+    }
+
+    pub fn set_compare_pane(&mut self, w: f32, h: f32) {
+        self.0.set_compare_pane(w, h);
+    }
+
+    /// JSON of the comparison screen, or `null` when no comparison is open.
+    pub fn compare_sheet(&self, dark: bool) -> Result<String, JsError> {
+        json(&self.0.compare_sheet(dark))
+    }
+
+    /// Chooses difference number `index` to be undone, or takes it back.
+    pub fn compare_pick(&mut self, index: usize) -> bool {
+        self.0.compare_pick(index)
+    }
+
+    /// Lights the element of difference `index`, or nothing for a negative one; `true` when that changes.
+    pub fn compare_hover_row(&mut self, index: i32) -> bool {
+        self.0.compare_hover_row(index)
+    }
+
+    /// Lights the element under pixel (`x`, `y`) of the older pane (`left`) or the current one.
+    pub fn compare_hover(&mut self, left: bool, x: f32, y: f32) -> bool {
+        self.0.compare_hover(left, x, y)
+    }
+
+    /// Undoes the chosen differences as one step.
+    pub fn revert_compared(&mut self) -> bool {
+        self.0.revert_compared()
+    }
+
+    /// Shows the migration script in the comparison's middle column, or the list again.
+    pub fn compare_migration(&mut self, shown: bool) -> bool {
+        self.0.compare_migration(shown)
+    }
+
+    /// Writes the comparison's migration script in the dialect named `name`.
+    pub fn compare_dialect(&mut self, name: &str) -> bool {
+        self.0.compare_dialect(name)
+    }
+
+    /// The comparison's migration script, saying it was copied when `copied`; `undefined` when it is empty.
+    pub fn compare_script(&mut self, copied: bool) -> Option<String> {
+        self.0.compare_script(copied)
+    }
+
+    pub fn close_compare(&mut self) {
+        self.0.close_compare();
     }
 
     /// Opens the review of the conversion to a logical model; `false` when there is nothing to convert.

@@ -90,7 +90,7 @@ pub struct Stroke {
 /// A file read from another tool, or Cardinal's own, as `.cardinal` text.
 #[derive(Serialize, Debug)]
 pub struct Imported {
-    text: String,
+    pub(crate) text: String,
     /// The tool the file came from, as the desktop's message names it; none for Cardinal's own files.
     label: Option<String>,
     warnings: Vec<String>,

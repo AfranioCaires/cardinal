@@ -341,6 +341,7 @@ export function Shell({
       commands.push({ id: 'wholeDiagram', label: tr('palette.show_whole_diagram'), run: () => deskControl.current?.('view', '') });
       commands.push({ id: 'removeView', label: tr('palette.remove_view'), run: () => run('removeView') });
     }
+    commands.push({ id: 'compare', label: tr('palette.compare'), run: () => run('compare') });
     if (panels.includes('comments')) commands.push({ id: 'comments', label: tr('palette.comments'), run: () => run('panel:comments') });
     if (panels.includes('sql')) commands.push({ id: 'sql', label: tr('settings.keys.sql_panel'), run: () => run('panel:sql') });
     commands.push(

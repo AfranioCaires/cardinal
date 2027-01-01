@@ -25,6 +25,7 @@ import { FormatBar } from './FormatBar';
 import { DiagramInspector, Inspector } from './Inspector';
 import { FindBar } from './FindBar';
 import { Minimap } from './Minimap';
+import { Compare } from './Compare';
 import { Review } from './Review';
 import { Drawer, DRAWER_W, LIBRARY_KEY, pushRecentIcon, storedLibrary, type DrawerName } from './Drawers';
 import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
@@ -747,9 +748,14 @@ export function Desk({
         primary();
         return undefined;
       }
-      if (name === 'primary_label') return editor.primary_label(st.panel === 'sql');
+      if (name === 'primary_label') return editor.reviewing() || editor.comparing() ? undefined : editor.primary_label(st.panel === 'sql');
       if (name === 'find' || name === 'replace') {
         openFind(name === 'replace');
+        return undefined;
+      }
+      if (name === 'compare') {
+        void finishWriting();
+        if (editor.open_compare()) refresh();
         return undefined;
       }
       if (name === 'views') return editor.views();
@@ -789,7 +795,7 @@ export function Desk({
     };
     paper?.addEventListener('wheel', wheel, { passive: false });
     const keyDown = (event: KeyboardEvent) => {
-      if (typingIn(event.target) || event.isComposing || editor.reviewing()) return;
+      if (typingIn(event.target) || event.isComposing || editor.reviewing() || editor.comparing()) return;
       if (event.key === ' ') {
         event.preventDefault();
         if (!event.repeat) editor.space(true);
@@ -818,7 +824,7 @@ export function Desk({
       const run = pageRuns[action] ?? (selected ? selectionRuns[action] : undefined);
       if (run) {
         event.preventDefault();
-        shortcut();
+        run();
         return;
       }
       // Copy, cut and paste arrive as the browser's clipboard events below.
@@ -1368,6 +1374,15 @@ export function Desk({
             </div>
           )}
           {editor.reviewing() && <Review editor={editor} dark={dark} images={images.current} onDone={refresh} />}
+          {editor.comparing() && (
+            <Compare
+              editor={editor}
+              dark={dark}
+              images={images.current}
+              onDone={refresh}
+              onSave={(script) => download(`${st.overlay?.title || 'diagram'}.sql`, new Blob([script], { type: 'application/sql' }))}
+            />
+          )}
         </div>
 
         <footer className="flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">
