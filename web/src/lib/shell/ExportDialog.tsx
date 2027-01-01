@@ -20,7 +20,7 @@ export function download(blob: Blob, name: string) {
 }
 
 /** The SVG document `svg` drawn at `scale` times its size, as PNG. */
-function rasterized(svg: Uint8Array, scale: number): Promise<Blob> {
+export function rasterized(svg: Uint8Array, scale: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(new Blob([svg as BlobPart], { type: 'image/svg+xml' }));
     const image = new Image();

@@ -387,6 +387,20 @@ pub fn exports_of(bytes: &[u8], model: &str) -> Result<Vec<Export>, String> {
     Ok(all)
 }
 
+/// `diagram` as an SVG drawn in the light theme, on white or see-through, as the desktop's image export draws it.
+fn picture(diagram: &Diagram, transparent: bool) -> String {
+    let paper = (!transparent).then_some("#ffffff");
+    cardinal_scene::svg::svg(diagram, palette(false), paper, "", "", None)
+}
+
+/// Diagram `model` of the `.cardinal` file `bytes` as an SVG picture, on white or see-through.
+pub fn image_of(bytes: &[u8], model: &str, transparent: bool) -> Result<String, String> {
+    let project = read_project(bytes)?;
+    let diagram =
+        diagram_of(&project, model).ok_or_else(|| tr!("phone.open_unreadable").to_string())?;
+    Ok(picture(diagram, transparent))
+}
+
 /// Diagram `model` of the `.cardinal` file `bytes` in the format `id` of [`exports_of`]. SVG is drawn on white in
 /// the light theme, as the desktop's export is.
 pub fn export_bytes(bytes: &[u8], model: &str, id: &str) -> Result<Vec<u8>, String> {
@@ -397,8 +411,7 @@ pub fn export_bytes(bytes: &[u8], model: &str, id: &str) -> Result<Vec<u8>, Stri
     let diagram =
         diagram_of(&project, model).ok_or_else(|| tr!("phone.open_unreadable").to_string())?;
     if id == "svg" || id == "png" {
-        let svg = cardinal_scene::svg::svg(diagram, palette(false), Some("#ffffff"), "", "", None);
-        return Ok(svg.into_bytes());
+        return Ok(picture(diagram, false).into_bytes());
     }
     if let Some(index) = id.strip_prefix("text-") {
         let export = index
@@ -458,6 +471,12 @@ pub fn export_formats(bytes: &[u8], model: &str) -> Result<String, JsError> {
 #[wasm_bindgen]
 pub fn export_diagram(bytes: &[u8], model: &str, id: &str) -> Result<Vec<u8>, JsError> {
     js(export_bytes(bytes, model, id))
+}
+
+/// Diagram `model` of the `.cardinal` file `bytes` as an SVG picture, on white or see-through; PNG is drawn from it.
+#[wasm_bindgen]
+pub fn export_image(bytes: &[u8], model: &str, transparent: bool) -> Result<String, JsError> {
+    js(image_of(bytes, model, transparent))
 }
 
 /// JSON array of `{id, label, accent, hover, on, wash, text, danger}` of the accents, for the dark or light theme.
@@ -570,5 +589,8 @@ mod tests {
         let back = import_of("again.drawio", drawio).unwrap();
         assert!(!format::read(&back[0].text).unwrap().models.is_empty());
         assert!(export_bytes(bytes, "", "text-999").is_err());
+        let white = image_of(bytes, "", false).unwrap();
+        let clear = image_of(bytes, "", true).unwrap();
+        assert!(white.contains("#ffffff") && white.len() > clear.len());
     }
 }

@@ -9,6 +9,7 @@ import { kindLabel, tr } from '../i18n';
 import { DocumentReader } from '../reader/DocumentReader';
 import { Presenting } from '../reader/Presenting';
 import { exportAs, ExportDialog } from './ExportDialog';
+import { ImageDialog, type ImageFormat } from './ImageDialog';
 import { Palette, type PaletteCommand } from './Palette';
 import { SettingsDialog, type SettingsPage } from './SettingsDialog';
 import { TitleBar, type Tab } from './TitleBar';
@@ -62,6 +63,7 @@ export function Shell({
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const [exporting, setExporting] = useState<{ bytes: Uint8Array; model: string; title: string } | null>(null);
+  const [image, setImage] = useState<{ bytes: Uint8Array; model: string; title: string; format: ImageFormat } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const catalog: Catalog = useMemo(() => readCatalog(), [wordsVersion]);
   const accept = useMemo(() => readableExtensions().map((extension) => `.${extension}`).join(','), []);
@@ -183,6 +185,11 @@ export function Shell({
     setExporting({ bytes: saveBoard(current.editor), model: currentFile.item, title: currentFile.title });
   }
 
+  function imageDialog(format: ImageFormat) {
+    if (!current?.editor || !currentFile) return;
+    setImage({ bytes: saveBoard(current.editor), model: currentFile.item, title: currentFile.title, format });
+  }
+
   function exportNow(id: string, ext: string) {
     if (!current?.editor || !currentFile) return;
     exportAs(saveBoard(current.editor), currentFile.item, currentFile.title, { id, label: id, ext }).catch((error) => {
@@ -204,8 +211,8 @@ export function Shell({
     commands.push(
       { id: 'save', label: tr('palette.save'), keys: ['Ctrl', 'S'], run: () => keep(current) },
       { id: 'save_as', label: tr('palette.save_as'), run: () => exportNow('cardinal', 'cardinal') },
-      { id: 'export_png', label: tr('palette.export_png'), run: () => exportNow('png', 'png') },
-      { id: 'export_svg', label: tr('palette.export_svg'), run: () => exportNow('svg', 'svg') },
+      { id: 'export_png', label: tr('palette.export_png'), run: () => imageDialog('png') },
+      { id: 'export_svg', label: tr('palette.export_svg'), run: () => imageDialog('svg') },
       { id: 'export', label: tr('menu.export_code'), run: exportDialog },
       { id: 'undo', label: tr('palette.undo'), keys: ['Ctrl', 'Z'], run: () => press('z', true) },
       { id: 'redo', label: tr('palette.redo'), keys: ['Ctrl', 'Shift', 'Z'], run: () => press('z', true, true) },
@@ -350,6 +357,18 @@ export function Shell({
         onMode={onMode}
         onAccent={onAccent}
         onLanguage={onLanguage}
+      />
+      <ImageDialog
+        open={image !== null}
+        bytes={image?.bytes ?? null}
+        model={image?.model ?? ''}
+        title={image?.title ?? ''}
+        format={image?.format ?? 'png'}
+        onOpenChange={(shown) => !shown && setImage(null)}
+        onFailed={(error) => {
+          setImage(null);
+          shelf.failure = { title: tr('phone.save_failed'), detail: message(error) };
+        }}
       />
       <ExportDialog
         open={exporting !== null}

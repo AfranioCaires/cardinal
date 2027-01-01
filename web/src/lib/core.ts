@@ -7,6 +7,7 @@ import init, {
   example_file,
   export_diagram,
   export_formats,
+  export_image,
   import_file,
   readable_extensions,
   blank_diagram,
@@ -227,6 +228,11 @@ export function exportFormats(bytes: Uint8Array, model: string): ExportFormat[] 
 /** Diagram `model` of the `.cardinal` file `bytes` in format `id`; PNG comes as the SVG to draw. */
 export function exportFile(bytes: Uint8Array, model: string, id: string): Uint8Array {
   return export_diagram(bytes, model, id);
+}
+
+/** Diagram `model` of the `.cardinal` file `bytes` as an SVG picture, on white or see-through. */
+export function exportImage(bytes: Uint8Array, model: string, transparent: boolean): string {
+  return export_image(bytes, model, transparent);
 }
 
 /** An accent the settings offer, as CSS colours for one theme. */
