@@ -186,6 +186,10 @@ pub struct DiagramProps {
     sketch: Option<bool>,
     /// Whether a tree grows down rather than right, for the kinds that lay themselves out.
     tree_down: Option<bool>,
+    /// Whether a mind map grows only to the right of its central topic, for mind maps.
+    mind_right: Option<bool>,
+    /// Whether the nodes keep where they were put by hand, for the kinds that lay themselves out.
+    manual: Option<bool>,
     /// Whether a data flow diagram uses Yourdon's notation rather than Gane and Sarson's.
     yourdon: Option<bool>,
     /// The statement separator and the name prefix of a logical model's SQL.
@@ -571,8 +575,9 @@ impl Board {
         let diagram = &self.doc.diagram;
         let options = Notation::for_kind(diagram.kind);
         let current = Notation::of(diagram);
-        let itself = diagram.kind.spec().layout == cardinal_core::kinds::Layout::Itself
-            && diagram.kind != DiagramKind::MindMap;
+        let mind = diagram.kind == DiagramKind::MindMap;
+        let arranges = diagram.kind.spec().layout == cardinal_core::kinds::Layout::Itself;
+        let itself = arranges && !mind;
         DiagramProps {
             title: tr!(
                 "inspector.diagram_title",
@@ -589,6 +594,8 @@ impl Board {
             sketch: (!diagram.kind.spec().whiteboard)
                 .then(|| extra::sketch_level(&diagram.extra).is_some()),
             tree_down: itself.then(|| extra::tree_down(&diagram.extra)),
+            mind_right: mind.then(|| extra::mind_right(&diagram.extra)),
+            manual: arranges.then(|| !cardinal_layout::arranges_itself(diagram)),
             yourdon: (diagram.kind == DiagramKind::Dfd)
                 .then(|| cardinal_core::dfd::yourdon(diagram)),
             sql: (diagram.kind == DiagramKind::Logical).then(|| {
@@ -677,6 +684,23 @@ impl Board {
                     extra::set_tree_down(&mut d.extra, on);
                     extra::set_manual_layout(&mut d.extra, false);
                     cardinal_layout::keep_arranged(d);
+                });
+                true
+            }
+            "mindRight" => {
+                self.doc.edit(tr!("inspector.mind_layout"), |d| {
+                    extra::set_mind_right(&mut d.extra, on);
+                    extra::set_manual_layout(&mut d.extra, false);
+                    cardinal_layout::keep_arranged(d);
+                });
+                true
+            }
+            "manualLayout" => {
+                self.doc.edit(tr!("inspector.layout_mode"), |d| {
+                    extra::set_manual_layout(&mut d.extra, on);
+                    if !on {
+                        cardinal_layout::keep_arranged(d);
+                    }
                 });
                 true
             }

@@ -343,6 +343,16 @@ export function DiagramInspector({ diagram, onSet }: { diagram: DiagramProps; on
             <Segmented name="treeDown" labels={[tr('inspector.tree_right'), tr('inspector.tree_down')]} chosen={diagram.treeDown ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
           </Row>
         )}
+        {diagram.mindRight !== null && (
+          <Row label={tr('inspector.mind_layout')}>
+            <Segmented name="mindRight" labels={[tr('inspector.mind_both'), tr('inspector.mind_right')]} chosen={diagram.mindRight ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
+          </Row>
+        )}
+        {diagram.manual !== null && (
+          <Row label={tr('inspector.layout_mode')}>
+            <Segmented name="manualLayout" labels={[tr('inspector.layout_auto'), tr('inspector.layout_manual')]} chosen={diagram.manual ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
+          </Row>
+        )}
         {diagram.yourdon !== null && (
           <Row label={tr('inspector.notation')}>
             <Segmented name="yourdon" labels={[tr('core.dfd.gane_sarson'), tr('core.dfd.yourdon')]} chosen={diagram.yourdon ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />

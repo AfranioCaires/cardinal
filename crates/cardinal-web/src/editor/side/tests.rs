@@ -282,3 +282,20 @@ fn a_selected_table_lists_its_fields_and_edits_the_picked_one() {
     assert_eq!(fields.rows[0].name, "id");
     assert_eq!(fields.picked, None);
 }
+
+#[test]
+fn a_mind_map_picks_its_sides_and_whether_it_lays_itself_out() {
+    let diagram = Diagram::new(DiagramKind::MindMap, "Ideias");
+    let bytes = file::write(&Project::single(diagram)).unwrap().into_bytes();
+    let mut board = Board::open(&bytes, "").unwrap();
+    let props = board.diagram_props();
+    assert_eq!(
+        (props.mind_right, props.manual, props.tree_down),
+        (Some(false), Some(false), None)
+    );
+    assert!(board.set("manualLayout", "true"));
+    assert_eq!(board.diagram_props().manual, Some(true));
+    assert!(board.set("mindRight", "true"));
+    let props = board.diagram_props();
+    assert_eq!((props.mind_right, props.manual), (Some(true), Some(false)));
+}

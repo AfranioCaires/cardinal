@@ -237,6 +237,8 @@ export interface DiagramProps {
   notation: number;
   sketch: boolean | null;
   treeDown: boolean | null;
+  mindRight: boolean | null;
+  manual: boolean | null;
   yourdon: boolean | null;
   sql: [string, string] | null;
   notes: string;
