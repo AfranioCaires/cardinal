@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 base64 = "=0.22.1"
 cardinal-core.workspace = true
+cardinal-editor.workspace = true
 cardinal-i18n.workspace = true
 cardinal-paper.workspace = true
 cardinal-scene.workspace = true

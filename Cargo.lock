@@ -1207,6 +1207,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cardinal-core",
+ "cardinal-editor",
  "cardinal-i18n",
  "cardinal-paper",
  "cardinal-scene",
