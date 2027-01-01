@@ -51,22 +51,7 @@ impl Render for IconGhost {
     }
 }
 
-/// The name and SVG text of the icon file `file` holding `bytes`: the file's stem and its text, when that is an SVG
-/// document Cardinal draws and no larger than [`cardinal_core::project::MAX_ICON_BYTES`].
-pub fn read_custom_icon(file: &str, bytes: Vec<u8>) -> Result<(String, String), IconProblem> {
-    if bytes.len() > cardinal_core::project::MAX_ICON_BYTES {
-        return Err(IconProblem::TooLarge);
-    }
-    let svg = String::from_utf8(bytes).map_err(|_| IconProblem::NotSvg)?;
-    cardinal_core::project::check_icon(&svg)?;
-    if !services::readable(&svg) {
-        return Err(IconProblem::NotSvg);
-    }
-    let name = std::path::Path::new(file)
-        .file_stem()
-        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    Ok((name, svg))
-}
+pub use services::read_custom_icon;
 
 /// Feeds the kit's list with the icons in rows. The workspace refreshes `rows` on every render.
 pub struct IconsDelegate {

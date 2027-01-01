@@ -195,6 +195,26 @@ pub fn bound(element: &cardinal_core::Element) -> Option<Icon> {
         .and_then(|id| resolve(id))
 }
 
+/// The name and SVG text of the icon file `file` holding `bytes`: the file's stem and its text, when that is an SVG
+/// document Cardinal draws and no larger than [`cardinal_core::project::MAX_ICON_BYTES`].
+pub fn read_custom_icon(
+    file: &str,
+    bytes: Vec<u8>,
+) -> Result<(String, String), cardinal_core::project::IconProblem> {
+    if bytes.len() > cardinal_core::project::MAX_ICON_BYTES {
+        return Err(cardinal_core::project::IconProblem::TooLarge);
+    }
+    let svg = String::from_utf8(bytes).map_err(|_| cardinal_core::project::IconProblem::NotSvg)?;
+    cardinal_core::project::check_icon(&svg)?;
+    if !readable(&svg) {
+        return Err(cardinal_core::project::IconProblem::NotSvg);
+    }
+    let name = std::path::Path::new(file)
+        .file_stem()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+    Ok((name, svg))
+}
+
 /// Whether `svg` is an SVG document the renderer can draw.
 pub fn readable(svg: &str) -> bool {
     usvg::Tree::from_str(svg, &usvg::Options::default()).is_ok()
@@ -306,6 +326,40 @@ pub fn drawio_ready(diagram: &cardinal_core::Diagram) -> cardinal_core::Diagram 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SQUARE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
+
+    #[test]
+    fn an_svg_file_becomes_an_icon_named_after_its_stem() {
+        let (name, svg) = read_custom_icon("Acme Billing.svg", SQUARE.into()).unwrap();
+        assert_eq!(name, "Acme Billing");
+        assert_eq!(svg, SQUARE);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_readable_svg_is_refused() {
+        use cardinal_core::project::IconProblem;
+        assert_eq!(
+            read_custom_icon("notes.svg", b"plain text".to_vec()),
+            Err(IconProblem::NotSvg)
+        );
+        assert_eq!(
+            read_custom_icon("broken.svg", b"<svg".to_vec()),
+            Err(IconProblem::NotSvg)
+        );
+    }
+
+    #[test]
+    fn an_svg_file_over_the_limit_is_refused() {
+        let big = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\">{}</svg>",
+            " ".repeat(cardinal_core::project::MAX_ICON_BYTES)
+        );
+        assert_eq!(
+            read_custom_icon("big.svg", big.into_bytes()),
+            Err(cardinal_core::project::IconProblem::TooLarge)
+        );
+    }
 
     #[test]
     fn cardinalities_reach_drawio_and_excalidraw_as_the_text_the_canvas_prints() {

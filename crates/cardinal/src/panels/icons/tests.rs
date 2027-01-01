@@ -70,38 +70,6 @@ fn an_icon_dropped_on_a_group_goes_inside_it(cx: &mut TestAppContext) {
 
 const SQUARE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
 
-#[test]
-fn an_svg_file_becomes_an_icon_named_after_its_stem() {
-    let (name, svg) = super::read_custom_icon("Acme Billing.svg", SQUARE.into()).unwrap();
-    assert_eq!(name, "Acme Billing");
-    assert_eq!(svg, SQUARE);
-}
-
-#[test]
-fn a_file_that_is_not_a_readable_svg_is_refused() {
-    use cardinal_core::project::IconProblem;
-    assert_eq!(
-        super::read_custom_icon("notes.svg", b"plain text".to_vec()),
-        Err(IconProblem::NotSvg)
-    );
-    assert_eq!(
-        super::read_custom_icon("broken.svg", b"<svg".to_vec()),
-        Err(IconProblem::NotSvg)
-    );
-}
-
-#[test]
-fn an_svg_file_over_the_limit_is_refused() {
-    let big = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\">{}</svg>",
-        " ".repeat(cardinal_core::project::MAX_ICON_BYTES)
-    );
-    assert_eq!(
-        super::read_custom_icon("big.svg", big.into_bytes()),
-        Err(cardinal_core::project::IconProblem::TooLarge)
-    );
-}
-
 #[gpui::test]
 fn imported_icons_join_the_project_and_answer_the_search(cx: &mut TestAppContext) {
     let (cx, workspace) = window(cx);
