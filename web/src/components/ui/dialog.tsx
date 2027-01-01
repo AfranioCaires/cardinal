@@ -2,7 +2,8 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from '@/lib/utils';
 
-// shadcn's dialog on the desktop's measures: the floating surface, its shadow and the dialog radius.
+// shadcn's dialog on the desktop's measures: the floating surface with its strong hairline and shadow, the dialog
+// radius, and the kit's overlay (30 % black, 50 % in the dark).
 
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -21,12 +22,12 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-black/[var(--scrim)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[140ms] motion-reduce:animate-none"
+        className="fixed inset-0 z-50 bg-[rgb(0_0_0/0.3)] dark:bg-[rgb(0_0_0/0.5)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[140ms] motion-reduce:animate-none"
       />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-48px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--radius-dialog)] bg-popover text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=open]:duration-[140ms] motion-reduce:animate-none',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-48px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--radius-dialog)] border border-[var(--hairline-strong)] bg-popover font-ui text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=open]:duration-[140ms] motion-reduce:animate-none',
           className,
         )}
         {...props}

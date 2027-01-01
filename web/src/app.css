@@ -20,6 +20,7 @@
   --raised: #ffffff;
   --recessed: #f2f2f2;
   --hover: rgb(0 0 0 / 0.04);
+  --selected: rgb(0 0 0 / 0.06);
   --pressed: rgb(0 0 0 / 0.08);
   --hairline: #ededed;
   --hairline-strong: #e3e3e3;
@@ -68,6 +69,7 @@
   --raised: #161616;
   --recessed: #1c1c1c;
   --hover: rgb(255 255 255 / 0.05);
+  --selected: rgb(255 255 255 / 0.08);
   --pressed: rgb(255 255 255 / 0.09);
   --hairline: #1f1f1f;
   --hairline-strong: #2a2a2a;
@@ -132,6 +134,9 @@
   --color-faint: var(--text-faint);
   --color-pressed: var(--pressed);
   --color-recessed: var(--recessed);
+  --color-selected: var(--selected);
+  --color-panel: var(--panel);
+  --color-sheet: var(--sheet);
   --color-danger-wash: var(--danger-wash);
   --color-warning: var(--warning);
   --color-warning-wash: var(--warning-wash);
@@ -141,6 +146,8 @@
   --radius-xl: var(--radius-dialog);
   --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
   --font-mono: 'Ancolia Mono', ui-monospace, monospace;
+  --font-ui: 'Inter', system-ui, sans-serif;
+  --font-display: 'Geist', 'Inter', system-ui, sans-serif;
 }
 
 @layer base {

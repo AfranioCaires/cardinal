@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { exampleText, fold, type Catalog, type ExampleEntry } from '../core';
+import { documentCover, exampleText, fold, type Catalog, type DocumentEntry, type ExampleEntry } from '../core';
 import type { Shelf } from '../files/shelf';
 import { Picture } from '../home/Picture';
 import { editedLabel } from '../home/time';
@@ -39,31 +40,49 @@ function matches(query: string, ...haystacks: string[]): boolean {
   return !wanted || haystacks.some((haystack) => fold(haystack).includes(wanted));
 }
 
+/**
+ * The desktop's sizes (crates/cardinal/src/shell/start/*). A kit button lays its children out with `gap_1` and
+ * `text_sm` of the 13 px rem (3.25 px and 11.375 px) unless a child sets its own; the 2 px transparent ring every
+ * plain button carries is kept as padding so the content lands where the desktop's does.
+ */
+const BUTTON_TEXT = 'text-[11.375px] leading-[18px]';
+/** The control type (TextRole::Control): 12.5 px medium on 16. */
+const CONTROL_TEXT = 'text-[12.5px] leading-4 font-medium';
+const FADE = 'transition-colors duration-[120ms]';
+
 function Chip({ label, count, on, onClick }: { label: string; count: number; on: boolean; onClick: () => void }) {
   return (
     <button
       className={cn(
-        'flex h-7 flex-none items-center gap-1.5 rounded-md px-3 text-[12px] transition-colors duration-[120ms]',
-        on ? 'bg-primary text-primary-foreground' : 'text-foreground shadow-[inset_0_0_0_1px_var(--hairline-strong)] hover:bg-accent',
+        'flex h-7 flex-none items-center gap-1 rounded-[8px] border px-3 font-medium',
+        BUTTON_TEXT,
+        FADE,
+        on ? 'border-foreground bg-foreground text-[var(--on-primary)]' : 'border-[var(--hairline-strong)] text-foreground hover:bg-[var(--hover)]',
       )}
       onClick={onClick}
     >
       {label}
-      <span className={on ? 'opacity-70' : 'text-faint'}>{count}</span>
+      <span className="opacity-70">{count}</span>
     </button>
   );
 }
 
-function Heading({ title, count, action, onAction }: { title: string; count: number; action?: string; onAction?: () => void }) {
+/** A ghost text button at the end of a heading or under a list (parts::link). */
+function Link({ label, onClick, className }: { label: string; onClick?: () => void; className?: string }) {
   return (
-    <div className="flex items-baseline gap-3">
-      <h2 className="text-[15px] leading-6 font-semibold">{title}</h2>
-      <span className="text-[12px] text-faint">{count}</span>
-      {action && (
-        <button className="ml-auto rounded-md px-2 py-1 text-[13px] font-medium transition-colors duration-[120ms] hover:bg-accent" onClick={onAction}>
-          {action}
-        </button>
-      )}
+    <button className={cn('flex h-7 flex-none items-center rounded-[8px] px-[10px] pt-px', CONTROL_TEXT, FADE, 'hover:bg-[var(--hover)]', className)} onClick={onClick}>
+      {label}
+    </button>
+  );
+}
+
+function Heading({ title, count, action, onAction }: { title: string; count?: number; action?: string; onAction?: () => void }) {
+  return (
+    <div className="mb-3 flex h-7 items-center gap-3">
+      <h2 className="text-[15px] leading-5 font-semibold">{title}</h2>
+      {count !== undefined && <span className="text-[12.5px] leading-4 text-muted-foreground">{count}</span>}
+      <span className="flex-1" />
+      {action && <Link label={action} onClick={onAction} />}
     </div>
   );
 }
@@ -72,29 +91,88 @@ function SideItem({ icon, label, count, on, onClick }: { icon: string; label: st
   return (
     <button
       className={cn(
-        'flex h-8 w-full items-center gap-3 rounded-md px-3 text-[12px] transition-colors duration-[120ms]',
-        on ? 'bg-recessed text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+        'flex h-8 w-full flex-none items-center justify-between rounded-[7px] px-[10px]',
+        BUTTON_TEXT,
+        FADE,
+        on ? 'bg-selected text-foreground' : 'text-muted-foreground hover:bg-[var(--hover)]',
       )}
       onClick={onClick}
     >
-      <Icon svg={icon} size={14} />
-      <span className="flex-1 text-left">{label}</span>
-      {count !== undefined && <span className="text-[12px]">{count}</span>}
+      <span className="flex min-w-0 items-center gap-2">
+        <Icon svg={icon} size={16} />
+        {label}
+      </span>
+      {count !== undefined && <span className="text-[12.5px] leading-4 font-normal text-muted-foreground">{count}</span>}
     </button>
   );
 }
 
+/** The picture box of a card (parts::thumb): on the panel, a hairline that darkens under the pointer. */
+const THUMB = 'overflow-hidden rounded-[8px] border border-[var(--hairline-strong)] bg-panel transition-[border-color] duration-[120ms] group-hover:border-faint';
+
 function ExampleCard({ example, categories, dark, onOpen }: { example: ExampleEntry; categories: Map<string, string>; dark: boolean; onOpen: () => void }) {
   return (
-    <button className="group flex min-w-0 flex-col gap-2 text-left" onClick={onOpen}>
-      <span className="grid h-[170px] place-items-center overflow-hidden rounded-md bg-card shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-shadow duration-[120ms] group-hover:shadow-[inset_0_0_0_1px_var(--border-hover)]">
-        <Picture text={exampleOf(example.id)} dark={dark} width={260} height={160} margin={16} />
+    <button className="group flex min-w-0 flex-col items-start gap-2 border-2 border-transparent text-left" onClick={onOpen}>
+      <span className={cn('grid aspect-[1.6] w-full place-items-center p-4', THUMB)}>
+        <Picture text={exampleOf(example.id)} dark={dark} width={239} height={136} margin={0} />
       </span>
-      <span className="truncate text-[13px] font-semibold">{example.label}</span>
-      <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
-        <span className="rounded-sm bg-recessed px-1.5 font-mono text-[11px] leading-5 tracking-wide text-faint uppercase">{example.chip}</span>
-        {categories.get(example.category)}
+      <span className="w-full truncate text-[13px] leading-5 font-medium">{example.label}</span>
+      <span className="flex w-full items-center gap-2">
+        <span className="flex h-5 flex-none items-center rounded-[4px] bg-recessed px-2 font-mono text-[11px] leading-[14px] text-muted-foreground">{example.chip}</span>
+        <span className="min-w-0 truncate text-[12.5px] leading-4 text-muted-foreground">{categories.get(example.category)}</span>
       </span>
+    </button>
+  );
+}
+
+const covers = new Map<string, string>();
+let drawing: Promise<void> = Promise.resolve();
+
+/** Page 1 of template `slug` as the desktop's card shows it, drawn by the core one template at a time. */
+function useCover(slug: string, dark: boolean, blank: boolean): string | null {
+  const key = `${slug}:${dark}`;
+  const [url, setUrl] = useState(() => covers.get(key) ?? null);
+  useEffect(() => {
+    if (blank) return;
+    const kept = covers.get(key);
+    if (kept) {
+      setUrl(kept);
+      return;
+    }
+    let live = true;
+    drawing = drawing.then(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            if (live && !covers.has(key)) {
+              try {
+                covers.set(key, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(documentCover(slug, dark))}`);
+              } catch (error) {
+                console.error(error);
+              }
+            }
+            const drawn = covers.get(key);
+            if (live && drawn) setUrl(drawn);
+            resolve();
+          }),
+        ),
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, slug, dark, blank]);
+  return blank ? null : url;
+}
+
+function DocumentCard({ document, dark, onOpen }: { document: DocumentEntry; dark: boolean; onOpen: () => void }) {
+  const cover = useCover(document.id, dark, document.blank);
+  return (
+    <button className="group flex w-40 flex-none flex-col items-start gap-2 border-2 border-transparent text-left" onClick={onOpen}>
+      <span className="grid aspect-[210/297] w-full place-items-center overflow-hidden rounded-[4px] border border-[var(--hairline-strong)] bg-white transition-[border-color] duration-[120ms] group-hover:border-faint dark:bg-panel">
+        {cover ? <img src={cover} alt="" className="size-full object-cover" /> : document.blank && <Icon svg={shellIcons.plus} size={20} className="text-faint" />}
+      </span>
+      <span className="mt-1 line-clamp-2 h-9 w-full text-[13px] leading-[18px] font-medium">{document.label}</span>
+      <span className="w-full truncate text-[12.5px] leading-4 text-muted-foreground">{document.detail}</span>
     </button>
   );
 }
@@ -159,9 +237,9 @@ export function WideHome({
     const shownDocuments = allDocuments || query ? documents : documents.slice(0, FIRST_DOCUMENTS);
     body = (
       <>
-        <section className="flex flex-col gap-4">
+        <section className="mb-6">
           <Heading title={tr('start.all_kinds')} count={catalog.kinds.length} />
-          <div className="flex flex-wrap gap-2">
+          <div className="mb-3 flex flex-wrap gap-2">
             <Chip label={tr('start.filter_all')} count={catalog.kinds.length} on={!kindFilter} onClick={() => setKindFilter(null)} />
             {catalog.categories
               .filter((category) => category.kinds > 0)
@@ -169,60 +247,44 @@ export function WideHome({
                 <Chip key={category.id} label={category.label} count={category.kinds} on={kindFilter === category.id} onClick={() => setKindFilter(category.id)} />
               ))}
           </div>
-          <div className="grid grid-cols-6 gap-x-4">
+          <div className="-mx-2 grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-3 gap-y-1">
             {shownKinds.map((kind) => (
               <button
                 key={kind.id}
                 title={kind.detail}
-                className="flex h-[46px] min-w-0 items-center gap-2 rounded-md pr-2 text-left text-[13px] font-medium transition-colors duration-[120ms] hover:bg-accent"
+                className={cn('flex h-[42px] min-w-0 items-center gap-[3.25px] rounded-[7px] px-[10px] text-left', FADE, 'hover:bg-[var(--hover)]')}
                 onClick={() => onKind(kind.id)}
               >
-                <span className="grid h-8 w-11 flex-none place-items-center rounded-md bg-card text-foreground shadow-[inset_0_0_0_1px_var(--hairline-strong)]">
-                  <Sketch sketch={kind.sketch} width={34} height={22} />
+                <span className="flex-none rounded-[7px] border border-[var(--hairline)] bg-panel p-1 text-muted-foreground">
+                  <Sketch sketch={kind.sketch} width={36} height={22} />
                 </span>
-                <span className="truncate">{kind.label}</span>
+                <span className="min-w-0 truncate text-[13px] leading-5 font-medium">{kind.label}</span>
               </button>
             ))}
           </div>
           {!allKinds && !query && !kindFilter && kinds.length > FIRST_KINDS && (
-            <button className="self-start rounded-md px-1 py-1 text-[13px] font-medium hover:bg-accent" onClick={() => setAllKinds(true)}>
-              {tr('start.show_all_kinds', { n: kinds.length })}
-            </button>
+            <Link className="mt-2 -ml-2" label={tr('start.show_all_kinds', { n: kinds.length })} onClick={() => setAllKinds(true)} />
           )}
         </section>
         {documents.length > 0 && (
-          <section className="flex flex-col gap-4">
+          <section className="mb-6">
             <Heading
               title={tr('start.documents')}
               count={catalog.documents.length}
               action={!allDocuments && documents.length > FIRST_DOCUMENTS ? tr('start.see_all') : undefined}
               onAction={() => setAllDocuments(true)}
             />
-            <div className="grid grid-cols-6 gap-x-9 gap-y-6">
+            <div className="flex flex-wrap gap-8">
               {shownDocuments.map((document) => (
-                <button key={document.id} className="group flex min-w-0 flex-col gap-2 text-left" onClick={() => onDocument(document.id)}>
-                  <span className="relative flex aspect-[156/220] flex-col justify-center gap-2 overflow-hidden rounded-sm bg-white px-4 text-[#0a0a0a] shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-shadow duration-[120ms] group-hover:shadow-[inset_0_0_0_1px_var(--border-hover)] dark:bg-[var(--sheet)] dark:text-foreground">
-                    {document.blank ? (
-                      <Icon svg={shellIcons.plus} size={20} className="mx-auto text-muted-foreground" />
-                    ) : (
-                      <>
-                        <span className="h-px bg-[var(--hairline)]" />
-                        <span className="line-clamp-3 text-[11px] leading-4 font-semibold">{document.label}</span>
-                        <span className="h-px bg-[var(--hairline)]" />
-                      </>
-                    )}
-                  </span>
-                  <span className="line-clamp-2 text-[13px] font-medium">{document.label}</span>
-                  <span className="truncate text-[12px] text-muted-foreground">{document.detail}</span>
-                </button>
+                <DocumentCard key={document.id} document={document} dark={dark} onOpen={() => onDocument(document.id)} />
               ))}
             </div>
           </section>
         )}
         {examples.length > 0 && (
-          <section className="flex flex-col gap-4">
+          <section className="mb-6">
             <Heading title={tr('start.examples')} count={catalog.examples.length} action={tr('start.see_all')} onAction={() => choose('examples')} />
-            <div className="grid grid-cols-4 gap-5">
+            <div className="grid grid-cols-4 gap-4">
               {(query ? examples : examples.slice(0, FIRST_EXAMPLES)).map((example) => (
                 <ExampleCard key={example.id} example={example} categories={categories} dark={dark} onOpen={() => onExample(example.id)} />
               ))}
@@ -241,7 +303,7 @@ export function WideHome({
       .filter((group) => group.examples.length > 0);
     body = (
       <>
-        <div className="-mt-4 flex flex-wrap gap-2">
+        <div className="mb-4 flex flex-wrap gap-2">
           <Chip label={tr('start.filter_all')} count={catalog.examples.length} on={!exampleFilter} onClick={() => setExampleFilter(null)} />
           {catalog.categories
             .filter((category) => category.examples > 0)
@@ -252,14 +314,14 @@ export function WideHome({
         {groups.map(({ category, examples: shown }) => {
           const whole = exampleFilter === category.id || Boolean(query);
           return (
-            <section key={category.id} className="flex flex-col gap-4">
+            <section key={category.id} className="mb-6">
               <Heading
                 title={category.label}
                 count={shown.length}
                 action={!whole && shown.length > FIRST_EXAMPLES ? tr('start.see_n', { n: shown.length }) : undefined}
                 onAction={() => setExampleFilter(category.id)}
               />
-              <div className="grid grid-cols-4 gap-5">
+              <div className="grid grid-cols-4 gap-4">
                 {(whole ? shown : shown.slice(0, FIRST_EXAMPLES)).map((example) => (
                   <ExampleCard key={example.id} example={example} categories={categories} dark={dark} onOpen={() => onExample(example.id)} />
                 ))}
@@ -275,18 +337,18 @@ export function WideHome({
       files.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{query ? tr('start.no_results', { query }) : tr('start.no_recent')}</p>
       ) : (
-        <div className="grid grid-cols-4 gap-5">
+        <div className="grid grid-cols-4 gap-4">
           {files.map((file) => (
-            <button key={file.id} className="group flex min-w-0 flex-col gap-2 text-left" onClick={() => onFile(file.id)}>
-              <span className="grid h-[170px] place-items-center overflow-hidden rounded-md bg-card shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-shadow duration-[120ms] group-hover:shadow-[inset_0_0_0_1px_var(--border-hover)]">
+            <button key={file.id} className="group flex min-w-0 flex-col items-start gap-2 border-2 border-transparent text-left" onClick={() => onFile(file.id)}>
+              <span className={cn('grid aspect-[1.6] w-full place-items-center p-4', THUMB)}>
                 {file.kind === 'paper' || file.kind === 'presentation' ? (
                   <span className="px-6 text-center text-[13px] font-semibold">{file.title}</span>
                 ) : (
-                  <Picture text={file.text} dark={dark} width={260} height={160} margin={16} />
+                  <Picture text={file.text} dark={dark} width={239} height={136} margin={0} />
                 )}
               </span>
-              <span className="truncate text-[13px] font-semibold">{file.title}</span>
-              <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              <span className="w-full truncate text-[13px] leading-5 font-medium">{file.title}</span>
+              <span className="flex w-full items-center gap-2 text-[12.5px] leading-4 text-muted-foreground">
                 {fileKind(file.kind)}
                 {editedLabel(file.edited) && <span className="text-faint">· {editedLabel(file.edited)}</span>}
               </span>
@@ -299,24 +361,31 @@ export function WideHome({
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] bg-background text-foreground">
-      <nav className="flex min-h-0 flex-col gap-1 border-r border-border p-2 pt-3">
+    <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] bg-sheet font-ui text-foreground">
+      <nav className="flex min-h-0 flex-col gap-1 border-r border-[var(--hairline)] bg-panel px-2 py-3">
         <SideItem icon={shellIcons.layoutGrid} label={tr('start.all_templates')} on={section === 'all'} onClick={() => choose('all')} />
         <SideItem icon={shellIcons.image} label={tr('start.examples')} count={catalog.examples.length} on={section === 'examples'} onClick={() => choose('examples')} />
         <SideItem icon={shellIcons.clock} label={tr('start.recent')} count={shelf.files.length} on={section === 'recent'} onClick={() => choose('recent')} />
         <SideItem icon={shellIcons.star} label={tr('start.mine')} count={0} on={section === 'mine'} onClick={() => choose('mine')} />
-        <div className="mt-auto">
-          <SideItem icon={shellIcons.settings} label={tr('start.settings')} on={false} onClick={onSettings} />
-        </div>
+        <span className="flex-1" />
+        <button
+          className={cn('flex h-8 w-full flex-none items-center gap-1 rounded-[7px] px-[10px] font-medium text-muted-foreground', BUTTON_TEXT, FADE, 'hover:bg-[var(--hover)]')}
+          onClick={onSettings}
+        >
+          <Icon svg={shellIcons.settings} size={16} />
+          {tr('start.settings')}
+        </button>
       </nav>
-      <main className="min-h-0 overflow-y-auto [scrollbar-width:thin]">
-        <div className="mx-auto flex max-w-[1240px] flex-col gap-8 px-8 pt-6 pb-12">
-          <header className="flex flex-col gap-3">
-            <span className="text-[13px] font-semibold">{workspace}</span>
-            <div className="flex items-center gap-4">
-              <h1 className="flex-1 text-[28px] leading-9 font-semibold tracking-[-0.01em]">{titles[section]}</h1>
-              <label className="flex h-7 w-[380px] items-center gap-2 rounded-md px-2 text-muted-foreground shadow-[inset_0_0_0_1px_var(--hairline-strong)] focus-within:shadow-[0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-wash)]">
-                <Icon svg={shellIcons.search} size={14} />
+      <main className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex-none px-8 pt-6">
+          <span className="text-[13px] leading-5 font-semibold">{workspace}</span>
+        </div>
+        <header className="flex flex-none px-8 pt-3 pb-4">
+          <div className="flex h-[46px] min-w-0 flex-1 items-center gap-4">
+            <h1 className="min-w-0 truncate font-display text-[28px] leading-8 font-semibold">{titles[section]}</h1>
+            <div className="flex min-w-[200px] flex-1 justify-end">
+              <label className="flex h-7 w-full max-w-[380px] items-center gap-2 rounded-[8px] border border-[var(--hairline-strong)] bg-panel px-2 text-muted-foreground focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_2px_var(--accent-wash)]">
+                <Icon svg={shellIcons.search} size={15} />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.currentTarget.value)}
@@ -324,28 +393,32 @@ export function WideHome({
                   className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
                 />
               </label>
-              <button
-                className="flex h-7 flex-none items-center gap-1.5 rounded-md px-3 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-colors duration-[120ms] hover:bg-accent"
-                onClick={onImport}
-              >
-                <Icon svg={shellIcons.upload} size={14} />
-                {tr('start.import')}
-              </button>
             </div>
-          </header>
-          {shelf.failure && (
+            <button
+              className={cn('flex h-7 flex-none items-center gap-[3.25px] rounded-[8px] border border-[var(--hairline-strong)] px-[11px]', CONTROL_TEXT, FADE, 'hover:bg-[var(--hover)]')}
+              onClick={onImport}
+            >
+              <Icon svg={shellIcons.upload} size={15} />
+              {tr('start.import')}
+            </button>
+          </div>
+        </header>
+        {shelf.failure && (
+          <div className="flex-none px-8 pb-3">
             <Alert>
               <div className="flex flex-col gap-1">
                 <AlertTitle className="text-[13px]">{shelf.failure.title}</AlertTitle>
                 <AlertDescription>{shelf.failure.detail}</AlertDescription>
               </div>
               <button className="ml-auto self-start text-muted-foreground" aria-label={tr('shell.dismiss')} onClick={() => (shelf.failure = null)}>
-                <Icon svg={shellIcons.close} size={14} />
+                <Icon svg={shellIcons.close} size={15} />
               </button>
             </Alert>
-          )}
-          {body}
-        </div>
+          </div>
+        )}
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col px-8 pt-1 pb-12">{body}</div>
+        </ScrollArea>
       </main>
     </div>
   );

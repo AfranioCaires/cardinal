@@ -31,8 +31,8 @@ export function Palette({ open, commands, onOpenChange }: { open: boolean; comma
       <DialogContent className="top-[90px] w-[560px] translate-y-0" aria-describedby={undefined}>
         <DialogTitle className="sr-only">{tr('shell.commands')}</DialogTitle>
         <Command filter={score} loop>
-          <div className="flex items-center gap-2 border-b border-border pl-4 text-muted-foreground">
-            <Icon svg={shellIcons.search} size={14} />
+          <div className="flex items-center gap-2 border-b border-[var(--hairline-strong)] pl-[11px] text-muted-foreground">
+            <Icon svg={shellIcons.search} size={15} />
             <div className="flex-1 [&>div]:border-0 [&>div]:pl-0">
               <CommandInput placeholder={tr('palette.placeholder')} />
             </div>

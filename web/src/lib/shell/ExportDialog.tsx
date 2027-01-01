@@ -89,16 +89,16 @@ export function ExportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[440px]" aria-describedby={undefined} onOpenAutoFocus={(event) => event.preventDefault()}>
-        <header className="flex h-14 flex-none items-center px-5">
+      <DialogContent className="w-[440px] bg-panel" aria-describedby={undefined} onOpenAutoFocus={(event) => event.preventDefault()}>
+        <header className="flex flex-none items-center px-5 pt-[21px] pb-[9px]">
           <DialogTitle className="flex-1">{tr('paper.export.label')}</DialogTitle>
-          <DialogClose className="grid size-7 place-items-center rounded-md transition-colors duration-[120ms] hover:bg-accent" aria-label={tr('settings.close')}>
-            <Icon svg={shellIcons.close} size={16} />
+          <DialogClose className="-my-1 grid size-7 place-items-center rounded-[8px] transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-label={tr('settings.close')}>
+            <Icon svg={shellIcons.close} size={15} />
           </DialogClose>
         </header>
         <div className="flex flex-col gap-1.5 px-5">
-          <span className="text-[12px] font-medium text-muted-foreground">{tr('canvas.export_format')}</span>
-          <div className="flex max-h-[360px] flex-col overflow-y-auto rounded-md p-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)]" role="radiogroup" aria-label={tr('canvas.export_format')}>
+          <span className="text-[11.5px] leading-4 text-muted-foreground">{tr('canvas.export_format')}</span>
+          <div className="flex max-h-[360px] flex-col overflow-y-auto rounded-[8px] bg-[var(--raised)] p-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)]" role="radiogroup" aria-label={tr('canvas.export_format')}>
             {formats.map((entry) => {
               const on = entry.id === format?.id;
               return (
@@ -106,28 +106,28 @@ export function ExportDialog({
                   key={entry.id}
                   role="radio"
                   aria-checked={on}
-                  className={cn('flex h-8 flex-none items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-[13px] transition-colors duration-[120ms]', on ? 'bg-recessed' : 'hover:bg-accent')}
+                  className={cn('flex h-7 flex-none items-center gap-2 rounded-[8px] px-2 text-left text-[12.5px] transition-colors duration-[120ms]', on ? 'bg-selected' : 'hover:bg-[var(--hover)]')}
                   onClick={() => setChosen(entry.id)}
                   onDoubleClick={() => void save()}
                 >
                   <span className="flex-1 truncate">{entry.label}</span>
                   <span className="font-mono text-[11px] text-faint">.{entry.ext}</span>
-                  <span className="grid w-4 place-items-center">{on && <Icon svg={shellIcons.check} size={14} />}</span>
+                  <span className="grid w-4 place-items-center">{on && <Icon svg={shellIcons.check} size={15} />}</span>
                 </button>
               );
             })}
           </div>
         </div>
-        <footer className="flex justify-end gap-2 p-5">
-          <DialogClose className="h-8 rounded-md px-3 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-colors duration-[120ms] hover:bg-accent">
+        <footer className="flex justify-end gap-2 px-5 pt-6 pb-5">
+          <DialogClose className="h-7 rounded-[8px] px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-colors duration-[120ms] hover:bg-[var(--hover)]">
             {tr('canvas.export_cancel')}
           </DialogClose>
           <button
-            className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors duration-[120ms] hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            className="flex h-7 items-center gap-1 rounded-[8px] bg-primary px-3 text-[12.5px] font-medium text-primary-foreground transition-colors duration-[120ms] hover:bg-[var(--primary-hover)] disabled:opacity-50"
             disabled={!format}
             onClick={() => void save()}
           >
-            <Icon svg={shellIcons.download} size={14} />
+            <Icon svg={shellIcons.download} size={15} />
             {tr('canvas.export_save')}
           </button>
         </footer>

@@ -8,6 +8,7 @@ import type { Mode } from '../files/store';
 import { tr } from '../i18n';
 import { CREDITS } from '../settings/Settings';
 import { shellIcons } from './icons';
+import { Keys } from './TitleBar';
 
 export type SettingsPage = 'appearance' | 'language' | 'credits' | 'about';
 
@@ -20,23 +21,31 @@ const PAGES: { page: SettingsPage; key: string; icon: string }[] = [
 
 const MODES: Mode[] = ['light', 'dark', 'system'];
 
+// The desktop's settings (panels/settings.rs and settings/pages.rs): a heading over rows that each carry a hairline
+// on top, a section apart.
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col">
-      <h3 className="border-b border-border pb-2 text-[13px] font-semibold">{title}</h3>
+      <h3 className="pb-1 text-[13px] leading-5 font-semibold">{title}</h3>
       {children}
     </section>
   );
 }
 
-function Row({ label, children, last = false }: { label: string; children: ReactNode; last?: boolean }) {
+function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={cn('flex min-h-12 items-center gap-4 py-2', !last && 'border-b border-border')}>
-      <span className="flex-1 text-[13px] font-medium">{label}</span>
-      {children}
+    <div className="flex min-h-12 items-center gap-4 border-t border-[var(--hairline)] py-2">
+      <span className="min-w-0 flex-1 text-[13px] leading-5 font-medium">{label}</span>
+      <span className="flex flex-none items-center gap-4">{children}</span>
     </div>
   );
 }
+
+/** The kit's small segmented track: 28 px recessed, the chosen option raised on a strong hairline, 12 px medium. */
+const SEGMENTS = 'h-7 w-auto gap-[2px] rounded-[8px] bg-recessed p-[2px]';
+const SEGMENT =
+  'h-6 flex-none rounded-[6px] px-2 text-[12px] leading-4 font-medium data-[state=on]:bg-[var(--raised)] data-[state=on]:shadow-[inset_0_0_0_1px_var(--hairline-strong)]';
 
 /** The desktop's settings window, with the pages that apply in a browser. */
 export function SettingsDialog({
@@ -79,22 +88,22 @@ export function SettingsDialog({
             type="single"
             value={mode}
             onValueChange={(value) => value && onMode(value as Mode)}
-            className="h-8 w-auto gap-0.5 p-0.5"
+            className={SEGMENTS}
             aria-label={tr('settings.mode')}
           >
             {MODES.map((entry) => (
-              <ToggleGroupItem key={entry} value={entry} className="px-2.5 text-[13px]">
+              <ToggleGroupItem key={entry} value={entry} className={SEGMENT}>
                 {tr(`themes.mode.${entry}`)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         </Row>
-        <div className="flex flex-col gap-3 py-3">
-          <div className="flex items-center">
-            <span className="flex-1 text-[13px] font-medium">{tr('settings.accent')}</span>
-            <span className="text-[13px] text-muted-foreground">{chosen?.label}</span>
+        <div className="flex flex-col gap-1 border-t border-[var(--hairline)] py-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] leading-5 font-medium">{tr('settings.accent')}</span>
+            <span className="text-[12.5px] leading-4 text-muted-foreground">{chosen?.label}</span>
           </div>
-          <div className="flex flex-wrap gap-3" role="radiogroup" aria-label={tr('settings.accent')}>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr('settings.accent')}>
             {accents.map((swatch) => {
               const on = swatch.id === chosen?.id;
               return (
@@ -104,11 +113,12 @@ export function SettingsDialog({
                   aria-checked={on}
                   aria-label={swatch.label}
                   title={swatch.label}
-                  className={cn('grid size-7 place-items-center rounded-full transition-shadow duration-[120ms]', on && 'shadow-[0_0_0_2px_var(--chrome),0_0_0_3.5px_var(--text)]')}
-                  style={{ background: swatch.accent, color: swatch.on }}
+                  className={cn('grid size-7 place-items-center rounded-full border-2 transition-colors duration-[120ms]', on ? 'border-foreground' : 'border-transparent')}
                   onClick={() => onAccent(swatch.id)}
                 >
-                  {on && <Icon svg={shellIcons.check} size={14} />}
+                  <span className="grid size-[22px] place-items-center rounded-full" style={{ background: swatch.accent, color: swatch.on }}>
+                    {on && <Icon svg={shellIcons.check} size={12} />}
+                  </span>
                 </button>
               );
             })}
@@ -153,8 +163,8 @@ export function SettingsDialog({
       <div className="flex flex-col gap-6">
         {CREDITS.map(([key, rows]) => (
           <Group key={key} title={tr(key)}>
-            {rows.map(([name, license, site], i) => (
-              <Row key={name} label={name} last={i === rows.length - 1}>
+            {rows.map(([name, license, site]) => (
+              <Row key={name} label={name}>
                 <span className="text-[13px] text-muted-foreground">{license}</span>
                 <a className="w-56 truncate text-right text-[13px] text-muted-foreground hover:text-foreground" href={`https://${site}`} target="_blank" rel="noreferrer">
                   {site}
@@ -179,7 +189,7 @@ export function SettingsDialog({
           <Row label={tr('about.license')}>
             <span className="text-[13px] text-muted-foreground">{tr('about.license_value')}</span>
           </Row>
-          <Row label={tr('about.project_page')} last>
+          <Row label={tr('about.project_page')}>
             <a className="text-[13px] text-muted-foreground hover:text-foreground" href={repository()} target="_blank" rel="noreferrer">
               {repository().replace(/^https?:\/\//, '')}
             </a>
@@ -191,32 +201,37 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid h-[640px] w-[880px] grid-cols-[208px_minmax(0,1fr)]" aria-describedby={undefined}>
-        <nav className="flex flex-col gap-1 border-r border-border bg-[var(--panel)] p-2">
-          <DialogTitle className="px-2 pt-2 pb-3 text-[13px]">{tr('settings.title')}</DialogTitle>
-          {PAGES.map((entry) => (
-            <button
-              key={entry.page}
-              className={cn(
-                'flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-[120ms]',
-                page === entry.page ? 'bg-recessed font-medium text-foreground' : 'text-foreground hover:bg-accent',
-              )}
-              onClick={() => onPage(entry.page)}
-            >
-              <Icon svg={entry.icon} size={14} className="text-muted-foreground" />
-              {tr(entry.key)}
-            </button>
-          ))}
+      <DialogContent className="grid h-[642px] w-[880px] grid-cols-[208px_minmax(0,1fr)] bg-panel font-ui" aria-describedby={undefined}>
+        <nav className="flex flex-col gap-1 border-r border-[var(--hairline)] px-2 py-4">
+          <DialogTitle className="px-2 pb-3 text-[13px] leading-5 font-semibold">{tr('settings.title')}</DialogTitle>
+          {PAGES.map((entry) => {
+            const on = page === entry.page;
+            return (
+              <button
+                key={entry.page}
+                className={cn(
+                  'flex h-8 flex-none items-center gap-2 rounded-[7px] px-[10px] text-[11.375px] leading-[18px] font-medium transition-colors duration-[120ms]',
+                  on ? 'bg-selected text-foreground' : 'text-muted-foreground hover:bg-[var(--hover)]',
+                )}
+                onClick={() => onPage(entry.page)}
+              >
+                <Icon svg={entry.icon} size={16} />
+                {tr(entry.key)}
+              </button>
+            );
+          })}
         </nav>
         <div className="flex min-h-0 flex-col">
-          <header className="flex h-14 flex-none items-center gap-3 px-5">
-            <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
-            <kbd className="rounded-sm bg-recessed px-1.5 font-mono text-[11px] leading-5 text-muted-foreground">{tr('settings.close_key')}</kbd>
-            <DialogClose className="grid size-7 place-items-center rounded-md transition-colors duration-[120ms] hover:bg-accent" aria-label={tr('settings.close')}>
-              <Icon svg={shellIcons.close} size={16} />
-            </DialogClose>
+          <header className="flex h-[60px] flex-none items-center justify-between px-5">
+            <h2 className="text-[15px] leading-5 font-semibold">{title}</h2>
+            <span className="flex items-center gap-2">
+              <Keys keys={[tr('settings.close_key')]} boxed />
+              <DialogClose className="grid size-7 place-items-center rounded-[8px] transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-label={tr('settings.close')}>
+                <Icon svg={shellIcons.close} size={15} />
+              </DialogClose>
+            </span>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">{body}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{body}</div>
         </div>
       </DialogContent>
     </Dialog>
