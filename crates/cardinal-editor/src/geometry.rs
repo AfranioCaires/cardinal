@@ -5,6 +5,7 @@
 
 use cardinal_core::layout::{self};
 use cardinal_core::{Element, ElementKind, Point, Rect};
+use cardinal_scene::scene::{arrowheads, Prim, Stroke};
 
 /// How far from an element a click still hits it, in screen pixels.
 pub const HIT_PX: f32 = 5.0;
@@ -273,6 +274,57 @@ pub fn resized(
         bounds.w.round(),
         bounds.h.round(),
     )
+}
+
+/// Appends the selection outline of `element` to `over`: a rounded rectangle as far out and as round as `ring` says,
+/// or for a line a thicker stroke along its routed path.
+///
+/// `base` is the base stroke; its width is scaled by 2.4 for lines so a thin line stays easy to see.
+pub fn push_outline(
+    over: &mut Vec<Prim>,
+    diagram: &cardinal_core::Diagram,
+    element: &cardinal_core::Element,
+    base: Stroke,
+    ring: Ring,
+) {
+    match &element.kind {
+        ElementKind::Line(_) => {
+            let pts = layout::drawn_route(diagram, element);
+            // A whiteboard's arrow stops short of its shape, so its head is not at the end of the route.
+            if ring.heads && !diagram.kind.spec().whiteboard {
+                over.extend(arrowheads(element, &pts, base));
+            }
+            over.push(Prim::Path {
+                pts,
+                closed: false,
+                fill: None,
+                stroke: Some(Stroke {
+                    width: base.width * 2.4,
+                    ..base
+                }),
+            });
+        }
+        _ if layout::turn(element) != 0.0 => {
+            let pts =
+                layout::turned_corners(element, layout::drawn_bounds(element).inflate(ring.out))
+                    .to_vec();
+            over.push(Prim::Path {
+                pts,
+                closed: true,
+                fill: None,
+                stroke: Some(base),
+            });
+        }
+        _ => {
+            let rect = layout::element_rect(diagram, element).inflate(ring.out);
+            over.push(Prim::Rect {
+                r: rect,
+                fill: None,
+                stroke: Some(base),
+                radius: ring.radius,
+            });
+        }
+    }
 }
 
 #[cfg(test)]
