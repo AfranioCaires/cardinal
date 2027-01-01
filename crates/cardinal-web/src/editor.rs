@@ -425,6 +425,7 @@ impl Board {
     /// Returns whether it was an image.
     pub fn insert_picture(&mut self, name: &str, bytes: &[u8], pixels: (f32, f32)) -> bool {
         let Some(picture) = cardinal_editor::pictures::read(bytes, name, pixels) else {
+            self.say(tr!("workspace.picture_unreadable"), desk::Tone::Error);
             return false;
         };
         let middle = self.view_center();

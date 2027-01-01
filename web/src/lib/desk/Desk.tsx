@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import {
   ContextMenu,
@@ -11,6 +11,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -45,6 +46,23 @@ const RAIL_GROWTH = 164;
 const SIDE_KEY = 'cardinal/desk-side';
 const LIBRARY_KEY = 'cardinal/library.json';
 const GROUP_HEADINGS = ['shell.tools_navigate', 'shell.tools_elements', 'shell.tools_connect'];
+
+/** What the rail offers past the tools. */
+interface RailExtras {
+  organize: boolean;
+  presets: [string, string][];
+  preset: string;
+}
+
+/** A box drawn the way each style preset draws shapes, as the desktop's appearance cards (shell/appearance.rs). */
+const PRESET_SAMPLES: Record<string, CSSProperties> = {
+  standard: { background: 'var(--accent)', border: '1px solid var(--ink)' },
+  pastel: { background: 'color-mix(in srgb, var(--accent) 40%, var(--sheet))', border: '1px solid color-mix(in srgb, var(--accent) 80%, var(--sheet))' },
+  bold: { background: 'color-mix(in srgb, var(--accent) 82%, var(--ink))', border: '2px solid var(--ink)' },
+  outline: { background: 'transparent', border: '1.5px solid color-mix(in srgb, var(--accent) 55%, var(--ink))' },
+  shadow: { background: 'var(--accent)', border: '1px solid var(--ink)', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)' },
+  watercolor: { background: 'color-mix(in srgb, color-mix(in srgb, var(--accent) 75%, var(--sheet)) 55%, transparent)', border: '1px solid color-mix(in srgb, var(--accent) 60%, transparent)' },
+};
 const PANEL_ICONS: Record<string, string> = {
   properties: deskIcons.sliders,
   layers: deskIcons.layers,
@@ -88,6 +106,8 @@ interface State {
   panel: string | null;
   lastPanel: string;
   wideRail: boolean;
+  /** Whether the style presets show beside the rail. */
+  appearance: boolean;
   menu: Menu | null;
   /** Where the canvas menu was opened, for what it inserts there. */
   menuAt: { x: number; y: number };
@@ -139,6 +159,46 @@ function RailButton({ label, tip, icon, wide = false, onClick }: { label: string
   );
 }
 
+/** The size in pixels of image file `file`, or nothing when the browser cannot draw it. */
+function pixelsOf(file: File): Promise<[number, number] | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve([image.naturalWidth, image.naturalHeight]);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    image.src = url;
+  });
+}
+
+/** One entry of the rail past the tools: an icon with its name and shortcut when the rail is wide. */
+function RailEntry({ label, icon, keys, wide, pressed = false, ...rest }: { label: string; icon: string; keys?: string; wide: boolean; pressed?: boolean } & ComponentProps<'button'>) {
+  return (
+    <button
+      {...rest}
+      aria-label={label}
+      aria-pressed={pressed}
+      className={cn(
+        'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-recessed aria-pressed:text-foreground',
+        wide ? 'h-8 w-full gap-1 px-2' : 'size-8 justify-center',
+      )}
+    >
+      <Icon svg={icon} size={18} />
+      {wide && (
+        <>
+          <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px] font-medium">{label}</span>
+          {keys && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{keys}</span>}
+        </>
+      )}
+    </button>
+  );
+}
+
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -178,6 +238,7 @@ export function Desk({
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const pictureInput = useRef<HTMLInputElement>(null);
   const state = useRef<State>({
     size: { w: 0, h: 0 },
     overlay: null,
@@ -190,6 +251,7 @@ export function Desk({
     panel: localStorage.getItem(SIDE_KEY) === 'hidden' ? null : localStorage.getItem(SIDE_KEY),
     lastPanel: 'properties',
     wideRail: localStorage.getItem(RAIL_KEY) === 'wide',
+    appearance: false,
     menu: null,
     menuAt: { x: 0, y: 0 },
     changes: 0,
@@ -527,6 +589,15 @@ export function Desk({
     localStorage.setItem(LIBRARY_KEY, JSON.stringify([...items, JSON.parse(item)]));
   }
 
+  async function insertPictures(files: File[]) {
+    for (const file of files) {
+      const pixels = await pixelsOf(file);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      editor.insert_picture(file.name, bytes, pixels?.[0] ?? 0, pixels?.[1] ?? 0);
+    }
+    refresh();
+  }
+
   function insertHere(tool: string) {
     if (editor.insert_at(tool, st.menuAt.x, st.menuAt.y)) refresh();
   }
@@ -607,6 +678,11 @@ export function Desk({
         opens();
         return;
       }
+      if (ctrl && !event.shiftKey && !event.altKey && letter === 'l') {
+        event.preventDefault();
+        command('organize');
+        return;
+      }
       if (ctrl && event.shiftKey && event.key.toLowerCase() === 'b') {
         event.preventDefault();
         wideRail(!st.wideRail);
@@ -668,6 +744,19 @@ export function Desk({
 
   const overlay = st.overlay;
   const status = overlay?.status;
+  const extras: RailExtras = JSON.parse(editor.rail_extras());
+  const railTip = (label: string, keys: string, trigger: ReactNode) =>
+    st.wideRail ? (
+      trigger
+    ) : (
+      <Tooltip>
+        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+        <TooltipContent side="right">
+          {label}
+          {keys && <span className="font-mono text-faint">{keys}</span>}
+        </TooltipContent>
+      </Tooltip>
+    );
   const groups = [0, 1, 2].map((group) => rail.current.filter((tool) => tool.group === group)).filter((tools) => tools.length > 0);
   const panels: string[] = JSON.parse(editor.side_panels());
   const shownPanel = st.panel === null ? null : panels.includes(st.panel) ? st.panel : 'properties';
@@ -914,6 +1003,65 @@ export function Desk({
                       )}
                     </Tooltip>
                   ))}
+                </div>
+              ))}
+              {(
+                [
+                  [
+                    'shell.tools_diagram',
+                    <>
+                      {extras.organize && railTip(tr('shell.organize'), 'Ctrl L', <RailEntry label={tr('shell.organize')} icon={deskIcons.layoutDashboard} keys="Ctrl L" wide={st.wideRail} onClick={() => command('organize')} />)}
+                      <Popover open={st.appearance} onOpenChange={(open) => { st.appearance = open; render(); }}>
+                        {railTip(tr('tools.appearance'), '', <PopoverTrigger asChild><RailEntry label={tr('tools.appearance')} icon={deskIcons.palette} wide={st.wideRail} pressed={st.appearance} /></PopoverTrigger>)}
+                        <PopoverContent side="right" align="end" className="flex w-[280px] flex-wrap gap-2 p-2">
+                          {extras.presets.map(([id, label]) => (
+                            <button
+                              key={id}
+                              aria-label={label}
+                              aria-pressed={id === extras.preset}
+                              className="flex flex-col items-center gap-1 rounded-[7px] border border-[var(--hairline)] p-2 aria-pressed:border-foreground"
+                              onClick={() => {
+                                st.appearance = false;
+                                command('preset', id);
+                              }}
+                            >
+                              <span className="grid h-[34px] w-16 place-items-center">
+                                <span className="h-[22px] w-[50px] rounded-[4px]" style={PRESET_SAMPLES[id]} />
+                              </span>
+                              <span className="text-[11.5px] leading-4 text-foreground">{label}</span>
+                            </button>
+                          ))}
+                        </PopoverContent>
+                      </Popover>
+                    </>,
+                  ],
+                  [
+                    'shell.tools_add',
+                    <>
+                      {railTip(tr('shell.add_picture'), '', <RailEntry label={tr('shell.add_picture')} icon={deskIcons.imagePlus} wide={st.wideRail} onClick={() => pictureInput.current?.click()} />)}
+                      <input
+                        ref={pictureInput}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        hidden
+                        onChange={(event) => {
+                          const files = Array.from(event.currentTarget.files ?? []);
+                          event.currentTarget.value = '';
+                          void insertPictures(files);
+                        }}
+                      />
+                    </>,
+                  ],
+                ] as const
+              ).map(([heading, entries]) => (
+                <div key={heading} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
+                  {st.wideRail ? (
+                    <span className="px-2 pt-3 pb-1 font-mono text-[11px] leading-[14px] font-semibold text-faint">{tr(heading)}</span>
+                  ) : (
+                    <hr className="my-1 h-px w-6 border-0 bg-border" />
+                  )}
+                  {entries}
                 </div>
               ))}
             </div>
