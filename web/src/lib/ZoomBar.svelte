@@ -5,14 +5,24 @@
   import { tr } from './i18n';
 
   let { zoom, onzoom, onfit }: { zoom: number; onzoom: (factor: number) => void; onfit: () => void } = $props();
+
+  /** The levels the buttons step through; each view clamps them to its own range. */
+  const LEVELS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16];
+
+  function step(up: boolean) {
+    const next = up
+      ? (LEVELS.find((level) => level > zoom * 1.001) ?? zoom)
+      : ([...LEVELS].reverse().find((level) => level < zoom * 0.999) ?? zoom);
+    onzoom(next / zoom);
+  }
 </script>
 
 <div class="bar">
-  <button aria-label={tr('settings.keys.zoom_out')} title={tr('settings.keys.zoom_out')} onclick={() => onzoom(1 / 1.25)}>
+  <button aria-label={tr('settings.keys.zoom_out')} title={tr('settings.keys.zoom_out')} onclick={() => step(false)}>
     {@html minus}
   </button>
   <span class="level">{Math.round(zoom * 100)}%</span>
-  <button aria-label={tr('settings.keys.zoom_in')} title={tr('settings.keys.zoom_in')} onclick={() => onzoom(1.25)}>
+  <button aria-label={tr('settings.keys.zoom_in')} title={tr('settings.keys.zoom_in')} onclick={() => step(true)}>
     {@html plus}
   </button>
   <span class="rule"></span>

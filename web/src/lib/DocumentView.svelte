@@ -26,6 +26,9 @@
   let failure = $state('');
   let current = $state(1);
   let laid = '';
+  let viewWidth = $state(0);
+  const layoutWidth = $derived(columnWidth(zoom));
+  const layoutHeight = $derived(pageTop(pages.length, zoom));
 
   async function layOut(id: string, isDark: boolean) {
     busy = true;
@@ -43,8 +46,7 @@
         next.push({ svg: reader.page(i) ?? '', w: (w ?? 595) * PX_PER_PT, h: (h ?? 842) * PX_PER_PT });
       }
       pages = next;
-      const widest = Math.max(...next.map((page) => page.w), 1);
-      zoom = Math.min(1, (scroller.clientWidth - GAP * 2) / widest);
+      zoom = fitZoom();
       scroller.scrollTo(0, 0);
     } catch (error) {
       failure = tr('paper.layout_failed', { error: String(error instanceof Error ? error.message : error) });
@@ -53,26 +55,73 @@
     }
   }
 
+  /** The column the pages sit in: as wide as the view, or wider when a page is, so a wide page scrolls from its left edge. */
+  function columnWidth(scale: number): number {
+    const widest = Math.max(0, ...pages.map((page) => page.w * scale));
+    return Math.max(viewWidth, widest + GAP * 2);
+  }
+
+  /** Where page `index` starts, down the column, at `scale`. */
+  function pageTop(index: number, scale: number): number {
+    let top = GAP;
+    for (let i = 0; i < index; i++) top += (pages[i]?.h ?? 0) * scale + GAP;
+    return top;
+  }
+
+  /** Where page `index` starts, across the column, at `scale`: centred in it. */
+  function pageLeft(index: number, scale: number): number {
+    return (columnWidth(scale) - (pages[index]?.w ?? 0) * scale) / 2;
+  }
+
+  /** The scroll position the last zoom asked for, until the pages are drawn at the new size and it is applied. */
+  let pending: { left: number; top: number } | null = null;
+
+  /** Zooms by `factor`, keeping the point at `x`, `y` in the view (CSS pixels from its corner) where it is. */
   function zoomAt(factor: number, x: number, y: number) {
+    if (!pages.length) return;
     const next = Math.min(Math.max(zoom * factor, MIN_ZOOM), MAX_ZOOM);
-    const applied = next / zoom;
-    const left = (scroller.scrollLeft + x) * applied - x;
-    const top = (scroller.scrollTop + y) * applied - y;
+    const scrollLeft = pending?.left ?? scroller.scrollLeft;
+    const scrollTop = pending?.top ?? scroller.scrollTop;
+    const contentX = scrollLeft + x;
+    const contentY = scrollTop + y;
+    // The page nearest the point, and the point in that page's own units.
+    let page = 0;
+    let nearest = Infinity;
+    pages.forEach((p, i) => {
+      const top = pageTop(i, zoom);
+      const distance = Math.max(top - contentY, contentY - (top + p.h * zoom), 0);
+      if (distance < nearest) {
+        nearest = distance;
+        page = i;
+      }
+    });
+    const pageX = (contentX - pageLeft(page, zoom)) / zoom;
+    const pageY = (contentY - pageTop(page, zoom)) / zoom;
     zoom = next;
-    tick().then(() => scroller.scrollTo(left, top));
+    const left = Math.max(pageLeft(page, next) + pageX * next - x, 0);
+    const top = Math.max(pageTop(page, next) + pageY * next - y, 0);
+    pending = { left, top };
+    tick().then(() => {
+      if (!pending) return;
+      scroller.scrollTo(pending.left, pending.top);
+      pending = null;
+    });
+  }
+
+  /** The widest page across the view, never above 100%. */
+  function fitZoom(): number {
+    const widest = Math.max(...pages.map((page) => page.w), 1);
+    return Math.min(Math.max((scroller.clientWidth - GAP * 2) / widest, MIN_ZOOM), 1);
   }
 
   function fit() {
-    const widest = Math.max(...pages.map((page) => page.w), 1);
-    zoom = Math.min(Math.max((scroller.clientWidth - GAP * 2) / widest, MIN_ZOOM), MAX_ZOOM);
+    zoomAt(fitZoom() / zoom, scroller.clientWidth / 2, scroller.clientHeight / 2);
   }
 
   function onScroll() {
     const middle = scroller.scrollTop + scroller.clientHeight / 2;
-    let top = GAP * zoom;
     for (let i = 0; i < pages.length; i++) {
-      top += (pages[i]?.h ?? 0) * zoom + GAP * zoom;
-      if (middle < top) {
+      if (middle < pageTop(i + 1, zoom)) {
         current = i + 1;
         return;
       }
@@ -80,16 +129,24 @@
     current = pages.length;
   }
 
-  onMount(() =>
-    attach(
+  onMount(() => {
+    // The view's width without its scrollbar, which comes and goes with the column's height.
+    const observer = new ResizeObserver(() => (viewWidth = scroller.clientWidth));
+    observer.observe(scroller);
+    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild);
+    const detach = attach(
       scroller,
       {
         pan: (dx, dy) => scroller.scrollBy(-dx, -dy),
         zoom: zoomAt,
       },
       (pointerType) => pointerType === 'touch',
-    ),
-  );
+    );
+    return () => {
+      observer.disconnect();
+      detach();
+    };
+  });
 
   $effect(() => {
     const key = `${paper}/${dark}`;
@@ -102,9 +159,17 @@
 
 <div class="host">
   <div class="scroller" bind:this={scroller} onscroll={onScroll}>
-    <div class="column" style:padding="{GAP * zoom}px" style:gap="{GAP * zoom}px">
+    <div class="column" style:width="{layoutWidth}px" style:height="{layoutHeight}px">
       {#each pages as page, i (i)}
-        <div class="page" style:width="{page.w * zoom}px" style:height="{page.h * zoom}px">{@html page.svg}</div>
+        <div
+          class="page"
+          style:left="{pageLeft(i, zoom)}px"
+          style:top="{pageTop(i, zoom)}px"
+          style:width="{page.w * zoom}px"
+          style:height="{page.h * zoom}px"
+        >
+          {@html page.svg}
+        </div>
       {/each}
     </div>
   </div>
@@ -133,14 +198,10 @@
     touch-action: none;
   }
   .column {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: max-content;
-    min-width: 100%;
+    position: relative;
   }
   .page {
-    flex: none;
+    position: absolute;
     box-shadow: 0 0 0 1px var(--hairline-strong), 0 2px 8px rgb(0 0 0 / 0.06);
   }
   .page :global(svg) {
