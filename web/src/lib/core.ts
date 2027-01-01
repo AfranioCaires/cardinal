@@ -7,6 +7,7 @@ import init, {
   document_from,
   embed_in_png,
   example_file,
+  shortcut_hint,
   export_diagram,
   export_formats,
   export_image,
@@ -313,6 +314,18 @@ export function sqlDialects(): { id: string; label: string }[] {
 export interface ShortcutArea {
   label: string;
   entries: [string, string][];
+}
+
+const hints = new Map<string, string>();
+
+/** The key of action `action` of the shared shortcuts table, as people read it; empty for none. */
+export function keysOf(action: string): string {
+  let hint = hints.get(action);
+  if (hint === undefined) {
+    hint = shortcut_hint(action);
+    hints.set(action, hint);
+  }
+  return hint;
 }
 
 /** The shortcuts page's areas for the search `query`. */

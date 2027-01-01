@@ -616,6 +616,12 @@ pub fn sql_dialects() -> Result<String, JsError> {
     json(&dialects())
 }
 
+/// The key of action `action` as people read it (`Ctrl Shift C`), from the shared shortcuts table; empty for none.
+#[wasm_bindgen]
+pub fn shortcut_hint(action: &str) -> String {
+    cardinal_core::keymap::shortcut(action).map_or_else(String::new, |shortcut| shortcut.hint())
+}
+
 /// JSON array of `{label, entries: [[action, keys]]}`: the shortcuts page's areas for the search `query`.
 #[wasm_bindgen]
 pub fn shortcut_list(query: &str) -> Result<String, JsError> {

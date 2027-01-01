@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { closeFocus } from '@/components/ui/focus';
 import { FitIcon as Icon } from './FitIcon';
 import {
   ContextMenu,
@@ -15,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { primaryAction, themeOf, type Shape } from '../core';
+import { keysOf, primaryAction, themeOf, type Shape } from '../core';
 import { tr } from '../i18n';
 import { Images, paint, type View } from '../painter';
 import { Editor as Core } from '../../core/cardinal_web.js';
@@ -930,9 +931,9 @@ export function Desk({
   const backupAge = st.backupAt === null ? 0 : (Date.now() - st.backupAt) / 1000;
   const hints = (
     [
-      [onCommands, 'Ctrl K', tr('canvas.empty_commands')],
-      [onOpen, 'Ctrl O', tr('canvas.empty_open')],
-      [onSettings, 'Ctrl ,', tr('canvas.empty_settings')],
+      [onCommands, keysOf('Palette'), tr('canvas.empty_commands')],
+      [onOpen, keysOf('OpenFile'), tr('canvas.empty_open')],
+      [onSettings, keysOf('OpenSettings'), tr('canvas.empty_settings')],
     ] as const
   )
     .filter(([given]) => given)
@@ -991,15 +992,15 @@ export function Desk({
     if (menu.locked) {
       return (
         <>
-          {item(tr('menu.unlock'), () => command('unlock'), 'Ctrl Alt L', deskIcons.lockOpen)}
-          {item(tr('menu.copy_style'), () => command('copyStyle'), 'Ctrl Shift C')}
+          {item(tr('menu.unlock'), () => command('unlock'), keysOf('LockSel'), deskIcons.lockOpen)}
+          {item(tr('menu.copy_style'), () => command('copyStyle'), keysOf('CopyStyle'))}
         </>
       );
     }
     const style = (selected: boolean) => (
       <>
-        {selected && item(tr('menu.copy_style'), () => command('copyStyle'), 'Ctrl Shift C')}
-        {selected && menu.styleCopied && item(tr('menu.paste_style'), () => command('pasteStyle'), 'Ctrl Shift V')}
+        {selected && item(tr('menu.copy_style'), () => command('copyStyle'), keysOf('CopyStyle'))}
+        {selected && menu.styleCopied && item(tr('menu.paste_style'), () => command('pasteStyle'), keysOf('PasteStyle'))}
         {menu.styleCopied && item(tr('menu.apply_style_kind'), () => command('applyStyleKind'))}
       </>
     );
@@ -1013,12 +1014,12 @@ export function Desk({
               {tr('menu.insert_here')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>{inserts.map((tool) => item(tool.label, () => insertHere(tool.id)))}</ContextMenuSubContent>
           </ContextMenuSub>
-          {item(tr('menu.paste'), () => void pasteFromClipboard(), 'Ctrl V')}
+          {item(tr('menu.paste'), () => void pasteFromClipboard(), keysOf('PasteSel'))}
           {style(false)}
           <ContextMenuSeparator className="my-[2.625px]" />
-          {item(tr('menu.select_all'), () => (editor.select_all(), refresh()), 'Ctrl A')}
-          {item(tr('menu.organize'), () => command('organize'), 'Ctrl L')}
-          {item(tr('menu.fit'), () => (editor.fit(), refresh()), 'Ctrl 0', deskIcons.maximize)}
+          {item(tr('menu.select_all'), () => (editor.select_all(), refresh()), keysOf('SelectAll'))}
+          {item(tr('menu.organize'), () => command('organize'), keysOf('Organize'))}
+          {item(tr('menu.fit'), () => (editor.fit(), refresh()), keysOf('ZoomFit'), deskIcons.maximize)}
           {item(tr('menu.copy_image_all'), () => void copyPicture(true), undefined, deskIcons.image)}
           {item(tr('menu.copy_svg_all'), () => clip(command('svgAll')))}
           {menu.anyLocked && item(tr('menu.unlock_all'), () => command('unlockAll'), undefined, deskIcons.lockOpen)}
@@ -1028,7 +1029,7 @@ export function Desk({
     const single = menu.selected === 1;
     return (
       <>
-        {single && item(tr('menu.rename'), () => void startWriting(), 'F2', deskIcons.pencil)}
+        {single && item(tr('menu.rename'), () => void startWriting(), keysOf('Rename'), deskIcons.pencil)}
         {menu.quick && item(tr('menu.quick_actions'), () => ((st.quick += 1), render()))}
         {single && item(tr('menu.properties'), () => showPanel('properties'), undefined, deskIcons.sliders)}
         {single && menu.adds && item(tr(`menu.add_${menu.adds}`), () => insertHere(menu.adds ?? ''))}
@@ -1044,14 +1045,14 @@ export function Desk({
         {single && menu.hasLink && item(tr('menu.open_link'), openLink)}
         {single && menu.hasLink && item(tr('menu.remove_link'), () => command('removeLink'))}
         <ContextMenuSeparator className="my-[2.625px]" />
-        {item(tr('menu.cut'), () => void copyToClipboard(true), 'Ctrl X')}
-        {item(tr('menu.copy'), () => void copyToClipboard(false), 'Ctrl C', deskIcons.copy)}
+        {item(tr('menu.cut'), () => void copyToClipboard(true), keysOf('CutSel'))}
+        {item(tr('menu.copy'), () => void copyToClipboard(false), keysOf('CopySel'), deskIcons.copy)}
         {item(tr('menu.copy_drawio'), () => clip(command('copyDrawio')), undefined, deskIcons.copy)}
         {item(tr('menu.copy_excalidraw'), () => clip(command('copyExcalidraw')), undefined, deskIcons.copy)}
-        {item(tr('menu.copy_image'), () => void copyPicture(false), 'Shift Alt C', deskIcons.image)}
+        {item(tr('menu.copy_image'), () => void copyPicture(false), keysOf('CopyImage'), deskIcons.image)}
         {item(tr('menu.copy_svg'), () => clip(command('svg')))}
-        {item(tr('menu.export_selection'), () => void exportSelection(), 'Ctrl E', deskIcons.image)}
-        {item(tr('menu.duplicate'), () => act('duplicate'), 'Ctrl D', deskIcons.files)}
+        {item(tr('menu.export_selection'), () => void exportSelection(), keysOf('ExportPng'), deskIcons.image)}
+        {item(tr('menu.duplicate'), () => act('duplicate'), keysOf('Duplicate'), deskIcons.files)}
         {menu.turns && (
           <ContextMenuSub>
             <ContextMenuSubTrigger className="gap-x-1 pl-[4.75px]">
@@ -1067,15 +1068,15 @@ export function Desk({
         )}
         <ContextMenuSeparator className="my-[2.625px]" />
         {style(true)}
-        {item(tr('menu.lock'), () => command('lock'), 'Ctrl Alt L', deskIcons.lock)}
+        {item(tr('menu.lock'), () => command('lock'), keysOf('LockSel'), deskIcons.lock)}
         {item(tr('menu.save_to_library'), saveToLibrary)}
-        {!single && item(tr('menu.group'), () => command('group'), 'Ctrl G')}
-        {menu.groups && item(tr('menu.ungroup'), () => command('ungroup'), 'Ctrl Shift G')}
+        {!single && item(tr('menu.group'), () => command('group'), keysOf('GroupSel'))}
+        {menu.groups && item(tr('menu.ungroup'), () => command('ungroup'), keysOf('UngroupSel'))}
         <ContextMenuSeparator className="my-[2.625px]" />
         {!single && item(tr('menu.organize_these'), () => command('organize'))}
         {item(tr('menu.new_view'), () => command('newView'), undefined, deskIcons.plus)}
         <ContextMenuSeparator className="my-[2.625px]" />
-        {item(tr('menu.delete'), () => act('delete'), 'Del', deskIcons.trash, true)}
+        {item(tr('menu.delete'), () => act('delete'), keysOf('DeleteSel'), deskIcons.trash, true)}
       </>
     );
   }
@@ -1190,7 +1191,7 @@ export function Desk({
                   [
                     'shell.tools_diagram',
                     <>
-                      {extras.organize && railTip(tr('shell.organize'), 'Ctrl L', <RailEntry label={tr('shell.organize')} icon={deskIcons.layoutDashboard} keys="Ctrl L" wide={st.wideRail} onClick={() => command('organize')} />)}
+                      {extras.organize && railTip(tr('shell.organize'), keysOf('Organize'), <RailEntry label={tr('shell.organize')} icon={deskIcons.layoutDashboard} keys={keysOf('Organize')} wide={st.wideRail} onClick={() => command('organize')} />)}
                       <Popover open={st.appearance} onOpenChange={(open) => { st.appearance = open; render(); }}>
                         {railTip(tr('tools.appearance'), '', <PopoverTrigger asChild><RailEntry label={tr('tools.appearance')} icon={deskIcons.palette} wide={st.wideRail} pressed={st.appearance} /></PopoverTrigger>)}
                         <PopoverContent side="top" align="start" className="flex w-[280px] flex-wrap gap-2 p-2">
@@ -1364,7 +1365,7 @@ export function Desk({
                 )}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent collisionPadding={8}>{canvasMenu()}</ContextMenuContent>
+            <ContextMenuContent collisionPadding={8} onCloseAutoFocus={closeFocus}>{canvasMenu()}</ContextMenuContent>
           </ContextMenu>
 
           {shownPanel ? (
