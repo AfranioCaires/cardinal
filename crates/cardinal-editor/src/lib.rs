@@ -15,6 +15,7 @@ pub mod hit;
 pub mod kinds;
 pub mod library;
 pub mod links;
+pub mod normalize;
 pub mod offer;
 pub mod pictures;
 pub mod place;

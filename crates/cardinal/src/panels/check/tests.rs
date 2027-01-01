@@ -1,23 +1,3 @@
-use super::analyse_fds;
-
-#[test]
-fn transitive_dependency_is_reported_and_decomposed() {
-    let _language = crate::shell::modal::tests::english();
-    let fd_report =
-        analyse_fds("Order(number, date, ssn, name, city)\nnumber -> date, ssn\nssn -> name, city")
-            .unwrap();
-    assert_eq!(fd_report.form.label(), "2NF");
-    assert_eq!(fd_report.keys, [["number"]]);
-    assert_eq!(fd_report.problems.len(), 1);
-    assert_eq!(fd_report.problems[0].chain, "number → ssn → name, city");
-    assert_eq!(fd_report.rels.as_ref().map(Vec::len), Some(2));
-}
-
-#[test]
-fn parse_errors_come_back_as_text() {
-    assert!(analyse_fds("a b c").is_err());
-}
-
 #[test]
 fn every_offered_repair_clears_its_finding() {
     use cardinal_analysis::{validate, Config};

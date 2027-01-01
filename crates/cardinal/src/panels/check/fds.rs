@@ -76,20 +76,8 @@ impl Workspace {
     pub(super) fn run_fds(&mut self, cx: &mut Context<Self>) {
         let text = self.panes.fd_input.read(cx).value().to_string();
         self.panes.fd_report = Some(analyse_fds(&text));
-        let table = self.panes.fd_table;
-        if let (Some(id), Some(doc)) = (table, self.doc_mut()) {
-            let changed = doc
-                .diagram
-                .get(id)
-                .filter(|e| e.table().is_some())
-                .is_some_and(|e| saved_fds(&e.extra) != Some(&text));
-            if changed {
-                doc.edit(tr!("check.edit_fds"), |diagram| {
-                    if let Some(element) = diagram.get_mut(id) {
-                        element.extra.insert(FDS_KEY.into(), text);
-                    }
-                });
-            }
+        if let (Some(id), Some(doc)) = (self.panes.fd_table, self.doc_mut()) {
+            cardinal_editor::normalize::save(doc, id, &text);
         }
         cx.notify();
     }
@@ -103,19 +91,11 @@ impl Workspace {
             return;
         };
         let Some(doc) = self.doc_mut() else { return };
-        let mut next = doc.diagram.clone();
-        match cardinal_analysis::decompose::apply_decomposition(&mut next, id, &rels) {
-            Ok(new) => {
-                if let Some(element) = next.get_mut(id) {
-                    element.extra.remove(FDS_KEY);
-                }
-                doc.edit(tr!("check.edit_normalize"), |d| *d = next);
-                let mut sel = vec![id];
-                sel.extend(new.iter().copied());
-                doc.select(sel);
+        match cardinal_editor::normalize::apply(doc, id, &rels) {
+            Ok(count) => {
                 self.panes.fd_report = None;
                 self.say(
-                    crate::workspace::said!(tr!("check.decomposed", count = new.len() + 1)),
+                    crate::workspace::said!(tr!("check.decomposed", count = count)),
                     Tone::Ok,
                 );
                 self.inspector.invalidate();

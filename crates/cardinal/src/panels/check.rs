@@ -8,9 +8,7 @@ use crate::theme::tokens::inset;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
-use cardinal_analysis::normalize::{self, NormalForm};
 use cardinal_analysis::{validate, Config, RuleId, Severity};
-use cardinal_core::{Diagram, ElementKind};
 use cardinal_i18n::tr;
 use gpui::{
     div, list, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
@@ -32,42 +30,13 @@ pub(crate) use badge::LintCache;
 pub use report::*;
 use view::*;
 
-const FDS_KEY: &str = cardinal_core::extra::FUNCTIONAL_DEPENDENCIES;
-
-fn saved_fds(extra: &std::collections::BTreeMap<String, String>) -> Option<&String> {
-    extra.get(FDS_KEY)
-}
-
 fn config_of(doc: &Document) -> Config {
     config_from(&doc.project_ref().settings)
 }
 
 use cardinal_editor::check::config as config_from;
 
-fn fds_of_table(diagram: &Diagram, id: cardinal_core::ElementId) -> Option<String> {
-    let element = diagram.get(id)?;
-    let ElementKind::Table(table) = &element.kind else {
-        return None;
-    };
-    if let Some(saved) = saved_fds(&element.extra).filter(|s| !s.trim().is_empty()) {
-        return Some(saved.clone());
-    }
-    let cols = || table.fields.iter().filter(|f| !f.separator);
-    let names: Vec<&str> = cols().map(|f| f.name.as_str()).collect();
-    let key: Vec<&str> = cols()
-        .filter(|f| f.primary_key)
-        .map(|f| f.name.as_str())
-        .collect();
-    let rest: Vec<&str> = cols()
-        .filter(|f| !f.primary_key)
-        .map(|f| f.name.as_str())
-        .collect();
-    let mut text = format!("{}({})\n", element.text, names.join(", "));
-    if !key.is_empty() && !rest.is_empty() {
-        text += &format!("{} -> {}\n", key.join(", "), rest.join(", "));
-    }
-    Some(text)
-}
+use cardinal_editor::normalize::table_fds as fds_of_table;
 
 /// A row of the Check panel's list, which builds only the rows in view.
 #[derive(Clone, Copy)]
