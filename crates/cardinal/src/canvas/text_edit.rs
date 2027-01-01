@@ -27,22 +27,7 @@ pub(crate) struct TextDraft {
     pub width: f32,
 }
 
-/// Whether the label of `element` is written straight on the canvas by a double click: text, ER shapes, table names,
-/// free shapes and the label in the middle of a line. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
-pub(crate) fn editable_in_place(element: &cardinal_core::Element) -> bool {
-    let kind = matches!(
-        element.kind,
-        ElementKind::Text
-            | ElementKind::Entity
-            | ElementKind::AssociativeEntity
-            | ElementKind::Relationship
-            | ElementKind::Attribute(_)
-            | ElementKind::Table(_)
-            | ElementKind::Shape { .. }
-            | ElementKind::Line(_)
-    );
-    kind && element.picture.is_none() && !cardinal_core::uml::is_class_box(element)
-}
+pub(crate) use cardinal_editor::text_style::editable_in_place;
 
 /// The point halfway along polyline `pts`, where a line's label is drawn.
 fn halfway(pts: &[Point]) -> Point {

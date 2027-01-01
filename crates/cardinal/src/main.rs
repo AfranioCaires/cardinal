@@ -77,7 +77,7 @@ mod starters;
 mod store;
 /// Ready-made diagrams to start from.
 mod templates;
-mod text_style;
+use cardinal_editor::text_style;
 mod theme;
 mod themes;
 /// Small sketches of what a diagram of each kind looks like, for the start screens of both apps.

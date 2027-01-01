@@ -15,6 +15,10 @@ use gpui_component::Disableable as _;
 use gpui_kit_assets::IconName;
 use web_time::{Duration, Instant};
 
+use cardinal_editor::touch::{
+    self, nudge, DOUBLE_TAP, DOUBLE_TAP_PX, HOLD_DELAY, HOLD_SLOP_PX, TOUCH_HIT_PX, TOUCH_LINE_PX,
+};
+
 use super::{backdrop, look, TAP};
 use crate::canvas::layer;
 use crate::canvas::surface::{HostsSurface, Look, Surface};
@@ -25,16 +29,6 @@ use crate::theme::tokens::{space, Control, TextRole};
 use crate::theme::Tokens;
 use crate::ui::{self, ButtonSize, ButtonVariant};
 
-/// How far from a shape, in screen pixels, a finger still picks it: a fingertip covers far more than a pointer.
-const TOUCH_HIT_PX: f32 = 12.0;
-/// The same for a line, which has no inside to land on.
-const TOUCH_LINE_PX: f32 = 20.0;
-
-/// How long after a tap on a shape a second one on it opens its text.
-const DOUBLE_TAP: Duration = Duration::from_millis(350);
-/// How far apart, in screen pixels, two taps on the empty canvas still count as one double tap.
-const DOUBLE_TAP_PX: f32 = 40.0;
-
 /// How long the view takes to fly back to the whole diagram.
 const FLIGHT: Duration = Duration::from_millis(280);
 
@@ -43,12 +37,6 @@ const FLIGHT: Duration = Duration::from_millis(280);
 const EDGE_PX: f32 = 36.0;
 const EDGE_MOST: f32 = 0.6;
 
-/// From a selected shape to the row of actions over it, clear of its ring and handles.
-const ACTIONS_OUT: f32 = 40.0;
-/// How wide the row of actions gets: past it, its words would drift apart.
-const ACTIONS_MOST: f32 = 412.0;
-/// The same for a line between two shapes, which has fewer.
-const LINE_ACTIONS_MOST: f32 = 300.0;
 /// The least width the text of a line is typed in.
 const LEAST_EDITOR: f32 = 120.0;
 /// The least room under the floating bar of tools, for a phone without a home indicator.
@@ -225,12 +213,6 @@ const GLIDE_MOST: f32 = 6.0;
 /// Below this speed, in pixels per millisecond, a glide stops; a throw slower than it does not start one.
 #[cfg(target_family = "wasm")]
 const GLIDE_LEAST: f32 = 0.05;
-
-/// How long a finger rests on a shape before the sheet of its actions opens, as the engine's own long press.
-const HOLD_DELAY: Duration = Duration::from_millis(500);
-
-/// How far, in window pixels, a resting finger may drift before it counts as a drag instead of a hold.
-const HOLD_SLOP_PX: f32 = 8.0;
 
 /// The canvas screen of the phone app: one document full screen.
 pub(crate) struct Board {
@@ -1299,9 +1281,7 @@ impl Board {
         let [only] = self.doc.selection.as_slice() else {
             return false;
         };
-        self.doc.diagram.get(*only).is_some_and(|e| {
-            crate::canvas::text_edit::editable_in_place(e) || cardinal_core::uml::is_class_box(e)
-        })
+        self.doc.diagram.get(*only).is_some_and(touch::writable)
     }
 
     /// Lets go of the link tool.
@@ -2001,45 +1981,21 @@ impl Board {
             return None;
         }
         let rect = self.actions_clear_of()?;
-        let one = self.doc.selection.len() == 1 && !self.gathering;
-        let writable = one && self.writable();
-        let linkable = one
-            && self.doc.selection.iter().any(|id| {
-                self.doc
-                    .diagram
-                    .get(*id)
-                    .is_some_and(|element| !element.kind.is_line())
-            });
-        let only_attached = self
-            .doc
-            .selection
-            .iter()
-            .all(|id| self.doc.diagram.get(*id).is_some_and(attached));
-        let most = if only_attached {
-            LINE_ACTIONS_MOST
-        } else {
-            ACTIONS_MOST
-        };
+        let offered = touch::actions(&self.doc.diagram, &self.doc.selection, self.gathering);
+        let (writable, linkable, only_attached) =
+            (offered.edit_text, offered.link, offered.only_attached);
         let canvas = self.bounds.get();
         let (w, h) = (f32::from(canvas.size.width), f32::from(canvas.size.height));
-        let (left, top) = (
-            self.doc.ox + rect.x * self.doc.zoom,
-            self.doc.oy + rect.y * self.doc.zoom,
-        );
-        let (right, bottom) = (left + rect.w * self.doc.zoom, top + rect.h * self.doc.zoom);
-        if right < 0.0 || bottom < 0.0 || left > w || top > h {
-            return None;
-        }
-        let (covered_top, covered_bottom) = self.covered;
-        let first = covered_top + space::RELATED;
-        let last = (h - covered_bottom - space::RELATED - TAP).max(first);
-        let above = top - ACTIONS_OUT - TAP;
-        let y = if above >= first {
-            above
-        } else {
-            bottom + ACTIONS_OUT
-        }
-        .clamp(first, last);
+        let (left, top) = self.on_canvas(Point::new(rect.x, rect.y));
+        let clear = Rect::new(left, top, rect.w * self.doc.zoom, rect.h * self.doc.zoom);
+        let place = touch::row_place(
+            clear,
+            (w, h),
+            self.covered,
+            only_attached,
+            (TAP, space::RELATED),
+        )?;
+        let y = place.y;
         let tokens = self.tokens;
         // The words share the row's width, so they stay evenly apart in every language.
         let action = |id: &'static str, label: &'static str, color: Rgba| {
@@ -2077,7 +2033,7 @@ impl Board {
                         .flex_none()
                         // A tap on the row would reach the canvas too, which would clear the selection the row acts on.
                         .occlude()
-                        .w(px((w - 2.0 * space::RELATED).min(most)))
+                        .w(px(place.w))
                         .h(px(TAP))
                         .px(px(space::INSIDE))
                         .flex()
@@ -2328,13 +2284,6 @@ impl Render for Board {
 }
 
 /// How far to move a span from `start` to `end` so it lies between `least` and `most`; nothing when it is longer.
-fn nudge((start, end): (f32, f32), (least, most): (f32, f32)) -> f32 {
-    if end - start > most - least {
-        return 0.0;
-    }
-    (least - start).max(0.0) + (most - end).min(0.0)
-}
-
 /// What the end of a text did to the document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Written {
@@ -2368,55 +2317,11 @@ impl Board {
     /// What the row of actions and the sheets keep clear of: the selection, and for lines alone the shapes they join
     /// too, so neither covers the shape a selected line starts or ends at.
     fn actions_clear_of(&self) -> Option<Rect> {
-        let diagram = &self.doc.diagram;
-        let rect = guides::drawn_extent(diagram, &self.doc.selection)?;
-        let lines: Vec<&Element> = self
-            .doc
-            .selection
-            .iter()
-            .filter_map(|id| diagram.get(*id))
-            .collect();
-        if !lines.iter().all(|element| element.kind.is_line()) {
-            return Some(rect);
-        }
-        let ends = lines
-            .iter()
-            .filter_map(|element| element.line())
-            .flat_map(|line| [line.a.element, line.line_end.element])
-            .flatten()
-            .filter_map(|id| diagram.get(id))
-            .map(|element| element.bounds);
-        Some(ends.fold(rect, |all, bounds| all.union(&bounds)))
+        touch::actions_clear_of(&self.doc.diagram, &self.doc.selection)
     }
 }
 
-/// Whether `element` is a line between two shapes, which has no place of its own.
-pub(super) fn attached(element: &Element) -> bool {
-    element
-        .line()
-        .is_some_and(|line| line.a.element.is_some() && line.line_end.element.is_some())
-}
-
-/// What the shape `element` is called, such as "Process".
-pub(super) fn kind_name(element: &Element) -> Option<&'static str> {
-    match &element.kind {
-        ElementKind::Text => Some(tr!("tools.label.text")),
-        ElementKind::Entity => Some(tr!("tools.label.entity")),
-        ElementKind::AssociativeEntity => Some(tr!("tools.label.associative")),
-        ElementKind::Relationship => Some(tr!("tools.label.relationship")),
-        ElementKind::Attribute(attribute) if attribute.identifier => {
-            Some(tr!("tools.label.identifier"))
-        }
-        ElementKind::Attribute(_) => Some(tr!("tools.label.attribute")),
-        ElementKind::Specialization(_) => Some(tr!("tools.label.specialization")),
-        ElementKind::Union(_) => Some(tr!("tools.label.union")),
-        ElementKind::Table(_) => Some(tr!("tools.label.table")),
-        ElementKind::Line(_) => Some(tr!("phone.line")),
-        _ => element
-            .shape_def()
-            .map(|def| cardinal_i18n::get(def.label_key)),
-    }
-}
+pub(super) use cardinal_editor::touch::{attached, kind_name};
 
 /// Registers the canvas's listeners for one painted frame.
 ///
@@ -3016,14 +2921,6 @@ pub(super) mod tests {
         });
     }
 
-    #[test]
-    fn a_nudge_is_the_least_that_brings_a_span_in() {
-        assert_eq!(nudge((-10.0, 50.0), (20.0, 300.0)), 30.0);
-        assert_eq!(nudge((280.0, 340.0), (20.0, 300.0)), -40.0);
-        assert_eq!(nudge((30.0, 90.0), (20.0, 300.0)), 0.0);
-        assert_eq!(nudge((-10.0, 500.0), (20.0, 300.0)), 0.0);
-    }
-
     #[gpui::test]
     fn the_link_tool_joins_the_two_shapes_tapped_after_it(cx: &mut TestAppContext) {
         let (board, id) = board(cx);
@@ -3221,10 +3118,10 @@ pub(super) mod tests {
         let (board, id) = board(cx);
         board.update(cx, |board, cx| {
             board.doc.select(vec![id]);
-            board.measure(super::super::props::Measure::Width, "1", cx);
-            board.measure(super::super::props::Measure::Width, "15", cx);
-            board.measure(super::super::props::Measure::Width, "150,5", cx);
-            board.measure(super::super::props::Measure::X, "40", cx);
+            board.measure(cardinal_editor::props::Measure::Width, "1", cx);
+            board.measure(cardinal_editor::props::Measure::Width, "15", cx);
+            board.measure(cardinal_editor::props::Measure::Width, "150,5", cx);
+            board.measure(cardinal_editor::props::Measure::X, "40", cx);
             let bounds = board.doc.diagram.get(id).map(|e| e.bounds);
             assert_eq!(bounds.map(|b| (b.x, b.w)), Some((40.0, 150.5)));
             board.restyle("dash", cx, |element| {

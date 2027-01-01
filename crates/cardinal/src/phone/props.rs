@@ -2,7 +2,7 @@
 //! size. Every change lands at once; there is nothing to apply.
 
 use cardinal_core::extra::StrokeStyle;
-use cardinal_core::{layout, Color, Course, Element, ElementId, TextAlign};
+use cardinal_core::{Color, Course, Element, ElementId, TextAlign};
 use cardinal_i18n::{tr, tr_n};
 use gpui::{
     canvas, div, point, prelude::*, px, relative, AnyElement, ClickEvent, Context, Entity,
@@ -12,21 +12,18 @@ use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit_assets::IconName;
 use web_time::Instant;
 
+use cardinal_editor::props::{
+    parse_number, show_number, Measure, Offer, FILLS, HEADS, LINES, NO_FILL, WIDTHS,
+};
+
 use super::board::{Board, Edited};
 use super::look;
 use super::sheet::{self, Glide, Grasp};
-use crate::canvas::LEAST_SIDE;
 use crate::inspector::colors::Slot;
 use crate::render::notation::Notation;
 use crate::text_style::{alignable, font_size, step_font_size};
 use crate::theme::tokens::{optical, space, Component, Control};
 use crate::ui::{self, ButtonSize, ButtonVariant};
-
-/// The outline widths offered, in diagram units.
-const WIDTHS: [f32; 4] = [1.0, 1.5, 2.0, 3.0];
-
-/// The ends of a line that carry an arrow, the start and the end, for each option offered.
-const HEADS: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
 
 /// The side of a color swatch, inside the room a finger needs.
 const SWATCH: f32 = 32.0;
@@ -51,56 +48,6 @@ const OPTION_GAP: f32 = 6.0;
 const GRIP: f32 = 24.0;
 const GRIP_WIDE: f32 = 96.0;
 
-/// A color offered: the one an element keeps, or `None` for the theme's own, and how its swatch looks on a light and
-/// on a dark screen.
-struct Offer {
-    keeps: Option<Color>,
-    light: u32,
-    dark: u32,
-}
-
-const fn offer(light: u32, dark: u32) -> Offer {
-    let [_, red, green, blue] = light.to_be_bytes();
-    Offer {
-        keeps: Some(Color(red, green, blue, 255)),
-        light,
-        dark,
-    }
-}
-
-/// The fills, after no fill at all.
-const FILLS: [Offer; 7] = [
-    Offer {
-        keeps: None,
-        light: 0xFFFFFF,
-        dark: 0x161616,
-    },
-    offer(0xEDEDED, 0x2A2A2A),
-    offer(0xFCE4E6, 0x43202A),
-    offer(0xFFEBD6, 0x43301A),
-    offer(0xFFF6C7, 0x3D3714),
-    offer(0xDFF3E4, 0x183A26),
-    offer(0xDDEBFD, 0x1B3150),
-];
-
-const LINES: [Offer; 8] = [
-    Offer {
-        keeps: None,
-        light: 0x0A0A0A,
-        dark: 0xEDEDED,
-    },
-    offer(0x666666, 0xA1A1A1),
-    offer(0xC41E3A, 0xFF5C72),
-    offer(0xC2410C, 0xFF7A45),
-    offer(0xB08900, 0xE2BE45),
-    offer(0x1D7046, 0x5DCB8E),
-    offer(0x2563EB, 0x6B9BFF),
-    offer(0x7C3AED, 0xA78BFA),
-];
-
-/// What a shape without a fill keeps.
-const NO_FILL: Color = Color(0, 0, 0, 0);
-
 /// A release faster than this, in pixels per millisecond, skips to the end it heads for: closed downward, the whole
 /// height upward (Vaul's snap points).
 const SKIP: f32 = 2.0;
@@ -108,38 +55,6 @@ const SKIP: f32 = 2.0;
 /// The share of the window's height under which a fling goes to the next height instead of the nearest one (Vaul's
 /// snap points).
 const SHORT_PULL: f32 = 0.4;
-
-/// One of the numeric fields of place and size.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Measure {
-    X,
-    Y,
-    Width,
-    Height,
-}
-
-impl Measure {
-    const ALL: [Measure; 4] = [Measure::X, Measure::Y, Measure::Width, Measure::Height];
-
-    fn of(self, element: &Element) -> f32 {
-        let bounds = element.bounds;
-        match self {
-            Measure::X => bounds.x,
-            Measure::Y => bounds.y,
-            Measure::Width => bounds.w,
-            Measure::Height => bounds.h,
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            Measure::X => tr!("phone.x"),
-            Measure::Y => tr!("phone.y"),
-            Measure::Width => tr!("phone.w"),
-            Measure::Height => tr!("phone.h"),
-        }
-    }
-}
 
 /// What the fields of the sheet show of `element`.
 fn seen(element: &Element) -> (String, [f32; 4]) {
@@ -186,25 +101,6 @@ pub(super) struct Props {
     text: Entity<TextareaState>,
     measures: Vec<(Measure, Entity<InputState>)>,
     _subscriptions: Vec<Subscription>,
-}
-
-/// `text` as a number, taking a comma as the decimal mark as Portuguese, Spanish and Italian write it.
-fn parse_number(text: &str) -> Option<f32> {
-    text.trim()
-        .replace(',', ".")
-        .parse::<f32>()
-        .ok()
-        .filter(|v| v.is_finite())
-}
-
-/// `v` without trailing zeros, with the decimal mark of the language.
-fn show_number(v: f32) -> String {
-    let text = format!("{}", (v * 10.0).round() / 10.0);
-    if cardinal_i18n::language() == "en" {
-        text
-    } else {
-        text.replace('.', ",")
-    }
 }
 
 /// Where a released sheet goes.
@@ -520,37 +416,9 @@ impl Board {
         let Some(v) = parse_number(text) else {
             return;
         };
-        let Some(element) = self.only().filter(|e| e.line().is_none()) else {
-            return;
-        };
-        let (id, now) = (element.id, measure.of(element));
-        let v = match measure {
-            Measure::Width | Measure::Height => v.max(LEAST_SIDE),
-            Measure::X | Measure::Y => v,
-        };
-        if (v - now).abs() < 0.05 {
+        if !cardinal_editor::props::set_measure(&mut self.doc, measure, v) {
             return;
         }
-        let label = match measure {
-            Measure::X | Measure::Y => tr!("canvas.edit.move_element"),
-            Measure::Width | Measure::Height => tr!("canvas.edit.resize"),
-        };
-        self.doc.edit_coalesced(
-            &format!("phone-measure-{}", id.0),
-            label,
-            |diagram| match measure {
-                Measure::X => layout::move_elements(diagram, &[id], v - now, 0.0),
-                Measure::Y => layout::move_elements(diagram, &[id], 0.0, v - now),
-                Measure::Width | Measure::Height => {
-                    if let Some(element) = diagram.get_mut(id) {
-                        match measure {
-                            Measure::Width => element.bounds.w = v,
-                            _ => element.bounds.h = v,
-                        }
-                    }
-                }
-            },
-        );
         let side = Measure::ALL.iter().position(|other| *other == measure);
         let now = self.only().map(|e| measure.of(e));
         let shown = self.props.as_mut().and_then(|props| props.seen.as_mut());
@@ -1204,15 +1072,6 @@ mod tests {
         assert_eq!(typing.rests(), [590.0, 782.0]);
     }
 
-    #[test]
-    fn every_colour_offered_is_kept_once() {
-        for offers in [FILLS.as_slice(), LINES.as_slice()] {
-            for (i, offer) in offers.iter().enumerate() {
-                assert_eq!(offers.iter().position(|o| o.keeps == offer.keeps), Some(i));
-            }
-        }
-    }
-
     /// Where a sheet let go in a window 844 px tall goes; its heights are 422 and 780 px.
     fn let_go(full: bool, pull: f32, velocity: f32) -> Rest {
         let rest = if full { 780.0 } else { 422.0 };
@@ -1304,13 +1163,5 @@ mod tests {
                 assert!(board.flight.is_none(), "a canvas the user moved stays");
             })
         });
-    }
-
-    #[test]
-    fn numbers_are_read_with_either_decimal_mark() {
-        assert_eq!(parse_number(" 1,5 "), Some(1.5));
-        assert_eq!(parse_number("234"), Some(234.0));
-        assert_eq!(parse_number("abc"), None);
-        assert_eq!(parse_number("inf"), None);
     }
 }

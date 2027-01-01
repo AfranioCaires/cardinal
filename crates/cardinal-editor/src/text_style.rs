@@ -2,8 +2,8 @@
 
 use cardinal_core::{edit, Diagram, Element, ElementId, ElementKind, Font, Rect};
 
-use crate::render::glyphs;
-use crate::render::scene::{label_is_bold, wrap, CHAR_EM};
+use cardinal_scene::glyphs;
+use cardinal_scene::scene::{label_is_bold, wrap, CHAR_EM};
 
 /// What the drawing keeps free beside a label, both sides together, and above and below it.
 const LABEL_BESIDE: f32 = 8.0;
@@ -25,18 +25,35 @@ const SIZES: [f32; 14] = [
     8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 40.0,
 ];
 
+/// Whether the label of `element` is written straight on the canvas by a double click: text, ER shapes, table names,
+/// free shapes and the label in the middle of a line. Pictures, UML class boxes and the parts drawn from data (lines, labels, groups) are edited elsewhere.
+pub fn editable_in_place(element: &Element) -> bool {
+    let kind = matches!(
+        element.kind,
+        ElementKind::Text
+            | ElementKind::Entity
+            | ElementKind::AssociativeEntity
+            | ElementKind::Relationship
+            | ElementKind::Attribute(_)
+            | ElementKind::Table(_)
+            | ElementKind::Shape { .. }
+            | ElementKind::Line(_)
+    );
+    kind && element.picture.is_none() && !cardinal_core::uml::is_class_box(element)
+}
+
 /// Whether the alignment buttons apply to `element`: free shapes and text boxes.
-pub(crate) fn alignable(element: &Element) -> bool {
+pub fn alignable(element: &Element) -> bool {
     matches!(element.kind, ElementKind::Text | ElementKind::Shape { .. })
 }
 
 /// The size of the text of `element`, in diagram units.
-pub(crate) fn font_size(element: &Element) -> f32 {
+pub fn font_size(element: &Element) -> f32 {
     element.style.font.as_ref().map_or(12.0, |f| f.size)
 }
 
 /// Makes the text of `element` one size step bigger, or smaller unless `up`; at either end it stays.
-pub(crate) fn step_font_size(element: &mut Element, up: bool) {
+pub fn step_font_size(element: &mut Element, up: bool) {
     let now = font_size(element);
     let next = if up {
         SIZES.iter().copied().find(|s| *s > now + 0.1)
@@ -58,7 +75,7 @@ pub(crate) fn step_font_size(element: &mut Element, up: bool) {
 }
 
 /// Whether the text of an element of `kind` is a name, drawn on one line.
-pub(crate) fn named(kind: &ElementKind) -> bool {
+pub fn named(kind: &ElementKind) -> bool {
     matches!(
         kind,
         ElementKind::Entity
@@ -70,7 +87,7 @@ pub(crate) fn named(kind: &ElementKind) -> bool {
 }
 
 /// Gives element `id` the text `text`, and the room to show it whole when it had too little.
-pub(crate) fn rewrite(diagram: &mut Diagram, id: ElementId, text: String) {
+pub fn rewrite(diagram: &mut Diagram, id: ElementId, text: String) {
     let name = diagram.get(id).is_some_and(|e| named(&e.kind));
     let text = if name {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -91,7 +108,7 @@ pub(crate) fn rewrite(diagram: &mut Diagram, id: ElementId, text: String) {
 
 /// Grows element `id` until its text fits in it. Nothing shrinks but bare text and class boxes, which are exactly as
 /// big as their text.
-pub(crate) fn make_room(diagram: &mut Diagram, id: ElementId) {
+pub fn make_room(diagram: &mut Diagram, id: ElementId) {
     let bare = diagram.get(id).is_some_and(|e| edit::bare_text(diagram, e));
     let Some(element) = diagram.get_mut(id) else {
         return;
@@ -273,12 +290,11 @@ mod tests {
         let mut diagram = Diagram::new(DiagramKind::Flowchart, "t");
         let id = edit::create(&mut diagram, ElementKind::Text, Point::new(0.0, 0.0));
         rewrite(&mut diagram, id, format!("{LONG}\n\nlast"));
-        let tokens = crate::theme::Tokens::light();
-        let paint = crate::render::scene::Paint::plain(tokens.palette());
-        let drawn: Vec<String> = crate::render::scene::build(&diagram, &paint)
+        let paint = cardinal_scene::scene::Paint::plain(cardinal_scene::Palette::light());
+        let drawn: Vec<String> = cardinal_scene::scene::build(&diagram, &paint)
             .into_iter()
             .filter_map(|prim| match prim {
-                crate::render::scene::Prim::Text(text) => Some(text.text),
+                cardinal_scene::scene::Prim::Text(text) => Some(text.text),
                 _ => None,
             })
             .collect();

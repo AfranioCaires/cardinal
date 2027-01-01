@@ -1047,6 +1047,7 @@ dependencies = [
  "cardinal-core",
  "cardinal-i18n",
  "cardinal-layout",
+ "cardinal-scene",
  "chrono",
  "web-time",
 ]
