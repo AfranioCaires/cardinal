@@ -57,7 +57,7 @@ mod inspector;
 #[cfg(not(target_family = "wasm"))]
 mod instance;
 mod io;
-mod kinds;
+use cardinal_editor::kinds;
 /// Pieces of diagram the user saved to reuse in any document.
 mod library;
 mod panels;

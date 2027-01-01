@@ -11,6 +11,7 @@ pub mod format;
 pub mod geometry;
 pub mod gesture;
 pub mod hit;
+pub mod kinds;
 pub mod library;
 pub mod links;
 pub mod offer;
@@ -18,6 +19,8 @@ pub mod place;
 pub mod props;
 pub mod selection;
 pub mod sql;
+/// Ready-made diagrams to start from.
+pub mod templates;
 pub mod text_form;
 pub mod text_style;
 pub mod tools;
