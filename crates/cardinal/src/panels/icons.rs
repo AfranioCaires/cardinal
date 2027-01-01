@@ -2,7 +2,7 @@ use crate::theme::tokens::{inset, space};
 use std::sync::Arc;
 
 use cardinal_core::project::IconProblem;
-use cardinal_core::{edit, extra, shapes, IconQuery, Point};
+use cardinal_core::{IconQuery, Point};
 use cardinal_i18n::tr;
 use gpui::{
     div, img, prelude::*, px, App, Context, Entity, ImageSource, IntoElement, ObjectFit, Render,
@@ -13,15 +13,14 @@ use gpui_component::IndexPath;
 use gpui_kit_assets::IconName;
 
 use crate::render::paint::icon_picture;
-use crate::render::services::{self, Icon, ServiceIcon, ICONS};
+use crate::render::services::{self, Icon, ServiceIcon};
 use crate::shell::start::parts::{empty, Illustration};
 use crate::theme::Tokens;
 use crate::ui;
 use crate::ui::TextRoleExt as _;
 use crate::workspace::Workspace;
 
-/// The sets the filter offers after "all", as they are named in the manifest.
-pub const SETS: [&str; 6] = ["general", "aws", "azure", "gcp", "k8s", "brands"];
+pub use cardinal_editor::services::{found, found_in_project, set_counts};
 /// Side of an icon's cell in the grid.
 const CELL: f32 = 46.0;
 /// Cells in a row of the grid.
@@ -50,38 +49,6 @@ impl Render for IconGhost {
                     .object_fit(ObjectFit::Contain)
             }))
     }
-}
-
-/// How many bundled icons answer `query`, per set of [`SETS`].
-pub fn set_counts(query: &IconQuery) -> [usize; SETS.len()] {
-    let mut counts = [0; SETS.len()];
-    for icon in ICONS
-        .iter()
-        .filter(|i| query.matches(i.label, i.category, i.id))
-    {
-        if let Some(i) = SETS.iter().position(|set| *set == icon.set) {
-            counts[i] += 1;
-        }
-    }
-    counts
-}
-
-/// The bundled icons that answer `query` in `set` (an index of [`SETS`] plus one; 0 for every set), in manifest order.
-pub fn found(query: &IconQuery, set: usize) -> Vec<&'static ServiceIcon> {
-    let set = set.checked_sub(1).and_then(|i| SETS.get(i));
-    ICONS
-        .iter()
-        .filter(|i| set.is_none_or(|s| i.set == *s))
-        .filter(|i| query.matches(i.label, i.category, i.id))
-        .collect()
-}
-
-/// The open project's own icons whose name answers `query`, in the order they were added.
-pub fn found_in_project(query: &IconQuery) -> Vec<Icon> {
-    services::project_icons()
-        .into_iter()
-        .filter(|icon| query.matches(icon.label(), "", icon.id()))
-        .collect()
 }
 
 /// The name and SVG text of the icon file `file` holding `bytes`: the file's stem and its text, when that is an SVG
@@ -208,24 +175,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let system = self.doc().is_some_and(|d| {
-            crate::kinds::ui(d.diagram.kind).services == crate::kinds::Services::Shapes
-        });
-        let Some(def) = shapes::def(icon.shape(system)) else {
-            return;
-        };
         let Some(doc) = self.doc_mut() else { return };
         let layer = doc.layer;
         let mut made = None;
         doc.edit(tr!("side.edit.insert_icon"), |diagram| {
-            let id = edit::create_shape(diagram, def, at);
-            if let Some(element) = diagram.get_mut(id) {
-                element.text = icon.label().to_string();
-                element.extra.insert(extra::ICON.into(), icon.id().into());
-                element.layer = layer;
-            }
-            diagram.adopt(&[id]);
-            made = Some(id);
+            made = cardinal_editor::services::place(diagram, &icon, at, layer);
         });
         doc.select(made.into_iter().collect());
         self.settings.push_recent_icon(icon.id());

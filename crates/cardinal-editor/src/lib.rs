@@ -22,6 +22,7 @@ pub mod pictures;
 pub mod place;
 pub mod props;
 pub mod selection;
+pub mod services;
 pub mod sql;
 /// Ready-made diagrams to start from.
 pub mod templates;
