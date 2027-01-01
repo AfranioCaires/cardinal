@@ -18,8 +18,9 @@ use cardinal_scene::{Palette, Rgba};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-mod home;
 pub mod editor;
+mod home;
+mod shell;
 
 /// Text smaller than this many pixels on screen is sent as a bar instead, as the desktop canvas draws it.
 const GREEK_BELOW_PX: f32 = 5.5;
