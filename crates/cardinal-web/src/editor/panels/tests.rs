@@ -150,3 +150,29 @@ fn the_text_panel_writes_the_model_and_reads_it_back() {
     assert!(board.doc.diagram.elements.iter().any(|e| e.text == "venda"));
     assert!(!board.apply_text(panel.language, "{{{ nonsense").is_empty());
 }
+
+#[test]
+fn the_workbench_starts_from_the_table_and_splits_it() {
+    let mut board = logical();
+    assert!(board.fds_start().is_none());
+    let table = board.doc.diagram.elements[0].id;
+    for (key, name) in [(true, "numero"), (false, "cpf"), (false, "nome")] {
+        let i = edit::add_field(&mut board.doc.diagram, table, key, false).unwrap();
+        let ElementKind::Table(columns) = &mut board.doc.diagram.get_mut(table).unwrap().kind
+        else {
+            unreachable!()
+        };
+        columns.fields[i].name = name.into();
+    }
+    board.doc.select(vec![table]);
+    let start = board.fds_start().unwrap();
+    assert!(start.text.starts_with("pedido("));
+    let text = "pedido(numero, cpf, nome)\nnumero -> cpf\ncpf -> nome\n";
+    let panel = board.fds(text, Some(start.table));
+    assert_eq!(panel.form, "2NF");
+    assert_eq!(panel.relations.len(), 2);
+    assert!(panel.apply.is_some());
+    assert!(board.fds("a b c", None).error.is_some());
+    assert!(board.fds_apply(start.table, text));
+    assert_eq!(board.doc.selection.len(), 2);
+}

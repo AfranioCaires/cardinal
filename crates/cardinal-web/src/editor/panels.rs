@@ -5,13 +5,13 @@ use cardinal_analysis::{group_by_severity, repair, validate, Finding, RuleId, Se
 use cardinal_core::kinds::SidePanel;
 use cardinal_core::DiagramKind;
 use cardinal_core::{ElementId, LayerId};
-use cardinal_editor::check;
 use cardinal_editor::comments::{self, rfc3339, when};
 use cardinal_editor::sql::{
     self, last_snapshot, prisma_options, script, target_of, Target, DIALECT_KEY,
     PRISMA_PROVIDER_KEY, PRISMA_VERSION_KEY,
 };
 use cardinal_editor::text_form::{self, lacks_text_form, languages, writable, TextLanguage};
+use cardinal_editor::{check, normalize};
 use cardinal_i18n::{tr, tr_n};
 use cardinal_interop::{PrismaProvider, PrismaVersion};
 use serde::Serialize;
@@ -92,6 +92,8 @@ pub struct RuleRow {
 /// What the Check panel shows.
 #[derive(Serialize, Debug)]
 pub struct CheckPanel {
+    /// Whether the normalization workbench is offered, for relational models.
+    relational: bool,
     summary: Option<String>,
     groups: Vec<CheckGroup>,
     rules: Vec<RuleRow>,
@@ -138,6 +140,31 @@ pub struct PrismaChoice {
     version: &'static str,
     provider: usize,
     providers: Vec<&'static str>,
+}
+
+/// What the normalization workbench shows for a typed schema.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FdPanel {
+    /// Why the text could not be analysed; the rest is empty then.
+    error: Option<String>,
+    /// The highest normal form, such as `2NF`.
+    form: String,
+    /// The candidate keys, as a line.
+    keys: String,
+    /// Each violation: its chain, the rule it breaks and how to fix it.
+    problems: Vec<(String, String, String)>,
+    /// The proposed 3NF relations, each as its key and its other columns; empty when the schema is in 3NF.
+    relations: Vec<(String, String)>,
+    /// The label of the button that splits the table, when there is one to split.
+    apply: Option<String>,
+}
+
+/// The table the normalization workbench starts from, and its dependency text.
+#[derive(Serialize, Debug)]
+pub struct FdStart {
+    table: u32,
+    text: String,
 }
 
 /// The data types a column without one is offered.
@@ -451,6 +478,7 @@ impl Board {
             .collect();
         let kind = self.doc.diagram.kind;
         CheckPanel {
+            relational: self.doc.diagram.kind.is_relational(),
             summary: (!findings.is_empty()).then(|| {
                 tr!(
                     "check.summary",
@@ -636,6 +664,98 @@ impl Board {
             project.settings.insert(key.into(), value.into());
         });
         true
+    }
+
+    /// The dependency text of the one selected table, for the normalization workbench, or nothing.
+    pub fn fds_start(&self) -> Option<FdStart> {
+        let [id] = self.doc.selection.as_slice() else {
+            return None;
+        };
+        normalize::table_fds(&self.doc.diagram, *id).map(|text| FdStart { table: id.0, text })
+    }
+
+    /// Analyses dependency text `text`; with `table` set, keeps the text for that table and offers to split it.
+    pub fn fds(&mut self, text: &str, table: Option<u32>) -> FdPanel {
+        let table = table.map(ElementId).filter(|id| {
+            self.doc
+                .diagram
+                .get(*id)
+                .is_some_and(|e| e.table().is_some())
+        });
+        if let Some(id) = table {
+            normalize::save(&mut self.doc, id, text);
+        }
+        let report = match normalize::analyse(text) {
+            Ok(report) => report,
+            Err(error) => {
+                return FdPanel {
+                    error: Some(error),
+                    form: String::new(),
+                    keys: String::new(),
+                    problems: Vec::new(),
+                    relations: Vec::new(),
+                    apply: None,
+                }
+            }
+        };
+        let keys = report
+            .keys
+            .iter()
+            .map(|k| k.join(", "))
+            .collect::<Vec<_>>()
+            .join(tr!("check.or_sep"));
+        let relations: Vec<(String, String)> = report
+            .rels
+            .iter()
+            .flatten()
+            .map(|rel| {
+                let rest: Vec<String> = report
+                    .ordered(&rel.attrs)
+                    .into_iter()
+                    .filter(|a| !rel.key.contains(a))
+                    .collect();
+                (report.ordered(&rel.key).join(", "), rest.join(", "))
+            })
+            .collect();
+        let apply = table
+            .and_then(|id| self.doc.diagram.get(id))
+            .filter(|_| !relations.is_empty())
+            .map(|element| {
+                tr!(
+                    "check.apply_to",
+                    name = element.text,
+                    count = relations.len()
+                )
+            });
+        FdPanel {
+            error: None,
+            form: report.form.label().to_string(),
+            keys: tr!("check.key_line", keys = keys),
+            problems: report
+                .problems
+                .iter()
+                .map(|p| (p.chain.clone(), p.kind.to_string(), p.hint.clone()))
+                .collect(),
+            relations,
+            apply,
+        }
+    }
+
+    /// Splits table `table` into the 3NF relations of dependency text `text`. Returns whether it did.
+    pub fn fds_apply(&mut self, table: u32, text: &str) -> bool {
+        let Some(rels) = normalize::analyse(text).ok().and_then(|report| report.rels) else {
+            return false;
+        };
+        match normalize::apply(&mut self.doc, ElementId(table), &rels) {
+            Ok(count) => {
+                self.say(tr!("check.decomposed", count = count), Tone::Ok);
+                true
+            }
+            Err(error) => {
+                self.say(error, Tone::Error);
+                false
+            }
+        }
     }
 
     /// Makes `name` the target the SQL panel generates for, saved in the project.

@@ -6,7 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import { tr } from '../i18n';
-import type { CheckPanel, Comments, Editor, LayerRow, Note, SqlPanel, TextPanel } from '../board/editor';
+import type { CheckPanel, Comments, FdPanel, Editor, LayerRow, Note, SqlPanel, TextPanel } from '../board/editor';
 import { FIELD, QUIET, SEGMENT, SEGMENTS, STEP } from './Inspector';
 import { deskIcons } from './icons';
 
@@ -295,6 +295,7 @@ export function CheckPanelView({ editor, changes, onChange }: { editor: Editor; 
           ))}
         </section>
       ))}
+      {panel.relational && <Workbench editor={editor} changes={changes} onChange={onChange} />}
       {rules &&
         panel.rules.map((rule) => (
           <label key={rule.id} className="flex h-8 items-center justify-between gap-2 text-[12.5px]">
@@ -303,6 +304,94 @@ export function CheckPanelView({ editor, changes, onChange }: { editor: Editor; 
           </label>
         ))}
     </div>
+  );
+}
+
+/** The normalization workbench of the Check panel (crates/cardinal/src/panels/check/fds.rs): a schema with its
+ * functional dependencies, its normal form, what breaks it and the 3NF proposal. */
+function Workbench({ editor, changes, onChange }: { editor: Editor; changes: number; onChange: Changed }) {
+  const [text, setText] = useState('');
+  const [table, setTable] = useState<number | null>(null);
+  const [report, setReport] = useState<FdPanel | null>(null);
+  const start: { table: number; text: string } | null = useMemo(() => JSON.parse(editor.fds_start()), [editor, changes]);
+  const sub = 'm-0 pt-3 pb-1 font-mono text-[11px] leading-[14px] font-semibold text-muted-foreground';
+  return (
+    <section className="flex flex-col">
+      <h3 className="m-0 pt-3 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground">{tr('check.normalization_heading')}</h3>
+      <textarea
+        aria-label={tr('check.normalization_heading')}
+        rows={4}
+        value={text}
+        className={cn(FIELD, 'resize-none py-1 font-mono')}
+        onChange={(event) => setText(event.currentTarget.value)}
+      />
+      <div className="flex gap-2 pt-1">
+        <button
+          className="h-7 rounded-md bg-[var(--primary)] px-3 text-[12.5px] font-medium text-[var(--on-primary)] transition-colors duration-[120ms] hover:bg-[var(--primary-hover)]"
+          onClick={() => {
+            setReport(JSON.parse(editor.fds(text, table ?? undefined)));
+            onChange();
+          }}
+        >
+          {tr('check.analyze')}
+        </button>
+        {start && (
+          <button
+            className={QUIET}
+            onClick={() => {
+              setTable(start.table);
+              setText(start.text);
+              setReport(null);
+            }}
+          >
+            {tr('check.use_selected')}
+          </button>
+        )}
+      </div>
+      {report?.error && <p className="m-0 pt-2 text-[12.5px] text-[var(--danger)]">{report.error}</p>}
+      {report && !report.error && (
+        <>
+          <div className="flex items-center gap-2 pt-3">
+            <span className="rounded-[4px] bg-[var(--recessed)] px-2 py-0.5 text-[12.5px] font-semibold text-muted-foreground">{report.form}</span>
+            <span className="text-[11.5px] leading-5 text-muted-foreground">{report.keys}</span>
+          </div>
+          {report.problems.length === 0 && <p className="m-0 pt-2 text-[11.5px] leading-5 text-foreground">{tr('check.no_violations')}</p>}
+          {report.problems.length > 0 && <h4 className={sub}>{tr('check.problems')}</h4>}
+          {report.problems.map(([chain, kind, hint]) => (
+            <div key={chain} className="mb-2 rounded-[7px] border border-[var(--hairline)] p-2">
+              <div className="font-mono text-[12.5px] leading-[18px] text-foreground">{chain}</div>
+              <div className="text-[11.5px] leading-5 text-[var(--warning)]">{kind}</div>
+              <div className="text-[11.5px] leading-5 text-muted-foreground">{hint}</div>
+            </div>
+          ))}
+          {report.relations.length > 0 && (
+            <>
+              <h4 className={sub}>{tr('check.proposal_3nf')}</h4>
+              {report.relations.map(([key, rest]) => (
+                <div key={key} className="font-mono text-[12.5px] leading-5 text-muted-foreground">
+                  (<span className="font-semibold text-foreground underline">{key}</span>
+                  {rest && <span className="text-foreground">, {rest}</span>})
+                </div>
+              ))}
+              <p className="m-0 pt-1 text-[11.5px] leading-5 text-faint">{tr('check.underlined_key')}</p>
+            </>
+          )}
+          {report.apply && table !== null && (
+            <div className="pt-3">
+              <button
+                className="h-7 rounded-md bg-[var(--primary)] px-3 text-[12.5px] font-medium text-[var(--on-primary)] transition-colors duration-[120ms] hover:bg-[var(--primary-hover)]"
+                onClick={() => {
+                  if (editor.fds_apply(table, text)) setReport(null);
+                  onChange();
+                }}
+              >
+                {report.apply}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

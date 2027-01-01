@@ -270,10 +270,21 @@ export interface Comments {
 }
 
 export interface CheckPanel {
+  relational: boolean;
   summary: string | null;
   groups: { severity: 'error' | 'warning' | 'hint'; title: string; findings: { index: number; message: string; why: string; fix: string | null; types: boolean }[] }[];
   rules: { id: string; title: string; on: boolean }[];
   types: string[];
+}
+
+/** The normalization workbench's analysis of a typed schema. */
+export interface FdPanel {
+  error: string | null;
+  form: string;
+  keys: string;
+  problems: [string, string, string][];
+  relations: [string, string][];
+  apply: string | null;
 }
 
 export interface SqlPanel {

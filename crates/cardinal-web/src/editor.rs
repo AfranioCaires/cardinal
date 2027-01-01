@@ -2112,6 +2112,21 @@ impl Editor {
         self.0.insert_picture(name, bytes, (w, h))
     }
 
+    /// JSON `{table, text}` the normalization workbench starts from for the selected table, or `null`.
+    pub fn fds_start(&self) -> Result<String, JsError> {
+        json(&self.0.fds_start())
+    }
+
+    /// JSON of the normalization workbench's analysis of `text`, kept for table `table` when it is one.
+    pub fn fds(&mut self, text: &str, table: Option<u32>) -> Result<String, JsError> {
+        json(&self.0.fds(text, table))
+    }
+
+    /// Splits table `table` into the 3NF relations of `text`.
+    pub fn fds_apply(&mut self, table: u32, text: &str) -> bool {
+        self.0.fds_apply(table, text)
+    }
+
     /// Marks the model as the version the SQL panel's migrations start from.
     pub fn sql_mark(&mut self) {
         self.0.sql_mark();
