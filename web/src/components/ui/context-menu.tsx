@@ -48,4 +48,51 @@ function ContextMenuSeparator({ className, ...props }: React.ComponentProps<type
   return <ContextMenuPrimitive.Separator data-slot="context-menu-separator" className={cn('mx-1 my-1 h-px bg-border', className)} {...props} />;
 }
 
-export { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger };
+function ContextMenuSub(props: React.ComponentProps<typeof ContextMenuPrimitive.Sub>) {
+  return <ContextMenuPrimitive.Sub data-slot="context-menu-sub" {...props} />;
+}
+
+function ContextMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
+  return (
+    <ContextMenuPrimitive.SubTrigger
+      data-slot="context-menu-sub-trigger"
+      className={cn(
+        'flex h-7 cursor-default items-center gap-2 rounded-[var(--radius-row)] px-2 text-[13px] leading-5 text-foreground outline-none select-none data-[disabled]:text-faint data-[highlighted]:bg-accent data-[state=open]:bg-accent',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <svg viewBox="0 0 16 16" className="ml-auto size-3.5 fill-none stroke-current stroke-[1.5] text-faint" aria-hidden="true">
+        <path d="M6 4l4 4-4 4" />
+      </svg>
+    </ContextMenuPrimitive.SubTrigger>
+  );
+}
+
+function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
+  return (
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.SubContent
+        data-slot="context-menu-sub-content"
+        className={cn(
+          'z-50 flex max-h-[min(480px,var(--radix-context-menu-content-available-height))] min-w-[200px] flex-col overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[120ms] motion-reduce:animate-none',
+          className,
+        )}
+        {...props}
+      />
+    </ContextMenuPrimitive.Portal>
+  );
+}
+
+export {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+};
