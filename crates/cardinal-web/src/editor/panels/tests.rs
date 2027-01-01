@@ -98,14 +98,45 @@ fn the_check_finds_fixes_and_switches_rules() {
 #[test]
 fn the_sql_panel_follows_the_chosen_target() {
     let mut board = logical();
-    let panel = board.sql();
+    let panel = board.sql(false);
     assert!(panel.text.to_lowercase().contains("pedido"));
     assert!(panel.targets.iter().any(|(name, _)| *name == "prisma"));
+    assert!(panel.prisma.is_none());
     assert!(board.set_sql_target("prisma"));
-    let panel = board.sql();
+    let panel = board.sql(false);
     assert_eq!(panel.target, "prisma");
     assert!(panel.text.contains("model"));
+    assert!(board.set_prisma("version", "6"));
+    assert!(board.set_prisma("provider", "1"));
+    assert!(!board.set_prisma("provider", "99"));
+    let prisma = board.sql(false).prisma.unwrap();
+    assert_eq!((prisma.version, prisma.provider), ("6", 1));
     assert!(!board.set_sql_target("cobol"));
+}
+
+#[test]
+fn sql_problems_offer_fixes_and_a_marked_version_gives_a_migration() {
+    let mut board = logical();
+    let panel = board.sql(false);
+    let (index, problem) = panel
+        .problems
+        .iter()
+        .enumerate()
+        .find(|(_, p)| {
+            p.fixes
+                .iter()
+                .any(|(fix, _)| fix == "field" || fix == "key")
+        })
+        .unwrap();
+    assert_eq!(problem.fixes[0].0, "show");
+    let fix = problem.fixes[1].0.clone();
+    assert!(board.sql_fix(index, false, &fix));
+    assert!(!board.sql_fix(99, false, "show"));
+    assert!(board.sql(false).version.is_none());
+    board.sql_mark();
+    let panel = board.sql(true);
+    assert!(panel.version.is_some() && panel.migration);
+    assert!(!board.sql(false).migration);
 }
 
 #[test]

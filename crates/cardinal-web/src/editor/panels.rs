@@ -3,12 +3,17 @@
 
 use cardinal_analysis::{group_by_severity, repair, validate, Finding, RuleId, Severity};
 use cardinal_core::kinds::SidePanel;
+use cardinal_core::DiagramKind;
 use cardinal_core::{ElementId, LayerId};
 use cardinal_editor::check;
 use cardinal_editor::comments::{self, rfc3339, when};
-use cardinal_editor::sql::{script, target_of, Target, DIALECT_KEY};
+use cardinal_editor::sql::{
+    self, last_snapshot, prisma_options, script, target_of, Target, DIALECT_KEY,
+    PRISMA_PROVIDER_KEY, PRISMA_VERSION_KEY,
+};
 use cardinal_editor::text_form::{self, lacks_text_form, languages, writable, TextLanguage};
 use cardinal_i18n::{tr, tr_n};
+use cardinal_interop::{PrismaProvider, PrismaVersion};
 use serde::Serialize;
 
 use super::desk::Tone;
@@ -95,15 +100,48 @@ pub struct CheckPanel {
 
 /// What the SQL panel shows.
 #[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct SqlPanel {
     /// The name and label of every target.
     targets: Vec<(&'static str, &'static str)>,
     target: &'static str,
+    /// The extension of a file the script is saved to.
+    ext: &'static str,
     text: String,
-    problems: Vec<String>,
+    problems: Vec<SqlProblem>,
     /// How many problems there are, as the panel heads them.
     heading: Option<String>,
+    /// Whether any problem is an error, which opens the list at first.
+    errors: bool,
+    /// Whether problems offer fixes, which only a logical model takes.
+    fixable: bool,
+    /// The label of the version a migration starts from, when the target is SQL and one was marked.
+    version: Option<String>,
+    /// Whether the script is the migration from that version.
+    migration: bool,
+    /// Prisma's version (`6` or `7`) and provider, with the providers offered, for the Prisma 7 target.
+    prisma: Option<PrismaChoice>,
 }
+
+/// One problem of the SQL panel and the fixes it offers, as `(fix, label)`.
+#[derive(Serialize, Debug)]
+pub struct SqlProblem {
+    message: String,
+    /// `error`, `warning` or `info`.
+    severity: &'static str,
+    fixes: Vec<(String, String)>,
+}
+
+/// The Prisma options of the SQL panel.
+#[derive(Serialize, Debug)]
+pub struct PrismaChoice {
+    version: &'static str,
+    provider: usize,
+    providers: Vec<&'static str>,
+}
+
+/// The data types a column without one is offered.
+const FIX_TYPES: [&str; 4] = ["INTEGER", "VARCHAR(100)", "DATE", "DECIMAL(10,2)"];
 
 /// What the Text panel shows.
 #[derive(Serialize, Debug)]
@@ -476,20 +514,41 @@ impl Board {
         true
     }
 
-    /// What the SQL panel shows: the script for the project's target and what is wrong with the model.
-    pub fn sql(&self) -> SqlPanel {
+    /// What the SQL panel shows: the script for the project's target, or with `migration` the changes since the
+    /// version last marked, and what is wrong with the model.
+    pub fn sql(&self, migration: bool) -> SqlPanel {
         let target = target_of(&self.doc);
-        let ddl = script(&self.doc, false);
+        let version = last_snapshot(&self.doc)
+            .filter(|_| matches!(target, Target::Sql(_)))
+            .map(|s| s.label.clone());
+        let migration = migration && version.is_some();
+        let ddl = script(&self.doc, migration);
+        let fixable = self.doc.diagram.kind == DiagramKind::Logical;
         let errors = ddl
             .problems
             .iter()
             .filter(|p| p.severity == cardinal_sql::Severity::Error)
             .count();
         let count = ddl.problems.len();
+        let prisma = (target == Target::Prisma).then(|| {
+            let (provider, version) = prisma_options(&self.doc);
+            PrismaChoice {
+                version: if version == PrismaVersion::V6 {
+                    "6"
+                } else {
+                    "7"
+                },
+                provider: PrismaProvider::ALL
+                    .iter()
+                    .position(|p| *p == provider)
+                    .unwrap_or(0),
+                providers: PrismaProvider::ALL.iter().map(|p| p.label()).collect(),
+            }
+        });
         SqlPanel {
             targets: Target::all().map(|t| (t.name(), t.label())).collect(),
             target: target.name(),
-            text: ddl.text,
+            ext: target.ext(),
             heading: match (errors, count) {
                 (_, 0) => None,
                 (0, count) => Some(tr_n!("sql_panel.warnings", count)),
@@ -500,8 +559,83 @@ impl Board {
                     warnings = count - e
                 )),
             },
-            problems: ddl.problems.into_iter().map(|p| p.message).collect(),
+            errors: errors > 0,
+            fixable,
+            version,
+            migration,
+            prisma,
+            problems: ddl
+                .problems
+                .into_iter()
+                .map(|problem| SqlProblem {
+                    severity: match problem.severity {
+                        cardinal_sql::Severity::Error => "error",
+                        cardinal_sql::Severity::Warning => "warning",
+                        cardinal_sql::Severity::Info => "info",
+                    },
+                    fixes: sql_fixes(problem.fix.filter(|_| fixable)),
+                    message: problem.message,
+                })
+                .collect(),
+            text: ddl.text,
         }
+    }
+
+    /// Runs fix `fix` of problem `index` of the SQL panel as it shows with `migration`: `show` selects the table,
+    /// `type:<type>` gives the column that type, `other` picks the column to type one, `key` adds a key and `field`
+    /// a first field. Returns whether it did anything.
+    pub fn sql_fix(&mut self, index: usize, migration: bool, fix: &str) -> bool {
+        let migration = migration && last_snapshot(&self.doc).is_some();
+        let Some(problem) = script(&self.doc, migration).problems.into_iter().nth(index) else {
+            return false;
+        };
+        let table = problem.element;
+        let field = match &problem.fix {
+            Some(cardinal_sql::Fix::SetType { field }) => Some(field.as_str()),
+            _ => None,
+        };
+        match (fix, field) {
+            ("show", _) => self.doc.select(vec![table]),
+            ("other", Some(field)) => sql::show_field(&mut self.doc, table, field),
+            ("key", _) => sql::add_key(&mut self.doc, table),
+            ("field", _) => sql::add_first_field(&mut self.doc, table),
+            (fix, Some(field)) => {
+                let Some(data_type) = fix.strip_prefix("type:") else {
+                    return false;
+                };
+                sql::set_field_type(&mut self.doc, table, field, data_type);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Marks the model as it is now as the version the SQL panel's migrations start from.
+    pub fn sql_mark(&mut self) {
+        let label = sql::mark_version(&mut self.doc);
+        self.say(tr!("sql_panel.version_marked", label = label), Tone::Ok);
+    }
+
+    /// Sets Prisma's `version` (`6` or `7`) or `provider` (its index) for the SQL panel.
+    pub fn set_prisma(&mut self, option: &str, value: &str) -> bool {
+        let (key, value) = match option {
+            "version" if matches!(value, "6" | "7") => (PRISMA_VERSION_KEY, value),
+            "provider" => {
+                let Some(provider) = value
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|i| PrismaProvider::ALL.get(i))
+                else {
+                    return false;
+                };
+                (PRISMA_PROVIDER_KEY, provider.name())
+            }
+            _ => return false,
+        };
+        self.doc.edit_project(|project| {
+            project.settings.insert(key.into(), value.into());
+        });
+        true
     }
 
     /// Makes `name` the target the SQL panel generates for, saved in the project.
@@ -565,3 +699,26 @@ impl Board {
 
 #[cfg(test)]
 mod tests;
+
+/// The fixes of a problem whose repair is `fix`, as `(fix, label)`: showing the table always comes first.
+fn sql_fixes(fix: Option<cardinal_sql::Fix>) -> Vec<(String, String)> {
+    let mut fixes = vec![("show".to_string(), tr!("sql_panel.show").to_string())];
+    match fix {
+        Some(cardinal_sql::Fix::SetType { .. }) => {
+            fixes.extend(
+                FIX_TYPES
+                    .iter()
+                    .map(|t| (format!("type:{t}"), (*t).to_string())),
+            );
+            fixes.push(("other".into(), tr!("sql_panel.other").into()));
+        }
+        Some(cardinal_sql::Fix::AddPrimaryKey) => {
+            fixes.push(("key".into(), tr!("sql_panel.create_id_key").into()));
+        }
+        Some(cardinal_sql::Fix::AddField) => {
+            fixes.push(("field".into(), tr!("sql_panel.add_field").into()));
+        }
+        None => {}
+    }
+    fixes
+}

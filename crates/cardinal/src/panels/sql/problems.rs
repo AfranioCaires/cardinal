@@ -188,9 +188,11 @@ impl Workspace {
                 fixes = fixes.child(
                     small(tr!("sql_panel.create_id_key"), format!("fix-{i}-pk")).on_click(
                         cx.listener(move |this, _, _, cx| {
-                            this.edit_doc(tr!("sql_panel.edit_create_pk"), cx, |diagram| {
-                                cardinal_core::edit::add_field(diagram, id, true, false);
-                            })
+                            if let Some(doc) = this.doc_mut() {
+                                add_key(doc, id);
+                            }
+                            this.inspector.invalidate();
+                            cx.notify();
                         }),
                     ),
                 );
@@ -199,14 +201,10 @@ impl Workspace {
                 fixes = fixes.child(
                     small(tr!("sql_panel.add_field"), format!("fix-{i}-field")).on_click(
                         cx.listener(move |this, _, window, cx| {
-                            let mut at = None;
-                            this.edit_doc(tr!("sql_panel.add_field"), cx, |diagram| {
-                                at = cardinal_core::edit::add_field(diagram, id, false, false);
-                            });
-                            if let (Some(doc), Some(i)) = (this.doc_mut(), at) {
-                                doc.select(vec![id]);
-                                doc.field = Some((id, i));
+                            if let Some(doc) = this.doc_mut() {
+                                add_first_field(doc, id);
                             }
+                            this.inspector.invalidate();
                             this.reveal_properties(cx);
                             this.inspector.focus_name_next(window, cx);
                         }),

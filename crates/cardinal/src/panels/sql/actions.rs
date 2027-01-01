@@ -15,17 +15,11 @@ impl Workspace {
         ty: &str,
         cx: &mut Context<Self>,
     ) {
-        let (field, ty) = (field.to_string(), ty.to_string());
-        self.edit_doc(tr!("sql_panel.edit_set_type"), cx, move |diagram| {
-            if let Some(tb) = diagram.get_mut(table).and_then(|e| match &mut e.kind {
-                cardinal_core::ElementKind::Table(tb) => Some(tb),
-                _ => None,
-            }) {
-                if let Some(column) = tb.fields.iter_mut().find(|f| f.name == field) {
-                    column.data_type = ty;
-                }
-            }
-        });
+        if let Some(doc) = self.doc_mut() {
+            set_field_type(doc, table, field, ty);
+        }
+        self.inspector.invalidate();
+        cx.notify();
     }
 
     pub(super) fn show_field(
@@ -36,12 +30,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(doc) = self.doc_mut() else { return };
-        let index = doc.diagram.get(table).and_then(|e| match &e.kind {
-            cardinal_core::ElementKind::Table(tb) => tb.fields.iter().position(|f| f.name == field),
-            _ => None,
-        });
-        doc.select(vec![table]);
-        doc.field = index.map(|i| (table, i));
+        show_field(doc, table, field);
         self.inspector.invalidate();
         self.reveal_properties(cx);
         self.inspector.focus_name_next(window, cx);
@@ -77,20 +66,7 @@ impl Workspace {
 
     pub(super) fn mark_version(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let diagram = doc.diagram.clone();
-        let model = doc.active_model.clone();
-        let mut label = String::new();
-        doc.edit_project(|project| {
-            let id = project.next_snapshot_id();
-            label = tr!("sql_panel.version_label", id = id);
-            project.snapshots.push(Snapshot {
-                id,
-                model,
-                label: label.clone(),
-                created: String::new(),
-                diagram,
-            });
-        });
+        let label = mark_version(doc);
         self.sql_migration = true;
         self.say(
             crate::workspace::said!(tr!("sql_panel.version_marked", label = label)),

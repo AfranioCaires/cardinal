@@ -306,46 +306,118 @@ export function CheckPanelView({ editor, changes, onChange }: { editor: Editor; 
   );
 }
 
+/** The SQL panel (crates/cardinal/src/panels/sql): the target, its tools, the problems with their fixes and the
+ * script. */
 export function SqlPanelView({ editor, changes, onChange, onSay }: { editor: Editor; changes: number; onChange: Changed; onSay: (text: string) => void }) {
-  const panel: SqlPanel = useMemo(() => JSON.parse(editor.sql()), [editor, changes]);
+  const [migration, setMigration] = useState(true);
+  const [open, setOpen] = useState<boolean | null>(null);
+  const panel: SqlPanel = useMemo(() => JSON.parse(editor.sql(migration)), [editor, changes, migration]);
+  const shown = open ?? panel.errors;
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([panel.text], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${(JSON.parse(editor.diagram_props()) as { name: string }).name || 'schema'}.${panel.ext}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  const tool = (label: string, svg: string, run: () => void) => (
+    <button className={STEP} aria-label={label} title={label} onClick={run}>
+      <Icon svg={svg} size={15} />
+    </button>
+  );
   return (
-    <div className="flex flex-col gap-2 p-3">
-      <div className="flex items-center gap-1">
-        <Select value={panel.target} onValueChange={(name) => editor.set_sql_target(name) && onChange()}>
-          <SelectTrigger aria-label={tr('side.sql')} className="flex-1">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {panel.targets.map(([name, label]) => (
-              <SelectItem key={name} value={name}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <button
-          className={cn(QUIET, 'flex-none')}
-          onClick={() =>
-            void navigator.clipboard.writeText(panel.text).then(
-              () => onSay(tr('sql_panel.script_copied')),
-              (error: unknown) => console.warn(error),
-            )
-          }
-        >
-          {tr('sql_panel.copy_script')}
-        </button>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-none flex-col gap-2 border-b border-[var(--hairline)] px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Select value={panel.target} onValueChange={(name) => editor.set_sql_target(name) && onChange()}>
+            <SelectTrigger aria-label={tr('side.sql')} className="w-auto min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {panel.targets.map(([name, label]) => (
+                <SelectItem key={name} value={name}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="flex-1" />
+          <div className="flex items-center gap-1">
+            {tool(tr('sql_panel.copy_script'), deskIcons.copy, () =>
+              void navigator.clipboard.writeText(panel.text).then(
+                () => onSay(tr('sql_panel.script_copied')),
+                (error: unknown) => console.warn(error),
+              ),
+            )}
+            {tool(panel.ext === 'sql' ? tr('sql_panel.save_sql') : tr('sql_panel.save_prisma'), deskIcons.download, save)}
+            {panel.ext === 'sql' &&
+              tool(tr('sql_panel.mark_version'), deskIcons.bookmarkPlus, () => {
+                editor.sql_mark();
+                setMigration(true);
+                onChange();
+              })}
+          </div>
+        </div>
+        {panel.prisma && (
+          <div className="flex flex-col gap-2">
+            <ToggleGroup type="single" className={cn(SEGMENTS, 'self-start')} value={panel.prisma.version} onValueChange={(value) => value && editor.set_prisma('version', value) && onChange()}>
+              {['7', '6'].map((version) => (
+                <ToggleGroupItem key={version} value={version} className={SEGMENT}>
+                  Prisma {version}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup type="single" className={cn(SEGMENTS, 'self-start')} value={String(panel.prisma.provider)} onValueChange={(value) => value && editor.set_prisma('provider', value) && onChange()}>
+              {panel.prisma.providers.map((label, i) => (
+                <ToggleGroupItem key={label} value={String(i)} className={SEGMENT}>
+                  {label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        )}
+        {panel.version && (
+          <ToggleGroup type="single" className={cn(SEGMENTS, 'self-start')} value={panel.migration ? '1' : '0'} onValueChange={(value) => value && setMigration(value === '1')}>
+            <ToggleGroupItem value="0" className={SEGMENT}>
+              {tr('sql_panel.full_script')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="1" className={SEGMENT}>
+              {tr('sql_panel.changed_since', { label: panel.version })}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
       </div>
       {panel.heading && (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-[var(--danger)]">{panel.heading}</span>
+        <button className="flex h-7 flex-none items-center gap-2 border-b border-[var(--hairline)] px-3 text-left transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-expanded={shown} onClick={() => setOpen(!shown)}>
+          <span className={cn('size-[7px] flex-none rounded-full', panel.errors ? 'bg-[var(--danger)]' : 'bg-[var(--warning)]')} />
+          <span className="flex-1 text-[12.5px] text-foreground">{panel.heading}</span>
+          <Icon svg={shown ? deskIcons.up : deskIcons.down} size={14} className="text-muted-foreground" />
+        </button>
+      )}
+      {panel.heading && shown && (
+        <div className="max-h-[220px] flex-none overflow-y-auto border-b border-[var(--hairline)] py-1">
           {panel.problems.map((problem, i) => (
-            <p key={i} className="m-0 text-xs leading-4 text-muted-foreground">
-              {problem}
-            </p>
+            <div key={i} className="flex gap-2 px-3 py-1">
+              <span className="pt-1">
+                <span className={cn('block size-1.5 rounded-full', problem.severity === 'error' ? 'bg-[var(--danger)]' : problem.severity === 'warning' ? 'bg-[var(--warning)]' : 'bg-[var(--text-faint)]')} />
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col text-[12.5px] leading-5 text-foreground">
+                {problem.message}
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {problem.fixes.map(([fix, label]) => (
+                    <button key={fix} className={cn(QUIET, 'h-5 px-2 text-[11.5px]')} onClick={() => editor.sql_fix(i, migration, fix) && onChange()}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           ))}
+          {!panel.fixable && <div className="px-3 py-2 text-[11.5px] leading-4 text-muted-foreground">{tr('sql_panel.logical_only_hint')}</div>}
         </div>
       )}
-      <pre className="m-0 overflow-x-auto rounded-[6px] border border-[var(--hairline)] bg-[var(--panel)] p-2 font-mono text-xs leading-[18px] whitespace-pre select-text">{panel.text}</pre>
+      <pre className="m-0 min-h-0 flex-1 overflow-auto bg-[var(--raised)] p-3 font-mono text-xs leading-[18px] whitespace-pre select-text">{panel.text}</pre>
     </div>
   );
 }

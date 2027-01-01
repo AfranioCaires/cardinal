@@ -2080,9 +2080,24 @@ impl Editor {
         self.0.check_rule(id)
     }
 
-    /// JSON of the SQL panel.
-    pub fn sql(&self) -> Result<String, JsError> {
-        json(&self.0.sql())
+    /// JSON of the SQL panel, with `migration` the changes since the version last marked.
+    pub fn sql(&self, migration: bool) -> Result<String, JsError> {
+        json(&self.0.sql(migration))
+    }
+
+    /// Runs fix `fix` of the SQL panel's problem `index`; see [`Board::sql_fix`].
+    pub fn sql_fix(&mut self, index: usize, migration: bool, fix: &str) -> bool {
+        self.0.sql_fix(index, migration, fix)
+    }
+
+    /// Marks the model as the version the SQL panel's migrations start from.
+    pub fn sql_mark(&mut self) {
+        self.0.sql_mark();
+    }
+
+    /// Sets Prisma's `version` or `provider` for the SQL panel.
+    pub fn set_prisma(&mut self, option: &str, value: &str) -> bool {
+        self.0.set_prisma(option, value)
     }
 
     pub fn set_sql_target(&mut self, name: &str) -> bool {

@@ -7,7 +7,6 @@ use crate::doc::Document;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
-use cardinal_core::project::Snapshot;
 use cardinal_core::DiagramKind;
 use cardinal_i18n::{tr, tr_n};
 use cardinal_sql::Dialect;

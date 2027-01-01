@@ -17,6 +17,7 @@ cardinal-editor.workspace = true
 cardinal-formats.workspace = true
 cardinal-layout.workspace = true
 cardinal-i18n.workspace = true
+cardinal-interop.workspace = true
 cardinal-paper.workspace = true
 cardinal-scene.workspace = true
 cardinal-sql.workspace = true

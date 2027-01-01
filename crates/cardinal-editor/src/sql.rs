@@ -3,7 +3,8 @@
 use std::borrow::Cow;
 
 use cardinal_core::project::Snapshot;
-use cardinal_core::{Diagram, DiagramKind};
+use cardinal_core::{edit, Diagram, DiagramKind, ElementId, ElementKind};
+use cardinal_i18n::tr;
 use cardinal_sql::Dialect;
 
 use crate::doc::Document;
@@ -158,3 +159,65 @@ pub fn script(doc: &Document, migration: bool) -> cardinal_sql::Ddl {
         None => cardinal_sql::generate(&new, dialect, &opts),
     }
 }
+
+/// Marks the active model as it is now as the version later migrations start from, and answers its label.
+pub fn mark_version(doc: &mut Document) -> String {
+    let diagram = doc.diagram.clone();
+    let model = doc.active_model.clone();
+    let mut label = String::new();
+    doc.edit_project(|project| {
+        let id = project.next_snapshot_id();
+        label = tr!("sql_panel.version_label", id = id);
+        project.snapshots.push(Snapshot {
+            id,
+            model,
+            label: label.clone(),
+            created: String::new(),
+            diagram,
+        });
+    });
+    label
+}
+
+/// Gives field `field` of table `table` the data type `data_type`, as a problem's fix does.
+pub fn set_field_type(doc: &mut Document, table: ElementId, field: &str, data_type: &str) {
+    doc.edit(tr!("sql_panel.edit_set_type"), |diagram| {
+        let Some(ElementKind::Table(target)) = diagram.get_mut(table).map(|e| &mut e.kind) else {
+            return;
+        };
+        if let Some(column) = target.fields.iter_mut().find(|f| f.name == field) {
+            column.data_type = data_type.to_string();
+        }
+    });
+}
+
+/// Adds a key field `id` to table `table`, as the fix of a table without a primary key does.
+pub fn add_key(doc: &mut Document, table: ElementId) {
+    doc.edit(tr!("sql_panel.edit_create_pk"), |diagram| {
+        edit::add_field(diagram, table, true, false);
+    });
+}
+
+/// Adds a first field to table `table` and selects it with that field picked, as the fix of an empty table does.
+pub fn add_first_field(doc: &mut Document, table: ElementId) {
+    let mut added = None;
+    doc.edit(tr!("sql_panel.add_field"), |diagram| {
+        added = edit::add_field(diagram, table, false, false);
+    });
+    doc.select(vec![table]);
+    doc.field = added.map(|i| (table, i));
+}
+
+/// Selects table `table` with field `field` picked, for the fix that lets the person type a data type of their own.
+pub fn show_field(doc: &mut Document, table: ElementId, field: &str) {
+    let index = doc
+        .diagram
+        .get(table)
+        .and_then(|e| e.table())
+        .and_then(|target| target.fields.iter().position(|f| f.name == field));
+    doc.select(vec![table]);
+    doc.field = index.map(|i| (table, i));
+}
+
+#[cfg(test)]
+mod tests;

@@ -1241,6 +1241,7 @@ dependencies = [
  "cardinal-editor",
  "cardinal-formats",
  "cardinal-i18n",
+ "cardinal-interop",
  "cardinal-layout",
  "cardinal-paper",
  "cardinal-scene",

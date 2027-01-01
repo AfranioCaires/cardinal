@@ -45,6 +45,8 @@ import down from '../../../../crates/cardinal/assets/ui-icons/chevron-down.svg?r
 import trash from '../../../../crates/cardinal/assets/ui-icons/trash.svg?raw';
 import folderOpen from '../../../../crates/cardinal/assets/ui-icons/folder-open.svg?raw';
 import palette from '../../../../crates/cardinal/assets/ui-icons/palette.svg?raw';
+import download from '../../../../crates/cardinal/assets/ui-icons/download.svg?raw';
+import bookmarkPlus from '../../../../crates/cardinal/assets/ui-icons/bookmark-plus.svg?raw';
 
 /** The kit's link glyph (Lucide, ISC), which the desktop's own icon set does not redraw, at the set's 1.5 stroke. */
 const link =
@@ -99,4 +101,6 @@ export const deskIcons = {
   trash,
   folderOpen,
   palette,
+  download,
+  bookmarkPlus,
 };

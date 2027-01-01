@@ -279,9 +279,15 @@ export interface CheckPanel {
 export interface SqlPanel {
   targets: [string, string][];
   target: string;
+  ext: string;
   text: string;
-  problems: string[];
+  problems: { message: string; severity: 'error' | 'warning' | 'info'; fixes: [string, string][] }[];
   heading: string | null;
+  errors: boolean;
+  fixable: boolean;
+  version: string | null;
+  migration: boolean;
+  prisma: { version: string; provider: number; providers: string[] } | null;
 }
 
 export interface TextPanel {
