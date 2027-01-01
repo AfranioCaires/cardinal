@@ -9,10 +9,8 @@ if ("serviceWorker" in navigator && !location.search.includes("host=1") && impor
   navigator.serviceWorker.register("./sw.js").catch((error) => console.error(error));
 }
 
-// Builds that carry the HTML phone app (cardinal-next) send phones to it, by the rule of `phone::wanted` in the app.
+// Builds that carry the HTML phone app (cardinal-next) send phones to it: a touch screen whose short side is under 600 px.
 function phoneWanted() {
-  const ui = new URLSearchParams(location.search).get("ui");
-  if (ui) return ui === "phone";
   const short = Math.min(innerWidth, innerHeight);
   return matchMedia("(pointer: coarse)").matches && short > 0 && short < 600;
 }
