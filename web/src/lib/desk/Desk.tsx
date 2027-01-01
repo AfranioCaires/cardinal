@@ -575,8 +575,28 @@ export function Desk({
         if (!event.repeat) editor.space(true);
         return;
       }
+      // The canvas menu's shortcuts the core's key handler leaves to the page (crates/cardinal/src/workspace/actions.rs).
+      const letter = event.key.toLowerCase();
+      const selected = (st.overlay?.selected ?? 0) > 0;
+      const shortcut =
+        (event.shiftKey || ctrl) && event.altKey && !(event.shiftKey && ctrl) && letter === 'c'
+          ? () => void copyPicture(false)
+          : ctrl && event.shiftKey && !event.altKey && letter === 'c'
+            ? () => command('copyStyle')
+            : ctrl && event.shiftKey && !event.altKey && letter === 'v'
+              ? () => command('pasteStyle')
+              : ctrl && event.altKey && !event.shiftKey && letter === 'l'
+                ? () => command(JSON.parse(editor.menu()).locked ? 'unlock' : 'lock')
+                : ctrl && !event.altKey && !event.shiftKey && letter === 'e'
+                  ? () => void exportSelection()
+                  : undefined;
+      if (shortcut && selected) {
+        event.preventDefault();
+        shortcut();
+        return;
+      }
       // Copy, cut and paste arrive as the browser's clipboard events below.
-      if (ctrl && ['c', 'x', 'v'].includes(event.key.toLowerCase())) return;
+      if (ctrl && ['c', 'x', 'v'].includes(letter)) return;
       const opens = ctrl && !event.altKey ? { k: onCommands, o: onOpen, ',': onSettings }[event.key.toLowerCase()] : undefined;
       if (opens) {
         event.preventDefault();
@@ -706,15 +726,15 @@ export function Desk({
     if (menu.locked) {
       return (
         <>
-          {item(tr('menu.unlock'), () => command('unlock'), undefined, deskIcons.lockOpen)}
-          {item(tr('menu.copy_style'), () => command('copyStyle'))}
+          {item(tr('menu.unlock'), () => command('unlock'), 'Ctrl Alt L', deskIcons.lockOpen)}
+          {item(tr('menu.copy_style'), () => command('copyStyle'), 'Ctrl Shift C')}
         </>
       );
     }
     const style = (selected: boolean) => (
       <>
-        {selected && item(tr('menu.copy_style'), () => command('copyStyle'))}
-        {selected && menu.styleCopied && item(tr('menu.paste_style'), () => command('pasteStyle'))}
+        {selected && item(tr('menu.copy_style'), () => command('copyStyle'), 'Ctrl Shift C')}
+        {selected && menu.styleCopied && item(tr('menu.paste_style'), () => command('pasteStyle'), 'Ctrl Shift V')}
         {menu.styleCopied && item(tr('menu.apply_style_kind'), () => command('applyStyleKind'))}
       </>
     );
@@ -763,9 +783,9 @@ export function Desk({
         {item(tr('menu.copy'), () => void copyToClipboard(false), 'Ctrl C', deskIcons.copy)}
         {item(tr('menu.copy_drawio'), () => clip(command('copyDrawio')), undefined, deskIcons.copy)}
         {item(tr('menu.copy_excalidraw'), () => clip(command('copyExcalidraw')), undefined, deskIcons.copy)}
-        {item(tr('menu.copy_image'), () => void copyPicture(false), undefined, deskIcons.image)}
+        {item(tr('menu.copy_image'), () => void copyPicture(false), 'Shift Alt C', deskIcons.image)}
         {item(tr('menu.copy_svg'), () => clip(command('svg')))}
-        {item(tr('menu.export_selection'), () => void exportSelection(), undefined, deskIcons.image)}
+        {item(tr('menu.export_selection'), () => void exportSelection(), 'Ctrl E', deskIcons.image)}
         {item(tr('menu.duplicate'), () => act('duplicate'), 'Ctrl D', deskIcons.files)}
         {menu.turns && (
           <ContextMenuSub>
@@ -782,7 +802,7 @@ export function Desk({
         )}
         <ContextMenuSeparator />
         {style(true)}
-        {item(tr('menu.lock'), () => command('lock'), undefined, deskIcons.lock)}
+        {item(tr('menu.lock'), () => command('lock'), 'Ctrl Alt L', deskIcons.lock)}
         {item(tr('menu.save_to_library'), saveToLibrary)}
         {!single && item(tr('menu.group'), () => command('group'), 'Ctrl G')}
         {menu.groups && item(tr('menu.ungroup'), () => command('ungroup'), 'Ctrl Shift G')}
