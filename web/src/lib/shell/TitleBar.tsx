@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -54,6 +55,9 @@ export function TitleBar({
   onClose,
   onNew,
   onCommands,
+  space,
+  onRenameSpace,
+  actions,
 }: {
   tabs: Tab[];
   active: string;
@@ -61,8 +65,13 @@ export function TitleBar({
   onClose: (key: string) => void;
   onNew: () => void;
   onCommands: () => void;
+  /** The workspace's name; right-clicking it in the menu renames it, as on the desktop. */
+  space?: string;
+  onRenameSpace?: () => void;
+  /** The buttons after the command palette's, such as the open diagram's main action. */
+  actions?: ReactNode;
 }) {
-  const workspace = tr('workspace.space_default_name');
+  const workspace = space ?? tr('workspace.space_default_name');
   const alone = tabs.length === 0;
   return (
     <div className="flex h-full min-w-0 flex-1 items-center gap-3 pr-4 font-ui">
@@ -80,7 +89,14 @@ export function TitleBar({
           <Icon svg={shellIcons.chevronDown} size={12} className="text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" alignOffset={-8} sideOffset={2} className="rounded-[12px] font-ui shadow-[var(--float-shadow),inset_0_0_0_1px_var(--hairline)]">
-          <DropdownMenuItem className="h-7 gap-2 pr-1 text-[12px] [&_svg]:size-full">
+          <DropdownMenuItem
+            className="h-7 gap-2 pr-1 text-[12px] [&_svg]:size-full"
+            onContextMenu={(event) => {
+              if (!onRenameSpace) return;
+              event.preventDefault();
+              onRenameSpace();
+            }}
+          >
             <span className="flex-1 pr-4 whitespace-nowrap">{workspace}</span>
             <Keys keys={['Ctrl', 'Alt', '1']} boxed />
             <Icon svg={shellIcons.check} size={14} className="text-foreground" />
@@ -148,6 +164,7 @@ export function TitleBar({
           <span>K</span>
         </span>
       </button>
+      {actions}
     </div>
   );
 }

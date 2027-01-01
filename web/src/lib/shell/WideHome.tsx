@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { documentCover, exampleText, fold, type Catalog, type DocumentEntry, type ExampleEntry } from '../core';
+import { documentCover, exampleText, fold, templateCards, templateFile, templateRemoved, type Catalog, type DocumentEntry, type ExampleEntry } from '../core';
+import { saveEntry, storedEntry } from '../files/store';
 import type { Shelf } from '../files/shelf';
 import { Picture } from '../home/Picture';
 import { editedLabel } from '../home/time';
-import { fileKind, tr } from '../i18n';
+import { fileKind, kindLabel, tr } from '../i18n';
 import { shellIcons } from './icons';
 import { Sketch } from './Sketch';
+import { TEMPLATES } from './Space';
 
 export type Section = 'all' | 'examples' | 'recent' | 'mine';
 
@@ -188,6 +191,8 @@ export function WideHome({
   onFile,
   onImport,
   onSettings,
+  space,
+  onTemplate,
 }: {
   catalog: Catalog;
   shelf: Shelf;
@@ -198,6 +203,10 @@ export function WideHome({
   onFile: (id: number) => void;
   onImport: () => void;
   onSettings: () => void;
+  /** The workspace's name, shown over the title. */
+  space: string;
+  /** Opens a new file from the user's template `index` of `list`, called `name`. */
+  onTemplate: (list: string, index: number, name: string) => void;
 }) {
   const [section, setSection] = useState<Section>('all');
   const [query, setQuery] = useState('');
@@ -206,7 +215,24 @@ export function WideHome({
   const [allKinds, setAllKinds] = useState(false);
   const [allDocuments, setAllDocuments] = useState(false);
   const categories = useMemo(() => new Map(catalog.categories.map((category) => [category.id, category.label])), [catalog]);
-  const workspace = tr('workspace.space_default_name');
+  const [templates, setTemplates] = useState(() => storedEntry(TEMPLATES) ?? '');
+  const [removing, setRemoving] = useState<{ index: number; name: string } | null>(null);
+  const mine = useMemo(() => templateCards(templates).map((card, index) => ({ ...card, index })), [templates]);
+  const shownMine = mine.filter((card) => matches(query, card.name, kindLabel(card.kind)));
+
+  // Templates saved from a tab show up when the start screen comes back.
+  useEffect(() => setTemplates(storedEntry(TEMPLATES) ?? ''), [section]);
+
+  function remove(index: number) {
+    try {
+      const next = templateRemoved(templates, index);
+      saveEntry(TEMPLATES, next);
+      setTemplates(next);
+    } catch (error) {
+      shelf.failure = { title: tr('start.template_save_failed', { error: String(error) }), detail: '' };
+    }
+    setRemoving(null);
+  }
 
   function choose(next: Section) {
     setSection(next);
@@ -357,7 +383,31 @@ export function WideHome({
         </div>
       );
   } else {
-    body = <p className="text-[13px] text-muted-foreground">{tr('start.mine_none')}</p>;
+    body =
+      shownMine.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">{query ? tr('start.no_results', { query }) : tr('start.mine_none')}</p>
+      ) : (
+        <div className="grid grid-cols-4 gap-4">
+          {shownMine.map((card) => (
+            <button
+              key={card.index}
+              title={tr('start.mine_tip')}
+              className="group flex min-w-0 flex-col items-start gap-2 border-2 border-transparent text-left"
+              onClick={() => onTemplate(templates, card.index, card.name)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setRemoving({ index: card.index, name: card.name });
+              }}
+            >
+              <span className={cn('grid aspect-[1.6] w-full place-items-center p-4', THUMB)}>
+                <Picture text={templateFile(templates, card.index)} dark={dark} width={239} height={136} margin={0} />
+              </span>
+              <span className="w-full truncate text-[13px] leading-5 font-medium">{card.name}</span>
+              <span className="w-full truncate text-[12.5px] leading-4 text-muted-foreground">{kindLabel(card.kind)}</span>
+            </button>
+          ))}
+        </div>
+      );
   }
 
   return (
@@ -366,7 +416,7 @@ export function WideHome({
         <SideItem icon={shellIcons.layoutGrid} label={tr('start.all_templates')} on={section === 'all'} onClick={() => choose('all')} />
         <SideItem icon={shellIcons.image} label={tr('start.examples')} count={catalog.examples.length} on={section === 'examples'} onClick={() => choose('examples')} />
         <SideItem icon={shellIcons.clock} label={tr('start.recent')} count={shelf.files.length} on={section === 'recent'} onClick={() => choose('recent')} />
-        <SideItem icon={shellIcons.star} label={tr('start.mine')} count={0} on={section === 'mine'} onClick={() => choose('mine')} />
+        <SideItem icon={shellIcons.star} label={tr('start.mine')} count={mine.length} on={section === 'mine'} onClick={() => choose('mine')} />
         <span className="flex-1" />
         <button
           className={cn('flex h-8 w-full flex-none items-center gap-1 rounded-[7px] px-[10px] font-medium text-muted-foreground', BUTTON_TEXT, FADE, 'hover:bg-[var(--hover)]')}
@@ -378,7 +428,7 @@ export function WideHome({
       </nav>
       <main className="flex min-h-0 min-w-0 flex-col">
         <div className="flex-none px-8 pt-6">
-          <span className="text-[13px] leading-5 font-semibold">{workspace}</span>
+          <span className="text-[13px] leading-5 font-semibold">{space}</span>
         </div>
         <header className="flex flex-none px-8 pt-3 pb-4">
           <div className="flex h-[46px] min-w-0 flex-1 items-center gap-4">
@@ -420,6 +470,25 @@ export function WideHome({
           <div className="flex flex-col px-8 pt-1 pb-12">{body}</div>
         </ScrollArea>
       </main>
+      <Dialog open={removing !== null} onOpenChange={(shown) => !shown && setRemoving(null)}>
+        <DialogContent className="w-[440px] gap-0 bg-panel">
+          <div className="flex flex-col gap-2 px-5 pt-[21px]">
+            <DialogTitle>{tr('start.remove_template_title')}</DialogTitle>
+            <DialogDescription className="text-[13px] leading-5 text-muted-foreground">{tr('start.remove_template_detail', { name: removing?.name ?? '' })}</DialogDescription>
+          </div>
+          <footer className="flex justify-end gap-2 px-5 pt-6 pb-5">
+            <DialogClose className="h-7 rounded-[8px] px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-colors duration-[120ms] hover:bg-[var(--hover)]">
+              {tr('shell.cancel')}
+            </DialogClose>
+            <button
+              className="h-7 rounded-[8px] bg-[var(--danger)] px-3 text-[12.5px] font-medium text-white transition-opacity duration-[120ms] hover:opacity-90"
+              onClick={() => removing && remove(removing.index)}
+            >
+              {tr('start.remove_template')}
+            </button>
+          </footer>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

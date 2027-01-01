@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import {
   ContextMenu,
@@ -223,6 +223,7 @@ export function Desk({
   onCommands,
   onOpen,
   titleBar,
+  control,
 }: {
   editor: Editor;
   dark: boolean;
@@ -233,6 +234,8 @@ export function Desk({
   onCommands?: () => void;
   onOpen?: () => void;
   titleBar?: () => ReactNode;
+  /** Filled with a function that runs a core command for the shell's palette, or `panel:<name>` to show or hide a side panel. */
+  control?: MutableRefObject<((name: string, arg?: string) => string | undefined) | null>;
 }) {
   const [, render] = useReducer((count: number) => count + 1, 0);
   const host = useRef<HTMLDivElement>(null);
@@ -622,6 +625,15 @@ export function Desk({
     const answer = editor.command(name, arg);
     refresh();
     return answer;
+  }
+
+  if (control) {
+    control.current = (name, arg = '') => {
+      const panel = name.startsWith('panel:') ? name.slice('panel:'.length) : null;
+      if (panel === null) return command(name, arg);
+      showPanel(st.panel === panel ? null : panel);
+      return undefined;
+    };
   }
 
   useEffect(() => {

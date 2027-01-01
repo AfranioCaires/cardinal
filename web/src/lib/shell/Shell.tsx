@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { openBoard, saveBoard, type Editor } from '../board/editor';
-import { catalog as readCatalog, documentText, exampleText, importFile, open, readableExtensions, swatches, type Catalog, type Reader } from '../core';
+import { catalog as readCatalog, documentText, exampleText, exportImage, importFile, open, primaryAction, readableExtensions, swatches, templateAdded, templateFile, type Catalog, type Reader } from '../core';
 import { Desk } from '../desk/Desk';
 import type { Shelf } from '../files/shelf';
-import type { Mode } from '../files/store';
+import { saveEntry, storedEntry, storedSetting, type Mode } from '../files/store';
 import { kindLabel, tr } from '../i18n';
 import { DocumentReader } from '../reader/DocumentReader';
 import { Presenting } from '../reader/Presenting';
@@ -12,6 +12,7 @@ import { exportAs, ExportDialog } from './ExportDialog';
 import { ImageDialog, type ImageFormat } from './ImageDialog';
 import { Palette, type PaletteCommand } from './Palette';
 import { SettingsDialog, type SettingsPage } from './SettingsDialog';
+import { SpaceNameDialog, spaceName, TEMPLATES } from './Space';
 import { TitleBar, type Tab } from './TitleBar';
 import { WideHome } from './WideHome';
 
@@ -31,25 +32,60 @@ function message(error: unknown): string {
 /** The diagram kinds' shortcuts on the desktop. */
 const NEW_KEYS: Record<string, string[]> = { conceptual: ['Ctrl', 'N'], logical: ['Ctrl', 'Shift', 'N'] };
 
+/** `key` counted for `n`, in the catalog's `.one` or `.other` form. */
+function counted(key: string, n: number, args: Record<string, string | number> = {}): string {
+  return tr(`${key}.${n === 1 ? 'one' : 'other'}`, { n, ...args });
+}
+
+/** The ids of the elements selected in `editor`. */
+function selectionOf(editor: Editor): number[] {
+  try {
+    return JSON.parse(editor.selected());
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+}
+
+/** Prints `svg` through the browser's print dialog, where it can also be saved as PDF. */
+function printSvg(svg: string, title: string) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+  document.body.append(frame);
+  const page = frame.contentDocument;
+  if (!page || !frame.contentWindow) return frame.remove();
+  page.title = title;
+  page.body.style.margin = '0';
+  page.body.innerHTML = svg;
+  const drawing = page.body.querySelector('svg');
+  drawing?.setAttribute('style', 'width:100%;height:auto');
+  frame.contentWindow.addEventListener('afterprint', () => frame.remove());
+  frame.contentWindow.print();
+}
+
 /** The desktop app on a wide screen: the title bar's tabs over the start screen or the open files. */
 export function Shell({
   shelf,
   dark,
   mode,
+  family,
   accent,
   language,
   wordsVersion,
   onMode,
+  onFamily,
   onAccent,
   onLanguage,
 }: {
   shelf: Shelf;
   dark: boolean;
   mode: Mode;
+  family: string;
   accent: string;
   language: string | null;
   wordsVersion: number;
   onMode: (mode: Mode) => void;
+  onFamily: (family: string, mode: Mode) => void;
   onAccent: (accent: string) => void;
   onLanguage: (language: string | null) => void;
 }) {
@@ -63,7 +99,15 @@ export function Shell({
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const [exporting, setExporting] = useState<{ bytes: Uint8Array; model: string; title: string } | null>(null);
-  const [image, setImage] = useState<{ bytes: Uint8Array; model: string; title: string; format: ImageFormat } | null>(null);
+  const [image, setImage] = useState<{ bytes: Uint8Array; model: string; title: string; format: ImageFormat; selection: number[] } | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [space, setSpace] = useState(spaceName);
+  /** A short message over the window, as the desktop's status line says it: what an import brought. */
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  /** Bumped when a preference the shell reads changed in the settings. */
+  const [, setPrefsVersion] = useState(0);
+  const deskControl = useRef<((name: string, arg?: string) => string | undefined) | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const catalog: Catalog = useMemo(() => readCatalog(), [wordsVersion]);
   const accept = useMemo(() => readableExtensions().map((extension) => `.${extension}`).join(','), []);
@@ -159,10 +203,12 @@ export function Shell({
     }
   }
 
-  async function picked(event: ChangeEvent<HTMLInputElement>) {
-    const target = event.currentTarget;
-    const files = Array.from(target.files ?? []);
-    target.value = '';
+  function say(text: string) {
+    setNotice(text);
+  }
+
+  /** Opens `files`, each in a tab: Cardinal files as they are, the others read by the core, saying what came in. */
+  async function openFiles(files: globalThis.File[]) {
     for (const file of files) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -171,13 +217,57 @@ export function Shell({
           continue;
         }
         for (const imported of importFile(file.name, bytes)) {
-          for (const warning of imported.warnings) console.warn(file.name, warning);
           start(shelf.keep(imported.text));
+          if (!imported.label) continue;
+          say(
+            imported.warnings.length > 0
+              ? counted('workspace.imported_with_warnings', imported.warnings.length, { label: imported.label })
+              : tr('workspace.imported', { label: imported.label }),
+          );
         }
       } catch (error) {
         shelf.failure = { title: tr('phone.open_failed_name', { name: file.name }), detail: message(error) };
       }
     }
+  }
+
+  async function picked(event: ChangeEvent<HTMLInputElement>) {
+    const target = event.currentTarget;
+    const files = Array.from(target.files ?? []);
+    target.value = '';
+    await openFiles(files);
+  }
+
+  /** Saves the diagram open, or what is selected of it, as one of the user's templates. */
+  function saveTemplate() {
+    if (!current?.editor || !currentFile) return;
+    try {
+      const [list, name] = templateAdded(storedEntry(TEMPLATES) ?? '', saveBoard(current.editor), currentFile.item, selectionOf(current.editor));
+      saveEntry(TEMPLATES, list);
+      say(tr('start.template_saved', { name }));
+    } catch (error) {
+      say(tr('start.template_save_failed', { error: message(error) }));
+    }
+  }
+
+  /** Opens a new file made from the user's template `index` of `list`. */
+  function fromTemplate(list: string, index: number, name: string) {
+    fromText(() => templateFile(list, index));
+    say(tr('workspace.new_from_template', { name }));
+  }
+
+  /** Prints the diagram open, drawn as its image export is, through the browser: its dialog also saves a PDF. */
+  function printDiagram() {
+    if (!current?.editor || !currentFile) return;
+    try {
+      printSvg(exportImage(saveBoard(current.editor), currentFile.item, { only: [], transparent: false, embed: false }), currentFile.title);
+    } catch (error) {
+      shelf.failure = { title: tr('phone.save_failed'), detail: message(error) };
+    }
+  }
+
+  function run(name: string) {
+    deskControl.current?.(name);
   }
 
   function exportDialog() {
@@ -187,7 +277,7 @@ export function Shell({
 
   function imageDialog(format: ImageFormat) {
     if (!current?.editor || !currentFile) return;
-    setImage({ bytes: saveBoard(current.editor), model: currentFile.item, title: currentFile.title, format });
+    setImage({ bytes: saveBoard(current.editor), model: currentFile.item, title: currentFile.title, format, selection: selectionOf(current.editor) });
   }
 
   function exportNow(id: string, ext: string) {
@@ -207,7 +297,17 @@ export function Shell({
     commands.push({ id: `new:${kind.id}`, label: tr('palette.new_diagram_kind', { kind: kind.label }), keys: NEW_KEYS[kind.id], run: () => createKind(kind.id) });
   }
   commands.push({ id: 'open', label: tr('palette.open'), keys: ['Ctrl', 'O'], run: () => input.current?.click() });
+  const primary = current?.editor && currentFile ? primaryAction(currentFile.kind) : '';
   if (current?.editor) {
+    const panels: string[] = JSON.parse(current.editor.side_panels());
+    if (primary === 'sql') commands.push({ id: 'primary', label: tr('shell.generate_sql'), run: () => run('panel:sql') });
+    if (panels.includes('check')) {
+      const relational = currentFile?.kind === 'conceptual' || currentFile?.kind === 'logical';
+      commands.push({ id: 'check', label: tr(relational ? 'palette.check_model' : 'palette.check_diagram'), run: () => run('panel:check') });
+    }
+    if (panels.includes('text')) commands.push({ id: 'text', label: tr('palette.edit_as_text'), run: () => run('panel:text') });
+    if (panels.includes('comments')) commands.push({ id: 'comments', label: tr('palette.comments'), run: () => run('panel:comments') });
+    if (panels.includes('sql')) commands.push({ id: 'sql', label: tr('settings.keys.sql_panel'), run: () => run('panel:sql') });
     commands.push(
       { id: 'save', label: tr('palette.save'), keys: ['Ctrl', 'S'], run: () => keep(current) },
       { id: 'save_as', label: tr('palette.save_as'), run: () => exportNow('cardinal', 'cardinal') },
@@ -218,14 +318,20 @@ export function Shell({
       { id: 'redo', label: tr('palette.redo'), keys: ['Ctrl', 'Shift', 'Z'], run: () => press('z', true, true) },
       { id: 'select_all', label: tr('palette.select_all'), keys: ['Ctrl', 'A'], run: () => press('a', true) },
       { id: 'delete', label: tr('palette.delete_selection'), keys: ['Del'], run: () => press('Delete') },
+      { id: 'organize', label: tr('palette.organize'), keys: ['Ctrl', 'L'], run: () => run('organize') },
+      { id: 'new_view', label: tr('palette.new_view'), run: () => run('newView') },
+      { id: 'save_template', label: tr('menu.save_template'), run: saveTemplate },
+      { id: 'print', label: tr('palette.print'), run: printDiagram },
+      { id: 'export_pdf', label: tr('palette.export_pdf'), run: printDiagram },
     );
   }
+  commands.push({ id: 'space_rename', label: tr('menu.space_rename'), run: () => setRenaming(true) });
   if (current) commands.push({ id: 'close_tab', label: tr('palette.close_tab'), run: () => closeTab(String(current.id)) });
   commands.push({ id: 'theme', label: tr(dark ? 'palette.theme_to_light' : 'palette.theme_to_dark'), run: () => onMode(dark ? 'light' : 'dark') });
   for (const entry of ['light', 'dark', 'system'] as Mode[]) {
     commands.push({ id: `mode:${entry}`, label: tr('palette.theme_mode', { mode: tr(`themes.mode.${entry}`).toLowerCase() }), run: () => onMode(entry) });
   }
-  for (const swatch of swatches(dark)) {
+  for (const swatch of swatches(family, dark)) {
     commands.push({ id: `accent:${swatch.id}`, label: tr('palette.accent', { name: swatch.label }), run: () => onAccent(swatch.id) });
   }
   commands.push(
@@ -244,13 +350,46 @@ export function Shell({
     const shortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       const key = event.key.toLowerCase();
-      const run = { k: () => setPalette((shown) => !shown), o: () => input.current?.click(), ',': () => setSettings('appearance'), s: () => keep(openedNow.current.find((entry) => String(entry.id) === activeNow.current)) }[key];
+      const run = {
+        k: () => setPalette((shown) => !shown),
+        o: () => input.current?.click(),
+        ',': () => setSettings('appearance'),
+        s: () => keep(openedNow.current.find((entry) => String(entry.id) === activeNow.current)),
+        l: () => deskControl.current?.('organize'),
+      }[key];
       if (!run || event.shiftKey) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       run();
     };
     window.addEventListener('keydown', shortcut, true);
+    // Files dropped on the window or pasted open as the Open button's do; pasted text stays the desk's.
+    const carries = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
+    const over = (event: DragEvent) => {
+      if (!carries(event)) return;
+      event.preventDefault();
+      setDropping(true);
+    };
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setDropping(false);
+    };
+    const drop = (event: DragEvent) => {
+      setDropping(false);
+      if (!carries(event)) return;
+      event.preventDefault();
+      void openFiles(Array.from(event.dataTransfer?.files ?? []));
+    };
+    const paste = (event: ClipboardEvent) => {
+      const files = Array.from(event.clipboardData?.files ?? []);
+      if (files.length === 0) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void openFiles(files);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    window.addEventListener('paste', paste, true);
     const hidden = () => {
       if (document.visibilityState === 'hidden') keepAll();
     };
@@ -258,10 +397,20 @@ export function Shell({
     window.addEventListener('pagehide', keepAll);
     return () => {
       window.removeEventListener('keydown', shortcut, true);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+      window.removeEventListener('paste', paste, true);
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('pagehide', keepAll);
     };
   }, []);
+
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // Leaving the wide layout keeps every open diagram in its file and lets go of the editors.
   useEffect(
@@ -294,6 +443,19 @@ export function Shell({
       onClose={closeTab}
       onNew={newTab}
       onCommands={() => setPalette(true)}
+      space={space}
+      onRenameSpace={() => setRenaming(true)}
+      actions={
+        primary === 'sql' && (
+          <button
+            className="flex h-6 flex-none items-center rounded-[8px] bg-primary px-2.5 text-[11.375px] leading-4 font-medium text-primary-foreground transition-colors duration-[120ms] hover:bg-[var(--primary-hover)]"
+            title="Ctrl Enter"
+            onClick={() => run('panel:sql')}
+          >
+            {tr('shell.generate_sql')}
+          </button>
+        )
+      }
     />
   );
   const bar = <header className="flex h-[44px] min-w-0 flex-none items-center border-b border-border bg-[var(--chrome)] px-3">{titleBar()}</header>;
@@ -306,11 +468,12 @@ export function Shell({
         editor={current.editor}
         dark={dark}
         onClose={() => closeTab(String(current.id))}
-        onBackup={() => keep(current)}
         onCommands={() => setPalette(true)}
         onOpen={() => input.current?.click()}
         onSettings={() => setSettings('appearance')}
+        onBackup={storedSetting('autosave_off', false) ? undefined : () => keep(current)}
         titleBar={titleBar}
+        control={deskControl}
       />
     );
   } else if (current?.reader && currentFile?.kind === 'paper') {
@@ -346,6 +509,8 @@ export function Shell({
             onFile={(id) => void openFile(id)}
             onImport={() => input.current?.click()}
             onSettings={() => setSettings('appearance')}
+            space={space}
+            onTemplate={fromTemplate}
           />
         </div>
       </div>
@@ -356,19 +521,40 @@ export function Shell({
     <TooltipProvider>
       <input ref={input} type="file" multiple accept={accept} hidden onChange={picked} />
       <div className="h-full bg-background font-['Inter','Geist',system-ui,sans-serif] text-[13px] text-foreground">{body}</div>
+      {dropping && <div className="pointer-events-none fixed inset-0 z-40 shadow-[inset_0_0_0_2px_var(--accent)]" aria-hidden />}
+      {notice && (
+        <div
+          role="status"
+          className="fixed bottom-10 left-1/2 z-50 flex max-w-[560px] -translate-x-1/2 items-center rounded-[10px] bg-[var(--floating)] px-3 py-2 text-[12.5px] leading-4 shadow-[var(--float-shadow),inset_0_0_0_1px_var(--hairline)]"
+        >
+          {notice}
+        </div>
+      )}
       <Palette open={palette} commands={commands} onOpenChange={setPalette} />
       <SettingsDialog
         open={settings !== null}
         page={settings ?? 'appearance'}
         mode={mode}
+        family={family}
         accent={accent}
         language={language}
         dark={dark}
         onOpenChange={(shown) => !shown && setSettings(null)}
         onPage={setSettings}
         onMode={onMode}
+        onFamily={onFamily}
         onAccent={onAccent}
         onLanguage={onLanguage}
+        onChange={() => setPrefsVersion((count) => count + 1)}
+      />
+      <SpaceNameDialog
+        open={renaming}
+        name={space}
+        onOpenChange={setRenaming}
+        onRename={(name) => {
+          setSpace(name);
+          setRenaming(false);
+        }}
       />
       <ImageDialog
         open={image !== null}
@@ -376,6 +562,7 @@ export function Shell({
         model={image?.model ?? ''}
         title={image?.title ?? ''}
         format={image?.format ?? 'png'}
+        selection={image?.selection ?? []}
         onOpenChange={(shown) => !shown && setImage(null)}
         onFailed={(error) => {
           setImage(null);
