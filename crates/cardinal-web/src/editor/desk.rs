@@ -62,8 +62,8 @@ pub enum Pressed {
 
 /// The desktop canvas's own state beside the document.
 pub(super) struct Desk {
-    tool: Tool,
-    drag: Drag,
+    pub(super) tool: Tool,
+    pub(super) drag: Drag,
     hover: Option<Hit>,
     hover_handle: Option<usize>,
     port_owner: Option<ElementId>,
@@ -72,6 +72,8 @@ pub(super) struct Desk {
     said: Option<Said>,
     /// Space is held: the left button pans.
     space: bool,
+    /// Moving goes where the pointer goes, with no snapping to the grid or the other shapes.
+    pub(super) snap_off: bool,
 }
 
 impl Default for Desk {
@@ -86,6 +88,7 @@ impl Default for Desk {
             guides: Vec::new(),
             said: None,
             space: false,
+            snap_off: false,
         }
     }
 }
@@ -132,6 +135,10 @@ pub struct DeskOverlay {
     selected: usize,
     writing: bool,
     status: Status,
+    bar: Option<super::side::Bar>,
+    minimap: Option<super::side::Minimap>,
+    snap: bool,
+    dirty: bool,
 }
 
 /// The name a tool goes by between the core and the page.
@@ -209,7 +216,7 @@ impl Board {
         }
     }
 
-    fn say(&mut self, text: impl Into<String>, tone: Tone) {
+    pub(super) fn say(&mut self, text: impl Into<String>, tone: Tone) {
         self.desk.said = Some(Said {
             text: text.into(),
             tone,
@@ -582,7 +589,8 @@ impl Board {
                 recorded,
                 then_pick,
             } => {
-                let step = gesture::move_step(&self.doc, start, moved, point, keys.alt);
+                let free = keys.alt || self.desk.snap_off;
+                let step = gesture::move_step(&self.doc, start, moved, point, free);
                 self.desk.guides = step.guides.clone();
                 if step.is_still() {
                     Drag::Move {
@@ -1265,6 +1273,10 @@ impl Board {
             selected: self.doc.selection.len(),
             writing: self.writing.is_some(),
             status: self.status(),
+            bar: self.bar(),
+            minimap: self.minimap(),
+            snap: self.snaps(),
+            dirty: self.dirty(),
         }
     }
 }

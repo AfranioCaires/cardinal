@@ -27,6 +27,8 @@ use wasm_bindgen::prelude::*;
 use crate::{json, palette, shapes, Shape};
 
 mod desk;
+mod panels;
+mod side;
 
 pub use desk::{Keys, Pressed};
 
@@ -297,6 +299,8 @@ pub struct Board {
     images: HashMap<String, String>,
     /// The mouse and keyboard side of the canvas, on a wide screen.
     desk: desk::Desk,
+    /// The style last copied with Copy style.
+    style_clip: Option<cardinal_core::edit::ElementStyle>,
 }
 
 impl Board {
@@ -327,6 +331,7 @@ impl Board {
             prims: None,
             images: HashMap::new(),
             desk: desk::Desk::default(),
+            style_clip: None,
         })
     }
 
@@ -1667,7 +1672,7 @@ impl Board {
                 props::parse_number(value)
                     .is_some_and(|v| props::set_measure(&mut self.doc, measure, v))
             }
-            _ => false,
+            _ => self.set_desk(name, value).unwrap_or(false),
         }
     }
 
@@ -1968,6 +1973,107 @@ impl Editor {
     /// JSON of what the desktop canvas draws over the diagram, and its bars.
     pub fn desk_overlay(&self, dark: bool) -> Result<String, JsError> {
         json(&self.0.desk_overlay(dark))
+    }
+
+    /// JSON of the colours the format bar and the inspector offer.
+    pub fn palettes() -> Result<String, JsError> {
+        json(&side::palettes())
+    }
+
+    /// JSON of the inspector's sections past the phone sheet's, or `null` when nothing is selected.
+    pub fn sections(&self, dark: bool) -> Result<String, JsError> {
+        json(&self.0.sections(dark))
+    }
+
+    /// JSON of the diagram's own properties, for the inspector when nothing is selected.
+    pub fn diagram_props(&self) -> Result<String, JsError> {
+        json(&self.0.diagram_props())
+    }
+
+    /// JSON of what the canvas menu offers for the selection.
+    pub fn menu(&self) -> Result<String, JsError> {
+        json(&self.0.menu())
+    }
+
+    /// Runs command `name` of the canvas menu with `arg`; returns the text it puts on the clipboard or the address
+    /// to open, when it has one.
+    pub fn command(&mut self, name: &str, arg: &str) -> Option<String> {
+        self.0.command(name, arg)
+    }
+
+    /// Adds what tool `tool` makes at canvas point (`x`, `y`), as the canvas menu's Insert here does.
+    pub fn insert_at(&mut self, tool: &str, x: f32, y: f32) -> bool {
+        self.0.insert_at(tool, x, y)
+    }
+
+    /// Moves the view so diagram point (`x`, `y`) is in its middle.
+    pub fn center_on(&mut self, x: f32, y: f32) {
+        self.0.center_on(x, y);
+    }
+
+    pub fn toggle_snap(&mut self) {
+        self.0.toggle_snap();
+    }
+
+    /// JSON of the names of the panels the right strip offers.
+    pub fn side_panels(&self) -> Result<String, JsError> {
+        json(&self.0.side_panels())
+    }
+
+    /// JSON of the layers, front first.
+    pub fn layers(&self) -> Result<String, JsError> {
+        json(&self.0.layers())
+    }
+
+    /// Runs `op` of the Layers panel on layer `id`, see [`Board::layer`].
+    pub fn layer(&mut self, op: &str, id: u32, value: &str) -> bool {
+        self.0.layer(op, id, value)
+    }
+
+    /// JSON of the Comments panel at Unix second `now`.
+    pub fn comments(&self, show_resolved: bool, now: f64) -> Result<String, JsError> {
+        json(&self.0.comments(show_resolved, now.max(0.0) as u64))
+    }
+
+    /// Runs `op` of the Comments panel, see [`Board::comment`].
+    pub fn comment(&mut self, op: &str, id: u32, text: &str, author: &str, now: f64) -> bool {
+        self.0.comment(op, id, text, author, now.max(0.0) as u64)
+    }
+
+    /// JSON of the Check panel.
+    pub fn check(&self) -> Result<String, JsError> {
+        json(&self.0.check())
+    }
+
+    pub fn check_select(&mut self, index: usize) {
+        self.0.check_select(index);
+    }
+
+    pub fn check_fix(&mut self, index: usize, data_type: &str) -> bool {
+        self.0.check_fix(index, data_type)
+    }
+
+    pub fn check_rule(&mut self, id: &str) -> bool {
+        self.0.check_rule(id)
+    }
+
+    /// JSON of the SQL panel.
+    pub fn sql(&self) -> Result<String, JsError> {
+        json(&self.0.sql())
+    }
+
+    pub fn set_sql_target(&mut self, name: &str) -> bool {
+        self.0.set_sql_target(name)
+    }
+
+    /// JSON of the Text panel in `language`.
+    pub fn text_form(&self, language: &str) -> Result<String, JsError> {
+        json(&self.0.text_form(language))
+    }
+
+    /// Reads `text` in `language` back into the diagram; JSON of the reasons it cannot, empty when it applied.
+    pub fn apply_text(&mut self, language: &str, text: &str) -> Result<String, JsError> {
+        json(&self.0.apply_text(language, text))
     }
 }
 
