@@ -227,3 +227,21 @@ fn insert_here_places_the_tool_where_the_menu_opened() {
     assert!(board.insert_at("text", 900.0, 600.0) || board.insert_at("shape:0", 900.0, 600.0));
     assert!(board.doc.diagram.elements.len() > before || board.writing.is_some());
 }
+
+#[test]
+fn arranging_lines_up_the_selected_shapes_and_asks_for_enough_of_them() {
+    let mut board = board();
+    let first = id_of(&board, "Conferir");
+    let second = id_of(&board, "Enviar");
+    board.doc.diagram.get_mut(second).unwrap().bounds.y = 120.0;
+    assert_eq!(board.command("arrange", "top"), None);
+    assert!(board.desk.said.is_some());
+    board.doc.select(vec![first, second]);
+    board.command("arrange", "top");
+    let top = |board: &Board, id| board.doc.diagram.get(id).unwrap().bounds.y;
+    assert_eq!(top(&board, first), top(&board, second));
+    board.undo();
+    assert_eq!(top(&board, second), 120.0);
+    board.command("arrange", "spreadX");
+    assert_eq!(top(&board, second), 120.0);
+}

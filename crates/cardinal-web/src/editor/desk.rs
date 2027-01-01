@@ -69,7 +69,7 @@ pub(super) struct Desk {
     port_owner: Option<ElementId>,
     over_port: bool,
     guides: Vec<(Point, Point)>,
-    said: Option<Said>,
+    pub(super) said: Option<Said>,
     /// Space is held: the left button pans.
     space: bool,
     /// Moving goes where the pointer goes, with no snapping to the grid or the other shapes.

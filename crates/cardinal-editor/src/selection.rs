@@ -9,6 +9,29 @@ use cardinal_i18n::tr;
 
 use crate::doc::Document;
 
+/// Aligns or spreads the selected top-level shapes as `how` says, as one edit named after `how`. When fewer shapes
+/// are selected than `how` needs, changes nothing and returns how many it needs.
+pub fn arrange(doc: &mut Document, how: layout::guides::Arrange) -> Result<(), usize> {
+    let shapes: Vec<(ElementId, cardinal_core::Rect)> = doc
+        .diagram
+        .elements
+        .iter()
+        .filter(|e| e.is_top_box() && doc.selection.contains(&e.id))
+        .map(|e| (e.id, layout::drawn_bounds(e)))
+        .collect();
+    if shapes.len() < how.needs() {
+        return Err(how.needs());
+    }
+    let rects: Vec<_> = shapes.iter().map(|shape| shape.1).collect();
+    let moves = layout::guides::arrange(&rects, how);
+    doc.edit(how.label(), |diagram| {
+        for ((id, _), (dx, dy)) in shapes.iter().zip(moves) {
+            layout::move_elements(diagram, &[*id], dx, dy);
+        }
+    });
+    Ok(())
+}
+
 /// Closes `members` over attributes attached to a member, lines whose two ends are both in the set, and cardinality
 /// labels on those lines.
 pub fn expand(diagram: &Diagram, members: &[ElementId]) -> HashSet<ElementId> {

@@ -2,6 +2,7 @@
 //! inspector's sections, the canvas menu's commands, the minimap and the status bar's switches.
 
 use cardinal_core::edit::{apply_style, same_kind, style_of};
+use cardinal_core::layout::guides::Arrange;
 use cardinal_core::refs::{is_project_link, LinkTarget};
 use cardinal_core::{edit, extra, layout, Color, DiagramKind, ElementId, ElementKind, Flag, Rect};
 use cardinal_core::{Element, TextAlign};
@@ -746,6 +747,17 @@ impl Board {
             "group" => self.group(),
             "ungroup" => self.ungroup(),
             "organize" => self.organize(),
+            "arrange" => {
+                let Some(how) = Arrange::ALL
+                    .into_iter()
+                    .find(|how| arrange_name(*how) == arg)
+                else {
+                    return None;
+                };
+                if let Err(needed) = selection::arrange(&mut self.doc, how) {
+                    self.say(tr!("workspace.select_n_shapes", n = needed), Tone::Info);
+                }
+            }
             "newView" => match selection::add_view(&mut self.doc) {
                 Some(name) => {
                     self.fit();
@@ -969,5 +981,19 @@ impl Board {
         None
     }
 }
+/// The name the page gives arrangement `how` in the `arrange` command.
+fn arrange_name(how: Arrange) -> &'static str {
+    match how {
+        Arrange::Left => "left",
+        Arrange::CenterX => "centerX",
+        Arrange::Right => "right",
+        Arrange::Top => "top",
+        Arrange::Middle => "middle",
+        Arrange::Bottom => "bottom",
+        Arrange::SpreadX => "spreadX",
+        Arrange::SpreadY => "spreadY",
+    }
+}
+
 #[cfg(test)]
 mod tests;

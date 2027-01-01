@@ -444,8 +444,38 @@ export function Inspector({
       )}
 
       {!one && (
+        <div className="flex flex-col gap-2 pt-3">
+          {(
+            [
+              ['inspector.align', ['left', 'centerX', 'right'], ['align_left', 'align_center', 'align_right']],
+              ['', ['top', 'middle', 'bottom'], ['align_top', 'align_middle', 'align_bottom']],
+            ] as const
+          ).map(([title, names, labels]) => (
+            <div key={names[0]} className="flex flex-col gap-2">
+              {title && <span className="text-[11.5px] leading-4 text-muted-foreground">{tr(title)}</span>}
+              <div className="flex gap-2">
+                {names.map((name, i) => (
+                  <button key={name} className={cn(QUIET, 'flex-1 px-2', props.count < 2 && 'opacity-45')} onClick={() => onCommand('arrange', name)}>
+                    {tr(`inspector.${labels[i]}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <span className="pt-2 text-[11.5px] leading-4 text-muted-foreground">{tr('inspector.distribute')}</span>
+          <div className="flex gap-2">
+            {(['spreadX', 'spreadY'] as const).map((name) => (
+              <button key={name} className={cn(QUIET, 'flex-1 px-2', props.count < 3 && 'opacity-45')} onClick={() => onCommand('arrange', name)}>
+                {tr(name === 'spreadX' ? 'inspector.horizontal' : 'inspector.vertical')}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!one && (
         <Group>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-2 pt-3">
             <button className={QUIET} onClick={() => onCommand('group')}>
               {tr('inspector.group')}
             </button>
