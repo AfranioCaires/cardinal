@@ -12,8 +12,7 @@ pub use cardinal_scene::{glyphs, notation, scene, services};
 /// Windows bitmaps of exported images, for the clipboard.
 #[cfg(any(windows, test))]
 pub mod dib;
-/// The diagram stored inside exported images, and reading it back.
-pub mod embed;
+pub use cardinal_formats::embed;
 pub mod export;
 /// Picture regression tests: every template drawn in the light and the dark theme, compared with the reference
 /// images in `tests/golden`. Only the bundled fonts are used, so the pictures don't depend on the machine. A missing

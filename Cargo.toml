@@ -27,6 +27,7 @@ cardinal-office = { path = "crates/cardinal-office" }
 cardinal-paper = { path = "crates/cardinal-paper" }
 cardinal-scene = { path = "crates/cardinal-scene" }
 cardinal-editor = { path = "crates/cardinal-editor" }
+cardinal-formats = { path = "crates/cardinal-formats" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 quick-xml = "0.42"

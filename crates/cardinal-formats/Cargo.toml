@@ -1,0 +1,28 @@
+[package]
+name = "cardinal-formats"
+description = "Cardinal's files: recognizing, reading and writing every format Cardinal opens or saves to, and the text imports and exports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+cardinal-astah.workspace = true
+cardinal-brmodelo.workspace = true
+cardinal-core.workspace = true
+cardinal-drawio.workspace = true
+cardinal-excalidraw.workspace = true
+cardinal-i18n.workspace = true
+cardinal-interop.workspace = true
+cardinal-layout.workspace = true
+cardinal-reverse = { path = "../cardinal-reverse", default-features = false }
+cardinal-scene.workspace = true
+cardinal-sql.workspace = true
+cardinal-uml.workspace = true
+
+[dev-dependencies]
+cardinal-editor.workspace = true
+
+[lints]
+workspace = true
