@@ -1106,6 +1106,7 @@ version = "0.1.0"
 dependencies = [
  "cardinal-analysis",
  "cardinal-core",
+ "cardinal-i18n",
  "cardinal-interop",
  "cardinal-office",
  "cardinal-readers",
@@ -1198,6 +1199,20 @@ dependencies = [
  "cardinal-layout",
  "cardinal-readers",
  "serde_json",
+]
+
+[[package]]
+name = "cardinal-web"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cardinal-core",
+ "cardinal-i18n",
+ "cardinal-paper",
+ "cardinal-scene",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -31,7 +31,7 @@ fn bundled_fonts() -> Arc<Database> {
 }
 
 fn draw(diagram: &cardinal_core::Diagram, tokens: &Tokens, fonts: &Arc<Database>) -> Pixmap {
-    let paper = super::export::col(tokens.sheet.to_scene());
+    let paper = cardinal_scene::svg::col(tokens.sheet.to_scene());
     let svg = super::export::svg_in(diagram, tokens, Some(&paper), "", "");
     let opt = resvg::usvg::Options {
         fontdb: fonts.clone(),

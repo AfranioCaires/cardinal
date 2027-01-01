@@ -32,13 +32,11 @@ use crate::theme::tokens::{inset, space, FOCUS_RING};
 use crate::ui;
 use std::rc::Rc;
 
-use cardinal_core::paper::{BlockId, BlockKind, Paper, Status};
+use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::{ModelId, Project};
 use cardinal_i18n::tr;
-use cardinal_paper::{
-    builtin_templates, Aesthetic, CalloutLabels, Date, Labels, LiveLabels, LookLabels,
-};
+use cardinal_paper::Date;
 use gpui::{
     canvas, div, img, prelude::*, px, AnyElement, Context, Entity, FocusHandle, MouseButton,
     ObjectFit, ScrollHandle, SharedString, Styled, Window,
@@ -51,10 +49,11 @@ use crate::workspace::{Tone, Workspace};
 
 use layout::Layout;
 
-/// The aesthetic a paper without one is drawn in.
-const DEFAULT_AESTHETIC: &str = "especime";
-/// The template a paper added from the project starts from.
-pub(crate) const BLANK_TEMPLATE: &str = "em-branco";
+pub(crate) use cardinal_paper::labels::{
+    aesthetic_named, aesthetic_of, callout_labels, find_template, has_cover, labels,
+    labels_of_kind, status_label, BLANK_TEMPLATE, DARK_SHEET, DEFAULT_AESTHETIC,
+};
+
 /// Screen pixels per Typst point at 100%: a point is 1/72 inch and a pixel 1/96.
 const ZOOM: f32 = 96.0 / 72.0;
 /// Gap between pages, and around them.
@@ -285,112 +284,6 @@ pub(crate) fn today_label() -> String {
     format!("{:02}.{:02}.{}", date.day, date.month, date.year)
 }
 
-/// The aesthetic `paper` is drawn in, or the default one when it names none or one that is not bundled.
-pub(crate) fn aesthetic_of(paper: &Paper) -> Option<Aesthetic> {
-    aesthetic_named(&paper.props.aesthetic)
-}
-
-/// The bundled aesthetic `slug`, or the default one when `slug` is empty or names none that is bundled.
-pub(crate) fn aesthetic_named(slug: &str) -> Option<Aesthetic> {
-    let named = Some(slug).filter(|slug| !slug.is_empty());
-    named
-        .and_then(Aesthetic::builtin)
-        .and_then(Result::ok)
-        .or_else(|| Aesthetic::builtin(DEFAULT_AESTHETIC).and_then(Result::ok))
-}
-
-/// The kind of document template `slug` makes, in the content language, or nothing for the blank one and unknown
-/// ones.
-pub(crate) fn template_kind(slug: &str) -> String {
-    if slug.is_empty() || slug == BLANK_TEMPLATE {
-        return String::new();
-    }
-    find_template(slug).map(|t| t.kind).unwrap_or_default()
-}
-
-/// A paper's status in words.
-pub(crate) fn status_label(status: Status) -> &'static str {
-    match status {
-        Status::Draft => tr!("paper.status.draft"),
-        Status::Review => tr!("paper.status.review"),
-        Status::Approved => tr!("paper.status.approved"),
-    }
-}
-
-/// The word over a callout of each tone, in the content language.
-pub(crate) fn callout_labels() -> CalloutLabels {
-    CalloutLabels {
-        note: tr!("paper.callout.note").into(),
-        tip: tr!("paper.callout.tip").into(),
-        warning: tr!("paper.callout.warning").into(),
-        danger: tr!("paper.callout.danger").into(),
-    }
-}
-
-/// The words the layout prints that are not in the paper, in the content language.
-pub(crate) fn labels(paper: &Paper) -> Labels {
-    labels_of_kind(template_kind(&paper.props.template), paper.props.status)
-}
-
-/// The words the layout prints that are not in the content, for a document of kind `kind` in status `status`.
-pub(crate) fn labels_of_kind(kind: String, status: Status) -> Labels {
-    Labels {
-        diagram: tr!("paper.diagram").into(),
-        missing_diagram: tr!("paper.missing_diagram").into(),
-        empty_diagram: tr!("paper.empty_diagram").into(),
-        contents: tr!("paper.contents").into(),
-        kind,
-        date_pattern: tr!("paper.date_pattern").into(),
-        version: tr!("paper.version").into(),
-        status: status_label(status).into(),
-        callout: callout_labels(),
-        look: LookLabels {
-            from: tr!("paper.look.from").into(),
-            to: tr!("paper.look.to").into(),
-            subject: tr!("paper.look.subject").into(),
-            date: tr!("paper.look.date").into(),
-            code: tr!("paper.look.code").into(),
-            author: tr!("paper.look.author").into(),
-            control: tr!("paper.look.control").into(),
-            state: tr!("paper.look.state").into(),
-            summary: tr!("paper.look.summary").into(),
-            logo: tr!("paper.look.logo").into(),
-            page: tr!("paper.look.page").into(),
-            of: tr!("paper.look.of").into(),
-        },
-        live: LiveLabels {
-            dictionary: tr!("paper.live.dictionary").into(),
-            ddl: tr!("paper.live.ddl").into(),
-            check: tr!("paper.live.check").into(),
-            entities: tr!("paper.live.entities").into(),
-            decisions: tr!("paper.live.decisions").into(),
-            missing_model: tr!("paper.live.missing_model").into(),
-            wrong_model: tr!("paper.live.wrong_model").into(),
-            no_issues: tr!("paper.live.no_issues").into(),
-            column: tr!("paper.live.column").into(),
-            data_type: tr!("paper.live.data_type").into(),
-            nullability: tr!("paper.live.nullability").into(),
-            key: tr!("paper.live.key").into(),
-            default: tr!("paper.live.default").into(),
-            comment: tr!("paper.live.comment").into(),
-            entity: tr!("paper.live.entity").into(),
-            description: tr!("paper.live.description").into(),
-            columns: tr!("paper.live.columns").into(),
-            attributes: tr!("paper.live.attributes").into(),
-            severity: tr!("paper.live.severity").into(),
-            element: tr!("paper.live.element").into(),
-            issue: tr!("paper.live.issue").into(),
-            decision: tr!("paper.live.decision").into(),
-            summary: tr!("paper.live.summary").into(),
-        },
-    }
-}
-
-/// Whether `paper` opens with a cover page: every paper but one made from the blank template.
-pub(crate) fn has_cover(paper: &Paper) -> bool {
-    paper.props.template != BLANK_TEMPLATE
-}
-
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`, as it prints: on light
 /// paper whatever the theme.
 pub(crate) fn markup(paper: &Paper, project: &Project) -> Option<cardinal_paper::Markup> {
@@ -413,14 +306,6 @@ pub(crate) fn markup_cached(
     svgs: &layout::DiagramSvgCache,
     dark: bool,
 ) -> Option<cardinal_paper::Markup> {
-    let aesthetic = aesthetic_of(paper)?;
-    let aesthetic = if dark {
-        aesthetic.on_dark(DARK_SHEET)
-    } else {
-        aesthetic
-    };
-    let labels = labels(paper);
-    let cover = has_cover(paper);
     let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
         let diagram = &project.model(model)?.diagram;
         if let Some(hit) = svgs.get(model, diagram, *crop) {
@@ -430,9 +315,7 @@ pub(crate) fn markup_cached(
         svgs.insert(model.clone(), diagram.clone(), *crop, bytes.clone());
         Some(bytes)
     };
-    Some(cardinal_paper::to_typst_with_cover(
-        paper, project, &aesthetic, &labels, &svg, cover,
-    ))
+    cardinal_paper::labels::markup_with(paper, project, dark.then_some(DARK_SHEET), &svg)
 }
 
 /// The color behind a page while its picture is drawn, and around a preview of one: the sheet the page itself is
@@ -444,9 +327,6 @@ pub(crate) fn sheet(tokens: &crate::theme::Tokens) -> gpui::Rgba {
         gpui::white().into()
     }
 }
-
-/// The sheet a document is drawn on in the dark theme: the dark theme's panel, one step below the desk around it.
-pub(crate) const DARK_SHEET: &str = "#111111";
 
 /// The SVG of the part `crop` of model `model` of `project` as a printed paper draws it.
 pub(crate) fn diagram_svg(
@@ -527,7 +407,12 @@ impl Workspace {
     }
 
     /// Zooms the pages keeping the point under `at`, a window position, where it is.
-    pub(crate) fn zoom_paper_at(&mut self, zoom: f32, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+    pub(crate) fn zoom_paper_at(
+        &mut self,
+        zoom: f32,
+        at: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         let scale = self.paper_scale();
         let anchor = {
             let bounds = self.paper.page_bounds.borrow();
@@ -1269,12 +1154,4 @@ pub(crate) fn ring(color: gpui::Rgba, width: f32) -> gpui::BoxShadow {
         spread_radius: px(width),
         inset: false,
     }
-}
-
-/// The bundled template `slug` in the content language.
-pub(crate) fn find_template(slug: &str) -> Option<cardinal_paper::Template> {
-    builtin_templates(cardinal_i18n::language())
-        .into_iter()
-        .filter_map(Result::ok)
-        .find(|t| t.slug == slug)
 }

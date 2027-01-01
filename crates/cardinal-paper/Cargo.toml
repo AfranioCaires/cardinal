@@ -9,6 +9,7 @@ repository.workspace = true
 [dependencies]
 cardinal-analysis.workspace = true
 cardinal-core.workspace = true
+cardinal-i18n.workspace = true
 cardinal-office.workspace = true
 cardinal-sql.workspace = true
 # The same versions as the app: they turn the picture formats Office files do not take into PNG.

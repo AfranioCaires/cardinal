@@ -95,11 +95,11 @@ pub struct Tokens {
 }
 
 /// Family used for interface text: Inter, bundled on every platform (DESIGN.md, Brand).
-pub const UI_FONT: &str = "Inter";
+pub const UI_FONT: &str = cardinal_scene::svg::UI_FONT;
 /// Family for titles from 28 px up: Geist, bundled on every platform (DESIGN.md, Brand).
 pub const DISPLAY_FONT: &str = "Geist";
 /// Monospace family for data, values, code and identifiers: Ancolia Mono, bundled on every platform.
-pub const MONO_FONT: &str = "Ancolia Mono";
+pub const MONO_FONT: &str = cardinal_scene::svg::MONO_FONT;
 
 /// Height of the title bar, in pixels (the book's `.tbar`). The kit's `TITLE_BAR_HEIGHT` is patched to match.
 // Only Windows draws its own caption buttons in this bar.
@@ -728,6 +728,11 @@ mod tests {
     #[test]
     fn the_scene_light_palette_is_the_light_theme() {
         assert_eq!(Tokens::light().palette(), cardinal_scene::Palette::light());
+    }
+
+    #[test]
+    fn the_scene_dark_palette_is_the_dark_theme() {
+        assert_eq!(Tokens::dark().palette(), cardinal_scene::Palette::dark());
     }
 
     #[test]

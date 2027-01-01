@@ -29,7 +29,7 @@ pub mod pdf;
 pub mod picture;
 
 /// Excalifont, the font of hand-drawn diagrams ([`scene::HAND_FONT`]), registered at startup and embedded in exports.
-pub const HAND_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/Excalifont-Regular.ttf");
+pub use cardinal_scene::svg::HAND_FONT_DATA;
 /// The family of [`cardinal_core::Font::SANS_FAMILY`].
 pub const SANS_FONT_DATA: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
 /// The family of [`cardinal_core::Font::CODE_FAMILY`].

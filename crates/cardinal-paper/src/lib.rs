@@ -10,6 +10,7 @@ mod dither;
 mod docx;
 mod hit;
 mod html;
+pub mod labels;
 mod links;
 mod live;
 mod markdown_out;

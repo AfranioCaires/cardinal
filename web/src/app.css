@@ -1,0 +1,82 @@
+@font-face { font-family: 'Geist'; font-weight: 400; src: url('../../crates/cardinal/assets/fonts/Geist-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Geist'; font-weight: 600; src: url('../../crates/cardinal/assets/fonts/Geist-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 400; src: url('../../crates/cardinal/assets/fonts/Inter-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 500; src: url('../../crates/cardinal/assets/fonts/Inter-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-weight: 600; src: url('../../crates/cardinal/assets/fonts/Inter-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Ancolia Mono'; src: url('../../crates/cardinal/assets/fonts/AncoliaMono-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Excalifont'; src: url('../../crates/cardinal/assets/fonts/Excalifont-Regular.ttf') format('truetype'); }
+
+/* The desktop's tokens (crates/cardinal/src/theme.rs): light, then dark when the system is. */
+:root {
+  --chrome: #ffffff;
+  --panel: #fafafa;
+  --raised: #ffffff;
+  --recessed: #f2f2f2;
+  --hairline: #ededed;
+  --hairline-strong: #e3e3e3;
+  --border-hover: #c9c9c9;
+  --text: #0a0a0a;
+  --text-muted: #666666;
+  --text-faint: #767676;
+  --accent: #c41e3a;
+  --accent-hover: #a81832;
+  --accent-text: #c41e3a;
+  --on-accent: #ffffff;
+  --accent-wash: #fbe9ec;
+  --danger: #c2410c;
+  --desk: #f2f2f2;
+  --radius-control: 8px;
+  --radius-row: 7px;
+  --radius-menu: 12px;
+  --control: 28px;
+  --row: 32px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chrome: #0a0a0a;
+    --panel: #111111;
+    --raised: #161616;
+    --recessed: #1c1c1c;
+    --hairline: #1f1f1f;
+    --hairline-strong: #2a2a2a;
+    --border-hover: #454545;
+    --text: #ededed;
+    --text-muted: #a1a1a1;
+    --text-faint: #8a8a8a;
+    --accent: #ff5c72;
+    --accent-hover: #ff7a8c;
+    --accent-text: #ff8a99;
+    --on-accent: #2a0a0d;
+    --accent-wash: #2a1218;
+    --danger: #ff7a45;
+    --desk: #0a0a0a;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font: 400 13px/20px 'Geist', 'Inter', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--panel);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

@@ -17,5 +17,6 @@ pub mod notation;
 pub mod scene;
 /// The bundled AWS, Azure, Google Cloud and brand icons.
 pub mod services;
+pub mod svg;
 /// The pieces of wireframes, drawn with fixed margins so they keep their look at any size.
 pub mod widgets;

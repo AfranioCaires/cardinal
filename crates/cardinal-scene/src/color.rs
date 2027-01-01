@@ -53,4 +53,23 @@ impl Palette {
             edge: rgb(0x858585),
         }
     }
+
+    /// The dark theme, which the canvas uses when the system is dark.
+    pub fn dark() -> Self {
+        Palette {
+            dark: true,
+            sheet: rgb(0x0D0D0D),
+            ink: rgb(0xEDEDED),
+            ink_muted: rgb(0xA1A1A1),
+            shape_fill: rgb(0x161616),
+            header_fill: rgb(0x161616),
+            hairline_strong: rgb(0x2A2A2A),
+            recessed: rgb(0x1C1C1C),
+            accent: rgb(0xFF5C72),
+            accent_text: rgb(0xFF8A99),
+            warning: rgb(0xE2BE45),
+            success: rgb(0xEDEDED),
+            edge: rgb(0x7A7A7A),
+        }
+    }
 }
