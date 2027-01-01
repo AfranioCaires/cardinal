@@ -15,7 +15,7 @@ use cardinal_editor::props::{self, Measure, FILLS, HEADS, LINES, NO_FILL, WIDTHS
 use cardinal_editor::text_style::{alignable, font_size, make_room, rewrite, step_font_size};
 use cardinal_editor::tools::{glyph_marks, Paint as MarkPaint, Tool};
 use cardinal_editor::touch::{
-    self, nudge, DOUBLE_TAP_PX, HOLD_SLOP_PX, TOUCH_HIT_PX, TOUCH_LINE_PX,
+    self, nudge, DOUBLE_TAP_PX, HOLD_SLOP_PX, TAP_SLOP_PX, TOUCH_HIT_PX, TOUCH_LINE_PX,
 };
 use cardinal_editor::{place, view};
 use cardinal_i18n::tr;
@@ -293,6 +293,8 @@ pub struct Board {
     refused: Option<String>,
     gathering: bool,
     landed: Landed,
+    /// Where the press landed, until it wanders past [`TAP_SLOP_PX`] and starts moving something.
+    pressed_at: Option<Point>,
     /// What was last tapped, `None` for the empty canvas, where and when in milliseconds.
     tapped: Option<(Option<ElementId>, Point, f64)>,
     selected_before: Option<Vec<ElementId>>,
@@ -328,6 +330,7 @@ impl Board {
             refused: None,
             gathering: false,
             landed: Landed::default(),
+            pressed_at: None,
             tapped: None,
             selected_before: None,
             writing: None,
@@ -551,6 +554,7 @@ impl Board {
         let point = Point::new(x, y);
         self.refused = None;
         self.landed = Landed::default();
+        self.pressed_at = Some(point);
         if self.writing.is_some() {
             return;
         }
@@ -607,6 +611,16 @@ impl Board {
     /// The finger moves to (`x`, `y`).
     pub fn drag(&mut self, x: f32, y: f32) {
         let point = Point::new(x, y);
+        let steady = matches!(
+            self.gesture,
+            Gesture::Pan { .. } | Gesture::Move { .. } | Gesture::Resize { .. }
+        );
+        if let Some(at) = self.pressed_at.filter(|_| steady) {
+            if (point.x - at.x).hypot(point.y - at.y) <= TAP_SLOP_PX {
+                return;
+            }
+            self.pressed_at = None;
+        }
         match self.gesture {
             Gesture::None => {}
             Gesture::Pan { last, picked, .. } => {

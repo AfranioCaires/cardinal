@@ -16,6 +16,9 @@ pub const DOUBLE_TAP_PX: f32 = 40.0;
 /// How long a finger rests on a shape before its sheet of actions opens, and how far it may wander meanwhile.
 pub const HOLD_DELAY: Duration = Duration::from_millis(500);
 pub const HOLD_SLOP_PX: f32 = 8.0;
+/// How far a press may wander and still be a tap. A stylus reports the wobble of its tip landing, a few pixels, which
+/// a browser does not smooth out as it does for a finger.
+pub const TAP_SLOP_PX: f32 = 6.0;
 /// From the selection to the row of actions over it.
 pub const ACTIONS_OUT: f32 = 40.0;
 /// The widest the row of actions gets, and the widest over lines alone, which offer fewer actions.

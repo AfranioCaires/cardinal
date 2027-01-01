@@ -59,6 +59,40 @@ fn the_first_room_fits_the_diagram_between_the_bars() {
 }
 
 #[test]
+fn a_stylus_tap_that_wobbles_a_few_pixels_still_clears_the_selection_without_moving_the_view() {
+    let mut board = board();
+    tap_on(&mut board, "Enviar", 0.0);
+    let before = middle(&board, "Enviar");
+    board.down(20.0, 400.0);
+    board.drag(22.0, 403.0);
+    board.up(22.0, 403.0, 1000.0);
+    assert!(board.doc().selection.is_empty());
+    assert_eq!(middle(&board, "Enviar"), before);
+}
+
+#[test]
+fn a_stylus_tap_that_wobbles_on_a_shape_does_not_move_it() {
+    let mut board = board();
+    let before = middle(&board, "Enviar");
+    let (x, y) = before;
+    board.down(x, y);
+    board.drag(x + 3.0, y - 2.0);
+    board.up(x + 3.0, y - 2.0, 0.0);
+    assert_eq!(board.doc().selection, vec![id_of(&board, "Enviar")]);
+    assert_eq!(middle(&board, "Enviar"), before);
+}
+
+#[test]
+fn a_press_that_travels_past_the_tap_slop_pans_the_whole_way() {
+    let mut board = board();
+    let (x, y) = middle(&board, "Enviar");
+    board.down(20.0, 400.0);
+    board.drag(20.0, 430.0);
+    board.up(20.0, 430.0, 0.0);
+    assert_eq!(middle(&board, "Enviar"), (x, y + 30.0));
+}
+
+#[test]
 fn a_tap_selects_a_shape_and_shows_the_row_over_it() {
     let mut board = board();
     tap_on(&mut board, "Enviar", 0.0);
