@@ -4,9 +4,11 @@
 pub mod bends;
 pub mod doc;
 pub mod drag;
+pub mod format;
 pub mod geometry;
 pub mod gesture;
 pub mod hit;
+pub mod library;
 pub mod place;
 pub mod props;
 pub mod text_style;

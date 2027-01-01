@@ -22,4 +22,6 @@ pub mod normalize;
 pub mod text;
 pub mod validate;
 
-pub use validate::{group_by_severity, validate, Config, Finding, Fix, RuleId, Severity};
+pub use validate::{
+    group_by_severity, repair, validate, Config, Finding, Fix, RuleId, Severity, FIELD_TYPES,
+};

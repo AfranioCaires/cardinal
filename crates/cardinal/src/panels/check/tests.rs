@@ -38,7 +38,7 @@ fn every_offered_repair_clears_its_finding() {
                 break;
             };
             let (fix, target) = (finding.fix.unwrap(), finding.elements[0]);
-            super::fixes::repair(&mut diagram, target, fix, "INTEGER");
+            cardinal_analysis::repair(&mut diagram, target, fix, "INTEGER");
             let again = validate(&diagram, &Config::default());
             assert!(
                 !again

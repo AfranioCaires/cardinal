@@ -282,9 +282,11 @@ mod conceptual;
 mod flow;
 mod helpers;
 mod logical;
+mod repair;
 #[cfg(test)]
 mod tests;
 
 use conceptual::conceptual;
 use flow::flow;
 use logical::logical;
+pub use repair::{repair, FIELD_TYPES};

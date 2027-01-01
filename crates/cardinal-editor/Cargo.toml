@@ -11,6 +11,7 @@ cardinal-core.workspace = true
 cardinal-i18n.workspace = true
 cardinal-layout.workspace = true
 cardinal-scene.workspace = true
+serde.workspace = true
 web-time = "1.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 

@@ -405,6 +405,32 @@ fn findings_with_an_obvious_repair_carry_it() {
     assert_eq!(no_id.fix, Some(Fix::AddIdentifier));
 }
 
+#[test]
+fn repairs_clear_the_findings_they_answer() {
+    let mut logical = Diagram::new(DiagramKind::Logical, "l");
+    let table = edit::create(
+        &mut logical,
+        ElementKind::Table(Table::default()),
+        p(0.0, 0.0),
+    );
+    rename(&mut logical, table, "orders");
+    edit::add_field(&mut logical, table, false, false);
+    if let ElementKind::Table(t) = &mut logical.get_mut(table).unwrap().kind {
+        t.fields[0].data_type = String::new();
+    }
+    for fix in [Fix::AddPrimaryKey, Fix::SetFieldType { field: 0 }] {
+        assert!(!fix.label().is_empty());
+        repair(&mut logical, table, fix, FIELD_TYPES[1]);
+    }
+    let left = rules(&validate(&logical, &Config::default()));
+    assert!(!left.contains(&RuleId::TableWithoutPrimaryKey));
+    assert!(!left.contains(&RuleId::FieldWithoutType));
+    let ElementKind::Table(t) = &logical.get(table).unwrap().kind else {
+        panic!("not a table");
+    };
+    assert_eq!(t.fields[0].data_type, "VARCHAR(100)");
+}
+
 fn finding(rule: RuleId, severity: Severity, message: &str) -> Finding {
     Finding {
         rule,
