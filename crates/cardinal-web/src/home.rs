@@ -299,13 +299,22 @@ const KEYS: &[&str] = &[
     "palette.theme_to_dark",
     "palette.theme_to_light",
     "palette.undo",
+    "paper.export.generate_pdf",
+    "paper.export.html",
     "paper.export.label",
+    "paper.export.markdown",
+    "paper.export.pdf",
     "paper.kind",
     "paper.laying_out",
     "paper.layout_failed",
     "paper.no_aesthetic",
     "paper.page_of",
+    "paper.pdf.failed",
+    "paper.saved",
     "paper.untitled",
+    "paper.words.one",
+    "paper.words.other",
+    "paper.zoom",
     "phone.align",
     "phone.all_kinds",
     "phone.arrows",
@@ -553,7 +562,17 @@ const KEYS: &[&str] = &[
     "side.show_panel",
     "side.sql",
     "side.text",
+    "slides.count.one",
+    "slides.count.other",
+    "slides.kind",
+    "slides.minutes",
+    "slides.notes",
+    "slides.notes_of",
+    "slides.present.here",
+    "slides.present.label",
+    "slides.present.start",
     "slides.presenter.next",
+    "slides.slides",
     "slides.transition.cut",
     "slides.untitled",
     "sql_panel.changed_since",
@@ -606,6 +625,7 @@ const KEYS: &[&str] = &[
     "tools.appearance",
     "tools.label.link",
     "tools.label.select",
+    "workspace.export_failed",
     "workspace.imported",
     "workspace.imported_with_warnings.one",
     "workspace.imported_with_warnings.other",
@@ -742,9 +762,13 @@ impl Library {
             .collect()
     }
 
-    /// Lays out presentation `id` one slide a page, on a dark sheet when `dark`, and returns its slide count. The
-    /// slides are then read as pages.
-    pub fn present(&mut self, id: &str, dark: bool, today: Date) -> Result<usize, String> {
+    /// The Typst markup of presentation `id`, one slide a page, on a dark sheet when `dark`.
+    fn slides_markup(
+        &self,
+        id: &str,
+        dark: bool,
+        today: Date,
+    ) -> Result<cardinal_paper::Markup, String> {
         let project = &self.project;
         let presentation = project
             .presentation(&ModelId(id.to_string()))
@@ -765,7 +789,7 @@ impl Library {
             };
             Some(cardinal_scene::svg::svg(diagram, palette(dark), None, "", "", area).into_bytes())
         };
-        let markup = cardinal_paper::slides_typst(
+        Ok(cardinal_paper::slides_typst(
             presentation,
             project,
             &aesthetic,
@@ -773,11 +797,83 @@ impl Library {
             &date_label(today),
             &svg,
             &svg,
-        );
+        ))
+    }
+
+    /// Lays out presentation `id` one slide a page, on a dark sheet when `dark`, and returns its slide count. The
+    /// slides are then read as pages.
+    pub fn present(&mut self, id: &str, dark: bool, today: Date) -> Result<usize, String> {
+        let markup = self.slides_markup(id, dark, today)?;
         let pages = cardinal_paper::compile(&markup, today).map_err(|error| error.to_string())?;
         let count = pages.len();
         self.pages = Some(pages);
         Ok(count)
+    }
+
+    /// How many words document `paper` holds, as the desktop's status bar counts them.
+    pub fn words(&self, paper: &str) -> Option<usize> {
+        let document = self.project.paper(&ModelId(paper.to_string()))?;
+        Some(document.word_count())
+    }
+
+    /// The speaker notes of each slide of presentation `id`, in showing order.
+    pub fn notes(&self, id: &str) -> Option<Vec<String>> {
+        let presentation = self.project.presentation(&ModelId(id.to_string()))?;
+        Some(
+            presentation
+                .slides
+                .iter()
+                .map(|slide| slide.notes.clone())
+                .collect(),
+        )
+    }
+
+    /// How long presentation `id` runs, in minutes rounded up.
+    pub fn minutes(&self, id: &str) -> Option<u32> {
+        let presentation = self.project.presentation(&ModelId(id.to_string()))?;
+        Some(cardinal_core::presentation::navigate::total_seconds(presentation).div_ceil(60))
+    }
+
+    /// Document `paper` written as Markdown (`md`) or as an HTML page (`html`), as the desktop exports it.
+    pub fn export_paper(&self, paper: &str, format: &str) -> Result<Vec<u8>, String> {
+        let document = self
+            .project
+            .paper(&ModelId(paper.to_string()))
+            .ok_or_else(|| paper.to_string())?;
+        let project = &self.project;
+        let labels = cardinal_paper::labels::labels(document);
+        match format {
+            "md" => {
+                let text = cardinal_paper::to_markdown(document, project, &labels);
+                Ok((text.lines.join("\n") + "\n").into_bytes())
+            }
+            "html" => {
+                let aesthetic = cardinal_paper::labels::aesthetic_of(document)
+                    .ok_or_else(|| cardinal_i18n::get("paper.no_aesthetic").to_string())?;
+                let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
+                    let diagram = &project.model(model)?.diagram;
+                    let area = match crop {
+                        DiagramCrop::Whole => None,
+                        DiagramCrop::Area(area) => Some(*area),
+                    };
+                    Some(
+                        cardinal_scene::svg::svg(diagram, palette(false), None, "", "", area)
+                            .into_bytes(),
+                    )
+                };
+                Ok(
+                    cardinal_paper::to_html(document, project, &aesthetic, &labels, &svg)
+                        .into_bytes(),
+                )
+            }
+            other => Err(other.to_string()),
+        }
+    }
+
+    /// Presentation `id` as a PDF, one slide a page, on light slides as it prints.
+    pub fn slides_pdf(&self, id: &str, today: Date) -> Result<Vec<u8>, String> {
+        let markup = self.slides_markup(id, false, today)?;
+        cardinal_paper::pdf(&markup, today).map_err(|error| error.to_string())
     }
 
     /// Document `paper` as a PDF, on light paper as it prints.
@@ -819,6 +915,36 @@ impl Reader {
     ) -> Result<usize, JsError> {
         self.0
             .present(id, dark, Date { year, month, day })
+            .map_err(|error| JsError::new(&error))
+    }
+
+    /// How many words document `paper` holds; 0 when the file has no such document.
+    pub fn words(&self, paper: &str) -> usize {
+        self.0.words(paper).unwrap_or_default()
+    }
+
+    /// JSON array of the speaker notes of each slide of presentation `id`; empty when the file has no such
+    /// presentation.
+    pub fn notes(&self, id: &str) -> Result<String, JsError> {
+        json(&self.0.notes(id).unwrap_or_default())
+    }
+
+    /// How long presentation `id` runs, in minutes rounded up; 0 when the file has no such presentation.
+    pub fn minutes(&self, id: &str) -> u32 {
+        self.0.minutes(id).unwrap_or_default()
+    }
+
+    /// The bytes of document `paper` written as Markdown (`md`) or as an HTML page (`html`).
+    pub fn export_paper(&self, paper: &str, format: &str) -> Result<Vec<u8>, JsError> {
+        self.0
+            .export_paper(paper, format)
+            .map_err(|error| JsError::new(&error))
+    }
+
+    /// The bytes of presentation `id` as a PDF, for the date given.
+    pub fn slides_pdf(&self, id: &str, year: i32, month: u8, day: u8) -> Result<Vec<u8>, JsError> {
+        self.0
+            .slides_pdf(id, Date { year, month, day })
             .map_err(|error| JsError::new(&error))
     }
 
@@ -974,9 +1100,64 @@ mod tests {
         };
         assert_eq!(library.present(&id, true, today).unwrap(), 1);
         assert!(library.page(0).is_some_and(|svg| svg.contains("<svg")));
+        assert!(library.slides_pdf(&id, today).unwrap().starts_with(b"%PDF"));
         let paper = Library::open(blank_paper_text("Nota").unwrap().as_bytes()).unwrap();
         let id = paper.entries()[0].id.clone();
         assert!(paper.pdf(&id, today).unwrap().starts_with(b"%PDF"));
+    }
+
+    #[test]
+    fn the_status_bar_counts_a_documents_words_and_a_presentations_minutes() {
+        let paper = Library::open(blank_paper_text("Nota").unwrap().as_bytes()).unwrap();
+        let id = paper.entries()[0].id.clone();
+        assert_eq!(paper.words(&id), Some(0));
+        assert_eq!(paper.words("missing"), None);
+        let mut presentation = Presentation::new(ModelId("m1".into()), "Aula");
+        presentation::edit::add_slide(&mut presentation, 0, SlideLayout::Title);
+        presentation::edit::add_slide(&mut presentation, 1, SlideLayout::Title);
+        let slides: Vec<_> = presentation.slides.iter().map(|slide| slide.id).collect();
+        presentation::edit::set_duration(&mut presentation, slides[0], 90);
+        presentation::edit::set_duration(&mut presentation, slides[1], 45);
+        let mut project = Project::new("Aula");
+        project.presentations.push(presentation);
+        let slides = Library::open(write(&project).unwrap().as_bytes()).unwrap();
+        assert_eq!(slides.minutes("m1"), Some(3));
+        assert_eq!(slides.minutes("missing"), None);
+    }
+
+    #[test]
+    fn a_presentation_gives_the_notes_of_each_slide_in_order() {
+        let mut presentation = Presentation::new(ModelId("m1".into()), "Aula");
+        presentation::edit::add_slide(&mut presentation, 0, SlideLayout::Title);
+        presentation::edit::add_slide(&mut presentation, 1, SlideLayout::Title);
+        let second = presentation.slides[1].id;
+        presentation::edit::set_notes(&mut presentation, second, "Falar do índice");
+        let mut project = Project::new("Aula");
+        project.presentations.push(presentation);
+        let library = Library::open(write(&project).unwrap().as_bytes()).unwrap();
+        assert_eq!(
+            library.notes("m1"),
+            Some(vec![String::new(), "Falar do índice".to_string()])
+        );
+        assert_eq!(library.notes("missing"), None);
+    }
+
+    #[test]
+    fn a_document_exports_as_markdown_and_html_but_not_as_an_unknown_format() {
+        let mut project = Project::new("Nota");
+        let id = project.add_paper("Nota");
+        let paper = project.paper_mut(&id).unwrap();
+        paper.push(cardinal_core::paper::BlockKind::Heading {
+            level: 1,
+            text: cardinal_core::RichText::new("Matrícula"),
+        });
+        let library = Library::open(write(&project).unwrap().as_bytes()).unwrap();
+        let markdown = String::from_utf8(library.export_paper(&id.0, "md").unwrap()).unwrap();
+        assert!(markdown.contains("# Matrícula"));
+        let html = String::from_utf8(library.export_paper(&id.0, "html").unwrap()).unwrap();
+        assert!(html.contains("Matrícula") && html.contains("<h1"));
+        assert!(library.export_paper(&id.0, "odt").is_err());
+        assert!(library.export_paper("missing", "md").is_err());
     }
 
     #[test]
