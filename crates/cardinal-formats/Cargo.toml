@@ -12,6 +12,7 @@ cardinal-astah.workspace = true
 cardinal-brmodelo.workspace = true
 cardinal-core.workspace = true
 cardinal-drawio.workspace = true
+cardinal-editor.workspace = true
 cardinal-excalidraw.workspace = true
 cardinal-i18n.workspace = true
 cardinal-interop.workspace = true
@@ -20,9 +21,6 @@ cardinal-reverse = { path = "../cardinal-reverse", default-features = false }
 cardinal-scene.workspace = true
 cardinal-sql.workspace = true
 cardinal-uml.workspace = true
-
-[dev-dependencies]
-cardinal-editor.workspace = true
 
 [lints]
 workspace = true

@@ -1,22 +1,12 @@
 //! Writing a diagram in the text formats of other tools: SQL and ORM code, Prisma, DBML, Mermaid, PlantUML, TikZ,
 //! data dictionaries, brModelo XML, JSON Schema, Markdown outlines, C4, BPMN and Eraser.
-use std::borrow::Cow;
 
 use cardinal_core::{Diagram, DiagramKind};
 use cardinal_i18n::tr;
 use cardinal_interop::PrismaProvider;
 use cardinal_sql::{CodeOptions, CodeTarget, Dialect};
 
-/// The logical form of `diagram`: conceptual diagrams are converted with default options, other kinds are borrowed
-/// unchanged.
-pub fn as_logical(diagram: &Diagram) -> Cow<'_, Diagram> {
-    match diagram.kind {
-        DiagramKind::Conceptual => {
-            Cow::Owned(cardinal_core::convert::convert(diagram, &Default::default()).logical)
-        }
-        _ => Cow::Borrowed(diagram),
-    }
-}
+pub use cardinal_editor::sql::as_logical;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 /// A text format the active diagram can be exported to.
