@@ -102,12 +102,7 @@ pub(crate) struct BlockRect {
 impl Layout {
     /// The block starting closest above `y` on page `page`, or the last one started on an earlier page.
     pub fn block_at(&self, page: usize, y: f32) -> Option<BlockId> {
-        self.marks
-            .iter()
-            .rev()
-            .find(|m| m.page < page || (m.page == page && m.y <= y + 2.0))
-            .or_else(|| self.marks.iter().find(|m| m.page == page))
-            .map(|m| m.block)
+        cardinal_editor::writing::block_at(&self.marks, page, y)
     }
 
     /// The area of block `block`: from its marker to the next block's, or to the bottom margin of its page.

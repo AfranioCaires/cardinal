@@ -15,6 +15,7 @@ use cardinal_core::paper::selection::{self, Position, Selection, Target, Unit};
 use cardinal_core::paper::typing::{self, PendingMarks};
 use cardinal_core::paper::undo::EditKind;
 use cardinal_core::paper::{BlockKind, Paper};
+use cardinal_editor::writing::{self, Drag, Motion as TextMotion};
 use cardinal_i18n::tr;
 use cardinal_paper::{PageRect, TextMap};
 use gpui::{
@@ -35,55 +36,12 @@ const EDGE_SPEED: f32 = 0.35;
 /// Opacity of the selection's wash over the page.
 const SELECTION_ALPHA: f32 = 0.3;
 
-/// A style the shortcuts give the text blocks of the selection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PaperStyle {
-    Paragraph,
-    Heading(u8),
-    Bullets,
-    Numbers,
-}
+pub(crate) use cardinal_editor::writing::PaperStyle;
 
-impl PaperStyle {
-    fn kind(self) -> BlockKind {
-        match self {
-            PaperStyle::Paragraph => BlockKind::paragraph(""),
-            PaperStyle::Heading(level) => BlockKind::heading(level, ""),
-            PaperStyle::Bullets | PaperStyle::Numbers => BlockKind::ListItem {
-                ordered: self == PaperStyle::Numbers,
-                level: 0,
-                text: cardinal_core::model::RichText::new(""),
-            },
-        }
-    }
-}
-
-/// How a drag grows the selection: by character, or by whole words or paragraphs after a double or triple click.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Grain {
-    Character,
-    Word,
-    Paragraph,
-}
-
-/// A drag with the left button: how it grows, and what the click that started it selected.
-#[derive(Clone, Copy, Debug)]
-struct Drag {
-    grain: Grain,
-    origin: Selection,
-}
-
-/// Where the caret goes on a key.
+/// Where the caret goes on a key: through the text, or a screen up or down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Motion {
-    Back(Unit),
-    Forward(Unit),
-    Up,
-    Down,
-    LineStart,
-    LineEnd,
-    DocumentStart,
-    DocumentEnd,
+    Text(writing::Motion),
     PageUp,
     PageDown,
 }
@@ -300,7 +258,7 @@ impl Workspace {
             .or_else(|| self.current_layout().and_then(|l| l.block_at(page, y)));
         let text_block = block
             .and_then(|b| self.doc()?.paper()?.block(b).map(|b| b.kind.clone()))
-            .is_some_and(|kind| kind.text().is_some() || matches!(kind, BlockKind::Table { .. }));
+            .is_some_and(|kind| writing::writes_in(&kind));
         let position = self
             .paper_text_map()
             .and_then(|map| map.position_at(page, x, y));
@@ -318,51 +276,17 @@ impl Workspace {
         let Some(paper) = self.doc().and_then(|d| d.paper()) else {
             return;
         };
-        let (grain, selection) = match event.click_count {
-            0 | 1 => {
-                let shift = event.modifiers.shift;
-                let selection = match self.paper_caret().filter(|_| shift) {
-                    Some(old) => old.extended_to(position),
-                    None => Selection::caret(position),
-                };
-                (Grain::Character, selection)
-            }
-            2 => (
-                Grain::Word,
-                selection::word_at(paper, &position).unwrap_or(Selection::caret(position)),
-            ),
-            _ => (
-                Grain::Paragraph,
-                selection::paragraph_at(paper, &position).unwrap_or(Selection::caret(position)),
-            ),
-        };
-        let origin = if grain == Grain::Character {
-            Selection::caret(selection.anchor)
-        } else {
-            selection
-        };
-        self.paper.text.drag = Some(Drag { grain, origin });
+        let (drag, selection) = writing::pressed(
+            paper,
+            position,
+            u32::try_from(event.click_count).unwrap_or(u32::MAX),
+            self.paper_caret(),
+            event.modifiers.shift,
+        );
+        self.paper.text.drag = Some(drag);
         self.paper.text.pointer = event.position;
         self.paper.text.goal_x = None;
         self.paper_select(Some(selection), cx);
-    }
-
-    /// The selection a drag from `drag` to `position` makes.
-    fn dragged(&self, drag: &Drag, position: Position) -> Option<Selection> {
-        let paper = self.doc()?.paper()?;
-        let (start, end) = drag.origin.ordered(paper)?;
-        let unit = match drag.grain {
-            Grain::Character => return Some(Selection::new(drag.origin.anchor, position)),
-            Grain::Word => selection::word_at(paper, &position)?,
-            Grain::Paragraph => selection::paragraph_at(paper, &position)?,
-        };
-        let (unit_start, unit_end) = unit.ordered(paper)?;
-        let before = selection::compare(paper, &unit_start, &start)? == std::cmp::Ordering::Less;
-        Some(if before {
-            Selection::new(end, unit_start)
-        } else {
-            Selection::new(start, later(paper, unit_end, end))
-        })
     }
 
     /// The pointer moved to `at` anywhere in the window: a drag grows the selection, and past the top or bottom of
@@ -400,7 +324,11 @@ impl Workspace {
         let Some(position) = self.paper_position_at(at) else {
             return;
         };
-        let Some(selection) = self.dragged(&drag, position) else {
+        let Some(selection) = self
+            .doc()
+            .and_then(|d| d.paper())
+            .and_then(|paper| writing::dragged(paper, &drag, position))
+        else {
             return;
         };
         if self.paper_caret() == Some(selection) {
@@ -528,62 +456,19 @@ impl Workspace {
         scroll.set_offset(point(scroll.offset().x, px(-wanted.clamp(0.0, max))));
     }
 
-    /// Where `motion` takes the caret from `from`.
-    fn paper_moved(&mut self, from: Position, motion: Motion) -> Option<Position> {
-        let map = self.paper_text_map();
-        let paper = self.doc()?.paper()?;
-        let target_edge = |position: &Position, end: bool| {
-            let length = selection::text(paper, position.target).map_or(0, str::len);
-            Position::new(position.target, if end { length } else { 0 })
-        };
-        Some(match motion {
-            Motion::Back(unit) => selection::step(paper, &from, unit, false),
-            Motion::Forward(unit) => selection::step(paper, &from, unit, true),
-            Motion::LineStart | Motion::LineEnd => {
-                let end = motion == Motion::LineEnd;
-                let line = map
-                    .as_ref()
-                    .and_then(|map| map.lines().get(map.line_of(&from)?).cloned());
-                match line {
-                    Some(line) => {
-                        Position::new(from.target, if end { line.end() } else { line.start() })
-                    }
-                    None => target_edge(&from, end),
-                }
-            }
-            Motion::DocumentStart => selection::start(paper)?,
-            Motion::DocumentEnd => selection::end(paper)?,
-            Motion::Up | Motion::Down => {
-                let down = motion == Motion::Down;
-                let map = map?;
-                let x = match self.paper.text.goal_x {
-                    Some(x) => x,
-                    None => map.caret(&from)?.x,
-                };
-                let to = map
-                    .vertical(&from, x, down)
-                    .unwrap_or_else(|| target_edge(&from, down));
-                self.paper.text.goal_x = Some(x);
-                to
-            }
-            Motion::PageUp | Motion::PageDown => {
-                let map = map?;
-                let rect = map.caret(&from)?;
-                let x = self.paper.text.goal_x.unwrap_or(rect.x);
-                let scale = self.paper_scale();
-                let view = f32::from(self.paper.scroll.bounds().size.height).max(100.0);
-                let delta = if motion == Motion::PageDown {
-                    view
-                } else {
-                    -view
-                };
-                let y = self.paper_page_top(rect.page) + (rect.y + rect.h / 2.0) * scale + delta;
-                let (page, px_x, py) = self.paper_desk_point(x, y)?;
-                self.paper_scroll_by(delta);
-                self.paper.text.goal_x = Some(x);
-                map.position_at(page, px_x, py)?
-            }
-        })
+    /// Where a page key takes the caret from `from`: a screen up (or down, with `down`) at the column kept.
+    fn paper_paged(&mut self, from: Position, down: bool) -> Option<Position> {
+        let map = self.paper_text_map()?;
+        let rect = map.caret(&from)?;
+        let x = self.paper.text.goal_x.unwrap_or(rect.x);
+        let scale = self.paper_scale();
+        let view = f32::from(self.paper.scroll.bounds().size.height).max(100.0);
+        let delta = if down { view } else { -view };
+        let y = self.paper_page_top(rect.page) + (rect.y + rect.h / 2.0) * scale + delta;
+        let (page, px_x, py) = self.paper_desk_point(x, y)?;
+        self.paper_scroll_by(delta);
+        self.paper.text.goal_x = Some(x);
+        map.position_at(page, px_x, py)
     }
 
     /// Moves the caret, or with `extend` the focus of the selection, by `motion`.
@@ -591,41 +476,38 @@ impl Workspace {
         let Some(selection) = self.paper_caret() else {
             return;
         };
-        let vertical = matches!(
-            motion,
-            Motion::Up | Motion::Down | Motion::PageUp | Motion::PageDown
-        );
-        if !vertical {
-            self.paper.text.goal_x = None;
-        }
-        let collapse = !extend
-            && !selection.is_collapsed()
-            && matches!(
-                motion,
-                Motion::Back(Unit::Character) | Motion::Forward(Unit::Character)
-            );
-        let moved = if collapse {
-            let Some((start, end)) = self.doc().and_then(|d| selection.ordered(d.paper()?)) else {
-                return;
-            };
-            Selection::caret(if motion == Motion::Back(Unit::Character) {
-                start
-            } else {
-                end
-            })
-        } else {
-            let Some(to) = self.paper_moved(selection.focus, motion) else {
-                return;
-            };
-            if extend {
-                selection.extended_to(to)
-            } else {
-                Selection::caret(to)
+        let (moved, goal) = match motion {
+            Motion::Text(motion) => {
+                let map = self.paper_text_map();
+                let Some(paper) = self.doc().and_then(|d| d.paper()) else {
+                    return;
+                };
+                let Some(moved) = writing::move_selection(
+                    paper,
+                    map.as_deref(),
+                    selection,
+                    motion,
+                    extend,
+                    self.paper.text.goal_x,
+                ) else {
+                    return;
+                };
+                moved
+            }
+            Motion::PageUp | Motion::PageDown => {
+                let Some(to) = self.paper_paged(selection.focus, motion == Motion::PageDown) else {
+                    return;
+                };
+                let moved = if extend {
+                    selection.extended_to(to)
+                } else {
+                    Selection::caret(to)
+                };
+                (moved, self.paper.text.goal_x)
             }
         };
-        let goal = self.paper.text.goal_x;
         self.paper_select(Some(moved), cx);
-        self.paper.text.goal_x = goal.filter(|_| vertical);
+        self.paper.text.goal_x = goal;
         self.paper_reveal_caret();
     }
 
@@ -719,19 +601,9 @@ impl Workspace {
     /// Opens the "/" menu while the caret's paragraph is a slash and a word, and closes it otherwise.
     pub(crate) fn paper_update_slash(&mut self) {
         let query = self
-            .paper_caret()
-            .filter(|s| s.is_collapsed())
-            .and_then(|s| {
-                let Target::Block(block) = s.focus.target else {
-                    return None;
-                };
-                let paper = self.doc()?.paper()?;
-                let BlockKind::Paragraph { text } = &paper.block(block)?.kind else {
-                    return None;
-                };
-                let query = text.text.strip_prefix('/')?;
-                (!query.contains(char::is_whitespace)).then(|| query.to_string())
-            });
+            .doc()
+            .and_then(|d| d.paper())
+            .and_then(|paper| writing::slash_query(paper, self.paper_caret()));
         self.paper.slash = query.map(|query| super::editor::Slash {
             index: match &self.paper.slash {
                 Some(open) if open.query == query => open.index,
@@ -757,8 +629,8 @@ impl Workspace {
         let unit = if word { Unit::Word } else { Unit::Character };
         let extend = modifiers.shift;
         let motion = match event.keystroke.key.as_str() {
-            "left" => Some(Motion::Back(unit)),
-            "right" => Some(Motion::Forward(unit)),
+            "left" => Some(Motion::Text(TextMotion::Back(unit))),
+            "right" => Some(Motion::Text(TextMotion::Forward(unit))),
             "up" if self.paper.slash.is_some() => {
                 self.slash_move(-1, cx);
                 return true;
@@ -767,12 +639,12 @@ impl Workspace {
                 self.slash_move(1, cx);
                 return true;
             }
-            "up" => Some(Motion::Up),
-            "down" => Some(Motion::Down),
-            "home" if word => Some(Motion::DocumentStart),
-            "end" if word => Some(Motion::DocumentEnd),
-            "home" => Some(Motion::LineStart),
-            "end" => Some(Motion::LineEnd),
+            "up" => Some(Motion::Text(TextMotion::Up)),
+            "down" => Some(Motion::Text(TextMotion::Down)),
+            "home" if word => Some(Motion::Text(TextMotion::DocumentStart)),
+            "end" if word => Some(Motion::Text(TextMotion::DocumentEnd)),
+            "home" => Some(Motion::Text(TextMotion::LineStart)),
+            "end" => Some(Motion::Text(TextMotion::LineEnd)),
             "pageup" => Some(Motion::PageUp),
             "pagedown" => Some(Motion::PageDown),
             _ => None,
@@ -836,20 +708,11 @@ impl Workspace {
             );
             return;
         }
-        let block = selection.focus.target.block();
-        let Some(table) = self
+        let step = self
             .doc()
             .and_then(|d| d.paper())
-            .and_then(|p| p.block(block))
-            .cloned()
-        else {
-            return;
-        };
-        let mut scratch = vec![table.clone()];
-        let Some(next) = typing::next_cell(&mut scratch, &selection, back) else {
-            return;
-        };
-        if scratch.first() == Some(&table) {
+            .and_then(|paper| writing::cell_step(paper, &selection, back));
+        if let Some(next) = step {
             self.paper_select(Some(next), cx);
             self.paper_reveal_caret();
             return;
@@ -1003,16 +866,12 @@ impl Workspace {
 
     /// The number of words selected.
     pub(crate) fn paper_selected_words(&self) -> usize {
-        let Some(selection) = self.paper_caret().filter(|s| !s.is_collapsed()) else {
+        let Some(selection) = self.paper_caret() else {
             return 0;
         };
-        let Some(paper) = self.doc().and_then(|d| d.paper()) else {
-            return 0;
-        };
-        typing::selected_text(paper, &selection)
-            .split_whitespace()
-            .filter(|word| word.chars().any(char::is_alphanumeric))
-            .count()
+        self.doc()
+            .and_then(|d| d.paper())
+            .map_or(0, |paper| writing::selected_words(paper, &selection))
     }
 
     /// Runs `cmd` on the text of the open paper when it is the editing command of a caret on the page: copy,
@@ -1246,14 +1105,6 @@ impl EntityInputHandler for Workspace {
         let (target, text) = self.paper_focus_text()?;
         let position = self.paper_position_at(at).filter(|p| p.target == target)?;
         Some(to_utf16(&text, position.offset))
-    }
-}
-
-/// The later of two positions in reading order.
-fn later(paper: &Paper, a: Position, b: Position) -> Position {
-    match selection::compare(paper, &a, &b) {
-        Some(std::cmp::Ordering::Less) => b,
-        _ => a,
     }
 }
 

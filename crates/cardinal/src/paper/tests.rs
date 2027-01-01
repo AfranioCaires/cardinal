@@ -90,7 +90,7 @@ fn the_slash_menu_filters_and_inserts_the_chosen_block(cx: &mut TestAppContext) 
     cx.simulate_input("/divi");
     settle(cx);
     let shown = workspace.read_with(cx, |this, _| this.slash_items());
-    assert_eq!(shown, [super::editor::SlashItem::Divider]);
+    assert_eq!(shown, [cardinal_editor::writing::SlashItem::Divider]);
     cx.simulate_keystrokes("enter");
     settle(cx);
     assert_eq!(texts(cx, &workspace), ["---", ""]);
@@ -552,8 +552,8 @@ fn the_slash_menu_inserts_a_dictionary_block_reading_the_logical_model(cx: &mut 
     let shown = workspace.read_with(cx, |this, _| this.slash_items());
     assert_eq!(
         shown,
-        [super::editor::SlashItem::Live(
-            super::editor::LiveBlock::Dictionary
+        [cardinal_editor::writing::SlashItem::Live(
+            cardinal_editor::writing::LiveBlock::Dictionary
         )]
     );
     cx.update(|window, cx| workspace.update(cx, |this, cx| this.paper_enter(window, cx)));

@@ -14,10 +14,10 @@ use gpui::{
 use gpui_component::button::Button;
 use gpui_kit_assets::IconName;
 
-use super::editor::SlashItem;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::Workspace;
+use cardinal_editor::writing::SlashItem;
 
 /// Clicks on the Insert button this soon after its menu closed only close it.
 const REOPEN_GUARD_MS: u128 = 200;
@@ -341,7 +341,7 @@ impl Workspace {
                 let row = menu_row(
                     tokens,
                     id,
-                    item.icon(),
+                    super::editor::slash_icon(&item),
                     item.label(),
                     opens && picker,
                     chevron,

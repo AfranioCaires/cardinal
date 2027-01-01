@@ -2,8 +2,8 @@
 //! alignment, lists and the Insert menu. A narrow window folds the alignment into a menu.
 
 use crate::theme::tokens::{inset, space};
-use cardinal_core::model::{Flag, Mark, RichText};
-use cardinal_core::paper::{edit, Align, BlockKind, CalloutTone};
+use cardinal_core::model::{Flag, Mark};
+use cardinal_core::paper::{edit, Align, BlockKind};
 use cardinal_core::Color;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled, Window};
@@ -12,74 +12,19 @@ use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Disableable, Icon};
 use gpui_kit_assets::IconName;
 
-use super::editor::SlashItem;
 use crate::render::rgba;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
+use cardinal_editor::writing::{
+    highlights, same_style, style_name, styles, text_colors, SlashItem,
+};
 
 /// The height of the document toolbar.
 pub(crate) const TOOLBAR_H: f32 = 40.0;
 
 /// Below this window width the four alignments fold into one menu.
 const NARROW_W: f32 = 1100.0;
-
-/// The styles a text block can take, in the order the style menu lists them.
-fn styles() -> Vec<(&'static str, BlockKind)> {
-    let empty = || RichText::new("");
-    let heading = |level| BlockKind::Heading {
-        level,
-        text: empty(),
-    };
-    let item = |ordered| BlockKind::ListItem {
-        ordered,
-        level: 0,
-        text: empty(),
-    };
-    let callout = |tone| BlockKind::Callout {
-        tone,
-        text: empty(),
-    };
-    vec![
-        (
-            tr!("paper.style.paragraph"),
-            BlockKind::Paragraph { text: empty() },
-        ),
-        (tr!("paper.style.heading1"), heading(1)),
-        (tr!("paper.style.heading2"), heading(2)),
-        (tr!("paper.style.heading3"), heading(3)),
-        (tr!("paper.style.bullets"), item(false)),
-        (tr!("paper.style.numbers"), item(true)),
-        (tr!("paper.style.quote"), BlockKind::Quote { text: empty() }),
-        (tr!("paper.style.callout_note"), callout(CalloutTone::Note)),
-        (tr!("paper.style.callout_tip"), callout(CalloutTone::Tip)),
-        (
-            tr!("paper.style.callout_warning"),
-            callout(CalloutTone::Warning),
-        ),
-        (
-            tr!("paper.style.callout_danger"),
-            callout(CalloutTone::Danger),
-        ),
-        (
-            tr!("paper.style.code"),
-            BlockKind::Code {
-                lang: String::new(),
-                text: String::new(),
-            },
-        ),
-    ]
-}
-
-/// Whether `a` and `b` are the same style, whatever their text.
-fn same_style(a: &BlockKind, b: &BlockKind) -> bool {
-    match (a, b) {
-        (BlockKind::Heading { level: x, .. }, BlockKind::Heading { level: y, .. }) => x == y,
-        (BlockKind::ListItem { ordered: x, .. }, BlockKind::ListItem { ordered: y, .. }) => x == y,
-        (BlockKind::Callout { tone: x, .. }, BlockKind::Callout { tone: y, .. }) => x == y,
-        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
-    }
-}
 
 const ALIGNS: [(Align, IconName); 4] = [
     (Align::Start, IconName::TextAlignStart),
@@ -95,33 +40,6 @@ fn align_label(align: Align) -> &'static str {
         Align::End => tr!("paper.align.end"),
         Align::Justify => tr!("paper.align.justify"),
     }
-}
-
-/// The text colours offered, the automatic one first.
-fn text_colors() -> [(&'static str, Option<Color>); 6] {
-    [
-        (tr!("paper.color.auto"), None),
-        (tr!("paper.color.gray"), Some(Color(0x66, 0x66, 0x66, 255))),
-        (tr!("paper.color.red"), Some(Color(0xC4, 0x1E, 0x3A, 255))),
-        (tr!("paper.color.blue"), Some(Color(0x1D, 0x4E, 0xD8, 255))),
-        (tr!("paper.color.green"), Some(Color(0x15, 0x80, 0x3D, 255))),
-        (tr!("paper.color.amber"), Some(Color(0xB4, 0x53, 0x09, 255))),
-    ]
-}
-
-/// The highlights offered, none first.
-fn highlights() -> [(&'static str, Option<Color>); 6] {
-    [
-        (tr!("paper.color.none"), None),
-        (
-            tr!("paper.color.yellow"),
-            Some(Color(0xFE, 0xF0, 0x8A, 255)),
-        ),
-        (tr!("paper.color.green"), Some(Color(0xBB, 0xF7, 0xD0, 255))),
-        (tr!("paper.color.blue"), Some(Color(0xBF, 0xDB, 0xFE, 255))),
-        (tr!("paper.color.pink"), Some(Color(0xFB, 0xCF, 0xE8, 255))),
-        (tr!("paper.color.gray"), Some(Color(0xE5, 0xE5, 0xE5, 255))),
-    ]
 }
 
 /// A square button of the toolbar showing `icon`; `on` washes it, with no border.
@@ -271,10 +189,7 @@ impl Workspace {
         let marking = self.paper_caret().is_some();
         let workspace = cx.entity().downgrade();
         let current = selected.as_ref().map(|b| b.kind.clone());
-        let style_name = current
-            .as_ref()
-            .and_then(|kind| styles().into_iter().find(|(_, s)| same_style(s, kind)))
-            .map_or(tr!("paper.style.paragraph"), |(name, _)| name);
+        let style_name = style_name(current.as_ref());
         let style = {
             let workspace = workspace.clone();
             let current = current.clone();
@@ -503,7 +418,7 @@ impl Workspace {
             tool(
                 tokens,
                 SharedString::from(format!("paper-list-{label}")),
-                item.icon(),
+                super::editor::slash_icon(&item),
                 on,
             )
             .disabled(!writable)

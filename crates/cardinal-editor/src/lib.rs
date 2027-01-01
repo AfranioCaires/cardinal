@@ -32,3 +32,4 @@ pub mod text_style;
 pub mod tools;
 pub mod touch;
 pub mod view;
+pub mod writing;

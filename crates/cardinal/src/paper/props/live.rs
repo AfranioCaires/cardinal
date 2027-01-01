@@ -15,39 +15,16 @@ use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName;
 
 use super::{action, field, row, section, select, title};
-use crate::paper::editor::LiveBlock;
 use crate::paper::insert::chip;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
+use cardinal_editor::writing::LiveBlock;
 
 /// Fewest diagram units a side of the cropped area can have.
 const SMALLEST_AREA: f32 = 8.0;
 /// The share of the diagram's size an area starts at when the crop is turned to Area.
 const STARTING_AREA: f32 = 0.6;
-
-/// The live block `kind` is and the model it reads.
-fn live_of(kind: &BlockKind) -> Option<(LiveBlock, ModelId)> {
-    match kind {
-        BlockKind::Dictionary { model } => Some((LiveBlock::Dictionary, model.clone())),
-        BlockKind::Ddl { model, .. } => Some((LiveBlock::Ddl, model.clone())),
-        BlockKind::Check { model } => Some((LiveBlock::Check, model.clone())),
-        BlockKind::Entities { model } => Some((LiveBlock::Entities, model.clone())),
-        BlockKind::Adr => Some((LiveBlock::Decisions, ModelId::default())),
-        _ => None,
-    }
-}
-
-fn live_title(live: LiveBlock) -> String {
-    match live {
-        LiveBlock::Dictionary => tr!("paper.insert.dictionary"),
-        LiveBlock::Ddl => tr!("paper.insert.ddl"),
-        LiveBlock::Check => tr!("paper.insert.check"),
-        LiveBlock::Entities => tr!("paper.insert.entities"),
-        LiveBlock::Decisions => tr!("paper.insert.decisions"),
-    }
-    .to_string()
-}
 
 impl Workspace {
     /// The kind of model `model` is and its name, when the project has it.
@@ -142,7 +119,7 @@ impl Workspace {
         tokens: &Tokens,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let (live, model) = live_of(kind)?;
+        let (live, model) = LiveBlock::of(kind)?;
         let doc = self.doc()?;
         let reads = live.reads();
         let found = match cardinal_core::paper::linked(doc.project_ref(), &model) {
@@ -158,7 +135,7 @@ impl Workspace {
         let mut body = div()
             .flex()
             .flex_col()
-            .child(title(tokens, live_title(live)));
+            .child(title(tokens, live.title().to_string()));
         if !reads.is_empty() {
             let label = self
                 .model_card(&model)
