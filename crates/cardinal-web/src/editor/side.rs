@@ -102,7 +102,8 @@ pub struct Menu {
     /// `attribute` or `field` when the one selected element owns them.
     adds: Option<&'static str>,
     has_link: bool,
-    links: Vec<String>,
+    /// The other diagrams and documents the one element can link to, each with its choice in the inspector's list.
+    links: Vec<(String, usize)>,
     groups: bool,
 }
 
@@ -351,7 +352,9 @@ impl Board {
             links: self
                 .link_targets()
                 .into_iter()
-                .map(|(label, _)| label)
+                .enumerate()
+                .filter(|(_, (_, target))| !matches!(target, LinkTarget::Model(model) if *model == doc.active_model))
+                .map(|(i, (label, _))| (label, i + 1))
                 .collect(),
             groups: picked
                 .iter()
@@ -488,7 +491,10 @@ impl Board {
         let itself = diagram.kind.spec().layout == cardinal_core::kinds::Layout::Itself
             && diagram.kind != DiagramKind::MindMap;
         DiagramProps {
-            title: tr!("inspector.diagram_title", kind = diagram.kind.label()),
+            title: tr!(
+                "inspector.diagram_title",
+                kind = diagram.kind.label().to_lowercase()
+            ),
             name: diagram.name.clone(),
             author: diagram.author.clone(),
             notations: if options.len() > 1 {

@@ -116,6 +116,8 @@ fn the_diagram_keeps_its_own_properties() {
     assert!(board.set("author", "Ana"));
     assert!(board.set("sketch", "true"));
     let props = board.diagram_props();
+    let kind = board.doc.diagram.kind.label().to_lowercase();
+    assert!(props.title.contains(&kind), "{}", props.title);
     assert_eq!(
         (props.name.as_str(), props.author.as_str()),
         ("Entregas", "Ana")
@@ -131,6 +133,10 @@ fn the_menu_turns_locks_and_copies_styles() {
     let first = id_of(&board, "Conferir");
     let menu = board.menu();
     assert!(menu.turns && !menu.locked && !menu.style_copied && menu.quick);
+    assert!(
+        menu.links.is_empty(),
+        "a diagram alone in its project links nowhere but itself"
+    );
     board.command("rotateRight", "");
     assert_eq!(board.doc.diagram.get(first).unwrap().rotation, 90.0);
     board.command("straighten", "");
