@@ -247,7 +247,8 @@ impl Phone {
                 tokens.hairline_strong,
             ));
         let count = line(tr!("phone.files")).child(number(tokens, self.docs.len().to_string()));
-        let version = line(tr!("phone.version")).child(number(tokens, env!("CARGO_PKG_VERSION")));
+        let version =
+            line(tr!("phone.version")).child(number(tokens, crate::panels::about::VERSION));
         let credits = row(tokens, "phone-settings-credits", tr!("phone.credits"))
             .child(sign(tokens, IconName::ChevronRight))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {

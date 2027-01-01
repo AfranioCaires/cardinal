@@ -419,10 +419,12 @@ pub fn languages() -> Result<String, JsError> {
     json(&languages)
 }
 
-/// The version of the app, as its settings show it.
+/// The version of the app, as its settings show it: the one CI stamps on releases, else the workspace's.
 #[wasm_bindgen]
 pub fn version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+    option_env!("CARDINAL_VERSION")
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+        .to_string()
 }
 
 /// The address of the app's source code.

@@ -17,6 +17,8 @@ if ! wasm-bindgen --version 2>/dev/null | grep -q "$version"; then
   cargo $toolchain install wasm-bindgen-cli --version "$version" --locked
 fi
 
+# The version the settings show: CI's stamp when it sets one, else the release in version.txt.
+export CARDINAL_VERSION="${CARDINAL_VERSION:-$(cat "$root/version.txt")}"
 cargo $toolchain build --release -p cardinal-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$root/web/src/core" \
   "$target/wasm32-unknown-unknown/release/cardinal_web.wasm"
