@@ -92,8 +92,8 @@ export function ExportDialog({
       <DialogContent className="w-[440px] bg-panel" aria-describedby={undefined}>
         <header className="flex flex-none items-center px-5 pt-[21px] pb-[9px]">
           <DialogTitle className="flex-1">{tr('paper.export.label')}</DialogTitle>
-          <DialogClose className="-my-1 grid size-7 place-items-center rounded-[8px] transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-label={tr('settings.close')}>
-            <Icon svg={shellIcons.close} size={15} />
+          <DialogClose className="grid size-5 place-items-center rounded-[6px] transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-label={tr('settings.close')}>
+            <Icon svg={shellIcons.close} size={17} />
           </DialogClose>
         </header>
         <div className="flex flex-col gap-1.5 px-5">
