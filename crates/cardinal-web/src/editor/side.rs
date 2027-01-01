@@ -748,12 +748,9 @@ impl Board {
             "ungroup" => self.ungroup(),
             "organize" => self.organize(),
             "arrange" => {
-                let Some(how) = Arrange::ALL
+                let how = Arrange::ALL
                     .into_iter()
-                    .find(|how| arrange_name(*how) == arg)
-                else {
-                    return None;
-                };
+                    .find(|how| arrange_name(*how) == arg)?;
                 if let Err(needed) = selection::arrange(&mut self.doc, how) {
                     self.say(tr!("workspace.select_n_shapes", n = needed), Tone::Info);
                 }
