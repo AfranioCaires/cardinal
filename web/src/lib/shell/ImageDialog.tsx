@@ -132,20 +132,20 @@ export function ImageDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[560px] gap-0 bg-panel" aria-describedby={undefined}>
-        <header className="flex flex-none items-center px-5 pt-[21px] pb-[9px]">
+        <header className="flex flex-none items-center px-5 pt-[21px] pb-[5px]">
           <DialogTitle className="flex-1">{tr('canvas.export_title')}</DialogTitle>
           <DialogClose className="-my-1 grid size-7 place-items-center rounded-[8px] transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-label={tr('settings.close')}>
             <Icon svg={shellIcons.close} size={15} />
           </DialogClose>
         </header>
-        <div className="flex flex-col gap-2 px-5">
+        <div className="flex flex-col gap-1.5 px-5">
           <div
             className={cn(
-              'grid h-[260px] place-items-center overflow-hidden rounded-md p-2 shadow-[inset_0_0_0_1px_var(--hairline-strong)]',
+              'flex h-[260px] items-center justify-center overflow-hidden rounded-md p-2 shadow-[inset_0_0_0_1px_var(--hairline-strong)]',
               transparent ? 'bg-[repeating-conic-gradient(#e5e5e5_0_25%,#ffffff_0_50%)] bg-[length:16px_16px]' : 'bg-[var(--panel)]',
             )}
           >
-            {preview && <img src={preview} alt="" className="max-h-full max-w-full object-contain" />}
+            {preview && <img src={preview} alt="" className="block max-h-full max-w-full object-contain" />}
           </div>
           <span className="font-mono text-[11px] leading-4 text-muted-foreground">
             {tr('canvas.export_pixels', { w: Math.round(size.w * factor), h: Math.round(size.h * factor) })}
@@ -175,7 +175,7 @@ export function ImageDialog({
           <Toggle label={tr('canvas.export_transparent')} on={transparent} onChange={(next) => remember('transparent', next)} />
           <Toggle label={tr('canvas.export_embed')} on={embed} onChange={(next) => remember('embed', next)} />
         </div>
-        <footer className="flex items-center gap-2 px-5 pt-6 pb-5">
+        <footer className="flex items-center gap-2 px-5 pt-[19px] pb-5">
           <button className="h-7 rounded-[8px] px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-colors duration-[120ms] hover:bg-[var(--hover)]" onClick={() => void copy()}>
             {tr('canvas.export_copy')}
           </button>

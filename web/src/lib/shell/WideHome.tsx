@@ -435,8 +435,8 @@ export function WideHome({
           <div className="flex h-[46px] min-w-0 flex-1 items-center gap-4">
             <h1 className="min-w-0 truncate font-display text-[28px] leading-8 font-semibold">{titles[section]}</h1>
             <div className="flex min-w-[200px] flex-1 justify-end">
-              <label className="flex h-7 w-full max-w-[380px] items-center gap-2 rounded-[8px] border border-[var(--hairline-strong)] bg-panel px-2 text-muted-foreground focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_2px_var(--accent-wash)]">
-                <Icon svg={shellIcons.search} size={15} />
+              <label className="flex h-7 w-full max-w-[380px] items-center gap-[3px] rounded-[8px] border border-[var(--hairline-strong)] bg-panel pr-2 pl-[7px] text-muted-foreground focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_2px_var(--accent-wash)]">
+                <Icon svg={shellIcons.search} size={18} />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.currentTarget.value)}
