@@ -300,7 +300,18 @@ export function Shell({
 
   let body;
   if (current?.editor) {
-    body = <Desk key={current.id} editor={current.editor} dark={dark} onClose={() => closeTab(String(current.id))} titleBar={titleBar} />;
+    body = (
+      <Desk
+        key={current.id}
+        editor={current.editor}
+        dark={dark}
+        onClose={() => closeTab(String(current.id))}
+        onCommands={() => setPalette(true)}
+        onOpen={() => input.current?.click()}
+        onSettings={() => setSettings('appearance')}
+        titleBar={titleBar}
+      />
+    );
   } else if (current?.reader && currentFile?.kind === 'paper') {
     body = (
       <div className="flex h-full flex-col">
