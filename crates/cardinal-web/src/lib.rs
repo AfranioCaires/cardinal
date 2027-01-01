@@ -152,13 +152,18 @@ fn line(stroke: &Option<Stroke>) -> Option<Line> {
     })
 }
 
-/// The palette of the light or the dark theme.
+thread_local! {
+    /// The theme family and accent the settings chose, as [`shell::set_theme`] last set them.
+    static THEME: std::cell::RefCell<(String, String)> = std::cell::RefCell::default();
+}
+
+/// The palette of the chosen theme family and accent, light or dark.
 pub fn palette(dark: bool) -> Palette {
-    if dark {
-        Palette::dark()
-    } else {
-        Palette::light()
-    }
+    THEME.with_borrow(|(family, accent)| {
+        cardinal_scene::themes::family(family)
+            .resolve(dark, accent)
+            .palette()
+    })
 }
 
 /// How far `prim` reaches, with its stroke and, for text, room for glyphs that overhang their box.

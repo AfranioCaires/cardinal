@@ -545,7 +545,7 @@ pub(crate) fn kind_id(kind: DiagramKind) -> String {
         .unwrap_or_default()
 }
 
-fn kind_named(kind: &str) -> Result<DiagramKind, String> {
+pub(crate) fn kind_named(kind: &str) -> Result<DiagramKind, String> {
     serde_json::from_value(serde_json::Value::String(kind.to_string()))
         .map_err(|error| error.to_string())
 }

@@ -1990,6 +1990,11 @@ impl Editor {
         self.0.select_all();
     }
 
+    /// JSON array of the ids of the selected elements, for exports and templates of the selection.
+    pub fn selected(&self) -> Result<String, JsError> {
+        json(&self.0.doc.selection)
+    }
+
     /// The clipboard text of the selection, or `undefined` when nothing is selected; with `cut`, deletes it.
     pub fn copy(&mut self, cut: bool) -> Option<String> {
         self.0.copy(cut)
