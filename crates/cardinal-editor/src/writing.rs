@@ -196,6 +196,52 @@ pub fn block_at(marks: &[BlockMark], page: usize, y: f32) -> Option<BlockId> {
         .map(|m| m.block)
 }
 
+/// Where a block sits on its page, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockRect {
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// The right and bottom margins of the paper's aesthetic, in points.
+pub fn margins(paper: &Paper) -> (f32, f32) {
+    const POINTS_PER_MM: f32 = 72.0 / 25.4;
+    cardinal_paper::labels::aesthetic_of(paper).map_or((0.0, 0.0), |aesthetic| {
+        (
+            aesthetic.page.margin_right * POINTS_PER_MM,
+            aesthetic.page.margin_bottom * POINTS_PER_MM,
+        )
+    })
+}
+
+/// The area of block `block` on pages of sizes `pages` (width, height): from its mark to the next block's, or to the
+/// bottom margin of its page; `margins` as [`margins`] gives them.
+pub fn block_rect(
+    marks: &[BlockMark],
+    pages: &[(f32, f32)],
+    margins: (f32, f32),
+    block: BlockId,
+) -> Option<BlockRect> {
+    let at = marks.iter().position(|m| m.block == block)?;
+    let mark = marks.get(at)?;
+    let (w, h) = *pages.get(mark.page)?;
+    let (right, bottom) = margins;
+    let end = marks
+        .get(at + 1)
+        .filter(|next| next.page == mark.page)
+        .map_or(h - bottom, |next| next.y);
+    Some(BlockRect {
+        page: mark.page,
+        x: mark.x,
+        y: mark.y,
+        w: (w - right - mark.x).max(24.0),
+        h: (end - mark.y).max(12.0),
+    })
+}
+
 /// The caret a click on block `block` leaves: at byte `caret` of its text or at its end, in the first cell of a
 /// table. `None` for a block without text, which is only selected.
 pub fn caret_in(paper: &Paper, block: BlockId, caret: Option<usize>) -> Option<Selection> {

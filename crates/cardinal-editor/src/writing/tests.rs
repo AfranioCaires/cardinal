@@ -271,3 +271,19 @@ fn a_footnote_from_the_slash_menu_clears_the_slash() {
     let text = paper.blocks[0].kind.rich().unwrap();
     assert!(!text.text.contains('/'));
 }
+
+#[test]
+fn a_block_reaches_down_to_the_next_block_on_its_page() {
+    let mark = |block, page, y| BlockMark {
+        block: BlockId(block),
+        page,
+        x: 60.0,
+        y,
+    };
+    let marks = [mark(1, 0, 100.0), mark(2, 0, 180.0), mark(3, 1, 80.0)];
+    let pages = [(600.0, 800.0), (600.0, 800.0)];
+    let first = block_rect(&marks, &pages, (40.0, 50.0), BlockId(1)).unwrap();
+    assert_eq!((first.y, first.h, first.w), (100.0, 80.0, 500.0));
+    let second = block_rect(&marks, &pages, (40.0, 50.0), BlockId(2)).unwrap();
+    assert_eq!(second.h, 800.0 - 50.0 - 180.0);
+}

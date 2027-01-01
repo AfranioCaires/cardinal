@@ -21,6 +21,7 @@ use wasm_bindgen::prelude::*;
 pub mod editor;
 mod home;
 mod shell;
+pub mod writer;
 
 /// Text smaller than this many pixels on screen is sent as a bar instead, as the desktop canvas draws it.
 const GREEK_BELOW_PX: f32 = 5.5;
@@ -178,6 +179,21 @@ pub fn dark_sheet() -> String {
             .unwrap_or(cardinal_paper::labels::DARK_SHEET)
             .to_string()
     })
+}
+
+/// Draws the diagrams a document shows, as SVG in the light or the dark palette.
+pub fn diagram_art(
+    project: &Project,
+    dark: bool,
+) -> impl Fn(&ModelId, &DiagramCrop) -> Option<Vec<u8>> + '_ {
+    move |model, crop| {
+        let diagram = &project.model(model)?.diagram;
+        let area = match crop {
+            DiagramCrop::Whole => None,
+            DiagramCrop::Area(area) => Some(*area),
+        };
+        Some(cardinal_scene::svg::svg(diagram, palette(dark), None, "", "", area).into_bytes())
+    }
 }
 
 /// How far `prim` reaches, with its stroke and, for text, room for glyphs that overhang their box.
@@ -365,12 +381,16 @@ impl Library {
     pub fn open(bytes: &[u8]) -> Result<Library, String> {
         let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
         let project = cardinal_core::format::read(text).map_err(|error| error.to_string())?;
-        Ok(Library {
+        Ok(Library::from_project(project))
+    }
+
+    pub fn from_project(project: Project) -> Library {
+        Library {
             project,
             scenes: HashMap::new(),
             images: HashMap::new(),
             pages: None,
-        })
+        }
     }
 
     pub fn name(&self) -> &str {
@@ -447,14 +467,7 @@ impl Library {
     pub fn lay_out(&mut self, paper: &str, dark: bool, today: Date) -> Result<usize, String> {
         let document = self.paper(paper).ok_or_else(|| paper.to_string())?;
         let project = &self.project;
-        let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
-            let diagram = &project.model(model)?.diagram;
-            let area = match crop {
-                DiagramCrop::Whole => None,
-                DiagramCrop::Area(area) => Some(*area),
-            };
-            Some(cardinal_scene::svg::svg(diagram, palette(dark), None, "", "", area).into_bytes())
-        };
+        let svg = diagram_art(project, dark);
         let sheet = dark.then(dark_sheet);
         let markup = cardinal_paper::labels::markup_with(document, project, sheet.as_deref(), &svg)
             .ok_or_else(|| document.name.clone())?;

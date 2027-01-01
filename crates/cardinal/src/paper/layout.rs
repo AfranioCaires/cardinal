@@ -89,15 +89,7 @@ pub(crate) struct Layout {
     pub error: Option<String>,
 }
 
-/// Where a block sits on its page, in points.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct BlockRect {
-    pub page: usize,
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-}
+pub(crate) use cardinal_editor::writing::BlockRect;
 
 impl Layout {
     /// The block starting closest above `y` on page `page`, or the last one started on an earlier page.
@@ -107,23 +99,8 @@ impl Layout {
 
     /// The area of block `block`: from its marker to the next block's, or to the bottom margin of its page.
     pub fn block_rect(&self, block: BlockId) -> Option<BlockRect> {
-        let at = self.marks.iter().position(|m| m.block == block)?;
-        let mark = self.marks.get(at)?;
-        let page = self.pages.get(mark.page)?;
-        let (right, bottom) = self.margins;
-        let bottom = page.h - bottom;
-        let end = self
-            .marks
-            .get(at + 1)
-            .filter(|next| next.page == mark.page)
-            .map_or(bottom, |next| next.y);
-        Some(BlockRect {
-            page: mark.page,
-            x: mark.x,
-            y: mark.y,
-            w: (page.w - right - mark.x).max(24.0),
-            h: (end - mark.y).max(12.0),
-        })
+        let sizes: Vec<(f32, f32)> = self.pages.iter().map(|page| (page.w, page.h)).collect();
+        cardinal_editor::writing::block_rect(&self.marks, &sizes, self.margins, block)
     }
 
     /// Where the text column of page `page` ends on the right, in points from the page's left edge.
@@ -519,7 +496,7 @@ fn lay_out(
 ) -> Option<Laid> {
     let paper = job.project.paper(&job.paper)?;
     let markup = super::markup_cached(paper, &job.project, &job.svgs, job.dark)?;
-    let margins = aesthetic_margins(paper);
+    let margins = cardinal_editor::writing::margins(paper);
     let still_wanted = || wanted.strong_count() > 0;
     if !still_wanted() {
         return None;
@@ -951,7 +928,7 @@ impl Workspace {
     fn set_paper_layout(&mut self, mut layout: Layout, notify: bool, cx: &mut Context<Self>) {
         if layout.margins == (0.0, 0.0) {
             if let Some(paper) = self.doc().and_then(|d| d.paper()) {
-                layout.margins = aesthetic_margins(paper);
+                layout.margins = cardinal_editor::writing::margins(paper);
             }
         }
         if layout.error.is_some() {
@@ -1339,16 +1316,6 @@ fn draw_cover(
         sections: cardinal_paper::sections(paper, &marks),
     };
     Some((rasterize(&pages.svg(0)?, COVER_SCALE)?, preview))
-}
-
-fn aesthetic_margins(paper: &Paper) -> (f32, f32) {
-    const POINTS_PER_MM: f32 = 72.0 / 25.4;
-    super::aesthetic_of(paper).map_or((0.0, 0.0), |aesthetic| {
-        (
-            aesthetic.page.margin_right * POINTS_PER_MM,
-            aesthetic.page.margin_bottom * POINTS_PER_MM,
-        )
-    })
 }
 
 /// The page the large preview shows after the contents: the first one past it with a diagram, else the third.
