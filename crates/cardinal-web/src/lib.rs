@@ -19,6 +19,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 mod home;
+pub mod editor;
 
 /// Text smaller than this many pixels on screen is sent as a bar instead, as the desktop canvas draws it.
 const GREEK_BELOW_PX: f32 = 5.5;

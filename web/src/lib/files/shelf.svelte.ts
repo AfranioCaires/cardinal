@@ -115,6 +115,13 @@ export class Shelf {
     this.reload();
   }
 
+  /** Keeps the `.cardinal` bytes `bytes` as file `id`, as the board gives them back after editing. */
+  save(id: number, bytes: Uint8Array) {
+    this.failure = null;
+    this.store(id, new TextDecoder().decode(bytes));
+    this.reload();
+  }
+
   remove(id: number) {
     try {
       removeFile(id);

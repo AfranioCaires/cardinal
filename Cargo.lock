@@ -1210,6 +1210,7 @@ dependencies = [
  "cardinal-core",
  "cardinal-editor",
  "cardinal-i18n",
+ "cardinal-layout",
  "cardinal-paper",
  "cardinal-scene",
  "serde",

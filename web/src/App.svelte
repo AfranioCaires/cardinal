@@ -5,17 +5,18 @@
   import { saveLanguage, saveMode, storedLanguage, storedMode, type Mode } from './lib/files/store';
   import Home from './lib/home/Home.svelte';
   import './lib/home/phone.css';
-  import { setWords } from './lib/i18n';
-  import DiagramScreen from './lib/reader/DiagramScreen.svelte';
+  import { setWords, tr } from './lib/i18n';
   import DocumentReader from './lib/reader/DocumentReader.svelte';
   import Presenting from './lib/reader/Presenting.svelte';
   import Settings from './lib/settings/Settings.svelte';
+  import Board from './lib/board/Board.svelte';
+  import { openBoard, saveBoard, type Editor } from './lib/board/board';
 
   type Page = 'main' | 'language' | 'credits';
   type Screen =
     | { name: 'home' }
     | { name: 'settings'; page: Page }
-    | { name: 'diagram'; id: number; model: string }
+    | { name: 'board'; id: number }
     | { name: 'document'; id: number; paper: string }
     | { name: 'present'; id: number; presentation: string };
 
@@ -33,6 +34,9 @@
   let reader: Reader | null = null;
   let readerOf = -1;
   let input: HTMLInputElement;
+  /** The diagram open on the board, with the file it came from. */
+  let editor: Editor | null = $state(null);
+  let editing = -1;
 
   const dark = $derived(mode === 'dark' || (mode === 'system' && systemDark));
   const screen = $derived(screens[screens.length - 1] ?? { name: 'home' });
@@ -75,7 +79,9 @@
   }
 
   function stepBack() {
-    if (screens.length > 1) screens = screens.slice(0, -1);
+    if (screens.length <= 1) return;
+    if (screen.name === 'board') leave();
+    screens = screens.slice(0, -1);
   }
 
   /** Opens file `id` on the screen its kind has: a document to read, slides to show, or a diagram. */
@@ -87,9 +93,29 @@
     else openDiagram(id, file.item);
   }
 
-  /** Shows diagram `model` of file `id`. The board editor (Fase 2a) takes the place of `DiagramScreen` here. */
-  function openDiagram(id: number, model: string) {
-    go({ name: 'diagram', id, model });
+  /** Opens diagram `model` of file `id` on the board. */
+  async function openDiagram(id: number, model: string) {
+    const file = shelf.find(id);
+    if (!file) return;
+    try {
+      const opened = await openBoard(new TextEncoder().encode(file.text), model);
+      editor?.free();
+      editor = opened;
+      editing = id;
+      go({ name: 'board', id });
+    } catch (error) {
+      console.error(error);
+      shelf.failure = { title: tr('phone.open_failed_name', { name: file.title }), detail: tr('phone.open_unreadable') };
+    }
+  }
+
+  /** Closes the board, keeping what it changed in its file. */
+  function leave() {
+    if (!editor) return;
+    if (editor.dirty()) shelf.save(editing, saveBoard(editor));
+    editor.free();
+    editor = null;
+    editing = -1;
   }
 
   function presentationOf(file: File): string | null {
@@ -189,8 +215,8 @@
       />
     {:else if screen.name === 'present' && shown && readerFor(shown)}
       <Presenting reader={readerFor(shown)!} presentation={screen.presentation} {dark} onclose={back} />
-    {:else if screen.name === 'diagram' && shown && readerFor(shown)}
-      <DiagramScreen reader={readerFor(shown)!} model={screen.model} title={shown.title} {dark} onback={back} />
+    {:else if screen.name === 'board' && editor}
+      <Board {editor} {dark} onclose={back} />
     {:else}
       <Home {shelf} {dark} onopen={openFile} onsettings={() => go({ name: 'settings', page: 'main' })} onpick={() => input.click()} />
     {/if}
