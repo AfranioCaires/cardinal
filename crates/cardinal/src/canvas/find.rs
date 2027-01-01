@@ -1,10 +1,8 @@
 use crate::theme::tokens::{inset, optical, space};
 use std::collections::HashSet;
 
-use cardinal_core::layout::element_rect;
 use cardinal_core::project::ModelId;
-use cardinal_core::text::fold;
-use cardinal_core::{Diagram, Element, ElementId, ElementKind};
+use cardinal_core::ElementId;
 use cardinal_i18n::tr;
 use gpui::{
     div, prelude::*, px, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
@@ -14,7 +12,6 @@ use gpui_component::input::{Escape, InputEvent, InputState, SelectAll};
 use gpui_component::live_region::LiveRegion;
 use gpui_kit_assets::IconName;
 
-use crate::doc::Document;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
@@ -35,72 +32,7 @@ pub struct FindState {
     _subs: [Subscription; 2],
 }
 
-/// Whether find and replace look at `element`. Cardinalities are left out because they only repeat `(0,n)` style
-/// numbers.
-pub(crate) fn searched(element: &Element) -> bool {
-    !matches!(element.kind, ElementKind::Cardinality(_))
-}
-
-/// The text of `element` a search looks at: its label, plus both end labels for a line.
-fn haystack(element: &Element) -> Option<String> {
-    searched(element).then(|| match &element.kind {
-        ElementKind::Line(line) => {
-            format!("{} {} {}", element.text, line.a.label, line.line_end.label)
-        }
-        _ => element.text.clone(),
-    })
-}
-
-/// Elements of `diagram` whose text holds every word of `query`, ignoring case and accents, sorted top to bottom and then left to right.
-pub fn matches(diagram: &Diagram, query: &str) -> Vec<ElementId> {
-    let folded = fold(query);
-    let words: Vec<&str> = folded.split_whitespace().collect();
-    if words.is_empty() {
-        return Vec::new();
-    }
-    let mut found: Vec<(ElementId, f32, f32)> = diagram
-        .elements
-        .iter()
-        .filter(|e| {
-            haystack(e).is_some_and(|h| {
-                let text = fold(&h);
-                words.iter().all(|w| text.contains(w))
-            })
-        })
-        .map(|e| {
-            let rect = element_rect(diagram, e);
-            (e.id, rect.y, rect.x)
-        })
-        .collect();
-    found.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)));
-    found.into_iter().map(|(id, _, _)| id).collect()
-}
-
-/// Matches of `query` in the active model, followed by the other models' when `all` is set.
-fn hits(doc: &Document, query: &str, all: bool) -> Vec<(ModelId, ElementId)> {
-    let active = doc.active_model.clone();
-    let mut v: Vec<(ModelId, ElementId)> = matches(&doc.diagram, query)
-        .into_iter()
-        .map(|id| (active.clone(), id))
-        .collect();
-    if !all {
-        return v;
-    }
-    for (model, _, _) in doc.models() {
-        if model == active {
-            continue;
-        }
-        let Some(diagram) = doc.model_diagram(&model) else {
-            continue;
-        };
-        v.extend(
-            matches(diagram, query)
-                .into_iter()
-                .map(|id| (model.clone(), id)),
-        );
-    }
-    v
-}
+use cardinal_editor::find::hits;
 
 impl Workspace {
     /// Opens the find bar, or focuses it and selects the query when it is already open. Does nothing without a document.
@@ -356,45 +288,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cardinal_core::{DiagramKind, Rect};
-
-    fn diagram(texts: &[(&str, f32, f32)]) -> Diagram {
-        let mut diagram = Diagram::new(DiagramKind::Conceptual, "test");
-        for (text, x, y) in texts {
-            diagram.add(ElementKind::Entity, Rect::new(*x, *y, 100.0, 40.0), *text);
-        }
-        diagram
-    }
-
-    fn texts(diagram: &Diagram, query: &str) -> Vec<String> {
-        matches(diagram, query)
-            .into_iter()
-            .map(|id| diagram.get(id).unwrap().text.clone())
-            .collect()
-    }
-
-    #[test]
-    fn matching_ignores_case_and_accents_and_needs_every_word() {
-        let diagram = diagram(&[
-            ("Order Item", 0.0, 0.0),
-            ("Ação", 0.0, 100.0),
-            ("Order", 0.0, 200.0),
-        ]);
-        assert_eq!(texts(&diagram, "item order"), ["Order Item"]);
-        assert_eq!(texts(&diagram, "ACAO"), ["Ação"]);
-        assert_eq!(texts(&diagram, "order").len(), 2);
-        assert!(texts(&diagram, "   ").is_empty());
-    }
-
-    #[test]
-    fn matches_come_in_reading_order() {
-        let diagram = diagram(&[
-            ("box b", 300.0, 0.0),
-            ("box c", 0.0, 100.0),
-            ("box a", 0.0, 0.0),
-        ]);
-        assert_eq!(texts(&diagram, "box"), ["box a", "box b", "box c"]);
-    }
+    use cardinal_core::DiagramKind;
 
     use crate::shell::modal::tests::{settle, window};
     use gpui::TestAppContext;
