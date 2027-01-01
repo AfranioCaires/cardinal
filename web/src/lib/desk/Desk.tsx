@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import {
   ContextMenu,
@@ -151,6 +151,7 @@ function download(name: string, blob: Blob) {
 /**
  * The desktop editor. The callbacks open what the rest of the app offers: the project, settings, the command palette
  * and the file picker; a hint or button for one that is not given is left out. `onBackup` keeps the edited file.
+ * `titleBar`, when given, draws the title bar's row in place of the desk's own tab; it is called on every draw.
  */
 export function Desk({
   editor,
@@ -161,6 +162,7 @@ export function Desk({
   onSettings,
   onCommands,
   onOpen,
+  titleBar,
 }: {
   editor: Editor;
   dark: boolean;
@@ -170,6 +172,7 @@ export function Desk({
   onSettings?: () => void;
   onCommands?: () => void;
   onOpen?: () => void;
+  titleBar?: () => ReactNode;
 }) {
   const [, render] = useReducer((count: number) => count + 1, 0);
   const host = useRef<HTMLDivElement>(null);
@@ -796,6 +799,7 @@ export function Desk({
     <TooltipProvider>
       <div className="grid h-full grid-rows-[44px_minmax(0,1fr)_28px] bg-[var(--chrome)] font-['Inter','Geist',system-ui,sans-serif] text-[13px] text-foreground select-none">
         <header className="flex min-w-0 items-center gap-3 border-b border-border px-3">
+          {titleBar ? titleBar() : <>
           <Tooltip>
             <TooltipTrigger asChild>
               <button className="grid size-7 place-items-center rounded-md text-foreground transition-colors duration-[120ms] hover:bg-accent" aria-label={tr('phone.back')} onClick={() => void finishWriting().then(onClose)}>
@@ -827,6 +831,7 @@ export function Desk({
               </TabsTrigger>
             </TabsList>
           </Tabs>
+          </>}
         </header>
 
         <div className="relative flex min-h-0 min-w-0">

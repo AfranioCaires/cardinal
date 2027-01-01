@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Board } from './lib/board/Board';
 import { Desk } from './lib/desk/Desk';
 import { openBoard, saveBoard, type Editor } from './lib/board/editor';
-import { languageFor, load, open, useLanguage, type Reader } from './lib/core';
+import { accentId, languageFor, load, open, swatches, useLanguage, type Reader } from './lib/core';
 import { Shelf, useShelf, type File } from './lib/files/shelf';
-import { saveLanguage, saveMode, storedLanguage, storedMode, type Mode } from './lib/files/store';
+import { saveAccent, saveLanguage, saveMode, storedAccent, storedLanguage, storedMode, type Mode } from './lib/files/store';
 import { Home } from './lib/home/Home';
 import { setWords, tr } from './lib/i18n';
 import { DocumentReader } from './lib/reader/DocumentReader';
 import { Presenting } from './lib/reader/Presenting';
 import { Settings, type Page } from './lib/settings/Settings';
+import { Shell } from './lib/shell/Shell';
 
 type Screen =
   | { name: 'home' }
@@ -54,6 +55,8 @@ export function App() {
   const [systemDark, setSystemDark] = useState(scheme.matches);
   const [wide, setWide] = useState(roomy.matches);
   const [language, setLanguageState] = useState<string | null>(storedLanguage);
+  /** The accent chosen in the settings, as stored; the core names it once it has loaded. */
+  const [accent, setAccentState] = useState(storedAccent);
   /** Counts the times the words changed, so the screens are drawn again in the new language. */
   const [wordsVersion, setWordsVersion] = useState(0);
   /** The screens walked through, the one shown last; the browser's back button steps back through them. */
@@ -73,6 +76,20 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   }, [dark]);
+
+  // The accent recolours the tokens the stylesheet holds for the default one, which is left as the stylesheet has it.
+  useEffect(() => {
+    if (!ready.current) return;
+    const root = document.documentElement.style;
+    const names = ['--accent', '--accent-hover', '--on-accent', '--accent-wash', '--accent-text', '--danger', '--danger-wash'];
+    for (const name of names) root.removeProperty(name);
+    const chosen = accentId(accent);
+    const all = swatches(dark);
+    const swatch = all.find((entry) => entry.id === chosen);
+    if (!swatch || swatch === all[0]) return;
+    const values = [swatch.accent, swatch.hover, swatch.on, swatch.wash, swatch.text, ...(swatch.danger ?? [])];
+    values.forEach((value, i) => root.setProperty(names[i] ?? '', value));
+  }, [accent, dark, wordsVersion]);
 
   function applyLanguage(code: string | null) {
     const chosen = code ?? languageFor(navigator.language);
@@ -148,6 +165,11 @@ export function App() {
     back();
   }
 
+  function setAccent(next: string) {
+    setAccentState(next);
+    saveAccent(next);
+  }
+
   useEffect(() => {
     const follow = () => setSystemDark(scheme.matches);
     scheme.addEventListener('change', follow);
@@ -163,9 +185,9 @@ export function App() {
     history.replaceState({ depth: 1 }, '');
     load()
       .then(() => {
+        ready.current = true;
         applyLanguage(storedLanguage());
         shelf.reload();
-        ready.current = true;
       })
       .catch((error) => console.error(error));
     // Another tab of the app, or of the GPUI build, changed the files.
@@ -233,6 +255,30 @@ export function App() {
       /> : <Board key={screen.id} editor={editor} dark={dark} onClose={back} />;
   } else {
     body = <Home shelf={shelf} dark={dark} onOpen={openFile} onSettings={() => go({ name: 'settings', page: 'main' })} onPick={() => input.current?.click()} />;
+  }
+
+  if (wide) {
+    return (
+      <div className="h-full overflow-hidden bg-background">
+        {ready.current && (
+          <Shell
+            shelf={shelf}
+            dark={dark}
+            mode={mode}
+            accent={accentId(accent)}
+            language={language}
+            wordsVersion={wordsVersion}
+            onMode={setMode}
+            onAccent={setAccent}
+            onLanguage={(code) => {
+              setLanguageState(code);
+              saveLanguage(code);
+              applyLanguage(code);
+            }}
+          />
+        )}
+      </div>
+    );
   }
 
   return (

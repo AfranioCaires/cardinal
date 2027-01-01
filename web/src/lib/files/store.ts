@@ -184,6 +184,18 @@ function saveSettings(change: (settings: Record<string, unknown>) => void) {
   }
 }
 
+/** The accent chosen, as stored; an empty string when none is. */
+export function storedAccent(): string {
+  const accent = settings().accent;
+  return typeof accent === 'string' ? accent : '';
+}
+
+export function saveAccent(accent: string) {
+  saveSettings((settings) => {
+    settings.accent = accent;
+  });
+}
+
 export function saveMode(mode: Mode) {
   saveSettings((settings) => {
     settings.mode = mode;

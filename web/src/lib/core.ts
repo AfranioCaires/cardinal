@@ -1,5 +1,14 @@
 import init, {
   Reader,
+  accent_named,
+  accent_swatches,
+  catalog as catalog_json,
+  document_from,
+  example_file,
+  export_diagram,
+  export_formats,
+  import_file,
+  readable_extensions,
   blank_diagram,
   blank_paper,
   blank_presentation,
@@ -119,4 +128,124 @@ export function open(bytes: Uint8Array): Reader {
 
 export function themeOf(dark: boolean): Theme {
   return JSON.parse(theme(dark));
+}
+
+export interface SketchStroke {
+  points: number[];
+  closed: boolean;
+  solid: boolean;
+  dashed: boolean;
+}
+
+/** A kind's small drawing, in a box of `extent` (x, y, width, height). */
+export interface Sketch {
+  extent: [number, number, number, number];
+  strokes: SketchStroke[];
+}
+
+export interface CategoryEntry {
+  id: string;
+  label: string;
+  kinds: number;
+  examples: number;
+}
+
+export interface KindEntry {
+  id: string;
+  label: string;
+  chip: string;
+  detail: string;
+  category: string;
+  sketch: Sketch;
+}
+
+export interface ExampleEntry {
+  id: string;
+  label: string;
+  detail: string;
+  kind: string;
+  chip: string;
+  category: string;
+}
+
+export interface DocumentEntry {
+  id: string;
+  label: string;
+  detail: string;
+  category: string | null;
+  blank: boolean;
+}
+
+/** The start screen's kinds, examples and document templates, in the active language. */
+export interface Catalog {
+  categories: CategoryEntry[];
+  kinds: KindEntry[];
+  examples: ExampleEntry[];
+  documents: DocumentEntry[];
+}
+
+export function catalog(): Catalog {
+  return JSON.parse(catalog_json());
+}
+
+/** The `.cardinal` text of a new file holding example `id`. */
+export function exampleText(id: string): string {
+  return example_file(id);
+}
+
+/** The `.cardinal` text of a new file holding a document from template `slug`. */
+export function documentText(slug: string): string {
+  return document_from(slug);
+}
+
+/** A document read from a file of any format the core reads. */
+export interface Imported {
+  text: string;
+  warnings: string[];
+}
+
+export function importFile(name: string, bytes: Uint8Array): Imported[] {
+  return JSON.parse(import_file(name, bytes));
+}
+
+/** The extensions, without the dot, of every file the core opens. */
+export function readableExtensions(): string[] {
+  return JSON.parse(readable_extensions());
+}
+
+export interface ExportFormat {
+  id: string;
+  label: string;
+  ext: string;
+}
+
+/** The formats diagram `model` of the `.cardinal` file `bytes` saves to. */
+export function exportFormats(bytes: Uint8Array, model: string): ExportFormat[] {
+  return JSON.parse(export_formats(bytes, model));
+}
+
+/** Diagram `model` of the `.cardinal` file `bytes` in format `id`; PNG comes as the SVG to draw. */
+export function exportFile(bytes: Uint8Array, model: string, id: string): Uint8Array {
+  return export_diagram(bytes, model, id);
+}
+
+/** An accent the settings offer, as CSS colours for one theme. */
+export interface Swatch {
+  id: string;
+  label: string;
+  accent: string;
+  hover: string;
+  on: string;
+  wash: string;
+  text: string;
+  danger: [string, string] | null;
+}
+
+export function swatches(dark: boolean): Swatch[] {
+  return JSON.parse(accent_swatches(dark));
+}
+
+/** The accent id a stored setting stands for, the first accent for an unknown one. */
+export function accentId(stored: string): string {
+  return accent_named(stored);
 }

@@ -22,7 +22,7 @@ const MODES: { mode: Mode; key: string; icon: string }[] = [
 ];
 
 /** The fonts, icons and libraries the app ships, as the desktop credits them (crates/cardinal/src/panels/settings/credits.rs). */
-const CREDITS: [string, [string, string, string][]][] = [
+export const CREDITS: [string, [string, string, string][]][] = [
   [
     'settings.credits.fonts',
     [

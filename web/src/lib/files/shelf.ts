@@ -177,6 +177,11 @@ export class Shelf {
       this.changed();
       return null;
     }
+    return this.keep(text, title);
+  }
+
+  /** Keeps the `.cardinal` text `text`, called `title`, and returns its id, as [`adopt`] does for a picked file. */
+  keep(text: string, title: string = summarize(text).title): number | null {
     const same = this.files.find((file) => file.text === text);
     if (same) return same.id;
     const free = this.freeName(title);
