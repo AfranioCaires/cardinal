@@ -15,7 +15,8 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use super::home::{kind_id, renamed_text};
-use super::{json, palette};
+use super::{json, palette, Library};
+use cardinal_paper::Date;
 
 #[derive(Serialize, Debug)]
 pub struct Catalog {
@@ -278,6 +279,17 @@ pub fn document_text(slug: &str) -> Result<String, String> {
     written(&project)
 }
 
+/// Page 1 of the document from template `slug` as SVG, as the desktop draws its card on the start screen: on the
+/// dark sheet when `dark`.
+pub fn document_cover_svg(slug: &str, dark: bool, today: Date) -> Result<String, String> {
+    let text = document_text(slug)?;
+    let mut library = Library::open(text.as_bytes())?;
+    let laid = library.lay_out("m1", dark, today);
+    let cover = laid.and_then(|_| library.page(0).ok_or_else(|| slug.to_string()));
+    cardinal_paper::forget_layouts();
+    cover
+}
+
 /// The file `name` read into one `.cardinal` text per document it holds. A file of another tool is called what the
 /// file is, whatever its pages are called inside.
 pub fn import_of(name: &str, bytes: Vec<u8>) -> Result<Vec<Imported>, String> {
@@ -449,6 +461,18 @@ pub fn document_from(slug: &str) -> Result<String, JsError> {
     js(document_text(slug))
 }
 
+/// Page 1 of the document from template `slug` as SVG, on the dark sheet when `dark`, dated `year`-`month`-`day`.
+#[wasm_bindgen]
+pub fn document_cover(
+    slug: &str,
+    dark: bool,
+    year: i32,
+    month: u8,
+    day: u8,
+) -> Result<String, JsError> {
+    js(document_cover_svg(slug, dark, Date { year, month, day }))
+}
+
 /// JSON array of `{text, warnings}` of the documents in the file `name`, in any format the core reads.
 #[wasm_bindgen]
 pub fn import_file(name: &str, bytes: Vec<u8>) -> Result<String, JsError> {
@@ -554,6 +578,26 @@ mod tests {
             );
         }
         assert!(example_text("no_such_example").is_err());
+    }
+
+    #[test]
+    fn a_document_cover_is_its_first_page_in_either_theme() {
+        let today = Date {
+            year: 2027,
+            month: 1,
+            day: 1,
+        };
+        let slug = catalog_now()
+            .documents
+            .into_iter()
+            .find(|document| !document.blank)
+            .unwrap()
+            .id;
+        let light = document_cover_svg(&slug, false, today).unwrap();
+        let dark = document_cover_svg(&slug, true, today).unwrap();
+        assert!(light.starts_with("<svg") || light.starts_with("<?xml"));
+        assert_ne!(light, dark);
+        assert!(document_cover_svg("no-such-template", false, today).is_err());
     }
 
     #[test]

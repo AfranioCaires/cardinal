@@ -3,6 +3,7 @@ import init, {
   accent_named,
   accent_swatches,
   catalog as catalog_json,
+  document_cover,
   document_from,
   example_file,
   export_diagram,
@@ -197,6 +198,12 @@ export function exampleText(id: string): string {
 /** The `.cardinal` text of a new file holding a document from template `slug`. */
 export function documentText(slug: string): string {
   return document_from(slug);
+}
+
+/** Page 1 of the document from template `slug` as SVG, as the desktop draws its start-screen card. */
+export function documentCover(slug: string, dark: boolean): string {
+  const now = new Date();
+  return document_cover(slug, dark, now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
 /** A document read from a file of any format the core reads. */
