@@ -53,6 +53,8 @@ pub mod history;
 /// Mind maps: the topic tree drawn by their lines, adding topics, folding branches and branch colors.
 /// Searching service icons by meaning, in the interface's languages.
 pub mod icon_search;
+/// The keyboard shortcuts the desktop binds and the settings list: each action's area, name and keys.
+pub mod keymap;
 /// What each diagram kind means: its family, line presets, routing and how its trees branch.
 pub mod kinds;
 pub mod layout;

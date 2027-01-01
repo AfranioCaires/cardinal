@@ -2,6 +2,7 @@
 //! opening the files of other tools, and exporting to the formats the core writes.
 
 use cardinal_core::codec::escape_xml;
+use cardinal_core::keymap::{Area, SHORTCUTS};
 use cardinal_core::project::{ModelId, Project};
 use cardinal_core::space::SpaceManifest;
 use cardinal_core::text::fold;
@@ -754,316 +755,23 @@ pub struct ShortcutArea {
     entries: Vec<(String, String)>,
 }
 
-/// Every action with a shortcut: its area id, its name and its first key, in the desktop keymap's order
-/// (`crates/cardinal/src/workspace/actions.rs`, which this mirrors).
-fn keymap() -> Vec<(&'static str, String, &'static str)> {
-    vec![
-        (
-            "general",
-            tr!(
-                "palette.new_diagram_kind",
-                kind = DiagramKind::Conceptual.label()
-            ),
-            "ctrl-n",
-        ),
-        (
-            "general",
-            tr!(
-                "palette.new_diagram_kind",
-                kind = DiagramKind::Logical.label()
-            ),
-            "ctrl-shift-n",
-        ),
-        ("general", tr!("settings.keys.open").to_string(), "ctrl-o"),
-        ("general", tr!("settings.keys.save").to_string(), "ctrl-s"),
-        ("general", tr!("menu.save_as").to_string(), "ctrl-shift-s"),
-        ("general", tr!("menu.close_tab").to_string(), "ctrl-w"),
-        ("editing", tr!("settings.keys.undo").to_string(), "ctrl-z"),
-        ("editing", tr!("settings.keys.redo").to_string(), "ctrl-y"),
-        ("editing", tr!("settings.keys.copy").to_string(), "ctrl-c"),
-        ("editing", tr!("menu.cut").to_string(), "ctrl-x"),
-        ("editing", tr!("settings.keys.paste").to_string(), "ctrl-v"),
-        (
-            "editing",
-            tr!("settings.keys.duplicate").to_string(),
-            "ctrl-d",
-        ),
-        (
-            "editing",
-            tr!("menu.copy_style").to_string(),
-            "ctrl-shift-c",
-        ),
-        (
-            "editing",
-            tr!("menu.paste_style").to_string(),
-            "ctrl-shift-v",
-        ),
-        (
-            "document",
-            tr!("settings.keys.paste_plain").to_string(),
-            "ctrl-shift-v",
-        ),
-        ("document", tr!("settings.keys.indent").to_string(), "tab"),
-        (
-            "document",
-            tr!("settings.keys.outdent").to_string(),
-            "shift-tab",
-        ),
-        ("editing", tr!("menu.lock").to_string(), "ctrl-alt-l"),
-        ("editing", tr!("menu.group").to_string(), "ctrl-g"),
-        ("editing", tr!("menu.ungroup").to_string(), "ctrl-shift-u"),
-        ("editing", tr!("menu.select_all").to_string(), "ctrl-a"),
-        ("editing", tr!("settings.keys.delete").to_string(), "delete"),
-        ("canvas", tr!("settings.keys.zoom_in").to_string(), "="),
-        ("canvas", tr!("settings.keys.zoom_out").to_string(), "-"),
-        ("canvas", tr!("settings.keys.fit").to_string(), "shift-1"),
-        (
-            "canvas",
-            tr!("settings.keys.zoom_reset").to_string(),
-            "shift-0",
-        ),
-        (
-            "general",
-            tr!("settings.keys.interface_bigger").to_string(),
-            "ctrl-=",
-        ),
-        (
-            "general",
-            tr!("settings.keys.interface_smaller").to_string(),
-            "ctrl--",
-        ),
-        (
-            "general",
-            tr!("settings.keys.interface_actual").to_string(),
-            "ctrl-0",
-        ),
-        ("canvas", tr!("menu.organize").to_string(), "ctrl-l"),
-        (
-            "canvas",
-            tr!("settings.keys.tidy").to_string(),
-            "ctrl-shift-l",
-        ),
-        (
-            "general",
-            tr!("settings.keys.palette").to_string(),
-            "ctrl-k",
-        ),
-        ("general", tr!("palette.settings").to_string(), "ctrl-,"),
-        ("general", tr!("settings.keys.menu").to_string(), "f10"),
-        ("general", tr!("settings.keys.find").to_string(), "ctrl-f"),
-        ("general", tr!("palette.find_replace").to_string(), "ctrl-h"),
-        (
-            "canvas",
-            tr!("settings.keys.side_panel").to_string(),
-            "ctrl-\\",
-        ),
-        (
-            "canvas",
-            tr!("settings.keys.tool_names").to_string(),
-            "ctrl-shift-b",
-        ),
-        (
-            "general",
-            tr!("settings.keys.primary").to_string(),
-            "ctrl-enter",
-        ),
-        (
-            "presentation",
-            tr!("slides.present.start").to_string(),
-            "f5",
-        ),
-        (
-            "presentation",
-            tr!("slides.present.here").to_string(),
-            "shift-f5",
-        ),
-        (
-            "presentation",
-            tr!("slides.present.presenter").to_string(),
-            "ctrl-f5",
-        ),
-        ("general", tr!("settings.keys.export").to_string(), "ctrl-e"),
-        ("editing", tr!("menu.copy_image").to_string(), "shift-alt-c"),
-        ("editing", tr!("menu.rotate_right").to_string(), "ctrl-r"),
-        (
-            "editing",
-            tr!("menu.rotate_left").to_string(),
-            "ctrl-shift-r",
-        ),
-        ("general", tr!("settings.keys.items").to_string(), "ctrl-p"),
-        (
-            "general",
-            tr!("palette.project_panel").to_string(),
-            "ctrl-shift-e",
-        ),
-        (
-            "general",
-            tr!("palette.show_frame_meter").to_string(),
-            "ctrl-shift-f12",
-        ),
-        (
-            "general",
-            tr!("settings.keys.next_tab").to_string(),
-            "ctrl-tab",
-        ),
-        (
-            "general",
-            tr!("settings.keys.prev_tab").to_string(),
-            "ctrl-shift-tab",
-        ),
-        ("general", tr!("settings.keys.cancel").to_string(), "escape"),
-        ("editing", tr!("menu.rename").to_string(), "f2"),
-        ("canvas", tr!("settings.keys.sibling").to_string(), "enter"),
-        ("canvas", tr!("settings.keys.child").to_string(), "tab"),
-        (
-            "canvas",
-            tr!("settings.keys.sql_panel").to_string(),
-            "ctrl-shift-q",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 1),
-            "ctrl-alt-1",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 2),
-            "ctrl-alt-2",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 3),
-            "ctrl-alt-3",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 4),
-            "ctrl-alt-4",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 5),
-            "ctrl-alt-5",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 6),
-            "ctrl-alt-6",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 7),
-            "ctrl-alt-7",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 8),
-            "ctrl-alt-8",
-        ),
-        (
-            "general",
-            tr!("settings.keys.workspace", number = 9),
-            "ctrl-alt-9",
-        ),
-        (
-            "general",
-            tr!("menu.space_search").to_string(),
-            "ctrl-shift-f",
-        ),
-        ("general", tr!("settings.keys.quit").to_string(), "alt-f4"),
-        ("editing", tr!("settings.keys.bold").to_string(), "ctrl-b"),
-        ("editing", tr!("settings.keys.italic").to_string(), "ctrl-i"),
-        (
-            "editing",
-            tr!("settings.keys.underline").to_string(),
-            "ctrl-u",
-        ),
-        (
-            "document",
-            tr!("settings.keys.paragraph").to_string(),
-            "ctrl-alt-0",
-        ),
-        (
-            "document",
-            tr!("settings.keys.heading", level = 1),
-            "ctrl-alt-1",
-        ),
-        (
-            "document",
-            tr!("settings.keys.heading", level = 2),
-            "ctrl-alt-2",
-        ),
-        (
-            "document",
-            tr!("settings.keys.heading", level = 3),
-            "ctrl-alt-3",
-        ),
-        (
-            "document",
-            tr!("settings.keys.numbers").to_string(),
-            "ctrl-shift-7",
-        ),
-        (
-            "document",
-            tr!("settings.keys.bullets").to_string(),
-            "ctrl-shift-8",
-        ),
-    ]
-}
-
-/// `key` as the desktop spells a shortcut, such as `Ctrl Shift S`.
-fn shown(key: &str) -> String {
-    let (mods, last) = match key.strip_suffix("--") {
-        Some(rest) => (rest, "-"),
-        None if key == "-" => ("", key),
-        None => key.rsplit_once('-').unwrap_or(("", key)),
-    };
-    let last = match last {
-        "enter" => "Enter".to_string(),
-        "delete" => "Del".to_string(),
-        "escape" => "Esc".to_string(),
-        "backspace" => "Backspace".to_string(),
-        "tab" => "Tab".to_string(),
-        k => k.to_uppercase(),
-    };
-    mods.split('-')
-        .filter(|m| !m.is_empty())
-        .map(|m| {
-            let mut chars = m.chars();
-            chars
-                .next()
-                .map(|f| f.to_uppercase().chain(chars).collect::<String>())
-                .unwrap_or_default()
-        })
-        .chain([last])
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// The shortcuts page's areas, each with the actions whose name or keys contain `query`, ignoring case and accents; areas left
 /// empty are dropped.
 pub fn shortcuts(query: &str) -> Vec<ShortcutArea> {
     let query = fold(query.trim());
-    let all = keymap();
-    [
-        ("general", tr!("settings.keys.general")),
-        ("editing", tr!("settings.keys.editing")),
-        ("canvas", tr!("settings.keys.canvas")),
-        ("document", tr!("settings.keys.document")),
-        ("presentation", tr!("settings.keys.presentation")),
-    ]
-    .into_iter()
-    .map(|(area, label)| ShortcutArea {
-        label,
-        entries: all
-            .iter()
-            .filter(|(of, ..)| *of == area)
-            .map(|(_, name, key)| (name.clone(), shown(key)))
-            .filter(|(name, keys)| fold(name).contains(&query) || fold(keys).contains(&query))
-            .collect(),
-    })
-    .filter(|area| !area.entries.is_empty())
-    .collect()
+    Area::ALL
+        .into_iter()
+        .map(|area| ShortcutArea {
+            label: area.label(),
+            entries: SHORTCUTS
+                .iter()
+                .filter(|shortcut| shortcut.area == area)
+                .map(|shortcut| (shortcut.label(), shortcut.hint()))
+                .filter(|(name, keys)| fold(name).contains(&query) || fold(keys).contains(&query))
+                .collect(),
+        })
+        .filter(|area| !area.entries.is_empty())
+        .collect()
 }
 
 /// The main action the title bar offers for a diagram of kind `kind` (as the file list names kinds): `toLogical`,
@@ -1484,11 +1192,8 @@ mod tests {
         assert_eq!(all.len(), 5);
         assert_eq!(
             all.iter().map(|area| area.entries.len()).sum::<usize>(),
-            keymap().len()
+            SHORTCUTS.len()
         );
-        assert_eq!(shown("ctrl-shift-s"), "Ctrl Shift S");
-        assert_eq!(shown("ctrl--"), "Ctrl -");
-        assert_eq!(shown("delete"), "Del");
         let found = shortcuts("ctrl shift s");
         assert!(found
             .iter()
