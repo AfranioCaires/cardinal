@@ -94,7 +94,7 @@ export function Swatch({ fill, edge, on, label, round = false, onPick }: { fill:
       <TooltipTrigger asChild>
         <button aria-label={label} aria-pressed={on} className={cn('grid flex-none place-items-center border border-transparent p-[2px] aria-pressed:border-foreground', round ? 'rounded-full' : 'rounded-[7px]')} onClick={onPick}>
           <span
-            className={cn('grid place-items-center', round ? 'size-[18px] rounded-full' : 'size-4 rounded-[5px]', edge ? 'border-2' : 'border border-[var(--hairline-strong)]')}
+            className={cn('grid place-items-center', round ? 'size-[18px] rounded-full' : 'size-[18px] rounded-[5px]', edge ? 'border-2' : 'border border-[var(--hairline-strong)]')}
             style={{ background: fill ?? undefined, borderColor: edge ?? undefined }}
           >
             {!fill && !edge && <Icon svg={deskIcons.close} size={10} className="text-muted-foreground" />}
@@ -273,7 +273,7 @@ export function FormatBar({
           </Pop>
           <Pop label={tr('canvas.format.highlight')} face={<Icon svg={deskIcons.highlighter} size={15} className="text-muted-foreground" />}>
             <div className="flex gap-0.5">
-              <Swatch round fill={null} on={false} label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
+              <Swatch round fill={null} on label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
               {palettes.highlights.map((color) => (
                 <Swatch round key={color} fill={color} on={false} label={color} onPick={() => onSet('highlight', color)} />
               ))}

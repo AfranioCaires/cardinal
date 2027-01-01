@@ -50,7 +50,7 @@ function Row({ label, tight = false, fit = false, children }: { label: string; t
   return (
     <div className={cn('flex w-full items-start gap-x-2 pb-1', fit && 'flex-wrap gap-y-1')}>
       <span className="flex min-h-7 w-[84px] flex-none items-center text-[11.5px] leading-4 text-muted-foreground">{label}</span>
-      <div className={cn('flex min-h-7 flex-1 flex-wrap items-center', fit ? 'min-w-fit' : 'min-w-0', tight ? 'gap-0.5' : 'gap-1')}>{children}</div>
+      <div className={cn('flex min-h-7 flex-1 items-center gap-1', tight ? 'flex-nowrap' : 'flex-wrap', fit ? 'min-w-fit' : 'min-w-0')}>{children}</div>
     </div>
   );
 }
@@ -148,7 +148,7 @@ function Formatting({ sections, palettes, onSet, children }: { sections: Section
         ))}
       </Row>
       <Row label={tr('inspector.format_highlight')} tight>
-        <Swatch fill={null} on={false} label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
+        <Swatch fill={null} on label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
         {palettes.highlights.map((color) => (
           <Swatch key={color} fill={color} on={false} label={color} onPick={() => onSet('highlight', color)} />
         ))}
@@ -517,7 +517,7 @@ export function Inspector({
       {fields && <FieldList fields={fields} onField={onField} />}
 
       {one && !line && !fieldPicked && (props.dictionary !== null || props.notes !== null) && (
-        <Group>
+        <div className="flex flex-col pt-3">
           {props.dictionary !== null && (
             <Row label={tr('inspector.data_dictionary')} top>
               <Text name="dictionary" value={props.dictionary} lines={3} placeholder={tr('inspector.ph.dict')} onSet={onSet} />
@@ -528,7 +528,7 @@ export function Inspector({
               <Text name="notes" value={props.notes} lines={3} onSet={onSet} />
             </Row>
           )}
-        </Group>
+        </div>
       )}
 
       {sections && sections.linked.length > 0 && (
