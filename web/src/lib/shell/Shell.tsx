@@ -108,6 +108,7 @@ export function Shell({
   /** Bumped when a preference the shell reads changed in the settings. */
   const [, setPrefsVersion] = useState(0);
   const deskControl = useRef<((name: string, arg?: string) => string | undefined) | null>(null);
+  const deskPictures = useRef<((files: globalThis.File[]) => void) | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const catalog: Catalog = useMemo(() => readCatalog(), [wordsVersion]);
   const accept = useMemo(() => readableExtensions().map((extension) => `.${extension}`).join(','), []);
@@ -363,7 +364,14 @@ export function Shell({
       run();
     };
     window.addEventListener('keydown', shortcut, true);
-    // Files dropped on the window or pasted open as the Open button's do; pasted text stays the desk's.
+    // Files dropped on the window or pasted open as the Open button's do; pasted text stays the desk's. Images
+    // dropped or pasted on an open diagram go in as pictures instead.
+    const received = (files: globalThis.File[]) => {
+      const insert = deskPictures.current;
+      const images = insert ? files.filter((file) => file.type.startsWith('image/')) : [];
+      if (insert && images.length > 0) insert(images);
+      void openFiles(files.filter((file) => !images.includes(file)));
+    };
     const carries = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
     const over = (event: DragEvent) => {
       if (!carries(event)) return;
@@ -377,14 +385,14 @@ export function Shell({
       setDropping(false);
       if (!carries(event)) return;
       event.preventDefault();
-      void openFiles(Array.from(event.dataTransfer?.files ?? []));
+      received(Array.from(event.dataTransfer?.files ?? []));
     };
     const paste = (event: ClipboardEvent) => {
       const files = Array.from(event.clipboardData?.files ?? []);
       if (files.length === 0) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      void openFiles(files);
+      received(files);
     };
     window.addEventListener('dragover', over);
     window.addEventListener('dragleave', leave);
@@ -460,6 +468,9 @@ export function Shell({
   );
   const bar = <header className="flex h-[44px] min-w-0 flex-none items-center border-b border-border bg-[var(--chrome)] px-3">{titleBar()}</header>;
 
+  // The open Desk fills these again as it renders; without one they must not reach a closed diagram.
+  deskControl.current = null;
+  deskPictures.current = null;
   let body;
   if (current?.editor) {
     body = (
@@ -474,6 +485,7 @@ export function Shell({
         onBackup={storedSetting('autosave_off', false) ? undefined : () => keep(current)}
         titleBar={titleBar}
         control={deskControl}
+        pictures={deskPictures}
       />
     );
   } else if (current?.reader && currentFile?.kind === 'paper') {

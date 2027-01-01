@@ -224,6 +224,7 @@ export function Desk({
   onOpen,
   titleBar,
   control,
+  pictures,
 }: {
   editor: Editor;
   dark: boolean;
@@ -236,6 +237,8 @@ export function Desk({
   titleBar?: () => ReactNode;
   /** Filled with a function that runs a core command for the shell's palette, or `panel:<name>` to show or hide a side panel. */
   control?: MutableRefObject<((name: string, arg?: string) => string | undefined) | null>;
+  /** Filled with the rail's picture insertion, for images the shell receives by drop or paste. */
+  pictures?: MutableRefObject<((files: File[]) => void) | null>;
 }) {
   const [, render] = useReducer((count: number) => count + 1, 0);
   const host = useRef<HTMLDivElement>(null);
@@ -627,6 +630,7 @@ export function Desk({
     return answer;
   }
 
+  if (pictures) pictures.current = (files) => void insertPictures(files);
   if (control) {
     control.current = (name, arg = '') => {
       const panel = name.startsWith('panel:') ? name.slice('panel:'.length) : null;
