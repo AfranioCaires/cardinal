@@ -197,7 +197,7 @@ export interface Menu {
   quick: boolean;
   adds: 'attribute' | 'field' | null;
   hasLink: boolean;
-  links: string[];
+  links: [string, number][];
   groups: boolean;
 }
 

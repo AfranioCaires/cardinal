@@ -6,6 +6,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -15,8 +18,12 @@ import { themeOf, type Shape } from '../core';
 import { tr } from '../i18n';
 import { Images, paint, type View } from '../painter';
 import { Editor as Core } from '../../core/cardinal_web.js';
-import type { DeskOverlay, Editor, Field, Palettes, Properties as Props, RailTool, Sections } from '../board/editor';
-import { Inspector } from './Inspector';
+import type { DeskOverlay, DiagramProps, Editor, Field, Menu, Palettes, Properties as Props, RailTool, Sections } from '../board/editor';
+import { FormatBar } from './FormatBar';
+import { DiagramInspector, Inspector } from './Inspector';
+import { Minimap } from './Minimap';
+import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
+import { svgToPng } from './picture';
 import { deskIcons } from './icons';
 
 // The desktop canvas (crates/cardinal/src/shell and canvas) over the Rust core: the core decides what the mouse and
@@ -30,6 +37,23 @@ const LEAST_FIELD = 120;
 const CARET_ROOM = 20;
 /** Pixels a wheel line and page scroll, for the browsers that count in those. */
 const LINE = 16;
+/** Seconds between the backups of an edited file, as the desktop's default autosave. */
+const BACKUP_SECS = 20;
+const RAIL_KEY = 'cardinal/desk-rail';
+/** How much wider the rail is with the tools' names, as the desktop's 212 px against 48 px. */
+const RAIL_GROWTH = 164;
+const SIDE_KEY = 'cardinal/desk-side';
+const LIBRARY_KEY = 'cardinal/library.json';
+const GROUP_HEADINGS = ['shell.tools_navigate', 'shell.tools_elements', 'shell.tools_connect'];
+const PANEL_ICONS: Record<string, string> = {
+  properties: deskIcons.sliders,
+  layers: deskIcons.layers,
+  comments: deskIcons.comments,
+  sql: deskIcons.database,
+  check: deskIcons.shield,
+  text: deskIcons.fileCode,
+};
+const STATUS_BUTTON = 'flex h-5 items-center gap-1 rounded-md px-1.5 transition-colors duration-[120ms] hover:bg-accent';
 
 let measurer: CanvasRenderingContext2D | null = null;
 
@@ -57,9 +81,21 @@ interface State {
   overlay: DeskOverlay | null;
   props: Props | null;
   sections: Sections | null;
+  diagram: DiagramProps | null;
   field: Field | null;
   typed: string;
-  inspector: boolean;
+  /** The side panel shown, or none while the side area is hidden, and the one to bring back. */
+  panel: string | null;
+  lastPanel: string;
+  wideRail: boolean;
+  menu: Menu | null;
+  /** Where the canvas menu was opened, for what it inserts there. */
+  menuAt: { x: number; y: number };
+  /** Counts the edits, so the side panels ask the core again only when the diagram may have changed. */
+  changes: number;
+  /** Counts the quick actions asked for, each opening the format bar's first colour. */
+  quick: number;
+  backupAt: number | null;
   /** The last press of the mouse, to count double clicks. */
   last: { x: number; y: number; at: number; button: number; clicks: number } | null;
 }
@@ -82,12 +118,82 @@ function PanelButton({ label, icon, pressed = false, onClick }: { label: string;
   );
 }
 
-export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean; onClose: () => void }) {
+function RailButton({ label, tip, icon, wide = false, onClick }: { label: string; tip?: string; icon: string; wide?: boolean; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={label}
+          className={cn(
+            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground',
+            wide ? 'h-8 w-full gap-2 px-2' : 'size-8 justify-center',
+          )}
+          onClick={onClick}
+        >
+          <Icon svg={icon} size={18} />
+          {wide && <span className="truncate text-[12.5px] font-medium">{label}</span>}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">{tip ?? label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * The desktop editor. The callbacks open what the rest of the app offers: the project, settings, the command palette
+ * and the file picker; a hint or button for one that is not given is left out. `onBackup` keeps the edited file.
+ */
+export function Desk({
+  editor,
+  dark,
+  onClose,
+  onBackup,
+  onProject,
+  onSettings,
+  onCommands,
+  onOpen,
+}: {
+  editor: Editor;
+  dark: boolean;
+  onClose: () => void;
+  onBackup?: () => void;
+  onProject?: () => void;
+  onSettings?: () => void;
+  onCommands?: () => void;
+  onOpen?: () => void;
+}) {
   const [, render] = useReducer((count: number) => count + 1, 0);
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const state = useRef<State>({ size: { w: 0, h: 0 }, overlay: null, props: null, sections: null, field: null, typed: '', inspector: false, last: null });
+  const state = useRef<State>({
+    size: { w: 0, h: 0 },
+    overlay: null,
+    props: null,
+    sections: null,
+    diagram: null,
+    field: null,
+    typed: '',
+    // The desktop starts with the side area hidden until it is opened.
+    panel: localStorage.getItem(SIDE_KEY) === 'hidden' ? null : localStorage.getItem(SIDE_KEY),
+    lastPanel: 'properties',
+    wideRail: localStorage.getItem(RAIL_KEY) === 'wide',
+    menu: null,
+    menuAt: { x: 0, y: 0 },
+    changes: 0,
+    quick: 0,
+    backupAt: null,
+    last: null,
+  });
   const st = state.current;
   const darkNow = useRef(dark);
   darkNow.current = dark;
@@ -120,10 +226,16 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
     for (const resolve of waiting) resolve();
   });
 
-  function refresh() {
+  /** Reads what the core shows; `moved` when only the pointer or the view moved, so the panels need not ask again. */
+  function refresh(moved = false) {
     st.overlay = JSON.parse(editor.desk_overlay(darkNow.current));
     st.props = JSON.parse(editor.properties(darkNow.current));
-    st.sections = st.props && st.props.count > 0 ? JSON.parse(editor.sections(darkNow.current)) : null;
+    const picked = (st.props?.count ?? 0) > 0;
+    st.sections = picked ? JSON.parse(editor.sections(darkNow.current)) : null;
+    if (!moved) {
+      st.changes += 1;
+      st.diagram = picked ? null : JSON.parse(editor.diagram_props());
+    }
     redraw();
     render();
   }
@@ -244,7 +356,7 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
       return;
     }
     editor.pointer(at.x, at.y, event.shiftKey, event.ctrlKey || event.metaKey, event.altKey);
-    refresh();
+    refresh(event.buttons === 0);
   }
 
   function pointerUp(event: ReactPointerEvent) {
@@ -347,8 +459,67 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
     refresh();
   }
 
-  function showInspector(shown: boolean) {
-    st.inspector = shown;
+  function showPanel(panel: string | null) {
+    st.panel = panel;
+    if (panel) st.lastPanel = panel;
+    localStorage.setItem(SIDE_KEY, panel ?? 'hidden');
+    render();
+  }
+
+  /** Opens or closes the tools' names, moving the view by the change in width so the diagram stays put. */
+  function wideRail(wide: boolean) {
+    if (wide === st.wideRail) return;
+    editor.pan(wide ? -RAIL_GROWTH : RAIL_GROWTH, 0);
+    st.wideRail = wide;
+    localStorage.setItem(RAIL_KEY, wide ? 'wide' : 'compact');
+    render();
+  }
+
+  /** Writes `text` to the clipboard; the core already said what it copied. */
+  function clip(text: string | undefined) {
+    if (text) void navigator.clipboard.writeText(text).catch((error: unknown) => console.warn(error));
+  }
+
+  async function copyPicture(all: boolean) {
+    const svg = command(all ? 'svgAll' : 'svg');
+    if (!svg) return;
+    const png = svgToPng(svg);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).catch((error: unknown) => console.warn(error));
+  }
+
+  async function exportSelection() {
+    const svg = command('svg');
+    if (!svg) return;
+    download(`${st.overlay?.title || 'diagram'}.png`, await svgToPng(svg));
+  }
+
+  function openLink() {
+    const address = command('openLink');
+    if (address) window.open(address, '_blank', 'noopener');
+  }
+
+  function saveToLibrary() {
+    let items: unknown[] = [];
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '[]');
+      if (Array.isArray(kept)) items = kept;
+    } catch (error) {
+      // A library the page cannot read is started again rather than lost with the new item.
+      console.warn(error);
+    }
+    const item = command('libraryItem', String(items.length + 1));
+    if (!item) return;
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify([...items, JSON.parse(item)]));
+  }
+
+  function insertHere(tool: string) {
+    if (editor.insert_at(tool, st.menuAt.x, st.menuAt.y)) refresh();
+  }
+
+  function backup() {
+    if (!onBackup || !editor.dirty()) return;
+    onBackup();
+    st.backupAt = Date.now();
     render();
   }
 
@@ -378,7 +549,7 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
       const at = local(event);
       const scale = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? st.size.h : 1;
       editor.wheel(at.x, at.y, event.deltaX * scale, event.deltaY * scale, event.shiftKey, event.ctrlKey || event.metaKey);
-      refresh();
+      refresh(true);
     };
     paper?.addEventListener('wheel', wheel, { passive: false });
     const keyDown = (event: KeyboardEvent) => {
@@ -391,6 +562,17 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
       }
       // Copy, cut and paste arrive as the browser's clipboard events below.
       if (ctrl && ['c', 'x', 'v'].includes(event.key.toLowerCase())) return;
+      const opens = ctrl && !event.altKey ? { k: onCommands, o: onOpen, ',': onSettings }[event.key.toLowerCase()] : undefined;
+      if (opens) {
+        event.preventDefault();
+        opens();
+        return;
+      }
+      if (ctrl && event.shiftKey && event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        wideRail(!st.wideRail);
+        return;
+      }
       const answer = editor.key(event.key, event.shiftKey, ctrl, event.altKey);
       if (!answer) return;
       event.preventDefault();
@@ -440,10 +622,162 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
     refresh();
   }, [dark]);
 
+  useEffect(() => {
+    const timer = setInterval(backup, BACKUP_SECS * 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const overlay = st.overlay;
   const status = overlay?.status;
   const groups = [0, 1, 2].map((group) => rail.current.filter((tool) => tool.group === group)).filter((tools) => tools.length > 0);
-  const one = (overlay?.selected ?? 0) > 0;
+  const panels: string[] = JSON.parse(editor.side_panels());
+  const shownPanel = st.panel === null ? null : panels.includes(st.panel) ? st.panel : 'properties';
+  const backupAge = st.backupAt === null ? 0 : (Date.now() - st.backupAt) / 1000;
+  const hints = (
+    [
+      [onCommands, 'Ctrl K', tr('canvas.empty_commands')],
+      [onOpen, 'Ctrl O', tr('canvas.empty_open')],
+      [onSettings, 'Ctrl ,', tr('canvas.empty_settings')],
+    ] as const
+  )
+    .filter(([given]) => given)
+    .map(([, keys, label]) => [keys, label] as const);
+  const onCommand = (name: string, arg?: string) => (name === 'openLink' ? openLink() : void command(name, arg));
+
+  function panelBody(name: string) {
+    switch (name) {
+      case 'layers':
+        return <LayersPanel editor={editor} changes={st.changes} selected={overlay?.selected ?? 0} onChange={refresh} />;
+      case 'comments':
+        return <CommentsPanel editor={editor} changes={st.changes} onChange={refresh} />;
+      case 'check':
+        return <CheckPanelView editor={editor} changes={st.changes} onChange={refresh} />;
+      case 'sql':
+        return <SqlPanelView editor={editor} changes={st.changes} onChange={refresh} onSay={() => refresh()} />;
+      case 'text':
+        return <TextPanelView editor={editor} changes={st.changes} onChange={refresh} />;
+      default:
+        if (st.props && st.props.count > 0) {
+          return <Inspector props={st.props} sections={st.sections} palettes={palettes} onSet={set} onCommand={onCommand} />;
+        }
+        return st.diagram && <DiagramInspector diagram={st.diagram} onSet={set} />;
+    }
+  }
+
+  /** A row of the canvas menu as the desktop draws it: a 16 px icon slot, the label, each key of its shortcut capped. */
+  function item(label: string, run: () => void, keys?: string, icon?: string, danger = false) {
+    return (
+      <ContextMenuItem key={label} className={cn(danger && 'text-[var(--danger)]')} onSelect={run}>
+        <span className="grid size-4 flex-none place-items-center text-muted-foreground">{icon && <Icon svg={icon} size={14} className={cn(danger && 'text-[var(--danger)]')} />}</span>
+        {label}
+        {keys && (
+          <ContextMenuShortcut className="flex gap-1">
+            {keys.split(' ').map((key) => (
+              <kbd key={key} className="grid h-5 min-w-5 place-items-center rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--panel)] px-1 font-mono text-[11px] text-muted-foreground">
+                {key}
+              </kbd>
+            ))}
+          </ContextMenuShortcut>
+        )}
+      </ContextMenuItem>
+    );
+  }
+
+  /** The canvas menu, as the desktop builds it (crates/cardinal/src/shell/appmenu/entries.rs) for what is under it. */
+  function canvasMenu() {
+    const menu = st.menu;
+    if (!menu) return null;
+    if (menu.locked) {
+      return (
+        <>
+          {item(tr('menu.unlock'), () => command('unlock'), undefined, deskIcons.lockOpen)}
+          {item(tr('menu.copy_style'), () => command('copyStyle'))}
+        </>
+      );
+    }
+    const style = (selected: boolean) => (
+      <>
+        {selected && item(tr('menu.copy_style'), () => command('copyStyle'))}
+        {selected && menu.styleCopied && item(tr('menu.paste_style'), () => command('pasteStyle'))}
+        {menu.styleCopied && item(tr('menu.apply_style_kind'), () => command('applyStyleKind'))}
+      </>
+    );
+    if (menu.selected === 0) {
+      const inserts = rail.current.filter((tool) => !['select', 'hand', 'link', 'comment'].includes(tool.id));
+      return (
+        <>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <span className="size-4 flex-none" />
+              {tr('menu.insert_here')}</ContextMenuSubTrigger>
+            <ContextMenuSubContent>{inserts.map((tool) => item(tool.label, () => insertHere(tool.id)))}</ContextMenuSubContent>
+          </ContextMenuSub>
+          {item(tr('menu.paste'), () => void pasteFromClipboard(), 'Ctrl V')}
+          {style(false)}
+          <ContextMenuSeparator />
+          {item(tr('menu.select_all'), () => (editor.select_all(), refresh()), 'Ctrl A')}
+          {item(tr('menu.organize'), () => command('organize'), 'Ctrl L')}
+          {item(tr('menu.fit'), () => (editor.fit(), refresh()), 'Ctrl 0', deskIcons.maximize)}
+          {item(tr('menu.copy_image_all'), () => void copyPicture(true), undefined, deskIcons.image)}
+          {item(tr('menu.copy_svg_all'), () => clip(command('svgAll')))}
+          {menu.anyLocked && item(tr('menu.unlock_all'), () => command('unlockAll'), undefined, deskIcons.lockOpen)}
+        </>
+      );
+    }
+    const single = menu.selected === 1;
+    return (
+      <>
+        {single && item(tr('menu.rename'), () => void startWriting(), 'F2', deskIcons.pencil)}
+        {menu.quick && item(tr('menu.quick_actions'), () => ((st.quick += 1), render()))}
+        {single && item(tr('menu.properties'), () => showPanel('properties'), undefined, deskIcons.sliders)}
+        {single && menu.adds && item(tr(`menu.add_${menu.adds}`), () => insertHere(menu.adds ?? ''))}
+        {single && item(tr('menu.connect'), () => command('connect'), undefined, deskIcons.link)}
+        {single && menu.links.length > 0 && (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <span className="size-4 flex-none" />
+              {tr('menu.link')}</ContextMenuSubTrigger>
+            <ContextMenuSubContent>{menu.links.map(([label, choice]) => item(label, () => set('linkTarget', String(choice))))}</ContextMenuSubContent>
+          </ContextMenuSub>
+        )}
+        {single && menu.hasLink && item(tr('menu.open_link'), openLink)}
+        {single && menu.hasLink && item(tr('menu.remove_link'), () => command('removeLink'))}
+        <ContextMenuSeparator />
+        {item(tr('menu.cut'), () => void copyToClipboard(true), 'Ctrl X')}
+        {item(tr('menu.copy'), () => void copyToClipboard(false), 'Ctrl C', deskIcons.copy)}
+        {item(tr('menu.copy_drawio'), () => clip(command('copyDrawio')), undefined, deskIcons.copy)}
+        {item(tr('menu.copy_excalidraw'), () => clip(command('copyExcalidraw')), undefined, deskIcons.copy)}
+        {item(tr('menu.copy_image'), () => void copyPicture(false), undefined, deskIcons.image)}
+        {item(tr('menu.copy_svg'), () => clip(command('svg')))}
+        {item(tr('menu.export_selection'), () => void exportSelection(), undefined, deskIcons.image)}
+        {item(tr('menu.duplicate'), () => act('duplicate'), 'Ctrl D', deskIcons.files)}
+        {menu.turns && (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <span className="size-4 flex-none" />
+              {tr('menu.rotate')}</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              {item(tr('menu.rotate_right'), () => command('rotateRight'), undefined, deskIcons.rotate)}
+              {item(tr('menu.rotate_left'), () => command('rotateLeft'), undefined, deskIcons.rotate)}
+              {item(tr('menu.rotate_half'), () => command('rotateHalf'), undefined, deskIcons.rotate)}
+              {item(tr('menu.straighten'), () => command('straighten'), undefined, deskIcons.rotate)}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        )}
+        <ContextMenuSeparator />
+        {style(true)}
+        {item(tr('menu.lock'), () => command('lock'), undefined, deskIcons.lock)}
+        {item(tr('menu.save_to_library'), saveToLibrary)}
+        {!single && item(tr('menu.group'), () => command('group'), 'Ctrl G')}
+        {menu.groups && item(tr('menu.ungroup'), () => command('ungroup'), 'Ctrl Shift G')}
+        <ContextMenuSeparator />
+        {!single && item(tr('menu.organize_these'), () => command('organize'))}
+        {item(tr('menu.new_view'), () => command('newView'), undefined, deskIcons.plus)}
+        <ContextMenuSeparator />
+        {item(tr('menu.delete'), () => act('delete'), 'Del', deskIcons.trash, true)}
+      </>
+    );
+  }
 
   return (
     <TooltipProvider>
@@ -483,48 +817,96 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
         </header>
 
         <div className="relative flex min-h-0 min-w-0">
-          <nav className="flex w-12 flex-none flex-col items-center overflow-y-auto border-r border-border py-2 [scrollbar-width:none]" aria-label={tr('tools.label.select')}>
-            {groups.map((tools, i) => (
-              <div key={i} className="flex flex-col items-center gap-1">
-                {i > 0 && <hr className="my-2 h-px w-6 border-0 bg-border" />}
-                {tools.map((tool) => (
-                  <Tooltip key={tool.id}>
-                    <TooltipTrigger asChild>
-                      <button
-                        aria-label={tool.label}
-                        aria-pressed={overlay?.tool === tool.id}
-                        className="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-recessed aria-pressed:text-foreground"
-                        onClick={() => pickTool(tool.id)}
-                      >
-                        <svg viewBox="0 0 18 18" className="size-[18px] fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]" aria-hidden="true">
-                          {tool.marks.map((mark, j) => (
-                            <path key={j} d={pathOf(mark)} className={cn(mark.fill && 'fill-current')} />
-                          ))}
-                          {tool.cue && (
-                            <text x="9" y="11.5" textAnchor="middle" className="fill-current stroke-0 font-mono text-[6px]">
-                              {tool.cue}
-                            </text>
+          <nav
+            className={cn('flex flex-none flex-col border-r border-border py-2', st.wideRail ? 'w-[212px] px-2' : 'w-12 items-center')}
+            aria-label={tr('tools.label.select')}
+          >
+            <div className={cn('mb-2 flex flex-none flex-col border-b border-border pb-2', st.wideRail ? 'w-full' : 'items-center')}>
+              <RailButton label={tr('shell.project.title')} tip={tr('shell.project.tip')} icon={deskIcons.folder} wide={st.wideRail} onClick={() => onProject?.()} />
+            </div>
+            <div className={cn('flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none]', !st.wideRail && 'items-center')}>
+              {groups.map((tools, i) => (
+                <div key={i} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
+                  {st.wideRail ? (
+                    <span className={cn('px-2 pb-1 font-mono text-[11px] leading-[14px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
+                  ) : (
+                    i > 0 && <hr className="my-1 h-px w-6 border-0 bg-border" />
+                  )}
+                  {tools.map((tool) => (
+                    <Tooltip key={tool.id}>
+                      <TooltipTrigger asChild>
+                        <button
+                          aria-label={tool.label}
+                          aria-pressed={overlay?.tool === tool.id}
+                          className={cn(
+                            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-recessed aria-pressed:text-foreground',
+                            st.wideRail ? 'h-8 w-full gap-1 px-2' : 'size-8 justify-center',
                           )}
-                        </svg>
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">
-                      {tool.label}
-                      {tool.key && <span className="font-mono text-faint">{tool.key.toUpperCase()}</span>}
-                    </TooltipContent>
-                  </Tooltip>
-                ))}
-              </div>
-            ))}
+                          onClick={() => pickTool(tool.id)}
+                        >
+                          <svg viewBox="0 0 18 18" className="size-[18px] flex-none fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]" aria-hidden="true">
+                            {tool.marks.map((mark, j) => (
+                              <path key={j} d={pathOf(mark)} className={cn(mark.fill && 'fill-current')} />
+                            ))}
+                            {tool.cue && (
+                              <text x="9" y="11.5" textAnchor="middle" className="fill-current stroke-0 font-mono text-[6px]">
+                                {tool.cue}
+                              </text>
+                            )}
+                          </svg>
+                          {st.wideRail && (
+                            <>
+                              <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px] font-medium">{tool.label}</span>
+                              {tool.key && (
+                                <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{tool.key.toUpperCase()}</span>
+                              )}
+                            </>
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      {!st.wideRail && (
+                        <TooltipContent side="right">
+                          {tool.label}
+                          {tool.key && <span className="font-mono text-faint">{tool.key.toUpperCase()}</span>}
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className={cn('flex flex-none gap-1 pt-2', st.wideRail ? 'w-full items-center' : 'flex-col items-center')}>
+              {st.wideRail ? (
+                <>
+                  <RailButton label={tr('shell.tools_collapse')} icon={deskIcons.panelLeftClose} onClick={() => wideRail(false)} />
+                  <span className="flex-1" />
+                  <RailButton label={tr('shell.settings_tip')} icon={deskIcons.settings} onClick={() => onSettings?.()} />
+                </>
+              ) : (
+                <>
+                  <RailButton label={tr('shell.settings_tip')} icon={deskIcons.settings} onClick={() => onSettings?.()} />
+                  <RailButton label={tr('shell.tools_expand')} icon={deskIcons.panelLeftOpen} onClick={() => wideRail(true)} />
+                </>
+              )}
+            </div>
           </nav>
 
           <ContextMenu
             onOpenChange={(open) => {
-              if (open) void finishWriting();
+              if (!open) return;
+              void finishWriting();
+              st.menu = JSON.parse(editor.menu());
+              render();
             }}
           >
             <ContextMenuTrigger asChild>
-              <div className="relative min-w-0 flex-1 overflow-hidden" ref={host}>
+              <div
+                className="relative min-w-0 flex-1 overflow-hidden"
+                ref={host}
+                onContextMenu={(event) => {
+                  st.menuAt = local(event);
+                }}
+              >
                 <canvas
                   ref={canvas}
                   className="absolute inset-0 size-full touch-none"
@@ -536,10 +918,28 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
                   onPointerLeave={pointerLeave}
                 />
                 {overlay?.empty && !st.field && (
-                  <p className="pointer-events-none absolute inset-0 m-0 grid place-items-center text-base font-medium text-foreground">
-                    {tr(`canvas.empty_title.${overlay.diagram}`)}
-                  </p>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3">
+                    <p className="m-0 text-base font-medium text-foreground">{tr(`canvas.empty_title.${overlay.diagram}`)}</p>
+                    {hints.length > 0 && (
+                      <div className="flex gap-4">
+                        {hints.map(([keys, label]) => (
+                          <span key={label} className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
+                            {keys.split(' ').map((key) => (
+                              <kbd key={key} className="grid h-5 min-w-5 place-items-center rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--panel)] px-1 font-mono text-[11px] font-normal text-muted-foreground">
+                                {key}
+                              </kbd>
+                            ))}
+                            <span className="pl-0.5">{label}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
+                {overlay?.bar && !st.field && (
+                  <FormatBar bar={overlay.bar} palettes={palettes} width={st.size.w} height={st.size.h} quick={st.quick} onSet={set} />
+                )}
+                {overlay?.minimap && <Minimap map={overlay.minimap} onCenter={(x, y) => (editor.center_on(x, y), refresh())} />}
                 {st.field && (
                   <textarea
                     ref={textarea}
@@ -560,96 +960,32 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
                 )}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent>
-              {one ? (
-                <>
-                  <ContextMenuItem onSelect={() => void startWriting()}>
-                    {tr('menu.rename')}
-                    <ContextMenuShortcut>F2</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuItem onSelect={() => showInspector(true)}>
-                    {tr('menu.properties')}
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem onSelect={() => void copyToClipboard(true)}>
-                    {tr('menu.cut')}
-                    <ContextMenuShortcut>Ctrl X</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuItem onSelect={() => void copyToClipboard(false)}>
-                    {tr('menu.copy')}
-                    <ContextMenuShortcut>Ctrl C</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuItem onSelect={() => act('duplicate')}>
-                    {tr('menu.duplicate')}
-                    <ContextMenuShortcut>Ctrl D</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem onSelect={() => act('front')}>{tr('phone.to_front')}</ContextMenuItem>
-                  <ContextMenuItem onSelect={() => act('back')}>{tr('phone.to_back')}</ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem className="text-[var(--danger)]" onSelect={() => act('delete')}>
-                    {tr('menu.delete')}
-                    <ContextMenuShortcut>Del</ContextMenuShortcut>
-                  </ContextMenuItem>
-                </>
-              ) : (
-                <>
-                  <ContextMenuItem onSelect={() => void pasteFromClipboard()}>
-                    {tr('menu.paste')}
-                    <ContextMenuShortcut>Ctrl V</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuItem
-                    onSelect={() => {
-                      editor.select_all();
-                      refresh();
-                    }}
-                  >
-                    {tr('menu.select_all')}
-                    <ContextMenuShortcut>Ctrl A</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem disabled={!overlay?.canUndo} onSelect={() => editor.undo() && refresh()}>
-                    {tr('menu.undo')}
-                    <ContextMenuShortcut>Ctrl Z</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuItem disabled={!overlay?.canRedo} onSelect={() => editor.redo() && refresh()}>
-                    {tr('menu.redo')}
-                    <ContextMenuShortcut>Ctrl Y</ContextMenuShortcut>
-                  </ContextMenuItem>
-                  <ContextMenuItem
-                    onSelect={() => {
-                      editor.fit();
-                      refresh();
-                    }}
-                  >
-                    {tr('menu.fit')}
-                  </ContextMenuItem>
-                </>
-              )}
-            </ContextMenuContent>
+            <ContextMenuContent>{canvasMenu()}</ContextMenuContent>
           </ContextMenu>
 
-          {st.inspector ? (
+          {shownPanel ? (
             <>
-              <aside className="flex w-80 flex-none flex-col border-l border-border bg-[var(--chrome)]" aria-label={tr('side.properties')}>
-                <div className="flex h-9 flex-none items-center justify-between border-b border-border pr-1.5 pl-3 text-[13px] font-semibold">
-                  {tr('side.properties')}
-                  <PanelButton label={tr('side.properties')} icon={deskIcons.panelClose} onClick={() => showInspector(false)} />
+              <aside className="flex w-80 flex-none flex-col border-l border-border bg-[var(--chrome)]" aria-label={tr(`side.${shownPanel}`)}>
+                <div className="flex h-9 flex-none items-center justify-between border-b border-border pr-1.5 pl-3 text-[13px] font-medium">
+                  {tr(`side.${shownPanel}`)}
+                  <PanelButton label={tr('side.hide_panel')} icon={deskIcons.panelClose} onClick={() => showPanel(null)} />
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto select-text">{st.props && <Inspector props={st.props} sections={st.sections} palettes={palettes} onSet={set} onCommand={(name, arg) => void command(name, arg)} />}</div>
+                <div className="min-h-0 flex-1 overflow-y-auto select-text">{panelBody(shownPanel)}</div>
               </aside>
-              <div className="flex w-10 flex-none flex-col items-center border-l border-border py-2">
-                <PanelButton label={tr('side.properties')} icon={deskIcons.sliders} pressed onClick={() => showInspector(false)} />
+              <div className="flex w-10 flex-none flex-col items-center gap-1 border-l border-border py-1">
+                {panels.map((name) => (
+                  <PanelButton key={name} label={tr(`side.${name}`)} icon={PANEL_ICONS[name] ?? deskIcons.sliders} pressed={shownPanel === name} onClick={() => showPanel(name)} />
+                ))}
               </div>
             </>
           ) : (
-            <div className="absolute top-2 right-3">
-              <PanelButton label={tr('side.properties')} icon={deskIcons.panelOpen} onClick={() => showInspector(true)} />
+            <div className="absolute top-0 right-0 grid h-9 w-12 place-items-center">
+              <PanelButton label={tr('side.show_panel')} icon={deskIcons.panelOpen} onClick={() => showPanel(st.lastPanel)} />
             </div>
           )}
         </div>
 
-        <footer className="flex min-w-0 items-center gap-4 border-t border-border px-3 text-xs text-muted-foreground">
+        <footer className="flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">
           <span>{status?.kind}</span>
           {status?.selected && <span className="truncate">{status.selected}</span>}
           <span className="flex-1" />
@@ -658,12 +994,40 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
               {status.said.text}
             </span>
           )}
+          {st.backupAt !== null && overlay?.dirty !== undefined && (
+            <span>{backupAge < 60 ? tr('shell.backup_now') : tr('shell.backup_ago', { n: Math.floor(backupAge / 60) })}</span>
+          )}
           <span>{status?.count}</span>
-          <span className="flex items-center gap-1">
-            <Icon svg={deskIcons.magnet} size={12} />
-            {tr('shell.snap_on')}
-          </span>
-          <span className="w-10 text-right font-mono">{Math.round((status?.zoom ?? 1) * 100)}%</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                aria-pressed={overlay?.snap ?? true}
+                className={cn(STATUS_BUTTON, overlay?.snap === false ? 'text-muted-foreground' : 'text-foreground')}
+                onClick={() => {
+                  editor.toggle_snap();
+                  refresh();
+                }}
+              >
+                <Icon svg={deskIcons.magnet} size={12} />
+                {overlay?.snap === false ? tr('shell.snap_off') : tr('shell.snap_on')}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{overlay?.snap === false ? tr('shell.snap_off_tip') : tr('shell.snap_on_tip')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                className={cn(STATUS_BUTTON, 'font-mono text-foreground')}
+                onClick={() => {
+                  editor.fit();
+                  refresh();
+                }}
+              >
+                {Math.round((status?.zoom ?? 1) * 100)}%
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{tr('shell.fit_tip')}</TooltipContent>
+          </Tooltip>
         </footer>
       </div>
     </TooltipProvider>

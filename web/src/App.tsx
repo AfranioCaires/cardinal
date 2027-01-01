@@ -222,7 +222,15 @@ export function App() {
   } else if (screen.name === 'present' && shown && readerFor(shown)) {
     body = <Presenting reader={readerFor(shown)!} presentation={screen.presentation} dark={dark} onClose={back} />;
   } else if (screen.name === 'board' && editor) {
-    body = wide ? <Desk key={screen.id} editor={editor} dark={dark} onClose={back} /> : <Board key={screen.id} editor={editor} dark={dark} onClose={back} />;
+    body = wide ? <Desk
+        key={screen.id}
+        editor={editor}
+        dark={dark}
+        onClose={back}
+        onBackup={() => shelf.save(screen.id, saveBoard(editor))}
+        onOpen={() => input.current?.click()}
+        onSettings={() => go({ name: 'settings', page: 'main' })}
+      /> : <Board key={screen.id} editor={editor} dark={dark} onClose={back} />;
   } else {
     body = <Home shelf={shelf} dark={dark} onOpen={openFile} onSettings={() => go({ name: 'settings', page: 'main' })} onPick={() => input.current?.click()} />;
   }

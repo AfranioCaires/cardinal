@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { tr } from '../i18n';
 import type { Bar, Palettes } from '../board/editor';
 import { deskIcons } from './icons';
+import chevron from '../../../../crates/cardinal/assets/ui-icons/chevron-down.svg?raw';
 
 // The desktop's format bar (crates/cardinal/src/canvas/format_bar.rs): a floating row over the selection with what
 // every selected element takes, then the text's style, colour, size, alignment and a reset.
@@ -31,20 +32,50 @@ function Button({ label, pressed, onClick, children }: { label: string; pressed?
   );
 }
 
-function Pop({ label, face, children }: { label: string; face: ReactNode; children: ReactNode }) {
+/** A button opening a popover under the bar; like the desktop's, the popover lines up with the bar's left edge and
+ * leaves the focus where it was. */
+function Pop({ label, face, open, onOpen, children }: { label: string; face: ReactNode; open?: boolean; onOpen?: (open: boolean) => void; children: ReactNode }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [shift, setShift] = useState(0);
+  const measure = () => {
+    const button = trigger.current;
+    const bar = button?.closest('[role="toolbar"]');
+    if (button && bar) setShift(bar.getBoundingClientRect().left - button.getBoundingClientRect().left);
+  };
+  useLayoutEffect(() => {
+    if (open) measure();
+  }, [open]);
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) measure();
+        onOpen?.(next);
+      }}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <button aria-label={label} className={BUTTON}>
+            <button ref={trigger} aria-label={label} className={cn(BUTTON, 'flex items-center gap-0.5')}>
               {face}
+              <Icon svg={chevron} size={12} className="text-muted-foreground" />
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="top">{label}</TooltipContent>
       </Tooltip>
-      <PopoverContent side="bottom" sideOffset={8}>
+      <PopoverContent
+        side="bottom"
+        align="start"
+        alignOffset={shift}
+        sideOffset={8}
+        tabIndex={-1}
+        className="outline-none"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+      >
         {children}
       </PopoverContent>
     </Popover>
@@ -55,22 +86,15 @@ function Divider() {
   return <span className="mx-0.5 h-4 w-px flex-none bg-border" aria-hidden="true" />;
 }
 
-/** A round colour to pick; `null` is the theme's own, shown crossed out. */
-export function Swatch({ fill, edge, on, label, onPick }: { fill: string | null; edge?: string | null; on: boolean; label: string; onPick: () => void }) {
+/** A colour to pick (crates/cardinal/src/inspector/colors.rs `swatch`): a 16 px rounded square, or an 18 px circle on
+ * the format bar; `null` is the theme's own, crossed out. The chosen one is ringed in ink two pixels out. */
+export function Swatch({ fill, edge, on, label, round = false, onPick }: { fill: string | null; edge?: string | null; on: boolean; label: string; round?: boolean; onPick: () => void }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          aria-label={label}
-          aria-pressed={on}
-          className="grid size-[26px] place-items-center rounded-full border border-transparent p-[3px] aria-pressed:border-foreground"
-          onClick={onPick}
-        >
+        <button aria-label={label} aria-pressed={on} className={cn('grid flex-none place-items-center border border-transparent p-[2px] aria-pressed:border-foreground', round ? 'rounded-full' : 'rounded-[7px]')} onClick={onPick}>
           <span
-            className={cn(
-              'grid size-[18px] place-items-center rounded-full',
-              edge ? 'border-2' : 'border border-[var(--hairline-strong)]',
-            )}
+            className={cn('grid place-items-center', round ? 'size-[18px] rounded-full' : 'size-4 rounded-[5px]', edge ? 'border-2' : 'border border-[var(--hairline-strong)]')}
             style={{ background: fill ?? undefined, borderColor: edge ?? undefined }}
           >
             {!fill && !edge && <Icon svg={deskIcons.close} size={10} className="text-muted-foreground" />}
@@ -86,17 +110,40 @@ function Swatches({ colors, chosen, name, onSet }: { colors: string[]; chosen: s
   const same = (color: string | null) => (color ?? '').toLowerCase() === (chosen ?? '').toLowerCase();
   return (
     <div className="flex gap-0.5">
-      <Swatch fill={null} on={chosen === null} label={tr('inspector.color_default')} onPick={() => onSet(name, 'default')} />
+      <Swatch round fill={null} on={chosen === null} label={tr('inspector.color_default')} onPick={() => onSet(name, 'default')} />
       {colors.map((color) => (
-        <Swatch key={color} fill={color} on={same(color)} label={color} onPick={() => onSet(name, color)} />
+        <Swatch round key={color} fill={color} on={same(color)} label={color} onPick={() => onSet(name, color)} />
       ))}
     </div>
   );
 }
 
-export function FormatBar({ bar, palettes, width, height, onSet }: { bar: Bar; palettes: Palettes; width: number; height: number; onSet: (name: string, value: string) => void }) {
+/** `quick` counts the quick actions asked for; each opens the first colour the selection takes. */
+export function FormatBar({
+  bar,
+  palettes,
+  width,
+  height,
+  quick,
+  onSet,
+}: {
+  bar: Bar;
+  palettes: Palettes;
+  width: number;
+  height: number;
+  quick: number;
+  onSet: (name: string, value: string) => void;
+}) {
   const row = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
+  const [shown, setShown] = useState<string | null>(null);
+  const asked = useRef(quick);
+  useEffect(() => {
+    if (quick === asked.current) return;
+    asked.current = quick;
+    setShown(bar.offer.fill ? 'fill' : bar.offer.border ? 'border' : null);
+  }, [quick, bar.offer.fill, bar.offer.border]);
+  const pop = (name: string) => ({ open: shown === name, onOpen: (open: boolean) => setShown(open ? name : null) });
   useLayoutEffect(() => {
     const now = row.current?.offsetWidth ?? 0;
     if (Math.abs(now - measured) > 0.5) setMeasured(now);
@@ -120,17 +167,18 @@ export function FormatBar({ bar, palettes, width, height, onSet }: { bar: Bar; p
       ref={row}
       role="toolbar"
       aria-label={tr('inspector.format')}
-      className="absolute z-10 flex items-center gap-0.5 rounded-lg border border-[var(--hairline-strong)] bg-[var(--raised)] px-1 shadow-[var(--float-shadow)]"
+      className="absolute z-10 flex items-center gap-0.5 rounded-md border border-[var(--hairline-strong)] bg-[var(--raised)] px-1 shadow-[var(--float-shadow)]"
       style={{ left: x, top: y, height: BAR_H, visibility: measured ? 'visible' : 'hidden' }}
       onPointerDown={(event) => event.stopPropagation()}
     >
       {offer.fill && (
-        <Pop label={tr('inspector.color_fill')} face={<span className="size-3.5 rounded-full border border-[var(--hairline-strong)]" style={{ background: bar.fill ?? 'var(--raised)' }} />}>
+        <Pop {...pop('fill')} label={tr('inspector.color_fill')} face={<span className="size-3.5 rounded-full border border-[var(--hairline-strong)]" style={{ background: bar.fill ?? 'var(--raised)' }} />}>
           <Swatches colors={palettes.fills} chosen={bar.fill} name="fill" onSet={onSet} />
         </Pop>
       )}
       {offer.border && (
         <Pop
+          {...pop('border')}
           label={offer.line ? tr('inspector.color_line') : tr('inspector.color_border')}
           face={<span className="size-3.5 rounded-full border-2" style={{ borderColor: bar.border ?? 'var(--foreground)' }} />}
         >
@@ -185,9 +233,9 @@ export function FormatBar({ bar, palettes, width, height, onSet }: { bar: Bar; p
       {offer.looks && (
         <Pop label={tr('menu.looks')} face={<span className="px-1 text-[13px] text-muted-foreground">{tr('menu.looks')}</span>}>
           <div className="flex gap-0.5">
-            <Swatch fill={null} on={bar.fill === null && bar.border === null} label={tr('inspector.color_default')} onPick={() => onSet('look', 'none')} />
+            <Swatch round fill={null} on={bar.fill === null && bar.border === null} label={tr('inspector.color_default')} onPick={() => onSet('look', 'none')} />
             {palettes.looks.map(([fill, border], i) => (
-              <Swatch
+              <Swatch round
                 key={fill + border}
                 fill={fill}
                 edge={border}
@@ -218,9 +266,9 @@ export function FormatBar({ bar, palettes, width, height, onSet }: { bar: Bar; p
           </Pop>
           <Pop label={tr('canvas.format.highlight')} face={<Icon svg={deskIcons.highlighter} size={15} className="text-muted-foreground" />}>
             <div className="flex gap-0.5">
-              <Swatch fill={null} on={false} label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
+              <Swatch round fill={null} on={false} label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
               {palettes.highlights.map((color) => (
-                <Swatch key={color} fill={color} on={false} label={color} onPick={() => onSet('highlight', color)} />
+                <Swatch round key={color} fill={color} on={false} label={color} onPick={() => onSet('highlight', color)} />
               ))}
             </div>
           </Pop>

@@ -33,12 +33,22 @@ import eye from '../../../../crates/cardinal/assets/ui-icons/eye.svg?raw';
 import eyeOff from '../../../../crates/cardinal/assets/ui-icons/eye-off.svg?raw';
 import lock from '../../../../crates/cardinal/assets/ui-icons/lock.svg?raw';
 import lockOpen from '../../../../crates/cardinal/assets/ui-icons/lock-open.svg?raw';
+import minus from '../../../../crates/cardinal/assets/ui-icons/minus.svg?raw';
+import pencil from '../../../../crates/cardinal/assets/ui-icons/pencil.svg?raw';
+import copy from '../../../../crates/cardinal/assets/ui-icons/copy.svg?raw';
+import image from '../../../../crates/cardinal/assets/ui-icons/image.svg?raw';
+import files from '../../../../crates/cardinal/assets/ui-icons/files.svg?raw';
+import maximize from '../../../../crates/cardinal/assets/ui-icons/maximize.svg?raw';
 import plus from '../../../../crates/cardinal/assets/ui-icons/plus.svg?raw';
 import up from '../../../../crates/cardinal/assets/ui-icons/chevron-up.svg?raw';
 import down from '../../../../crates/cardinal/assets/ui-icons/chevron-down.svg?raw';
 import trash from '../../../../crates/cardinal/assets/ui-icons/trash.svg?raw';
 import folderOpen from '../../../../crates/cardinal/assets/ui-icons/folder-open.svg?raw';
 import palette from '../../../../crates/cardinal/assets/ui-icons/palette.svg?raw';
+
+/** The kit's link glyph (Lucide, ISC), which the desktop's own icon set does not redraw, at the set's 1.5 stroke. */
+const link =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 
 /** The logo's mono mark drawn in the colour of the text around it. */
 const mark = markSource.replace('#171A21', 'currentColor').replace(/<title>.*<\/title>/, '');
@@ -76,6 +86,13 @@ export const deskIcons = {
   eyeOff,
   lock,
   lockOpen,
+  minus,
+  pencil,
+  link,
+  files,
+  maximize,
+  copy,
+  image,
   plus,
   up,
   down,

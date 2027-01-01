@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -8,33 +9,42 @@ import { tr } from '../i18n';
 import type { DiagramProps, Palettes, Properties as Props, Sections } from '../board/editor';
 import { Swatch } from './FormatBar';
 import { deskIcons } from './icons';
+import chevron from '../../../../crates/cardinal/assets/ui-icons/chevron-down.svg?raw';
 
 // The desktop inspector's Properties panel (crates/cardinal/src/inspector) over the core's properties: a label
 // column and a control column, every change landing at once.
 
-const FIELD =
-  'w-full min-w-0 rounded-[5px] border border-[var(--hairline-strong)] bg-[var(--chrome)] px-2 text-[13px] leading-5 text-foreground outline-none transition-colors duration-[120ms] placeholder:text-faint hover:border-[var(--border-hover)] focus-visible:border-[var(--accent)] focus-visible:shadow-[0_0_0_3px_var(--accent-wash)]';
-const STEP = 'grid size-7 place-items-center rounded-[5px] text-muted-foreground transition-colors duration-[120ms] hover:bg-[var(--hover)] hover:text-foreground aria-pressed:bg-[var(--accent-wash)] aria-pressed:text-[var(--accent-text)]';
-const QUIET = 'h-[26px] rounded-[5px] px-2 text-[13px] text-foreground transition-colors duration-[120ms] hover:bg-[var(--hover)]';
-const SEGMENTS = 'h-[26px] w-auto gap-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--chrome)] p-0.5';
-const SEGMENT = 'h-5 flex-none rounded-[4px] px-2 text-xs data-[state=on]:bg-[var(--raised)]';
+export const FIELD =
+  'w-full min-w-0 rounded-md border border-input bg-background px-2 text-[12.5px] leading-5 text-foreground outline-none transition-colors duration-[120ms] placeholder:text-faint hover:border-[var(--border-hover)] focus-visible:shadow-[0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-wash)]';
+export const STEP =
+  'grid size-7 flex-none place-items-center rounded-md text-foreground transition-colors duration-[120ms] hover:bg-accent aria-pressed:bg-recessed';
+export const QUIET =
+  'h-7 rounded-md border border-input bg-[var(--raised)] px-3 text-[12.5px] font-medium text-foreground transition-colors duration-[120ms] hover:bg-accent';
+export const SEGMENTS = 'h-7 w-auto gap-0.5 rounded-md border border-border bg-background p-[2px]';
+export const SEGMENT = 'h-[22px] flex-none rounded-sm px-2 text-xs font-medium';
 
 type OnSet = (name: string, value: string) => void;
 
+/** A titled part of the panel; the desktop's inspector is one column, its parts set apart by their headings. */
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2 border-b border-[var(--hairline)] px-3 py-3 last:border-b-0">
-      {title && <h3 className="m-0 text-xs leading-4 font-semibold text-muted-foreground">{title}</h3>}
+    <section className="flex flex-col">
+      {title && <h3 className="m-0 pt-3 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground">{title}</h3>}
       {children}
     </section>
   );
 }
 
-function Row({ label, top = false, children }: { label: string; top?: boolean; children: ReactNode }) {
+function Title({ children }: { children: ReactNode }) {
+  return <h2 className="m-0 pt-1 pb-2 text-[12.5px] leading-4 font-semibold text-foreground">{children}</h2>;
+}
+
+/** A caption in the 84 px column, level with a one-line control and at the top of a taller one. */
+function Row({ label, tight = false, children }: { label: string; top?: boolean; tight?: boolean; children: ReactNode }) {
   return (
-    <div className={cn('grid grid-cols-[88px_minmax(0,1fr)] gap-2', top ? 'items-start' : 'items-center')}>
-      <span className={cn('text-xs leading-4 text-muted-foreground', top && 'pt-1.5')}>{label}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
+    <div className="flex w-full items-start gap-2 pb-1">
+      <span className="flex min-h-7 w-[84px] flex-none items-center text-[11.5px] leading-4 text-muted-foreground">{label}</span>
+      <div className={cn('flex min-h-7 min-w-0 flex-1 flex-wrap items-center', tight ? 'gap-0.5' : 'gap-1')}>{children}</div>
     </div>
   );
 }
@@ -64,7 +74,7 @@ function Text({ name, value, lines = 1, placeholder, mono = false, onSet }: { na
   return (
     <input
       {...common}
-      className={cn(FIELD, 'h-[26px]', mono && 'font-mono')}
+      className={cn(FIELD, 'h-7', mono && 'font-mono')}
       onChange={(event) => {
         setTyping(event.currentTarget.value);
         onSet(name, event.currentTarget.value);
@@ -103,7 +113,7 @@ function Segmented({ name, labels, chosen, onSet }: { name: string; labels: stri
 }
 
 /** The text's formatting rows: style, colour, highlight, size and alignment. */
-function Formatting({ sections, palettes, onSet }: { sections: Sections; palettes: Palettes; onSet: OnSet }) {
+function Formatting({ sections, palettes, onSet, children }: { sections: Sections; palettes: Palettes; onSet: OnSet; children?: ReactNode }) {
   const look = sections.look;
   if (!look) return null;
   const flags = [
@@ -125,13 +135,13 @@ function Formatting({ sections, palettes, onSet }: { sections: Sections; palette
           <Icon svg={deskIcons.clearFormat} size={15} />
         </button>
       </Row>
-      <Row label={tr('inspector.format_color')}>
+      <Row label={tr('inspector.format_color')} tight>
         <Swatch fill={null} on={look.color === null} label={tr('inspector.color_theme')} onPick={() => onSet('formatColor', 'default')} />
         {palettes.textColors.map((color) => (
           <Swatch key={color} fill={color} on={same(color)} label={color} onPick={() => onSet('formatColor', color)} />
         ))}
       </Row>
-      <Row label={tr('inspector.format_highlight')}>
+      <Row label={tr('inspector.format_highlight')} tight>
         <Swatch fill={null} on={false} label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
         {palettes.highlights.map((color) => (
           <Swatch key={color} fill={color} on={false} label={color} onPick={() => onSet('highlight', color)} />
@@ -158,25 +168,45 @@ function Formatting({ sections, palettes, onSet }: { sections: Sections; palette
           </button>
         </Row>
       )}
+      {children}
     </Group>
   );
 }
 
-/** One colour of the selection: its chip and hex, a picker, and a way back to the theme's. */
-function ColorRow({ slot, onSet }: { slot: Sections['colors'][number]; onSet: OnSet }) {
+/** One colour of the selection: its chip and hex, the palette and any other colour in a popover, and a way back to
+ * the theme's. */
+function ColorRow({ slot, colors, onSet }: { slot: Sections['colors'][number]; colors: string[]; onSet: OnSet }) {
+  const same = (color: string) => color.toLowerCase() === (slot.value ?? '').toLowerCase();
   return (
     <Row label={slot.label}>
-      <label className={cn(FIELD, 'relative flex h-[26px] flex-1 cursor-pointer items-center gap-2')}>
-        <span className="size-3.5 flex-none rounded-[3px] shadow-[inset_0_0_0_1px_var(--swatch-edge)]" style={{ background: slot.shown }} />
-        <span className={cn('font-mono text-xs', !slot.value && 'text-muted-foreground')}>{slot.value ? slot.value.toUpperCase() : tr('inspector.color_theme')}</span>
-        <input
-          type="color"
-          aria-label={slot.label}
-          className="absolute inset-0 cursor-pointer opacity-0"
-          value={slot.shown.toLowerCase()}
-          onChange={(event) => onSet(slot.name, event.currentTarget.value)}
-        />
-      </label>
+      <Popover>
+        <PopoverTrigger asChild>
+          <button aria-label={slot.label} className={cn(FIELD, 'flex h-6 flex-1 items-center gap-1.5 text-left text-xs')}>
+            <span className="size-3 flex-none rounded-[3px] shadow-[inset_0_0_0_1px_var(--swatch-edge)]" style={{ background: slot.shown }} />
+            <span className="min-w-0 flex-1 truncate">{slot.shown.toUpperCase()}</span>
+            <Icon svg={chevron} size={14} className="text-muted-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="flex w-[216px] flex-col gap-2 p-2">
+          <div className="flex flex-wrap gap-0.5">
+            <Swatch fill={null} on={slot.value === null} label={tr('inspector.color_theme')} onPick={() => onSet(slot.name, 'default')} />
+            {colors.map((color) => (
+              <Swatch key={color} fill={color} on={same(color)} label={color} onPick={() => onSet(slot.name, color)} />
+            ))}
+          </div>
+          <label className={cn(FIELD, 'relative flex h-7 cursor-pointer items-center gap-2')}>
+            <span className="size-3.5 flex-none rounded-[4px] shadow-[inset_0_0_0_1px_var(--swatch-edge)]" style={{ background: slot.shown }} />
+            <span className="font-mono text-xs">{slot.shown.toUpperCase()}</span>
+            <input
+              type="color"
+              aria-label={slot.label}
+              className="absolute inset-0 cursor-pointer opacity-0"
+              value={slot.shown.slice(0, 7).toLowerCase()}
+              onChange={(event) => onSet(slot.name, event.currentTarget.value)}
+            />
+          </label>
+        </PopoverContent>
+      </Popover>
       {slot.value && (
         <button className={STEP} aria-label={tr('inspector.color_default')} onClick={() => onSet(slot.name, 'default')}>
           <Icon svg={deskIcons.close} size={14} />
@@ -189,13 +219,14 @@ function ColorRow({ slot, onSet }: { slot: Sections['colors'][number]; onSet: On
 /** The panel when nothing is selected: the diagram's own properties. */
 export function DiagramInspector({ diagram, onSet }: { diagram: DiagramProps; onSet: OnSet }) {
   return (
-    <div className="flex flex-col">
-      <Group title={diagram.title}>
+    <div className="flex flex-col px-3 pt-3 pb-4">
+      <Title>{diagram.title}</Title>
+      <Group>
         <Row label={tr('inspector.diagram_name')}>
           <Text name="diagramName" value={diagram.name} onSet={onSet} />
         </Row>
         <Row label={tr('inspector.authorship')}>
-          <Text name="author" value={diagram.author} onSet={onSet} />
+          <Text name="author" value={diagram.author} placeholder={tr('inspector.ph.author')} onSet={onSet} />
         </Row>
         {diagram.notations.length > 1 && (
           <Row label={tr('inspector.notation')}>
@@ -224,7 +255,7 @@ export function DiagramInspector({ diagram, onSet }: { diagram: DiagramProps; on
             <Text name="sqlSeparator" value={diagram.sql[0]} mono onSet={onSet} />
           </Row>
           <Row label={tr('inspector.name_prefix')}>
-            <Text name="sqlPrefix" value={diagram.sql[1]} mono onSet={onSet} />
+            <Text name="sqlPrefix" value={diagram.sql[1]} mono placeholder={tr('inspector.ph.sql_prefix')} onSet={onSet} />
           </Row>
         </Group>
       )}
@@ -236,7 +267,7 @@ export function DiagramInspector({ diagram, onSet }: { diagram: DiagramProps; on
       {diagram.content.length > 0 && (
         <Group title={tr('inspector.content')}>
           {diagram.content.map(([label, count]) => (
-            <div key={label} className="flex h-6 items-center justify-between text-[13px]">
+            <div key={label} className="flex h-6 items-center justify-between text-[12.5px]">
               <span>{label}</span>
               <span className="font-mono text-muted-foreground">{count}</span>
             </div>
@@ -266,43 +297,56 @@ export function Inspector({
   const one = props.count === 1;
   const line = props.course !== undefined;
 
-  return (
-    <div className="flex flex-col">
-      <Group title={props.heading ?? props.kind ?? ''}>
-        {props.text !== null && (
-          <Row label={props.heading === tr('core.element_kind.text') ? tr('inspector.text') : tr('inspector.name')}>
-            <Text name="text" value={props.text} lines={Math.min(props.text.split('\n').length, 6)} onSet={onSet} />
-          </Row>
-        )}
-        {props.rotation !== null && (
-          <Row label={tr('inspector.rotation')}>
-            <label className="relative flex w-16 items-center">
-              <input
-                inputMode="decimal"
-                key={props.rotation}
-                defaultValue={String(Math.round(props.rotation * 10) / 10)}
-                className={cn(FIELD, 'h-[26px] pr-4 text-center font-mono text-xs')}
-                onBlur={(event) => onSet('rotation', event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur();
-                }}
-              />
-              <span className="absolute right-2 font-mono text-xs text-faint">°</span>
-            </label>
-            <button className={STEP} aria-label={tr('inspector.rotation_tip_left')} onClick={() => onSet('rotation', String((props.rotation ?? 0) - 90))}>
-              <Icon svg={deskIcons.rotate} size={14} className="-scale-x-100" />
-            </button>
-            <button className={STEP} aria-label={tr('inspector.rotation_tip_right')} onClick={() => onSet('rotation', String((props.rotation ?? 0) + 90))}>
-              <Icon svg={deskIcons.rotate} size={14} />
-            </button>
-            <button className={STEP} aria-label={tr('inspector.rotation_reset')} onClick={() => onSet('rotation', '0')}>
-              <Icon svg={deskIcons.straighten} size={14} />
-            </button>
-          </Row>
-        )}
-      </Group>
+  const rotation = props.rotation !== null && (
+    <Row label={tr('inspector.rotation')}>
+      <div className={cn(FIELD, 'flex h-7 w-24 flex-none items-center px-0')}>
+        <button className="grid h-full w-6 place-items-center text-muted-foreground hover:text-foreground" aria-label="−1°" onClick={() => onSet('rotation', String((props.rotation ?? 0) - 1))}>
+          <Icon svg={deskIcons.minus} size={12} />
+        </button>
+        <input
+          inputMode="decimal"
+          key={props.rotation}
+          aria-label={tr('inspector.rotation')}
+          defaultValue={String(Math.round(props.rotation * 10) / 10)}
+          className="w-0 min-w-0 flex-1 bg-transparent text-center font-mono text-xs outline-none"
+          onBlur={(event) => onSet('rotation', event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
+        />
+        <span className="font-mono text-xs text-faint">°</span>
+        <button className="grid h-full w-6 place-items-center text-muted-foreground hover:text-foreground" aria-label="+1°" onClick={() => onSet('rotation', String((props.rotation ?? 0) + 1))}>
+          <Icon svg={deskIcons.plus} size={12} />
+        </button>
+      </div>
+      <button className={STEP} aria-label={tr('inspector.rotation_tip_left')} onClick={() => onSet('rotation', String((props.rotation ?? 0) - 90))}>
+        <Icon svg={deskIcons.rotate} size={14} className="-scale-x-100" />
+      </button>
+      <button className={STEP} aria-label={tr('inspector.rotation_tip_right')} onClick={() => onSet('rotation', String((props.rotation ?? 0) + 90))}>
+        <Icon svg={deskIcons.rotate} size={14} />
+      </button>
+      <button className={cn(STEP, 'disabled:opacity-40')} disabled={props.rotation === 0} aria-label={tr('inspector.rotation_reset')} onClick={() => onSet('rotation', '0')}>
+        <Icon svg={deskIcons.straighten} size={14} />
+      </button>
+    </Row>
+  );
+  const formats = Boolean(sections?.look);
 
-      {sections && <Formatting sections={sections} palettes={palettes} onSet={onSet} />}
+  return (
+    <div className="flex flex-col px-3 pt-3 pb-4">
+      <Title>{props.heading ?? props.kind ?? ''}</Title>
+      {props.text !== null && (
+        <Row label={props.heading === tr('core.element_kind.text') ? tr('inspector.text') : tr('inspector.name')}>
+          <Text name="text" value={props.text} lines={Math.min(props.text.split('\n').length, 6)} onSet={onSet} />
+        </Row>
+      )}
+      {!formats && rotation}
+
+      {sections && formats && (
+        <Formatting sections={sections} palettes={palettes} onSet={onSet}>
+          {rotation}
+        </Formatting>
+      )}
 
       {line && (
         <Group>
@@ -327,7 +371,7 @@ export function Inspector({
         <Group>
           {props.dictionary !== null && (
             <Row label={tr('inspector.data_dictionary')} top>
-              <Text name="dictionary" value={props.dictionary} lines={3} onSet={onSet} />
+              <Text name="dictionary" value={props.dictionary} lines={3} placeholder={tr('inspector.ph.dict')} onSet={onSet} />
             </Row>
           )}
           {props.notes !== null && (
@@ -350,7 +394,7 @@ export function Inspector({
 
       {sections && sections.container !== null && (
         <Group>
-          <label className="flex h-7 items-center justify-between text-[13px]">
+          <label className="flex min-h-7 items-center justify-between pt-3 pb-1 text-[11.5px] text-muted-foreground">
             {tr('inspector.container')}
             <Switch checked={sections.container} onCheckedChange={(on) => onSet('container', String(on))} />
           </label>
@@ -361,7 +405,7 @@ export function Inspector({
         <Group>
           <Row label={tr('inspector.link')}>
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              <Text name="link" value={props.link} placeholder="https://" onSet={onSet} />
+              <Text name="link" value={props.link} placeholder="https://..." onSet={onSet} />
               {props.link && (
                 <button className={cn(QUIET, 'flex-none')} onClick={() => onCommand('openLink')}>
                   {tr('inspector.open_link')}
@@ -383,9 +427,9 @@ export function Inspector({
       {sections && (
         <Group title={tr('inspector.colors')}>
           {sections.colors.map((slot) => (
-            <ColorRow key={slot.name} slot={slot} onSet={onSet} />
+            <ColorRow key={slot.name} slot={slot} colors={slot.name === 'fill' ? palettes.fills : palettes.inks} onSet={onSet} />
           ))}
-          <button className={cn(QUIET, 'self-start')} onClick={() => onSet('look', 'none')}>
+          <button className={cn(QUIET, 'mt-1 w-full')} onClick={() => onSet('look', 'none')}>
             {tr('inspector.color_reset')}
           </button>
         </Group>
