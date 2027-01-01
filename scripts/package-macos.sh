@@ -56,5 +56,8 @@ codesign --force --deep --sign - "$app"
 
 name="cardinal-$version-macos-$arch"
 ditto -c -k --keepParent "$app" "dist/$name.zip"
-hdiutil create -volname Cardinal -srcfolder "$app" -ov -format UDZO "dist/$name.dmg" > /dev/null
+# hdiutil's own estimate of the image size from -srcfolder is sometimes too small and fails with "No space left on
+# device", so the size is given: the app's size plus room for the file system.
+megabytes=$(du -sm "$app" | cut -f1)
+hdiutil create -volname Cardinal -srcfolder "$app" -size "$((megabytes + 32))m" -ov -format UDZO "dist/$name.dmg" > /dev/null
 ls -l dist
