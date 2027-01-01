@@ -1,5 +1,6 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
+use cardinal_i18n::tr;
 use serde_json::Value;
 
 use crate::project::{ModelId, Project};
@@ -29,12 +30,72 @@ pub enum Change {
     Changed(ElementId, Vec<Aspect>),
 }
 
+impl Aspect {
+    /// The aspect as a comparison's change list names it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Aspect::Text => tr!("compare.aspect_text"),
+            Aspect::Moved => tr!("compare.aspect_moved"),
+            Aspect::Resized => tr!("compare.aspect_resized"),
+            Aspect::Style => tr!("compare.aspect_style"),
+            Aspect::Content => tr!("compare.aspect_content"),
+            Aspect::Details => tr!("compare.aspect_details"),
+        }
+    }
+}
+
 impl Change {
     pub fn id(&self) -> ElementId {
         match self {
             Change::Added(id) | Change::Removed(id) | Change::Changed(id, _) => *id,
         }
     }
+
+    /// The sign a change list marks the change with.
+    pub fn mark(&self) -> &'static str {
+        match self {
+            Change::Added(_) => "+",
+            Change::Removed(_) => "\u{2212}",
+            Change::Changed(..) => "~",
+        }
+    }
+
+    /// What happened to which element, as a change list says it: `before` and `now` are the two diagrams compared.
+    pub fn describe(&self, before: &Diagram, now: &Diagram) -> String {
+        let named = |diagram: &Diagram| diagram.get(self.id()).map(name).unwrap_or_default();
+        match self {
+            Change::Added(_) => tr!("compare.added", name = named(now)),
+            Change::Removed(_) => tr!("compare.removed", name = named(before)),
+            Change::Changed(_, aspects) => {
+                let what: Vec<&str> = aspects.iter().map(|aspect| aspect.label()).collect();
+                tr!("compare.changed", name = named(now), what = what.join(", "))
+            }
+        }
+    }
+}
+
+/// How a change list names an element: its first line of text, at most 40 characters, else its kind.
+pub fn name(element: &Element) -> String {
+    let first = element.text.lines().next().unwrap_or_default().trim();
+    if !first.is_empty() {
+        return first.chars().take(40).collect();
+    }
+    match &element.kind {
+        ElementKind::Line(_) => tr!("compare.a_line").to_string(),
+        kind => kind.label().to_string(),
+    }
+}
+
+/// The indexes into `fresh` of the changes that were `picked` (indexes into `old`), so choices survive a new diff
+/// as long as they point at the same change.
+pub fn kept_picks(old: &[Change], picked: &HashSet<usize>, fresh: &[Change]) -> HashSet<usize> {
+    let chosen: Vec<&Change> = picked.iter().filter_map(|i| old.get(*i)).collect();
+    fresh
+        .iter()
+        .enumerate()
+        .filter(|(_, change)| chosen.contains(change))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The names of the table fields that differ between two versions of an element, matched by name.
@@ -312,6 +373,36 @@ mod tests {
         let second = crate::edit::create_shape(&mut diagram, def, Point::new(400.0, 100.0));
         crate::edit::connect_shapes(&mut diagram, first, second).unwrap();
         diagram
+    }
+
+    #[test]
+    fn picks_follow_their_change_into_a_new_diff() {
+        let before = sample();
+        let mut now = before.clone();
+        now.elements.retain(|e| e.kind.is_line());
+        let old = diff(&before, &now);
+        let picked: HashSet<usize> = [old.len() - 1].into_iter().collect();
+        let mut fresh = old.clone();
+        fresh.insert(0, Change::Added(ElementId(999)));
+        let kept = kept_picks(&old, &picked, &fresh);
+        assert_eq!(kept, [old.len()].into_iter().collect());
+    }
+
+    #[test]
+    fn a_change_is_described_by_the_element_name_and_what_differs() {
+        let before = sample();
+        let mut now = before.clone();
+        let id = now.elements[0].id;
+        now.elements[0].text = "Customer\nmore".to_string();
+        now.elements[0].bounds.x += 40.0;
+        let changes = diff(&before, &now);
+        let change = changes.iter().find(|c| c.id() == id).unwrap();
+        let line = change.describe(&before, &now);
+        assert!(line.contains("Customer"), "{line}");
+        assert!(!line.contains("more"), "{line}");
+        assert!(line.contains(Aspect::Moved.label()), "{line}");
+        assert_eq!(change.mark(), "~");
+        assert_eq!(Change::Removed(id).mark(), "\u{2212}");
     }
 
     #[test]

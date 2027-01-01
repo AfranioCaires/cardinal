@@ -5,16 +5,9 @@ use cardinal_sql::{Ddl, Dialect, Severity};
 use gpui::{div, prelude::*, px, ClipboardItem, Context, FontWeight, IntoElement, SharedString};
 
 use super::model::Compare;
-use crate::panels::sql::as_logical;
 use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::{self, Kind};
 use crate::workspace::{Tone, Workspace};
-
-/// Whether a migration script can be made between `before` and `now`: both are data models.
-pub(super) fn migratable(before: &Diagram, now: &Diagram) -> bool {
-    let data = |d: &Diagram| d.kind.is_relational();
-    data(before) && data(now)
-}
 
 impl Compare {
     /// Makes sure the migration script for revision `rev` of `now`, in the chosen dialect, is ready.
@@ -26,15 +19,7 @@ impl Compare {
         if fresh {
             return;
         }
-        let (old, new) = (as_logical(&self.before), as_logical(now));
-        let changes = cardinal_sql::diff(&old, &new);
-        let ddl = cardinal_sql::migration_script(
-            &changes,
-            &old,
-            &new,
-            self.dialect,
-            &cardinal_sql::Options::default(),
-        );
+        let ddl = cardinal_editor::sql::migration(&self.before, now, self.dialect);
         self.script = Some((rev, self.dialect, ddl));
     }
 
@@ -233,7 +218,7 @@ mod tests {
             parse("model logical \"m\"\ntable clients { id: INT pk; phone: VARCHAR(20); }\n");
         let now =
             parse("model logical \"m\"\ntable clients { id: INT pk; email: VARCHAR(120); }\n");
-        assert!(migratable(&before, &now));
+        assert!(cardinal_editor::sql::migratable(&before, &now));
         let mut compare = Compare {
             doc_id: 1,
             source: Source::Saved,

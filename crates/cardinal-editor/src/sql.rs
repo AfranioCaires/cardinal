@@ -118,6 +118,32 @@ pub fn target_of(doc: &Document) -> Target {
         .unwrap_or(Target::Sql(Dialect::default()))
 }
 
+/// Whether a migration script can be made from `before` to `now`: both are data models.
+pub fn migratable(before: &Diagram, now: &Diagram) -> bool {
+    before.kind.is_relational() && now.kind.is_relational()
+}
+
+/// The SQL that takes a database built from `before` to the model `now`, in `dialect`.
+pub fn migration(before: &Diagram, now: &Diagram, dialect: Dialect) -> cardinal_sql::Ddl {
+    let (old, new) = (as_logical(before), as_logical(now));
+    let changes = cardinal_sql::diff(&old, &new);
+    cardinal_sql::migration_script(
+        &changes,
+        &old,
+        &new,
+        dialect,
+        &cardinal_sql::Options::default(),
+    )
+}
+
+/// The dialect a comparison's migration script starts in: the project's SQL target, PostgreSQL for Prisma.
+pub fn migration_dialect(doc: &Document) -> Dialect {
+    match target_of(doc) {
+        Target::Sql(dialect) => dialect,
+        Target::Prisma | Target::Prisma8 => Dialect::PostgreSql,
+    }
+}
+
 /// Newest marked version of the active model, if any.
 pub fn last_snapshot(doc: &Document) -> Option<&Snapshot> {
     doc.project_ref()

@@ -1,7 +1,6 @@
 use crate::theme::tokens::{inset, space};
 use crate::ui;
-use cardinal_core::diff::{Aspect, Change};
-use cardinal_core::{Diagram, Element, ElementKind};
+use cardinal_core::diff::Change;
 use cardinal_i18n::{tr, tr_n};
 use gpui::{div, list, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString};
 use gpui_component::scroll::Scrollbar;
@@ -13,45 +12,9 @@ use crate::workspace::Workspace;
 /// Mark and color of a change in the list and around its element in the panes.
 pub(super) fn tone(tokens: &Tokens, change: &Change) -> (&'static str, Rgba) {
     match change {
-        Change::Added(_) => ("+", tokens.success),
-        Change::Removed(_) => ("−", tokens.danger),
-        Change::Changed(..) => ("~", tokens.warning),
-    }
-}
-
-fn aspect(aspect: Aspect) -> &'static str {
-    match aspect {
-        Aspect::Text => tr!("compare.aspect_text"),
-        Aspect::Moved => tr!("compare.aspect_moved"),
-        Aspect::Resized => tr!("compare.aspect_resized"),
-        Aspect::Style => tr!("compare.aspect_style"),
-        Aspect::Content => tr!("compare.aspect_content"),
-        Aspect::Details => tr!("compare.aspect_details"),
-    }
-}
-
-/// How an element is named in the list: its first line of text, else its kind.
-fn name(element: &Element) -> String {
-    let first = element.text.lines().next().unwrap_or_default().trim();
-    if !first.is_empty() {
-        return first.chars().take(40).collect();
-    }
-    match &element.kind {
-        ElementKind::Line(_) => tr!("compare.a_line").to_string(),
-        k => k.label().to_string(),
-    }
-}
-
-/// The text of a list row: what happened to which element.
-fn message(change: &Change, before: &Diagram, now: &Diagram) -> String {
-    let named = |d: &Diagram| d.get(change.id()).map(name).unwrap_or_default();
-    match change {
-        Change::Added(_) => tr!("compare.added", name = named(now)),
-        Change::Removed(_) => tr!("compare.removed", name = named(before)),
-        Change::Changed(_, aspects) => {
-            let what: Vec<&str> = aspects.iter().map(|a| aspect(*a)).collect();
-            tr!("compare.changed", name = named(now), what = what.join(", "))
-        }
+        Change::Added(_) => (change.mark(), tokens.success),
+        Change::Removed(_) => (change.mark(), tokens.danger),
+        Change::Changed(..) => (change.mark(), tokens.warning),
     }
 }
 
@@ -176,7 +139,7 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w(px(0.0))
-                    .child(SharedString::from(message(ch, &compare.before, now))),
+                    .child(SharedString::from(ch.describe(&compare.before, now))),
             )
             .into_any_element()
     }

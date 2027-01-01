@@ -133,7 +133,7 @@ impl Workspace {
                 .child(self.compare_list(compare, cx))
                 .into_any_element()
         };
-        let migratable = migration::migratable(&compare.before, &now);
+        let migratable = cardinal_editor::sql::migratable(&compare.before, &now);
         let top = Self::compare_header(tokens, compare, source, &project, migratable, cx);
         div()
             .flex_1()

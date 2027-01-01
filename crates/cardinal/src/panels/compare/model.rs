@@ -106,19 +106,9 @@ pub struct Compare {
 impl Compare {
     /// Recomputes the changes from `before` to `now` and forgets choices that no longer point at the same change.
     pub(super) fn refresh(&mut self, now: &Diagram, rev: u64) {
-        let old: Vec<Change> = self
-            .picked
-            .iter()
-            .filter_map(|i| self.changes.get(*i).cloned())
-            .collect();
-        self.changes = diff::diff(&self.before, now);
-        self.picked = self
-            .changes
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| old.contains(c))
-            .map(|(i, _)| i)
-            .collect();
+        let fresh = diff::diff(&self.before, now);
+        self.picked = diff::kept_picks(&self.changes, &self.picked, &fresh);
+        self.changes = fresh;
         self.rev = rev;
     }
 }
