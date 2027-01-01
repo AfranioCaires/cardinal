@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Board } from './lib/board/Board';
+import { Desk } from './lib/desk/Desk';
 import { openBoard, saveBoard, type Editor } from './lib/board/editor';
 import { languageFor, load, open, useLanguage, type Reader } from './lib/core';
 import { Shelf, useShelf, type File } from './lib/files/shelf';
@@ -18,6 +19,8 @@ type Screen =
   | { name: 'present'; id: number; presentation: string };
 
 const scheme = matchMedia('(prefers-color-scheme: dark)');
+/** A window this wide holds the desktop editor's rail, canvas and inspector; a narrower one gets the phone board. */
+const roomy = matchMedia('(min-width: 900px)');
 const shelf = new Shelf();
 
 /** The reader of the file shown, opened again only when another file is shown. */
@@ -49,6 +52,7 @@ export function App() {
   useShelf(shelf);
   const [mode, setModeState] = useState<Mode>(storedMode);
   const [systemDark, setSystemDark] = useState(scheme.matches);
+  const [wide, setWide] = useState(roomy.matches);
   const [language, setLanguageState] = useState<string | null>(storedLanguage);
   /** Counts the times the words changed, so the screens are drawn again in the new language. */
   const [wordsVersion, setWordsVersion] = useState(0);
@@ -147,6 +151,8 @@ export function App() {
   useEffect(() => {
     const follow = () => setSystemDark(scheme.matches);
     scheme.addEventListener('change', follow);
+    const widen = () => setWide(roomy.matches);
+    roomy.addEventListener('change', widen);
     const popped = () => {
       const all = screensNow.current;
       if (all.length <= 1) return;
@@ -171,6 +177,7 @@ export function App() {
     Promise.all(fonts.map((font) => document.fonts.load(font))).catch((error) => console.error(error));
     return () => {
       scheme.removeEventListener('change', follow);
+      roomy.removeEventListener('change', widen);
       window.removeEventListener('popstate', popped);
       window.removeEventListener('storage', changed);
     };
@@ -215,7 +222,7 @@ export function App() {
   } else if (screen.name === 'present' && shown && readerFor(shown)) {
     body = <Presenting reader={readerFor(shown)!} presentation={screen.presentation} dark={dark} onClose={back} />;
   } else if (screen.name === 'board' && editor) {
-    body = <Board key={screen.id} editor={editor} dark={dark} onClose={back} />;
+    body = wide ? <Desk key={screen.id} editor={editor} dark={dark} onClose={back} /> : <Board key={screen.id} editor={editor} dark={dark} onClose={back} />;
   } else {
     body = <Home shelf={shelf} dark={dark} onOpen={openFile} onSettings={() => go({ name: 'settings', page: 'main' })} onPick={() => input.current?.click()} />;
   }

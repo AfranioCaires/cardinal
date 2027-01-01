@@ -1,5 +1,5 @@
 import { Editor } from '../../core/cardinal_web.js';
-import { load } from '../core';
+import { load, type Shape } from '../core';
 
 export type { Editor };
 
@@ -67,6 +67,12 @@ export interface Properties {
   width: number | null;
   align: number | null;
   measures: [string, string, string, string] | null;
+  heading: string | null;
+  rotation: number | null;
+  link: string | null;
+  notes: string | null;
+  dictionary: string | null;
+  textColor: string | null;
 }
 
 export interface Held {
@@ -89,6 +95,37 @@ export interface Field {
   text: string;
   kind: string;
   fresh: boolean;
+}
+
+/** A button of the desktop's tool rail. */
+export interface RailTool {
+  id: string;
+  label: string;
+  key: string;
+  /** 0 navigate, 1 elements, 2 connect: the rail puts a rule between groups. */
+  group: number;
+  marks: Offered['marks'];
+  cue: string | null;
+}
+
+export interface Said {
+  text: string;
+  tone: 'info' | 'ok' | 'error';
+}
+
+/** What the desktop canvas draws over the diagram, and the bars around it. */
+export interface DeskOverlay {
+  shapes: Shape[];
+  cursor: string;
+  tool: string;
+  title: string;
+  diagram: string;
+  empty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  selected: number;
+  writing: boolean;
+  status: { kind: string; selected: string | null; count: string; zoom: number; said: Said | null };
 }
 
 /** Opens the bytes of a `.cardinal` file for editing on model `model`, or on its first model when it is empty. */
