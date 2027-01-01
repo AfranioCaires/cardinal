@@ -300,7 +300,8 @@ export function Shell({
   const primary = current?.editor && currentFile ? primaryAction(currentFile.kind) : '';
   if (current?.editor) {
     const panels: string[] = JSON.parse(current.editor.side_panels());
-    if (primary === 'sql') commands.push({ id: 'primary', label: tr('shell.generate_sql'), run: () => run('panel:sql') });
+    const primaryLabel = primary ? deskControl.current?.('primary_label') : undefined;
+    if (primaryLabel) commands.push({ id: 'primary', label: primaryLabel, run: () => run('primary') });
     if (panels.includes('check')) {
       const relational = currentFile?.kind === 'conceptual' || currentFile?.kind === 'logical';
       commands.push({ id: 'check', label: tr(relational ? 'palette.check_model' : 'palette.check_diagram'), run: () => run('panel:check') });
@@ -442,7 +443,9 @@ export function Shell({
   });
   if (homeTab) tabs.push({ key: HOME, chip: '', title: tr('shell.home_tab'), dirty: false, home: true });
 
-  const titleBar = (extra?: ReactNode) => (
+  const titleBar = (extra?: ReactNode) => {
+    const primaryLabel = primary ? deskControl.current?.('primary_label') : undefined;
+    return (
     <TitleBar
       tabs={tabs.map((tab) => (tab.key === active && current?.editor ? { ...tab, dirty: current.editor.dirty() } : tab))}
       active={active}
@@ -454,18 +457,19 @@ export function Shell({
       onRenameSpace={() => setRenaming(true)}
       actions={
         extra ??
-        (primary === 'sql' && (
+        (primaryLabel && (
           <button
             className={barButton(true)}
             title="Ctrl Enter"
-            onClick={() => run('panel:sql')}
+            onClick={() => run('primary')}
           >
-            {tr('shell.generate_sql')}
+            {primaryLabel}
           </button>
         ))
       }
     />
-  );
+    );
+  };
   const bar = <header className="flex h-[44px] min-w-0 flex-none items-center border-b border-border bg-[var(--chrome)] px-3">{titleBar()}</header>;
 
   // The open Desk fills these again as it renders; without one they must not reach a closed diagram.

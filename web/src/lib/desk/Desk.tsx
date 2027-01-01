@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { themeOf, type Shape } from '../core';
+import { primaryAction, themeOf, type Shape } from '../core';
 import { tr } from '../i18n';
 import { Images, paint, type View } from '../painter';
 import { Editor as Core } from '../../core/cardinal_web.js';
@@ -23,6 +23,7 @@ import type { DeskOverlay, DiagramProps, Editor, Field, Menu, Palettes, Properti
 import { FormatBar } from './FormatBar';
 import { DiagramInspector, Inspector } from './Inspector';
 import { Minimap } from './Minimap';
+import { Review } from './Review';
 import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
 import { svgToPng } from './picture';
 import { deskIcons } from './icons';
@@ -302,8 +303,11 @@ export function Desk({
   const lintCache = useRef<{ changes: number; count: number; errors: boolean } | null>(null);
   const darkNow = useRef(dark);
   darkNow.current = dark;
-  const rail = useRef<RailTool[]>([]);
-  if (rail.current.length === 0) rail.current = JSON.parse(editor.rail());
+  const rail = useRef<{ kind: string | undefined; tools: RailTool[] }>({ kind: undefined, tools: [] });
+  // A model converted or picked in the project can be of another kind, with other tools.
+  if (rail.current.tools.length === 0 || rail.current.kind !== state.current.overlay?.diagram) {
+    rail.current = { kind: state.current.overlay?.diagram, tools: JSON.parse(editor.rail()) };
+  }
   const [palettes] = useState<Palettes>(() => JSON.parse(Core.palettes()));
   /** What the canvas last copied, for the menu's paste when the browser keeps the clipboard from the page. */
   const copied = useRef('');
@@ -676,9 +680,24 @@ export function Desk({
     return answer;
   }
 
+  /** The title bar's main action, Ctrl+Enter: the review of the conversion to a logical model, or the SQL panel. */
+  function primary() {
+    const action = primaryAction(st.overlay?.diagram ?? '');
+    if (action === 'sql') showPanel(st.panel === 'sql' ? null : 'sql');
+    else if (action === 'toLogical') {
+      editor.open_review();
+      refresh();
+    }
+  }
+
   if (pictures) pictures.current = (files) => void insertPictures(files);
   if (control) {
     control.current = (name, arg = '') => {
+      if (name === 'primary') {
+        primary();
+        return undefined;
+      }
+      if (name === 'primary_label') return editor.primary_label(st.panel === 'sql');
       const panel = name.startsWith('panel:') ? name.slice('panel:'.length) : null;
       if (panel === null) return command(name, arg);
       showPanel(st.panel === panel ? null : panel);
@@ -705,8 +724,13 @@ export function Desk({
     };
     paper?.addEventListener('wheel', wheel, { passive: false });
     const keyDown = (event: KeyboardEvent) => {
-      if (typingIn(event.target) || event.isComposing) return;
+      if (typingIn(event.target) || event.isComposing || editor.reviewing()) return;
       const ctrl = event.ctrlKey || event.metaKey;
+      if (ctrl && !event.shiftKey && !event.altKey && event.key === 'Enter') {
+        event.preventDefault();
+        primary();
+        return;
+      }
       if (event.key === ' ') {
         event.preventDefault();
         if (!event.repeat) editor.space(true);
@@ -830,7 +854,7 @@ export function Desk({
         </TooltipContent>
       </Tooltip>
     );
-  const groups = [0, 1, 2].map((group) => rail.current.filter((tool) => tool.group === group)).filter((tools) => tools.length > 0);
+  const groups = [0, 1, 2].map((group) => rail.current.tools.filter((tool) => tool.group === group)).filter((tools) => tools.length > 0);
   const panels: string[] = JSON.parse(editor.side_panels());
   const shownPanel = st.panel === null ? null : panels.includes(st.panel) ? st.panel : 'properties';
   const lint = lintCount(panels.includes('sql') && shownPanel !== 'check');
@@ -905,7 +929,7 @@ export function Desk({
       </>
     );
     if (menu.selected === 0) {
-      const inserts = rail.current.filter((tool) => !['select', 'hand', 'link', 'comment'].includes(tool.id));
+      const inserts = rail.current.tools.filter((tool) => !['select', 'hand', 'link', 'comment'].includes(tool.id));
       return (
         <>
           <ContextMenuSub>
@@ -1261,6 +1285,7 @@ export function Desk({
               <PanelButton label={tr('side.show_panel')} icon={deskIcons.panelOpen} onClick={() => showPanel(st.lastPanel)} />
             </div>
           )}
+          {editor.reviewing() && <Review editor={editor} dark={dark} images={images.current} onDone={refresh} />}
         </div>
 
         <footer className="flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">

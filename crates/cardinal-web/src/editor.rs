@@ -29,6 +29,7 @@ use crate::{json, palette, shapes, Shape};
 mod desk;
 mod panels;
 mod prefs;
+mod review;
 mod side;
 
 pub use desk::{Keys, Pressed};
@@ -309,6 +310,8 @@ pub struct Board {
     style_clip: Option<cardinal_core::edit::ElementStyle>,
     /// How lines are drawn on screen for the accessibility settings: their thickness and the colour vision.
     access: prefs::Access,
+    /// The conversion to a logical model being reviewed before it is applied.
+    review: Option<review::Review>,
 }
 
 impl Board {
@@ -342,6 +345,7 @@ impl Board {
             desk: desk::Desk::default(),
             style_clip: None,
             access: prefs::Access::default(),
+            review: None,
         })
     }
 
@@ -2077,6 +2081,52 @@ impl Editor {
     /// Gives a blank project with no SQL dialect the dialect `name`.
     pub fn seed_dialect(&mut self, name: &str) -> bool {
         self.0.seed_dialect(name)
+    }
+
+    /// The words of the title bar's main action, or `undefined` for a kind without one.
+    pub fn primary_label(&self, sql_shown: bool) -> Option<String> {
+        self.0.primary_label(sql_shown)
+    }
+
+    /// Opens the review of the conversion to a logical model; `false` when there is nothing to convert.
+    pub fn open_review(&mut self) -> bool {
+        self.0.open_review()
+    }
+
+    pub fn reviewing(&self) -> bool {
+        self.0.reviewing()
+    }
+
+    pub fn set_review_pane(&mut self, w: f32, h: f32) {
+        self.0.set_review_pane(w, h);
+    }
+
+    /// JSON of the review screen, or `null` when no review is open.
+    pub fn review_sheet(&self, dark: bool) -> Result<String, JsError> {
+        json(&self.0.review_sheet(dark))
+    }
+
+    pub fn review_choose(&mut self, decision: usize, choice: usize) -> bool {
+        self.0.review_choose(decision, choice)
+    }
+
+    /// Lights decision or rule (`step`) number `index` of the review's list, or nothing for a negative one.
+    pub fn review_focus_row(&mut self, step: bool, index: i32) -> bool {
+        self.0.review_focus_row(step, index)
+    }
+
+    /// Lights what is under pixel (`x`, `y`) of the conceptual pane (`left`) or the logical one.
+    pub fn review_hover(&mut self, left: bool, x: f32, y: f32) -> bool {
+        self.0.review_hover(left, x, y)
+    }
+
+    pub fn close_review(&mut self) {
+        self.0.close_review();
+    }
+
+    /// Commits the review to the project and shows the logical model.
+    pub fn apply_review(&mut self) -> bool {
+        self.0.apply_review()
     }
 
     /// JSON of the names of the panels the right strip offers.
