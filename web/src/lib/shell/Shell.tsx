@@ -307,6 +307,14 @@ export function Shell({
       commands.push({ id: 'check', label: tr(relational ? 'palette.check_model' : 'palette.check_diagram'), run: () => run('panel:check') });
     }
     if (panels.includes('text')) commands.push({ id: 'text', label: tr('palette.edit_as_text'), run: () => run('panel:text') });
+    commands.push({ id: 'find', label: tr('palette.find'), keys: ['Ctrl', 'F'], run: () => run('find') });
+    commands.push({ id: 'replace', label: tr('palette.find_replace'), keys: ['Ctrl', 'H'], run: () => run('replace') });
+    const views: { id: string; name: string; on: boolean }[] = JSON.parse(deskControl.current?.('views') ?? '[]');
+    for (const view of views) commands.push({ id: `view:${view.id}`, label: tr('palette.view', { name: view.name }), run: () => deskControl.current?.('view', view.id) });
+    if (views.some((view) => view.on)) {
+      commands.push({ id: 'wholeDiagram', label: tr('palette.show_whole_diagram'), run: () => deskControl.current?.('view', '') });
+      commands.push({ id: 'removeView', label: tr('palette.remove_view'), run: () => run('removeView') });
+    }
     if (panels.includes('comments')) commands.push({ id: 'comments', label: tr('palette.comments'), run: () => run('panel:comments') });
     if (panels.includes('sql')) commands.push({ id: 'sql', label: tr('settings.keys.sql_panel'), run: () => run('panel:sql') });
     commands.push(

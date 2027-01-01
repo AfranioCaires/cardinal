@@ -890,6 +890,7 @@ impl Board {
             }
             "newView" => match selection::add_view(&mut self.doc) {
                 Some(name) => {
+                    self.prims = None;
                     self.fit();
                     self.say(tr!("shell.view_created", name = name), Tone::Ok);
                 }

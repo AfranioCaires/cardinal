@@ -38,6 +38,8 @@ import pencil from '../../../../crates/cardinal/assets/ui-icons/pencil.svg?raw';
 import copy from '../../../../crates/cardinal/assets/ui-icons/copy.svg?raw';
 import image from '../../../../crates/cardinal/assets/ui-icons/image.svg?raw';
 import files from '../../../../crates/cardinal/assets/ui-icons/files.svg?raw';
+import search from '../../../../crates/cardinal/assets/ui-icons/search.svg?raw';
+import replace from '../../../../crates/cardinal/assets/ui-icons/replace.svg?raw';
 import maximize from '../../../../crates/cardinal/assets/ui-icons/maximize.svg?raw';
 import plus from '../../../../crates/cardinal/assets/ui-icons/plus.svg?raw';
 import up from '../../../../crates/cardinal/assets/ui-icons/chevron-up.svg?raw';
@@ -107,4 +109,6 @@ export const deskIcons = {
   bookmarkPlus,
   layoutDashboard,
   imagePlus,
+  search,
+  replace,
 };

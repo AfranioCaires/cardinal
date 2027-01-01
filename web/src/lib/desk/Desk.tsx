@@ -22,6 +22,7 @@ import { Editor as Core } from '../../core/cardinal_web.js';
 import type { DeskOverlay, DiagramProps, Editor, Field, Menu, Palettes, Properties as Props, RailTool, Sections } from '../board/editor';
 import { FormatBar } from './FormatBar';
 import { DiagramInspector, Inspector } from './Inspector';
+import { FindBar } from './FindBar';
 import { Minimap } from './Minimap';
 import { Review } from './Review';
 import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
@@ -135,6 +136,8 @@ interface State {
   lastPanel: string;
   wideRail: boolean;
   prefs: Prefs;
+  /** The find bar while it is open: whether Ctrl+H asked for its replace row, and how many times it was asked for. */
+  find: { replacing: boolean; opened: number } | null;
   /** Whether the style presets show beside the rail. */
   appearance: boolean;
   menu: Menu | null;
@@ -287,6 +290,7 @@ export function Desk({
     lastPanel: 'properties',
     wideRail: storedSetting<string>('tool_rail', 'compact') === 'wide',
     prefs: storedPrefs(),
+    find: null,
     appearance: false,
     menu: null,
     menuAt: { x: 0, y: 0 },
@@ -690,6 +694,17 @@ export function Desk({
     }
   }
 
+  function openFind(replacing: boolean) {
+    st.find = { replacing, opened: (st.find?.opened ?? 0) + 1 };
+    render();
+  }
+
+  function closeFind() {
+    st.find = null;
+    editor.close_find();
+    refresh();
+  }
+
   if (pictures) pictures.current = (files) => void insertPictures(files);
   if (control) {
     control.current = (name, arg = '') => {
@@ -698,6 +713,21 @@ export function Desk({
         return undefined;
       }
       if (name === 'primary_label') return editor.primary_label(st.panel === 'sql');
+      if (name === 'find' || name === 'replace') {
+        openFind(name === 'replace');
+        return undefined;
+      }
+      if (name === 'views') return editor.views();
+      if (name === 'view') {
+        editor.set_view(arg);
+        refresh();
+        return undefined;
+      }
+      if (name === 'removeView') {
+        editor.remove_view();
+        refresh();
+        return undefined;
+      }
       const panel = name.startsWith('panel:') ? name.slice('panel:'.length) : null;
       if (panel === null) return command(name, arg);
       showPanel(st.panel === panel ? null : panel);
@@ -729,6 +759,11 @@ export function Desk({
       if (ctrl && !event.shiftKey && !event.altKey && event.key === 'Enter') {
         event.preventDefault();
         primary();
+        return;
+      }
+      if (ctrl && !event.shiftKey && !event.altKey && ['f', 'h'].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+        openFind(event.key.toLowerCase() === 'h');
         return;
       }
       if (event.key === ' ') {
@@ -1241,6 +1276,7 @@ export function Desk({
                     {tr('check.badge', { count: lint.count })}
                   </button>
                 )}
+                {st.find && <FindBar editor={editor} replacing={st.find.replacing} opened={st.find.opened} onChange={refresh} onClose={closeFind} />}
                 {st.prefs.minimap && overlay?.minimap && <Minimap map={overlay.minimap} onCenter={(x, y) => (editor.center_on(x, y), refresh())} />}
                 {st.field && (
                   <textarea

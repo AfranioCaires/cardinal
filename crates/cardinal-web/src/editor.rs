@@ -27,6 +27,7 @@ use wasm_bindgen::prelude::*;
 use crate::{json, palette, shapes, Shape};
 
 mod desk;
+mod find;
 mod panels;
 mod prefs;
 mod review;
@@ -312,6 +313,7 @@ pub struct Board {
     access: prefs::Access,
     /// The conversion to a logical model being reviewed before it is applied.
     review: Option<review::Review>,
+    find: Option<find::Find>,
 }
 
 impl Board {
@@ -346,6 +348,7 @@ impl Board {
             style_clip: None,
             access: prefs::Access::default(),
             review: None,
+            find: None,
         })
     }
 
@@ -384,10 +387,26 @@ impl Board {
         }
     }
 
-    /// Fits the whole diagram in the room the bars leave.
+    /// Fits the view shown, or the whole diagram, in the room the bars leave.
     pub fn fit(&mut self) {
         let (top, bottom) = self.covered;
-        view::fit(&mut self.doc, self.size.0, self.size.1 - top - bottom);
+        let extent = match self.view_set() {
+            Some(set) => self
+                .doc
+                .diagram
+                .elements
+                .iter()
+                .filter(|e| set.contains(&e.id))
+                .map(|e| layout::element_rect(&self.doc.diagram, e))
+                .reduce(|a, b| a.union(&b)),
+            None => layout::extent(&self.doc.diagram),
+        };
+        view::fit_rect(
+            &mut self.doc,
+            extent,
+            self.size.0,
+            self.size.1 - top - bottom,
+        );
         self.doc.oy += top;
     }
 
@@ -1326,8 +1345,12 @@ impl Board {
             .as_ref()
             .is_some_and(|(rev, theme, _)| (*rev, *theme) == (self.doc.rev, dark));
         if !fresh {
+            let lit = self.highlight();
+            let none = std::collections::HashSet::new();
             let paint = Paint {
                 keep_ink: true,
+                highlight: lit.as_ref().unwrap_or(&none),
+                dim_others: lit.is_some(),
                 ..Paint::plain(palette(dark))
             }
             .for_screen(self.access.stroke_scale, self.access.vision);
@@ -2127,6 +2150,41 @@ impl Editor {
     /// Commits the review to the project and shows the logical model.
     pub fn apply_review(&mut self) -> bool {
         self.0.apply_review()
+    }
+
+    /// Searches for every word of `query`, in every model with `all`; JSON of what the find bar shows.
+    pub fn find(&mut self, query: &str, all: bool) -> Result<String, JsError> {
+        json(&self.0.find(query, all))
+    }
+
+    pub fn find_step(&mut self, delta: i32) -> Result<String, JsError> {
+        json(&self.0.find_step(delta))
+    }
+
+    pub fn close_find(&mut self) {
+        self.0.close_find();
+    }
+
+    pub fn replace_one(&mut self, with: &str) -> Result<String, JsError> {
+        json(&self.0.replace_one(with))
+    }
+
+    pub fn replace_all(&mut self, with: &str) -> Result<String, JsError> {
+        json(&self.0.replace_all(with))
+    }
+
+    /// JSON of the views of the shown diagram.
+    pub fn views(&self) -> Result<String, JsError> {
+        json(&self.0.views())
+    }
+
+    /// Shows view `id`, or the whole diagram for an empty one.
+    pub fn set_view(&mut self, id: &str) {
+        self.0.set_view(id);
+    }
+
+    pub fn remove_view(&mut self) -> bool {
+        self.0.remove_view()
     }
 
     /// JSON of the names of the panels the right strip offers.
