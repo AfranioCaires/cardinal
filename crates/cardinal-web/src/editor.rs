@@ -26,6 +26,10 @@ use wasm_bindgen::prelude::*;
 
 use crate::{json, palette, shapes, Shape};
 
+mod desk;
+
+pub use desk::{Keys, Pressed};
+
 /// The height of a control a finger taps.
 const TAP: f32 = 44.0;
 /// What the row of actions keeps from the bars and the sides of the screen.
@@ -231,6 +235,16 @@ pub struct Properties {
     width: Option<usize>,
     align: Option<usize>,
     measures: Option<[String; 4]>,
+    /// What the one selected element is, as the inspector heads it.
+    heading: Option<String>,
+    /// The turn of the one selected shape, in degrees, for the shapes that turn.
+    rotation: Option<f32>,
+    link: Option<String>,
+    notes: Option<String>,
+    dictionary: Option<String>,
+    /// The colour of the text: `default` or `#rrggbb`.
+    #[serde(rename = "textColor")]
+    text_color: Option<String>,
 }
 
 /// What the sheet of a held shape shows.
@@ -281,6 +295,8 @@ pub struct Board {
     /// The primitives drawn for one revision of the document in one theme.
     prims: Option<(u64, bool, Vec<Prim>)>,
     images: HashMap<String, String>,
+    /// The mouse and keyboard side of the canvas, on a wide screen.
+    desk: desk::Desk,
 }
 
 impl Board {
@@ -310,6 +326,7 @@ impl Board {
             writing: None,
             prims: None,
             images: HashMap::new(),
+            desk: desk::Desk::default(),
         })
     }
 
@@ -1530,6 +1547,12 @@ impl Board {
                 .then(|| element.style.align.unwrap_or(TextAlign::Center) as usize),
             measures: (one && !line)
                 .then(|| Measure::ALL.map(|m| props::show_number(m.of(element)))),
+            heading: one.then(|| element.kind.label().to_string()),
+            rotation: (one && layout::turns(element)).then_some(element.rotation),
+            link: one.then(|| element.link.clone()),
+            notes: one.then(|| element.notes.clone()),
+            dictionary: one.then(|| element.dictionary.clone()),
+            text_color: Some(kept(element.style.text_color)),
         })
     }
 
@@ -1621,6 +1644,19 @@ impl Board {
                 });
                 !ids.is_empty()
             }
+            "textColor" => color().is_some_and(|color| {
+                self.restyle(tr!("inspector.edit.colors"), |e| e.style.text_color = color)
+            }),
+            "rotation" => props::parse_number(value).is_some_and(|degrees| {
+                self.restyle(tr!("inspector.rotation"), |e| {
+                    if layout::turns(e) {
+                        e.rotation = degrees.rem_euclid(360.0);
+                    }
+                })
+            }),
+            "link" => self.rewrite_one("link", value, |e| &mut e.link),
+            "notes" => self.rewrite_one("notes", value, |e| &mut e.notes),
+            "dictionary" => self.rewrite_one("dictionary", value, |e| &mut e.dictionary),
             "x" | "y" | "w" | "h" => {
                 let measure = match name {
                     "x" => Measure::X,
@@ -1633,6 +1669,37 @@ impl Board {
             }
             _ => false,
         }
+    }
+
+    /// Gives the one selected element's string field `field` the text `value`, typing into the same undo step.
+    fn rewrite_one(
+        &mut self,
+        field: &str,
+        value: &str,
+        place: impl Fn(&mut Element) -> &mut String,
+    ) -> bool {
+        let [id] = self.doc.selection.as_slice() else {
+            return false;
+        };
+        let id = *id;
+        let same = self
+            .doc
+            .diagram
+            .get_mut(id)
+            .is_none_or(|element| place(element) == value);
+        if same {
+            return false;
+        }
+        self.doc.edit_coalesced(
+            &format!("desk-{field}-{}", id.0),
+            tr!("inspector.edit.rename"),
+            |diagram| {
+                if let Some(element) = diagram.get_mut(id) {
+                    *place(element) = value.to_string();
+                }
+            },
+        );
+        true
     }
 
     /// Gives the one selected element `text`, typing into the same undo step.
@@ -1821,6 +1888,86 @@ impl Editor {
 
     pub fn set(&mut self, name: &str, value: &str) -> bool {
         self.0.set(name, value)
+    }
+
+    /// JSON array of the rail's tools for this diagram: `{id, label, key, group, marks, cue}`.
+    pub fn rail(&self) -> Result<String, JsError> {
+        json(&self.0.rail())
+    }
+
+    pub fn set_tool(&mut self, id: &str) -> bool {
+        self.0.set_tool(id)
+    }
+
+    /// A mouse press of `button` (0 left, 1 middle, 2 right); returns `write`, `menu` or an empty string.
+    #[allow(clippy::too_many_arguments)] // The browser's pointer event, taken apart for wasm-bindgen.
+    pub fn press(
+        &mut self,
+        x: f32,
+        y: f32,
+        button: u8,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        clicks: u32,
+    ) -> String {
+        let keys = Keys { shift, ctrl, alt };
+        match self.0.press(x, y, button, keys, clicks) {
+            Pressed::Write => "write".to_string(),
+            Pressed::Menu => "menu".to_string(),
+            Pressed::Nothing => String::new(),
+        }
+    }
+
+    pub fn pointer(&mut self, x: f32, y: f32, shift: bool, ctrl: bool, alt: bool) {
+        self.0.pointer(x, y, Keys { shift, ctrl, alt });
+    }
+
+    pub fn pointer_left(&mut self) {
+        self.0.pointer_left();
+    }
+
+    pub fn release(&mut self, x: f32, y: f32, shift: bool, ctrl: bool, alt: bool) {
+        self.0.let_go(x, y, Keys { shift, ctrl, alt });
+    }
+
+    pub fn space(&mut self, down: bool) {
+        self.0.space(down);
+    }
+
+    /// A wheel or trackpad step of (`dx`, `dy`) pixels at (`x`, `y`).
+    #[allow(clippy::too_many_arguments)] // The browser's wheel event, taken apart for wasm-bindgen.
+    pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, shift: bool, ctrl: bool) {
+        let keys = Keys {
+            shift,
+            ctrl,
+            alt: false,
+        };
+        self.0.wheel(x, y, (dx, dy), keys);
+    }
+
+    /// Runs key `key`; returns `write`, `done` or an empty string.
+    pub fn key(&mut self, key: &str, shift: bool, ctrl: bool, alt: bool) -> String {
+        self.0.key(key, Keys { shift, ctrl, alt }).to_string()
+    }
+
+    pub fn select_all(&mut self) {
+        self.0.select_all();
+    }
+
+    /// The clipboard text of the selection, or `undefined` when nothing is selected; with `cut`, deletes it.
+    pub fn copy(&mut self, cut: bool) -> Option<String> {
+        self.0.copy(cut)
+    }
+
+    /// Pastes clipboard text `text` a step from where it was copied.
+    pub fn paste(&mut self, text: &str) -> bool {
+        self.0.paste(text, desk::PASTE_STEP)
+    }
+
+    /// JSON of what the desktop canvas draws over the diagram, and its bars.
+    pub fn desk_overlay(&self, dark: bool) -> Result<String, JsError> {
+        json(&self.0.desk_overlay(dark))
     }
 }
 
