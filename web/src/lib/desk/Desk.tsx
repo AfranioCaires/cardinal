@@ -179,7 +179,7 @@ function RailButton({ label, tip, icon, wide = false, onClick }: { label: string
           onClick={onClick}
         >
           <Icon svg={icon} size={18} />
-          {wide && <span className="truncate text-[12.5px] font-medium">{label}</span>}
+          {wide && <span className="truncate text-[12.5px]">{label}</span>}
         </button>
       </TooltipTrigger>
       <TooltipContent side="right">{tip ?? label}</TooltipContent>
@@ -219,7 +219,7 @@ function RailEntry({ label, icon, keys, wide, pressed = false, ...rest }: { labe
       <Icon svg={icon} size={18} />
       {wide && (
         <>
-          <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px] font-medium">{label}</span>
+          <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px]">{label}</span>
           {keys && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{keys}</span>}
         </>
       )}
@@ -1038,7 +1038,7 @@ export function Desk({
               {groups.map((tools, i) => (
                 <div key={i} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
                   {st.wideRail ? (
-                    <span className={cn('px-2 pb-1 font-mono text-[11px] leading-[14px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
+                    <span className={cn('px-2 pb-1 text-[11px] leading-[14px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
                   ) : (
                     i > 0 && <hr className="my-1 h-px w-6 border-0 bg-border" />
                   )}
@@ -1066,7 +1066,7 @@ export function Desk({
                           </svg>
                           {st.wideRail && (
                             <>
-                              <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px] font-medium">{tool.label}</span>
+                              <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px]">{tool.label}</span>
                               {tool.key && (
                                 <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{tool.key.toUpperCase()}</span>
                               )}
@@ -1092,7 +1092,7 @@ export function Desk({
                       {extras.organize && railTip(tr('shell.organize'), 'Ctrl L', <RailEntry label={tr('shell.organize')} icon={deskIcons.layoutDashboard} keys="Ctrl L" wide={st.wideRail} onClick={() => command('organize')} />)}
                       <Popover open={st.appearance} onOpenChange={(open) => { st.appearance = open; render(); }}>
                         {railTip(tr('tools.appearance'), '', <PopoverTrigger asChild><RailEntry label={tr('tools.appearance')} icon={deskIcons.palette} wide={st.wideRail} pressed={st.appearance} /></PopoverTrigger>)}
-                        <PopoverContent side="right" align="end" className="flex w-[280px] flex-wrap gap-2 p-2">
+                        <PopoverContent side="top" align="start" className="flex w-[280px] flex-wrap gap-2 p-2">
                           {extras.presets.map(([id, label]) => (
                             <button
                               key={id}
@@ -1136,7 +1136,7 @@ export function Desk({
               ).map(([heading, entries]) => (
                 <div key={heading} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
                   {st.wideRail ? (
-                    <span className="px-2 pt-3 pb-1 font-mono text-[11px] leading-[14px] font-semibold text-faint">{tr(heading)}</span>
+                    <span className="px-2 pt-3 pb-1 text-[11px] leading-[14px] font-semibold text-faint">{tr(heading)}</span>
                   ) : (
                     <hr className="my-1 h-px w-6 border-0 bg-border" />
                   )}

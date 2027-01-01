@@ -45,11 +45,12 @@ function Title({ children }: { children: ReactNode }) {
 const NAMING: Record<string, string> = { label: 'inspector.line_label', text: 'inspector.text', name: 'inspector.name' };
 
 /** A caption in the 84 px column, level with a one-line control and at the top of a taller one. */
-function Row({ label, tight = false, children }: { label: string; top?: boolean; tight?: boolean; children: ReactNode }) {
+/** A labelled row of the sheet. With `fit`, a control too wide for the room beside the label goes under it whole. */
+function Row({ label, tight = false, fit = false, children }: { label: string; top?: boolean; tight?: boolean; fit?: boolean; children: ReactNode }) {
   return (
-    <div className="flex w-full items-start gap-2 pb-1">
+    <div className={cn('flex w-full items-start gap-x-2 pb-1', fit && 'flex-wrap gap-y-1')}>
       <span className="flex min-h-7 w-[84px] flex-none items-center text-[11.5px] leading-4 text-muted-foreground">{label}</span>
-      <div className={cn('flex min-h-7 min-w-0 flex-1 flex-wrap items-center', tight ? 'gap-0.5' : 'gap-1')}>{children}</div>
+      <div className={cn('flex min-h-7 flex-1 flex-wrap items-center', fit ? 'min-w-fit' : 'min-w-0', tight ? 'gap-0.5' : 'gap-1')}>{children}</div>
     </div>
   );
 }
@@ -329,32 +330,32 @@ export function DiagramInspector({ diagram, onSet }: { diagram: DiagramProps; on
           <Text name="author" value={diagram.author} placeholder={tr('inspector.ph.author')} onSet={onSet} />
         </Row>
         {diagram.notations.length > 1 && (
-          <Row label={tr('inspector.notation')}>
+          <Row label={tr('inspector.notation')} fit>
             <Segmented name="notation" labels={diagram.notations} chosen={diagram.notation} onSet={onSet} />
           </Row>
         )}
         {diagram.sketch !== null && (
-          <Row label={tr('inspector.stroke_style')}>
+          <Row label={tr('inspector.stroke_style')} fit>
             <Segmented name="sketch" labels={[tr('inspector.stroke_precise'), 'Excalidraw']} chosen={diagram.sketch ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
           </Row>
         )}
         {diagram.treeDown !== null && (
-          <Row label={tr('inspector.tree_direction')}>
+          <Row label={tr('inspector.tree_direction')} fit>
             <Segmented name="treeDown" labels={[tr('inspector.tree_right'), tr('inspector.tree_down')]} chosen={diagram.treeDown ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
           </Row>
         )}
         {diagram.mindRight !== null && (
-          <Row label={tr('inspector.mind_layout')}>
+          <Row label={tr('inspector.mind_layout')} fit>
             <Segmented name="mindRight" labels={[tr('inspector.mind_both'), tr('inspector.mind_right')]} chosen={diagram.mindRight ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
           </Row>
         )}
         {diagram.manual !== null && (
-          <Row label={tr('inspector.layout_mode')}>
+          <Row label={tr('inspector.layout_mode')} fit>
             <Segmented name="manualLayout" labels={[tr('inspector.layout_auto'), tr('inspector.layout_manual')]} chosen={diagram.manual ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
           </Row>
         )}
         {diagram.yourdon !== null && (
-          <Row label={tr('inspector.notation')}>
+          <Row label={tr('inspector.notation')} fit>
             <Segmented name="yourdon" labels={[tr('core.dfd.gane_sarson'), tr('core.dfd.yourdon')]} chosen={diagram.yourdon ? 1 : 0} onSet={(name, value) => onSet(name, String(value === '1'))} />
           </Row>
         )}
