@@ -52,14 +52,14 @@ export function TitleBar({
         <Icon svg={deskIcons.mark} size={18} />
       </span>
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex h-7 flex-none items-center gap-1 rounded-md px-2 text-[13px] text-foreground outline-none transition-colors duration-[120ms] hover:bg-accent focus-visible:shadow-[0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-wash)]">
+        <DropdownMenuTrigger className="flex h-7 flex-none items-center gap-1 rounded-md px-2 text-[13px] text-foreground outline-none transition-colors duration-[120ms] hover:bg-accent focus-visible:shadow-[0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-wash)] data-[state=open]:bg-accent">
           {workspace}
           <Icon svg={shellIcons.chevronDown} size={14} className="text-muted-foreground" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuItem className="h-8 text-[13px]">
-            <span className="flex-1">{workspace}</span>
-            <Keys keys={['Ctrl', 'Alt', '1']} />
+        <DropdownMenuContent align="start" className="w-auto rounded-md shadow-[var(--float-shadow),inset_0_0_0_1px_var(--hairline)]">
+          <DropdownMenuItem className="h-7 gap-2 pr-1 text-[12px] [&_svg]:size-full">
+            <span className="flex-1 pr-4">{workspace}</span>
+            <Keys keys={['Ctrl', 'Alt', '1']} boxed />
             <Icon svg={shellIcons.check} size={14} className="text-foreground" />
           </DropdownMenuItem>
         </DropdownMenuContent>
