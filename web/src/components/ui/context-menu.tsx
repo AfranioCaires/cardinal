@@ -18,7 +18,7 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
         className={cn(
-          'z-50 flex min-w-[220px] flex-col rounded-lg bg-popover p-1 text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[120ms] motion-reduce:animate-none',
+          'z-50 flex min-w-[220px] flex-col rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[120ms] motion-reduce:animate-none',
           className,
         )}
         {...props}
@@ -32,7 +32,7 @@ function ContextMenuItem({ className, ...props }: React.ComponentProps<typeof Co
     <ContextMenuPrimitive.Item
       data-slot="context-menu-item"
       className={cn(
-        'flex h-7 cursor-default items-center gap-2 rounded-[var(--radius-row)] px-2 text-[13px] leading-5 text-foreground outline-none select-none data-[disabled]:text-faint data-[highlighted]:bg-accent',
+        'flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-[12.5px] leading-5 text-foreground outline-none select-none data-[disabled]:text-faint data-[highlighted]:bg-accent',
         className,
       )}
       {...props}
@@ -57,7 +57,7 @@ function ContextMenuSubTrigger({ className, children, ...props }: React.Componen
     <ContextMenuPrimitive.SubTrigger
       data-slot="context-menu-sub-trigger"
       className={cn(
-        'flex h-7 cursor-default items-center gap-2 rounded-[var(--radius-row)] px-2 text-[13px] leading-5 text-foreground outline-none select-none data-[disabled]:text-faint data-[highlighted]:bg-accent data-[state=open]:bg-accent',
+        'flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-[12.5px] leading-5 text-foreground outline-none select-none data-[disabled]:text-faint data-[highlighted]:bg-accent data-[state=open]:bg-accent',
         className,
       )}
       {...props}
@@ -76,7 +76,7 @@ function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typ
       <ContextMenuPrimitive.SubContent
         data-slot="context-menu-sub-content"
         className={cn(
-          'z-50 flex max-h-[min(480px,var(--radix-context-menu-content-available-height))] min-w-[200px] flex-col overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[120ms] motion-reduce:animate-none',
+          'z-50 flex max-h-[min(480px,var(--radix-context-menu-content-available-height))] min-w-[200px] flex-col overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[var(--float-shadow)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[120ms] motion-reduce:animate-none',
           className,
         )}
         {...props}
