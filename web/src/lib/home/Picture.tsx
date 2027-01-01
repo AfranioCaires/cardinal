@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { open, type Reader, type Shape } from '../core';
+import { open, themeKey, type Reader, type Shape } from '../core';
 import { Images, paint } from '../painter';
 
 /** The margin around a diagram in its picture, in diagram units, as in an exported picture. */
@@ -17,6 +17,8 @@ function faded(color: string, share: number): string {
 /** A diagram of the `.cardinal` text `text` drawn whole in a box `width` by `height`, `margin` pixels inside it. */
 export function Picture({ text, dark, width, height, margin }: { text: string; dark: boolean; width: number; height: number; margin: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  // The core draws in the theme family chosen, so a new one draws the picture again.
+  const theme = themeKey();
 
   useEffect(() => {
     let reader: Reader | null = null;
@@ -58,7 +60,7 @@ export function Picture({ text, dark, width, height, margin }: { text: string; d
       reader?.free();
       reader = null;
     };
-  }, [text, dark, width, height, margin]);
+  }, [text, dark, width, height, margin, theme]);
 
   return <canvas ref={canvas} className="block" style={{ width, height }} aria-hidden="true" />;
 }

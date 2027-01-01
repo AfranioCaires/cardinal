@@ -1319,6 +1319,32 @@ mod tests {
     }
 
     #[test]
+    fn a_dark_document_cover_is_drawn_on_the_chosen_familys_panel() {
+        let today = Date {
+            year: 2027,
+            month: 1,
+            day: 1,
+        };
+        let slug = catalog_now()
+            .documents
+            .into_iter()
+            .find(|document| !document.blank)
+            .unwrap()
+            .id;
+        assert_eq!(
+            crate::dark_sheet(),
+            cardinal_paper::labels::DARK_SHEET.to_lowercase()
+        );
+        let plain = document_cover_svg(&slug, true, today).unwrap();
+        crate::THEME.with_borrow_mut(|theme| *theme = ("solarized".to_string(), String::new()));
+        let panel = crate::dark_sheet();
+        assert_ne!(panel, cardinal_paper::labels::DARK_SHEET.to_lowercase());
+        let solarized = document_cover_svg(&slug, true, today).unwrap();
+        assert_ne!(plain, solarized);
+        assert!(solarized.to_lowercase().contains(&panel));
+    }
+
+    #[test]
     fn files_of_other_tools_open_as_cardinal_files_named_after_the_file() {
         let sql = b"create table cliente (id int primary key, nome text);".to_vec();
         let opened = import_of("loja.sql", sql).unwrap();

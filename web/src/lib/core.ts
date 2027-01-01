@@ -291,9 +291,17 @@ export function themeAccent(family: string, accent: string): string {
   return theme_accent(family, accent);
 }
 
+let themeNow = '';
+
 /** Makes the core draw in theme `family` with `accent`; answers the stylesheet tokens that differ from its own. */
 export function setTheme(family: string, accent: string, dark: boolean): [string, string][] {
+  themeNow = `${family}:${accent}`;
   return JSON.parse(set_theme(family, accent, dark));
+}
+
+/** The theme family and accent the core draws in now, as a key for pictures it drew. */
+export function themeKey(): string {
+  return themeNow;
 }
 
 /** The SQL dialects a new project can start with, as the settings file names them and as shown. */

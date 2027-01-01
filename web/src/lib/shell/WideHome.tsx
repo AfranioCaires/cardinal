@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { documentCover, exampleText, fold, templateCards, templateFile, templateRemoved, type Catalog, type DocumentEntry, type ExampleEntry } from '../core';
+import { documentCover, exampleText, themeKey, fold, templateCards, templateFile, templateRemoved, type Catalog, type DocumentEntry, type ExampleEntry } from '../core';
 import { saveEntry, storedEntry } from '../files/store';
 import type { Shelf } from '../files/shelf';
 import { Picture } from '../home/Picture';
@@ -131,9 +131,10 @@ function ExampleCard({ example, categories, dark, onOpen }: { example: ExampleEn
 const covers = new Map<string, string>();
 let drawing: Promise<void> = Promise.resolve();
 
-/** Page 1 of template `slug` as the desktop's card shows it, drawn by the core one template at a time. */
+/** Page 1 of template `slug` as the desktop's card shows it, drawn by the core one template at a time in the theme
+ * family and accent chosen. */
 function useCover(slug: string, dark: boolean, blank: boolean): string | null {
-  const key = `${slug}:${dark}`;
+  const key = `${slug}:${dark}:${themeKey()}`;
   const [url, setUrl] = useState(() => covers.get(key) ?? null);
   useEffect(() => {
     if (blank) return;

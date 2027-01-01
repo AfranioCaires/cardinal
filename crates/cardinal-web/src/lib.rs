@@ -166,6 +166,20 @@ pub fn palette(dark: bool) -> Palette {
     })
 }
 
+/// The sheet a page is drawn on in the dark theme, as `#rrggbb`: the chosen family's panel, as the desktop draws its
+/// pages on the panel (`paper::sheet`).
+pub fn dark_sheet() -> String {
+    THEME.with_borrow(|(family, accent)| {
+        let panel = cardinal_scene::themes::family(family)
+            .resolve(true, accent)
+            .panel;
+        css(panel)
+            .get(..7)
+            .unwrap_or(cardinal_paper::labels::DARK_SHEET)
+            .to_string()
+    })
+}
+
 /// How far `prim` reaches, with its stroke and, for text, room for glyphs that overhang their box.
 fn extent(prim: &Prim) -> Rect {
     let pad = |stroke: &Option<Stroke>| stroke.as_ref().map_or(0.0, |s| s.width);
@@ -441,8 +455,8 @@ impl Library {
             };
             Some(cardinal_scene::svg::svg(diagram, palette(dark), None, "", "", area).into_bytes())
         };
-        let sheet = dark.then_some(cardinal_paper::labels::DARK_SHEET);
-        let markup = cardinal_paper::labels::markup_with(document, project, sheet, &svg)
+        let sheet = dark.then(dark_sheet);
+        let markup = cardinal_paper::labels::markup_with(document, project, sheet.as_deref(), &svg)
             .ok_or_else(|| document.name.clone())?;
         let pages = cardinal_paper::compile(&markup, today).map_err(|error| error.to_string())?;
         let count = pages.len();
