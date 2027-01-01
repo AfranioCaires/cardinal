@@ -126,6 +126,153 @@ export interface DeskOverlay {
   selected: number;
   writing: boolean;
   status: { kind: string; selected: string | null; count: string; zoom: number; said: Said | null };
+  /** The format bar over the selection, when something is selected and nothing is under way. */
+  bar: Bar | null;
+  minimap: Minimap | null;
+  snap: boolean;
+  dirty: boolean;
+}
+
+/** What every selected element takes from the format bar's style buttons. */
+export interface Offer {
+  fill: boolean;
+  border: boolean;
+  looks: boolean;
+  line: boolean;
+  corners: boolean | null;
+}
+
+/** The look of the text the formatting controls change. */
+export interface Look {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  color: string | null;
+  size: number;
+  align: number | null;
+  wrap: boolean;
+  alignable: boolean;
+}
+
+/** The selection's box on the canvas and what the format bar offers it. */
+export interface Bar {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  offer: Offer;
+  look: Look | null;
+  fill: string | null;
+  border: string | null;
+  lineWidth: number | null;
+  dashed: boolean;
+  arrow: boolean;
+}
+
+/** The whole diagram, its shapes and the part in view, in diagram units as x, y, w, h. */
+export interface Minimap {
+  world: [number, number, number, number];
+  shapes: [number, number, number, number][];
+  view: [number, number, number, number];
+}
+
+/** The colours the format bar and the inspector offer. */
+export interface Palettes {
+  fills: string[];
+  inks: string[];
+  textColors: string[];
+  highlights: string[];
+  looks: [string, string, string][];
+  widths: number[];
+}
+
+/** What the canvas menu offers for the selection. */
+export interface Menu {
+  selected: number;
+  locked: boolean;
+  anyLocked: boolean;
+  turns: boolean;
+  styleCopied: boolean;
+  quick: boolean;
+  adds: 'attribute' | 'field' | null;
+  hasLink: boolean;
+  links: string[];
+  groups: boolean;
+}
+
+/** The inspector's sections past the phone sheet's. */
+export interface Sections {
+  look: Look | null;
+  linked: { id: number; label: string }[];
+  container: boolean | null;
+  linkTargets: string[];
+  linkChosen: number;
+  linkParts: string[];
+  linkPart: number;
+  colors: { name: string; label: string; value: string | null; shown: string }[];
+}
+
+/** The diagram's own properties, when nothing is selected. */
+export interface DiagramProps {
+  title: string;
+  name: string;
+  author: string;
+  notations: string[];
+  notation: number;
+  sketch: boolean | null;
+  treeDown: boolean | null;
+  yourdon: boolean | null;
+  sql: [string, string] | null;
+  notes: string;
+  content: [string, number][];
+}
+
+export interface LayerRow {
+  id: number;
+  name: string;
+  hidden: boolean;
+  locked: boolean;
+  count: number;
+  active: boolean;
+}
+
+export interface Note {
+  id: number;
+  author: string;
+  when: string;
+  text: string;
+}
+
+export interface Comments {
+  scope: string;
+  target: string;
+  resolved: number;
+  empty: string | null;
+  threads: (Note & { resolved: boolean; on: string | null; replies: Note[] })[];
+}
+
+export interface CheckPanel {
+  summary: string | null;
+  groups: { severity: 'error' | 'warning' | 'hint'; title: string; findings: { index: number; message: string; why: string; fix: string | null; types: boolean }[] }[];
+  rules: { id: string; title: string; on: boolean }[];
+  types: string[];
+}
+
+export interface SqlPanel {
+  targets: [string, string][];
+  target: string;
+  text: string;
+  problems: string[];
+  heading: string | null;
+}
+
+export interface TextPanel {
+  languages: string[];
+  language: string;
+  text: string;
+  writable: boolean;
+  hint: string | null;
 }
 
 /** Opens the bytes of a `.cardinal` file for editing on model `model`, or on its first model when it is empty. */

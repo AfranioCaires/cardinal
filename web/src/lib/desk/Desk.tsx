@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '@/components/icon';
 import {
   ContextMenu,
@@ -14,7 +14,8 @@ import { cn } from '@/lib/utils';
 import { themeOf, type Shape } from '../core';
 import { tr } from '../i18n';
 import { Images, paint, type View } from '../painter';
-import type { DeskOverlay, Editor, Field, Properties as Props, RailTool } from '../board/editor';
+import { Editor as Core } from '../../core/cardinal_web.js';
+import type { DeskOverlay, Editor, Field, Palettes, Properties as Props, RailTool, Sections } from '../board/editor';
 import { Inspector } from './Inspector';
 import { deskIcons } from './icons';
 
@@ -55,6 +56,7 @@ interface State {
   size: { w: number; h: number };
   overlay: DeskOverlay | null;
   props: Props | null;
+  sections: Sections | null;
   field: Field | null;
   typed: string;
   inspector: boolean;
@@ -85,12 +87,13 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const state = useRef<State>({ size: { w: 0, h: 0 }, overlay: null, props: null, field: null, typed: '', inspector: false, last: null });
+  const state = useRef<State>({ size: { w: 0, h: 0 }, overlay: null, props: null, sections: null, field: null, typed: '', inspector: false, last: null });
   const st = state.current;
   const darkNow = useRef(dark);
   darkNow.current = dark;
   const rail = useRef<RailTool[]>([]);
   if (rail.current.length === 0) rail.current = JSON.parse(editor.rail());
+  const [palettes] = useState<Palettes>(() => JSON.parse(Core.palettes()));
   /** What the canvas last copied, for the menu's paste when the browser keeps the clipboard from the page. */
   const copied = useRef('');
   const ticks = useRef<(() => void)[]>([]);
@@ -120,6 +123,7 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
   function refresh() {
     st.overlay = JSON.parse(editor.desk_overlay(darkNow.current));
     st.props = JSON.parse(editor.properties(darkNow.current));
+    st.sections = st.props && st.props.count > 0 ? JSON.parse(editor.sections(darkNow.current)) : null;
     redraw();
     render();
   }
@@ -350,6 +354,13 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
 
   function set(name: string, value: string) {
     if (editor.set(name, value)) refresh();
+  }
+
+  /** Runs one of the core's commands; a text it answers with is a link to open or a copy for the clipboard. */
+  function command(name: string, arg = ''): string | undefined {
+    const answer = editor.command(name, arg);
+    refresh();
+    return answer;
   }
 
   useEffect(() => {
@@ -625,7 +636,7 @@ export function Desk({ editor, dark, onClose }: { editor: Editor; dark: boolean;
                   {tr('side.properties')}
                   <PanelButton label={tr('side.properties')} icon={deskIcons.panelClose} onClick={() => showInspector(false)} />
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto select-text">{st.props && <Inspector props={st.props} onSet={set} />}</div>
+                <div className="min-h-0 flex-1 overflow-y-auto select-text">{st.props && <Inspector props={st.props} sections={st.sections} palettes={palettes} onSet={set} onCommand={(name, arg) => void command(name, arg)} />}</div>
               </aside>
               <div className="flex w-10 flex-none flex-col items-center border-l border-border py-2">
                 <PanelButton label={tr('side.properties')} icon={deskIcons.sliders} pressed onClick={() => showInspector(false)} />

@@ -1,0 +1,256 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '@/components/icon';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { tr } from '../i18n';
+import type { Bar, Palettes } from '../board/editor';
+import { deskIcons } from './icons';
+
+// The desktop's format bar (crates/cardinal/src/canvas/format_bar.rs): a floating row over the selection with what
+// every selected element takes, then the text's style, colour, size, alignment and a reset.
+
+const BAR_H = 34;
+/** Room left between the selection and the bar, so the link port above a shape stays clickable. */
+const BAR_GAP = 32;
+const EDGE = 8;
+
+const BUTTON =
+  'grid h-7 min-w-7 place-items-center rounded-md px-1 text-foreground transition-colors duration-[120ms] hover:bg-accent aria-pressed:bg-recessed data-[state=open]:bg-recessed';
+
+function Button({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button aria-label={label} aria-pressed={pressed} className={BUTTON} onClick={onClick}>
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function Pop({ label, face, children }: { label: string; face: ReactNode; children: ReactNode }) {
+  return (
+    <Popover>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button aria-label={label} className={BUTTON}>
+              {face}
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">{label}</TooltipContent>
+      </Tooltip>
+      <PopoverContent side="bottom" sideOffset={8}>
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Divider() {
+  return <span className="mx-0.5 h-4 w-px flex-none bg-border" aria-hidden="true" />;
+}
+
+/** A round colour to pick; `null` is the theme's own, shown crossed out. */
+export function Swatch({ fill, edge, on, label, onPick }: { fill: string | null; edge?: string | null; on: boolean; label: string; onPick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={label}
+          aria-pressed={on}
+          className="grid size-[26px] place-items-center rounded-full border border-transparent p-[3px] aria-pressed:border-foreground"
+          onClick={onPick}
+        >
+          <span
+            className={cn(
+              'grid size-[18px] place-items-center rounded-full',
+              edge ? 'border-2' : 'border border-[var(--hairline-strong)]',
+            )}
+            style={{ background: fill ?? undefined, borderColor: edge ?? undefined }}
+          >
+            {!fill && !edge && <Icon svg={deskIcons.close} size={10} className="text-muted-foreground" />}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function Swatches({ colors, chosen, name, onSet }: { colors: string[]; chosen: string | null; name: string; onSet: (name: string, value: string) => void }) {
+  const same = (color: string | null) => (color ?? '').toLowerCase() === (chosen ?? '').toLowerCase();
+  return (
+    <div className="flex gap-0.5">
+      <Swatch fill={null} on={chosen === null} label={tr('inspector.color_default')} onPick={() => onSet(name, 'default')} />
+      {colors.map((color) => (
+        <Swatch key={color} fill={color} on={same(color)} label={color} onPick={() => onSet(name, color)} />
+      ))}
+    </div>
+  );
+}
+
+export function FormatBar({ bar, palettes, width, height, onSet }: { bar: Bar; palettes: Palettes; width: number; height: number; onSet: (name: string, value: string) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState(0);
+  useLayoutEffect(() => {
+    const now = row.current?.offsetWidth ?? 0;
+    if (Math.abs(now - measured) > 0.5) setMeasured(now);
+  });
+  const { offer, look } = bar;
+  if (bar.x + bar.w < 0 || bar.y + bar.h < 0 || bar.x > width || bar.y > height) return null;
+  if (!look && !offer.fill && !offer.border && !offer.looks && !offer.line && offer.corners === null) return null;
+  const x = Math.min(Math.max(bar.x + bar.w / 2 - measured / 2, EDGE), Math.max(width - measured - EDGE, EDGE));
+  const above = bar.y - BAR_GAP - BAR_H;
+  const y = above >= EDGE ? above : Math.min(bar.y + bar.h + BAR_GAP, height - BAR_H - EDGE);
+  const flags: [keyof typeof deskIcons, 'bold' | 'italic' | 'underline' | 'strike'][] = [
+    ['bold', 'bold'],
+    ['italic', 'italic'],
+    ['underline', 'underline'],
+    ['strike', 'strike'],
+  ];
+  const styled = offer.fill || offer.border || offer.looks || offer.line || offer.corners !== null;
+
+  return (
+    <div
+      ref={row}
+      role="toolbar"
+      aria-label={tr('inspector.format')}
+      className="absolute z-10 flex items-center gap-0.5 rounded-lg border border-[var(--hairline-strong)] bg-[var(--raised)] px-1 shadow-[var(--float-shadow)]"
+      style={{ left: x, top: y, height: BAR_H, visibility: measured ? 'visible' : 'hidden' }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      {offer.fill && (
+        <Pop label={tr('inspector.color_fill')} face={<span className="size-3.5 rounded-full border border-[var(--hairline-strong)]" style={{ background: bar.fill ?? 'var(--raised)' }} />}>
+          <Swatches colors={palettes.fills} chosen={bar.fill} name="fill" onSet={onSet} />
+        </Pop>
+      )}
+      {offer.border && (
+        <Pop
+          label={offer.line ? tr('inspector.color_line') : tr('inspector.color_border')}
+          face={<span className="size-3.5 rounded-full border-2" style={{ borderColor: bar.border ?? 'var(--foreground)' }} />}
+        >
+          <Swatches colors={palettes.inks} chosen={bar.border} name="border" onSet={onSet} />
+        </Pop>
+      )}
+      {offer.line && (
+        <Pop
+          label={tr('canvas.format.line')}
+          face={
+            <span className="flex w-4 flex-col gap-0.5" aria-hidden="true">
+              {[1, 1.5, 2.5].map((w) => (
+                <i key={w} className="block bg-foreground" style={{ height: w }} />
+              ))}
+            </span>
+          }
+        >
+          <div className="grid grid-cols-[52px_auto] items-center gap-2 text-xs text-muted-foreground">
+            <span>{tr('canvas.format.width')}</span>
+            <div className="flex gap-0.5">
+              {palettes.widths.map((w, i) => (
+                <Button key={w} label={`${tr('canvas.format.width')} ${w}`} pressed={bar.lineWidth === i} onClick={() => onSet('lineWidth', String(i))}>
+                  <i className="block w-5 bg-foreground" style={{ height: Math.max(w, 1) }} />
+                </Button>
+              ))}
+            </div>
+            <span>{tr('canvas.format.dash')}</span>
+            <div className="flex gap-0.5">
+              <Button label={tr('canvas.format.dash_solid')} pressed={!bar.dashed} onClick={() => onSet('dashed', 'false')}>
+                <i className="block h-[1.5px] w-5 bg-foreground" />
+              </Button>
+              <Button label={tr('canvas.format.dash_dashed')} pressed={bar.dashed} onClick={() => onSet('dashed', 'true')}>
+                <span className="flex gap-[3px]">
+                  {[0, 1, 2].map((i) => (
+                    <i key={i} className="block h-[1.5px] w-[5px] bg-foreground" />
+                  ))}
+                </span>
+              </Button>
+            </div>
+            <span>{tr('canvas.format.arrow')}</span>
+            <div className="flex gap-0.5">
+              <Button label={tr('canvas.format.arrow_none')} pressed={!bar.arrow} onClick={() => onSet('arrow', 'false')}>
+                —
+              </Button>
+              <Button label={tr('canvas.format.arrow_end')} pressed={bar.arrow} onClick={() => onSet('arrow', 'true')}>
+                →
+              </Button>
+            </div>
+          </div>
+        </Pop>
+      )}
+      {offer.looks && (
+        <Pop label={tr('menu.looks')} face={<span className="px-1 text-[13px] text-muted-foreground">{tr('menu.looks')}</span>}>
+          <div className="flex gap-0.5">
+            <Swatch fill={null} on={bar.fill === null && bar.border === null} label={tr('inspector.color_default')} onPick={() => onSet('look', 'none')} />
+            {palettes.looks.map(([fill, border], i) => (
+              <Swatch
+                key={fill + border}
+                fill={fill}
+                edge={border}
+                on={bar.fill?.toLowerCase() === fill.toLowerCase() && bar.border?.toLowerCase() === border.toLowerCase()}
+                label={fill}
+                onPick={() => onSet('look', String(i))}
+              />
+            ))}
+          </div>
+        </Pop>
+      )}
+      {offer.corners !== null && (
+        <Button label={tr('canvas.format.corners')} onClick={() => onSet('corners', String(!offer.corners))}>
+          <span className={cn('size-3.5 border-[1.5px] border-foreground', offer.corners ? 'rounded-[5px]' : 'rounded-none')} />
+        </Button>
+      )}
+      {look && (
+        <>
+          {styled && <Divider />}
+          {flags.map(([icon, name]) => (
+            <Button key={name} label={tr(`canvas.format.${name}`)} pressed={look[name]} onClick={() => onSet(name, '')}>
+              <Icon svg={deskIcons[icon] as string} size={15} />
+            </Button>
+          ))}
+          <Divider />
+          <Pop label={tr('canvas.format.color')} face={<Icon svg={deskIcons.baseline} size={15} style={{ color: look.color ?? undefined }} />}>
+            <Swatches colors={palettes.textColors} chosen={look.color} name="formatColor" onSet={onSet} />
+          </Pop>
+          <Pop label={tr('canvas.format.highlight')} face={<Icon svg={deskIcons.highlighter} size={15} className="text-muted-foreground" />}>
+            <div className="flex gap-0.5">
+              <Swatch fill={null} on={false} label={tr('inspector.color_default')} onPick={() => onSet('highlight', 'none')} />
+              {palettes.highlights.map((color) => (
+                <Swatch key={color} fill={color} on={false} label={color} onPick={() => onSet('highlight', color)} />
+              ))}
+            </div>
+          </Pop>
+          <Divider />
+          <Button label={tr('canvas.format.smaller')} onClick={() => onSet('formatSize', 'down')}>
+            <Icon svg={deskIcons.smaller} size={15} />
+          </Button>
+          <span className="w-7 text-center font-mono text-xs">{String(Math.round(look.size * 10) / 10)}</span>
+          <Button label={tr('canvas.format.bigger')} onClick={() => onSet('formatSize', 'up')}>
+            <Icon svg={deskIcons.bigger} size={15} />
+          </Button>
+          {look.alignable && (
+            <>
+              <Divider />
+              {(['align_left', 'align_center', 'align_right'] as const).map((key, i) => (
+                <Button key={key} label={tr(`canvas.format.${key}`)} pressed={look.align === i} onClick={() => onSet('formatAlign', String(i))}>
+                  <Icon svg={deskIcons.aligns[i] ?? ''} size={15} />
+                </Button>
+              ))}
+              <Button label={tr('canvas.format.wrap')} pressed={look.wrap} onClick={() => onSet('wrap', String(!look.wrap))}>
+                <Icon svg={deskIcons.wrap} size={15} />
+              </Button>
+            </>
+          )}
+          <Divider />
+          <Button label={tr('canvas.format.clear')} onClick={() => onSet('clear', '')}>
+            <Icon svg={deskIcons.clearFormat} size={15} />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
