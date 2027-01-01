@@ -11,8 +11,7 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// Line widths offered, in diagram units.
-const WIDTHS: [f32; 4] = [1.0, 1.5, 2.5, 4.0];
+use cardinal_editor::offer::LINE_WIDTHS as WIDTHS;
 
 /// Rough width of one button of the style group.
 const BUTTON_W: f32 = 42.0;

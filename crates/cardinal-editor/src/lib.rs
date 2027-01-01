@@ -2,6 +2,9 @@
 //! the gesture in progress on the canvas, and the geometry and hit tests that drive it.
 
 pub mod bends;
+pub mod check;
+pub mod clip;
+pub mod comments;
 pub mod doc;
 pub mod drag;
 pub mod format;
@@ -9,8 +12,13 @@ pub mod geometry;
 pub mod gesture;
 pub mod hit;
 pub mod library;
+pub mod links;
+pub mod offer;
 pub mod place;
 pub mod props;
+pub mod selection;
+pub mod sql;
+pub mod text_form;
 pub mod text_style;
 pub mod tools;
 pub mod touch;

@@ -291,17 +291,7 @@ impl Workspace {
     /// Copies the selection as Excalidraw clipboard JSON, which Excalidraw pastes as editable shapes.
     pub fn copy_excalidraw(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let ids = layout::closure(&doc.diagram, &doc.selection);
-        let mut part = crate::render::services::cards_as_text(&doc.diagram);
-        if !ids.is_empty() {
-            part.elements.retain(|e| ids.contains(&e.id));
-        }
-        let count = part.elements.len();
-        let scene = cardinal_excalidraw::write(&part).replacen(
-            "\"type\": \"excalidraw\"",
-            "\"type\": \"excalidraw/clipboard\"",
-            1,
-        );
+        let (scene, count) = cardinal_editor::clip::excalidraw(&doc.diagram, &doc.selection);
         cx.write_to_clipboard(ClipboardItem::new_string(scene));
         self.say(
             crate::workspace::said!(tr_n!("workspace.copied_excalidraw_n", count)),
@@ -313,14 +303,7 @@ impl Workspace {
     /// Copies the selection as a draw.io model, which draw.io pastes as editable shapes.
     pub fn copy_drawio(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc() else { return };
-        let ids = layout::closure(&doc.diagram, &doc.selection);
-        let mut part = doc.diagram.clone();
-        if !ids.is_empty() {
-            part.elements.retain(|e| ids.contains(&e.id));
-        }
-        let count = part.elements.len();
-        let part = crate::render::services::drawio_ready(&part);
-        let xml = cardinal_drawio::write(&[(part.name.as_str(), &part)]);
+        let (xml, count) = cardinal_editor::clip::drawio(&doc.diagram, &doc.selection);
         cx.write_to_clipboard(ClipboardItem::new_string(xml));
         self.say(
             crate::workspace::said!(tr_n!("workspace.copied_drawio_n", count)),

@@ -13,7 +13,7 @@ use cardinal_i18n::tr;
 use cardinal_i18n::tr_n;
 use gpui_component::scroll::ScrollableElement as _;
 
-use cardinal_core::{Diagram, Element, ElementKind};
+use cardinal_core::ElementKind;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, IntoElement, ParentElement,
     SharedString, Styled, Window,
@@ -66,21 +66,7 @@ mod turn;
 /// The table text and icon picker of wireframe widgets.
 mod widget;
 
-/// Counts the diagram's shapes by kind label, in first-seen order, ignoring lines and cardinality labels. Used for the diagram's summary.
-pub(crate) fn count_summary(diagram: &Diagram) -> Vec<(String, usize)> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
-    for element in &diagram.elements {
-        if element.kind.is_connector() {
-            continue;
-        }
-        let text = element.kind.label().to_string();
-        match counts.iter_mut().find(|x| x.0 == text) {
-            Some(x) => x.1 += 1,
-            None => counts.push((text, 1)),
-        }
-    }
-    counts
-}
+pub(crate) use cardinal_editor::selection::count_summary;
 
 /// A labelled field row (the book's `.ir`): the caption in a fixed column on the left, level with a one-line control
 /// and at the top of a taller one, and the control filling the rest.
@@ -116,14 +102,7 @@ pub(super) fn muted(tokens: &Tokens, text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// The element's text, or a localized "unnamed" placeholder when it is empty.
-pub(super) fn display_name(element: &Element) -> String {
-    if element.text.is_empty() {
-        tr!("inspector.unnamed").into()
-    } else {
-        element.text.clone()
-    }
-}
+pub(super) use cardinal_editor::selection::display_name;
 
 impl Workspace {
     /// A compact single-line box bound to `key`; `label` is the name a screen reader announces.

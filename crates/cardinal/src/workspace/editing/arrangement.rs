@@ -9,15 +9,7 @@ impl Workspace {
     /// Arranges the diagram with the engine for its kind, or only the selection when two or more shapes are selected, then fits the view.
     pub fn organize(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let picked = doc
-            .selection
-            .iter()
-            .filter(|id| {
-                doc.diagram
-                    .get(**id)
-                    .is_some_and(cardinal_core::Element::is_top_box)
-            })
-            .count();
+        let picked = cardinal_editor::selection::top_boxes(&doc.diagram, &doc.selection);
         if picked >= 2 {
             let sel = doc.selection.clone();
             doc.edit(tr!("workspace.edit.arrange_selection"), |diagram| {
@@ -31,12 +23,10 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let opts = cardinal_layout::LayoutOptions::default();
-        doc.edit(tr!("workspace.edit.arrange"), |diagram| {
-            // Organizing hands the positions back to the layout.
-            cardinal_core::extra::set_manual_layout(&mut diagram.extra, false);
-            cardinal_layout::arrange(diagram, &opts)
-        });
+        doc.edit(
+            tr!("workspace.edit.arrange"),
+            cardinal_editor::selection::organize_all,
+        );
         self.inspector.invalidate();
         self.say(crate::workspace::said!(tr!("workspace.arranged")), Tone::Ok);
         self.zoom_fit(cx);
@@ -85,40 +75,4 @@ impl Workspace {
     }
 }
 
-/// Lays out the elements in the closure of `sel` as a separate diagram and moves the result back to where the group was, then untangles the whole diagram.
-pub(super) fn organize_part(
-    diagram: &mut cardinal_core::Diagram,
-    sel: &[cardinal_core::ElementId],
-) {
-    let keep = crate::shell::views::expand(diagram, sel);
-    let inside = |e: &cardinal_core::Element| {
-        keep.contains(&e.id) || e.parent.is_some_and(|p| keep.contains(&p))
-    };
-    let bounds = |d: &cardinal_core::Diagram| {
-        d.elements
-            .iter()
-            .filter(|e| inside(e) && cardinal_layout::is_node(e))
-            .map(layout::drawn_bounds)
-            .reduce(|a, b| a.union(&b))
-    };
-    let Some(before) = bounds(diagram) else {
-        return;
-    };
-    let mut part = diagram.clone();
-    part.elements.retain(|e| inside(e));
-    cardinal_layout::arrange(&mut part, &cardinal_layout::LayoutOptions::default());
-    let Some(after) = bounds(&part) else { return };
-    let ids: Vec<cardinal_core::ElementId> = part
-        .elements
-        .iter()
-        .filter(|e| cardinal_layout::is_node(e))
-        .map(|e| e.id)
-        .collect();
-    layout::move_elements(&mut part, &ids, before.x - after.x, before.y - after.y);
-    for element in part.elements {
-        if let Some(slot) = diagram.get_mut(element.id) {
-            *slot = element;
-        }
-    }
-    cardinal_layout::tidy(diagram, &ids);
-}
+pub(super) use cardinal_editor::selection::organize_part;

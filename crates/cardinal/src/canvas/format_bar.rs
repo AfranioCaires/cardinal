@@ -1,6 +1,6 @@
 use crate::theme::tokens::{inset, space};
 use cardinal_core::layout::drawn_bounds;
-use cardinal_core::{rgb, Color, Flag, TextAlign};
+use cardinal_core::{Color, Flag, TextAlign};
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, SharedString, Styled};
 use gpui_kit_assets::IconName;
@@ -11,25 +11,7 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::{Drag, TextLook, Workspace};
 
-/// Text colors offered after the theme's own.
-pub(crate) const TEXT_COLORS: [Color; 7] = [
-    rgb(0x1a1a1a),
-    rgb(0x6c8ebf),
-    rgb(0x82b366),
-    rgb(0xd79b00),
-    rgb(0xb85450),
-    rgb(0x9673a6),
-    rgb(0x888888),
-];
-
-/// Highlighter colors.
-pub(crate) const HIGHLIGHTS: [Color; 5] = [
-    rgb(0xfff2a8),
-    rgb(0xc9f2c7),
-    rgb(0xcfe3ff),
-    rgb(0xffd6d1),
-    rgb(0xe8d9f5),
-];
+pub(crate) use cardinal_editor::offer::{HIGHLIGHTS, TEXT_COLORS};
 
 /// Which list is open under the format bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

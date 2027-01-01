@@ -190,14 +190,7 @@ impl Workspace {
 
     pub(super) fn toggle_rule(&mut self, rule: RuleId, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let mut off: BTreeSet<&str> = config_of(doc).disabled.iter().map(|r| r.as_str()).collect();
-        if !off.remove(rule.as_str()) {
-            off.insert(rule.as_str());
-        }
-        let list: Vec<serde_json::Value> = off.into_iter().map(Into::into).collect();
-        doc.edit_project(|project| {
-            project.settings.insert(DISABLED_KEY.into(), list.into());
-        });
+        cardinal_editor::check::toggle_rule(doc, rule);
         cx.notify();
     }
 }

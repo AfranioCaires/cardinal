@@ -1,38 +1,14 @@
 use crate::theme::tokens::optical;
 use crate::ui;
-use cardinal_core::{rgb, Color, Style};
+use cardinal_core::{Color, Style};
 use gpui::{div, prelude::*, px, Context, Rgba, SharedString, Styled};
 use gpui_component::button::Button;
 
 use crate::theme::Tokens;
 use crate::workspace::Workspace;
 
-/// Ready-made looks as fill, border and text, the same pairs draw.io offers.
-pub(crate) const LOOKS: [(Color, Color, Color); 8] = [
-    (rgb(0xdae8fc), rgb(0x6c8ebf), rgb(0x1a1a1a)),
-    (rgb(0xd5e8d4), rgb(0x82b366), rgb(0x1a1a1a)),
-    (rgb(0xffe6cc), rgb(0xd79b00), rgb(0x1a1a1a)),
-    (rgb(0xfff2cc), rgb(0xd6b656), rgb(0x1a1a1a)),
-    (rgb(0xf8cecc), rgb(0xb85450), rgb(0x1a1a1a)),
-    (rgb(0xe1d5e7), rgb(0x9673a6), rgb(0x1a1a1a)),
-    (rgb(0xf5f5f5), rgb(0x666666), rgb(0x333333)),
-    (rgb(0x232f3e), rgb(0x232f3e), rgb(0xffffff)),
-];
-
-const FILLS: [Color; 8] = [
-    LOOKS[0].0, LOOKS[1].0, LOOKS[2].0, LOOKS[3].0, LOOKS[4].0, LOOKS[5].0, LOOKS[6].0, LOOKS[7].0,
-];
-
-const INKS: [Color; 8] = [
-    rgb(0x1a1a1a),
-    rgb(0x6c8ebf),
-    rgb(0x82b366),
-    rgb(0xd79b00),
-    rgb(0xb85450),
-    rgb(0x9673a6),
-    rgb(0x666666),
-    rgb(0xffffff),
-];
+pub(crate) use cardinal_editor::offer::LOOKS;
+use cardinal_editor::offer::{INKS, LOOK_FILLS as FILLS};
 
 /// One color of an element's style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

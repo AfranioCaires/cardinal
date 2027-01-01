@@ -28,7 +28,7 @@ impl Workspace {
             ui::ButtonSize::Default,
         )
         .child(ui::mark_sized(
-            target.icon(),
+            target::icon(target),
             tokens.text_muted,
             ui::Region::Toolbar,
         ))
@@ -39,7 +39,7 @@ impl Workspace {
                 let workspace = workspace.clone();
                 menu.item(
                     PopupMenuItem::new(option.label())
-                        .icon(Icon::empty().path(option.icon()))
+                        .icon(Icon::empty().path(target::icon(option)))
                         .checked(option == target)
                         .on_click(move |_, _, cx| {
                             if let Some(workspace) = workspace.upgrade() {

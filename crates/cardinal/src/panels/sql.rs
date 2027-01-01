@@ -8,7 +8,7 @@ use crate::theme::{Tokens, MONO_FONT};
 use crate::ui::Kind;
 use crate::workspace::{Tone, Workspace};
 use cardinal_core::project::Snapshot;
-use cardinal_core::{Diagram, DiagramKind};
+use cardinal_core::DiagramKind;
 use cardinal_i18n::{tr, tr_n};
 use cardinal_sql::Dialect;
 use gpui::{
@@ -16,7 +16,6 @@ use gpui::{
     StyledText,
 };
 use gpui_component::scroll::Scrollbar;
-use std::borrow::Cow;
 
 mod actions;
 mod code;

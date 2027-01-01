@@ -39,16 +39,7 @@ impl Workspace {
     /// Turns the selected shapes that can turn by `degrees` clockwise, or straightens them with `None`, as one undo step.
     pub fn rotate_selection(&mut self, degrees: Option<f32>, cx: &mut Context<Self>) {
         let Some(doc) = self.doc_mut() else { return };
-        let ids: Vec<_> = doc
-            .selection
-            .iter()
-            .copied()
-            .filter(|id| {
-                doc.diagram
-                    .get(*id)
-                    .is_some_and(|e| layout::turns(e) && !e.locked)
-            })
-            .collect();
+        let ids = cardinal_editor::selection::turnable(&doc.diagram, &doc.selection);
         if ids.is_empty() {
             self.say(
                 crate::workspace::said!(tr!("workspace.rotate_none")),
@@ -57,12 +48,7 @@ impl Workspace {
             return;
         }
         doc.edit(tr!("canvas.edit.rotate"), |diagram| {
-            for id in &ids {
-                if let Some(element) = diagram.get_mut(*id) {
-                    element.rotation =
-                        degrees.map_or(0.0, |by| (element.rotation + by).rem_euclid(360.0));
-                }
-            }
+            cardinal_editor::selection::rotate(diagram, &ids, degrees)
         });
         self.inspector.invalidate();
         cx.notify();

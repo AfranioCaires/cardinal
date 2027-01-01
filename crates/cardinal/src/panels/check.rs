@@ -16,7 +16,6 @@ use gpui::{
     div, list, prelude::*, px, AnyElement, Context, FontWeight, IntoElement, SharedString, Styled,
 };
 use gpui_component::scroll::Scrollbar;
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// The canvas badge counting the model's problems while it is drawn.
@@ -33,8 +32,6 @@ pub(crate) use badge::LintCache;
 pub use report::*;
 use view::*;
 
-pub(crate) const DISABLED_KEY: &str = cardinal_paper::DISABLED_RULES_SETTING;
-
 const FDS_KEY: &str = cardinal_core::extra::FUNCTIONAL_DEPENDENCIES;
 
 fn saved_fds(extra: &std::collections::BTreeMap<String, String>) -> Option<&String> {
@@ -45,17 +42,7 @@ fn config_of(doc: &Document) -> Config {
     config_from(&doc.project_ref().settings)
 }
 
-fn config_from(settings: &std::collections::BTreeMap<String, serde_json::Value>) -> Config {
-    let from_settings = settings
-        .get(DISABLED_KEY)
-        .and_then(|v| v.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str());
-    Config {
-        disabled: from_settings.filter_map(RuleId::from_str_id).collect(),
-    }
-}
+use cardinal_editor::check::config as config_from;
 
 fn fds_of_table(diagram: &Diagram, id: cardinal_core::ElementId) -> Option<String> {
     let element = diagram.get(id)?;

@@ -51,42 +51,7 @@ impl Workspace {
         let Some(doc) = self.doc_mut() else { return };
         let ids = doc.selection.clone();
         doc.edit(tr!("workspace.edit.container"), |diagram| {
-            for id in &ids {
-                let freed: Vec<ElementId> = diagram
-                    .elements
-                    .iter()
-                    .filter(|e| e.owner == Some(*id))
-                    .map(|e| e.id)
-                    .collect();
-                let Some(element) = diagram.get_mut(*id) else {
-                    continue;
-                };
-                if !element.kind.is_box() || element.parent.is_some() {
-                    continue;
-                }
-                element.container = on;
-                let inside = element.bounds;
-                if !on {
-                    for element in diagram
-                        .elements
-                        .iter_mut()
-                        .filter(|e| freed.contains(&e.id))
-                    {
-                        element.owner = None;
-                    }
-                    continue;
-                }
-                // Free shapes already sitting inside join the new container.
-                let loose: Vec<ElementId> = diagram
-                    .elements
-                    .iter()
-                    .filter(|e| {
-                        e.id != *id && e.owner.is_none() && inside.contains(e.bounds.center())
-                    })
-                    .map(|e| e.id)
-                    .collect();
-                diagram.adopt(&loose);
-            }
+            cardinal_editor::selection::set_container(diagram, &ids, on)
         });
         self.inspector.invalidate();
         cx.notify();

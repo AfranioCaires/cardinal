@@ -8,56 +8,9 @@ use crate::workspace::Workspace;
 /// Typing pauses this long before the text is applied to the diagram.
 const SETTLE: Duration = Duration::from_millis(400);
 
-/// Whether diagrams of `kind` are shown as Mermaid only, having no text-format form.
-pub(crate) fn mermaid_only(kind: DiagramKind) -> bool {
-    !kind.is_relational()
-}
-
-/// Kinds that Mermaid can only draw as a generic flowchart. Applying that text back would drop what the flowchart
-/// cannot say (C4 levels, BPMN gateway and task types, device types), so they stay read-only until each has its own
-/// text form.
-pub(crate) fn lacks_text_form(kind: DiagramKind) -> bool {
-    use DiagramKind::*;
-    matches!(
-        kind,
-        C4 | Bpmn | Wireframe | Network | Dfd | EventStorming | OrgChart | Tree | MindMap
-    )
-}
-
-/// Whether the text can be applied back to diagrams of `kind`; the UML kinds are written but not read, document
-/// diagrams show their JSON Schema, and [`lacks_text_form`] kinds are read-only.
-pub(crate) fn writable(kind: DiagramKind) -> bool {
-    !kind.is_uml() && kind != DiagramKind::Document && !lacks_text_form(kind)
-}
-
-/// The text format the Text panel shows a diagram in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TextLanguage {
-    /// Cardinal's own text format.
-    Model,
-    Mermaid,
-    /// Eraser's diagram-as-code.
-    Eraser,
-}
-
-/// Whether Eraser's diagram-as-code can say everything a diagram of `kind` holds.
-pub(crate) fn eraser_capable(kind: DiagramKind) -> bool {
-    use DiagramKind::*;
-    matches!(kind, SystemDesign | Flowchart | Logical | Sequence | Bpmn)
-}
-
-/// The formats the Text panel offers for diagrams of `kind`, the first being the one it starts with.
-pub(crate) fn languages(kind: DiagramKind) -> Vec<TextLanguage> {
-    let mut offered = if mermaid_only(kind) {
-        vec![TextLanguage::Mermaid]
-    } else {
-        vec![TextLanguage::Model, TextLanguage::Mermaid]
-    };
-    if eraser_capable(kind) {
-        offered.push(TextLanguage::Eraser);
-    }
-    offered
-}
+pub(crate) use cardinal_editor::text_form::{
+    lacks_text_form, languages, mermaid_only, writable, TextLanguage,
+};
 
 /// The token naming each element in the text the panel shows for `d`, as Mermaid node ids or entity names.
 fn names(diagram: &Diagram, mermaid: bool) -> Vec<(ElementId, String)> {

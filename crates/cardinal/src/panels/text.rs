@@ -31,14 +31,7 @@ impl Workspace {
             return;
         }
         let language = self.text_language(doc.diagram.kind);
-        let text = match (doc.diagram.kind, language) {
-            (cardinal_core::DiagramKind::Document, _) => {
-                cardinal_interop::nosql::json_schema(&doc.diagram)
-            }
-            (_, TextLanguage::Eraser) => cardinal_interop::eraser(&doc.diagram),
-            (_, TextLanguage::Mermaid) => cardinal_interop::mermaid(&doc.diagram),
-            (_, TextLanguage::Model) => cardinal_interop::dsl::print(&doc.diagram),
-        };
+        let text = cardinal_editor::text_form::print(&doc.diagram, language);
         self.panes.dsl_text = text.clone();
         self.panes
             .dsl_input
@@ -55,15 +48,8 @@ impl Workspace {
         };
         let language = self.text_language(kind);
         let Some(doc) = self.doc_mut() else { return };
-        if language != TextLanguage::Eraser && !super::text_sync::writable(kind) {
+        let Some(res) = cardinal_editor::text_form::apply(&text, &doc.diagram, language) else {
             return;
-        }
-        let res = match language {
-            TextLanguage::Eraser => {
-                cardinal_interop::apply_eraser(&text, &doc.diagram).map(|read| read.diagram)
-            }
-            TextLanguage::Mermaid => cardinal_interop::apply_mermaid(&text, &doc.diagram),
-            TextLanguage::Model => cardinal_interop::dsl::apply(&text, &doc.diagram),
         };
         match res {
             Ok(new) => {
@@ -75,7 +61,7 @@ impl Workspace {
                 self.say(crate::workspace::said!(tr!("text_panel.applied")), Tone::Ok);
             }
             Err(errors) => {
-                self.panes.dsl_errors = errors.iter().map(ToString::to_string).collect();
+                self.panes.dsl_errors = errors;
             }
         }
         cx.notify();

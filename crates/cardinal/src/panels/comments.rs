@@ -105,11 +105,7 @@ impl Workspace {
         change: impl FnOnce(&mut Comment),
     ) {
         if let Some(doc) = self.doc_mut() {
-            doc.edit_project(|project| {
-                if let Some(comment) = project.comments.iter_mut().find(|c| c.id == id) {
-                    change(comment);
-                }
-            });
+            cardinal_editor::comments::edit(doc, id, change);
         }
         cx.notify();
     }
@@ -139,11 +135,7 @@ impl Workspace {
                     return;
                 }
                 if let Some(doc) = this.doc_mut() {
-                    doc.edit_project(|project| {
-                        project
-                            .comments
-                            .retain(|c| c.id != id && c.reply_to != Some(id))
-                    });
+                    cardinal_editor::comments::delete(doc, id);
                 }
                 this.say(crate::workspace::said!(tr!("comments.deleted")), Tone::Info);
                 cx.notify();
@@ -154,22 +146,8 @@ impl Workspace {
 
     /// The element the panel is narrowed to, the threads it shows and how many threads are resolved.
     fn comment_threads(&self, doc: &Document) -> (Option<ElementId>, Vec<u32>, usize) {
-        let focus =
-            (doc.selection.len() == 1 && doc.active_paper.is_none()).then(|| doc.selection[0]);
-        let threads: Vec<&Comment> = doc
-            .project_ref()
-            .comments
-            .iter()
-            .filter(|c| &c.model == doc.open_item() && c.reply_to.is_none())
-            .filter(|c| focus.is_none() || c.element == focus)
-            .collect();
-        let resolved = threads.iter().filter(|c| c.resolved).count();
-        let shown = threads
-            .iter()
-            .filter(|c| self.panes.show_resolved || !c.resolved)
-            .map(|c| c.id)
-            .collect();
-        (focus, shown, resolved)
+        let threads = cardinal_editor::comments::threads(doc, self.panes.show_resolved);
+        (threads.focus, threads.shown, threads.resolved)
     }
 
     /// The header of the list, or the thread `id` with its replies, as the list asks for them while they are in view.

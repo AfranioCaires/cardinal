@@ -1044,12 +1044,19 @@ dependencies = [
 name = "cardinal-editor"
 version = "0.1.0"
 dependencies = [
+ "cardinal-analysis",
  "cardinal-core",
+ "cardinal-drawio",
+ "cardinal-excalidraw",
  "cardinal-i18n",
+ "cardinal-interop",
  "cardinal-layout",
+ "cardinal-paper",
  "cardinal-scene",
+ "cardinal-sql",
  "chrono",
  "serde",
+ "serde_json",
  "web-time",
 ]
 
@@ -1208,12 +1215,14 @@ name = "cardinal-web"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "cardinal-analysis",
  "cardinal-core",
  "cardinal-editor",
  "cardinal-i18n",
  "cardinal-layout",
  "cardinal-paper",
  "cardinal-scene",
+ "cardinal-sql",
  "serde",
  "serde_json",
  "wasm-bindgen",

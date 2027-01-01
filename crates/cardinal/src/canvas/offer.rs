@@ -1,91 +1,8 @@
-use cardinal_core::shapes::Glyph;
-use cardinal_core::{extra, DiagramKind, Element, ElementId, ElementKind};
+pub(crate) use cardinal_editor::offer::Offer;
 
 use super::format_bar::ColorPop;
 use crate::panels::service::bindable_shape;
 use crate::workspace::Workspace;
-
-/// What the quick actions offer for a selection: only what every selected element takes.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Offer {
-    pub fill: bool,
-    /// The border of shapes and images, or the color of lines.
-    pub border: bool,
-    /// The ready-made looks, which set fill and border together.
-    pub looks: bool,
-    /// Width, dash and arrows: every element is a line.
-    pub line: bool,
-    /// Whether the corners are round, when every element is an image.
-    pub corners: Option<bool>,
-    /// The one shape whose cloud service can be chosen.
-    pub service: Option<ElementId>,
-}
-
-impl Offer {
-    /// Whether there is anything to offer besides text formatting.
-    pub fn any(&self) -> bool {
-        self.fill
-            || self.border
-            || self.looks
-            || self.line
-            || self.corners.is_some()
-            || self.service.is_some()
-    }
-
-    /// What `element` takes, in a diagram of kind `kind`.
-    ///
-    /// Lines take a color and their pen; images a border and their corners; a bare service icon only its service,
-    /// since it is drawn in the service's own colors; text, cardinalities, legends and groups nothing of their own;
-    /// every other element fill, border and looks.
-    pub fn of(element: &Element, kind: DiagramKind) -> Self {
-        let service = bindable_shape(element, kind).map(|_| element.id);
-        let bare = element.glyph() == Some(Glyph::Service);
-        if element.picture.is_some() {
-            let round = extra::rounded(&element.extra);
-            return Self {
-                border: true,
-                corners: Some(round),
-                ..Self::default()
-            };
-        }
-        if bare {
-            return Self {
-                service,
-                ..Self::default()
-            };
-        }
-        match &element.kind {
-            ElementKind::Line(_) => Self {
-                border: true,
-                line: true,
-                ..Self::default()
-            },
-            ElementKind::Text
-            | ElementKind::Cardinality(_)
-            | ElementKind::Legend { .. }
-            | ElementKind::Group => Self::default(),
-            _ => Self {
-                fill: true,
-                border: true,
-                looks: true,
-                service,
-                ..Self::default()
-            },
-        }
-    }
-
-    /// What both `self` and `offer` take.
-    fn and(self, offer: Self) -> Self {
-        Self {
-            fill: self.fill && offer.fill,
-            border: self.border && offer.border,
-            looks: self.looks && offer.looks,
-            line: self.line && offer.line,
-            corners: self.corners.zip(offer.corners).map(|(a, b)| a && b),
-            service: None,
-        }
-    }
-}
 
 impl Workspace {
     /// Opens the quick actions bar on its first list: the fill, else the border or line color.
@@ -107,21 +24,16 @@ impl Workspace {
     /// What the quick actions offer for the current selection, or `None` when nothing is selected.
     pub(crate) fn quick_offer(&self) -> Option<Offer> {
         let doc = self.doc()?;
-        let kind = doc.diagram.kind;
-        let mut all = doc
-            .selection
-            .iter()
-            .filter_map(|id| doc.diagram.get(*id))
-            .map(|e| Offer::of(e, kind));
-        let first = all.next()?;
-        Some(all.fold(first, Offer::and))
+        Offer::of_all(&doc.diagram, &doc.selection, |element, kind| {
+            bindable_shape(element, kind).is_some()
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cardinal_core::{edit, shapes, Diagram, Point};
+    use cardinal_core::{edit, shapes, Diagram, DiagramKind, Point};
 
     #[test]
     fn each_element_is_offered_what_it_takes() {
@@ -135,7 +47,10 @@ mod tests {
         );
         let pic = cardinal_core::Picture::from_bytes("image/png", b"\x89PNG\r\n\x1a\nabc");
         let image = edit::create_picture(&mut diagram, pic, at, (40.0, 40.0));
-        let of = |id| Offer::of(diagram.get(id).unwrap(), diagram.kind);
+        let of = |id| {
+            let element = diagram.get(id).unwrap();
+            Offer::of(element, bindable_shape(element, diagram.kind).is_some())
+        };
         let bucket_offer = of(bucket);
         assert!(
             bucket_offer.fill && bucket_offer.border && bucket_offer.looks && !bucket_offer.line

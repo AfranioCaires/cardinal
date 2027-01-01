@@ -7,11 +7,18 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+cardinal-analysis.workspace = true
 cardinal-core.workspace = true
+cardinal-drawio.workspace = true
+cardinal-excalidraw.workspace = true
 cardinal-i18n.workspace = true
+cardinal-interop.workspace = true
 cardinal-layout.workspace = true
+cardinal-paper.workspace = true
 cardinal-scene.workspace = true
+cardinal-sql.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 web-time = "1.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 
