@@ -39,6 +39,9 @@ function Title({ children }: { children: ReactNode }) {
   return <h2 className="m-0 pt-1 pb-2 text-[12.5px] leading-4 font-semibold text-foreground">{children}</h2>;
 }
 
+/** The caption of the one element's text, by how the core says it is edited. */
+const NAMING: Record<string, string> = { label: 'inspector.line_label', text: 'inspector.text', name: 'inspector.name' };
+
 /** A caption in the 84 px column, level with a one-line control and at the top of a taller one. */
 function Row({ label, tight = false, children }: { label: string; top?: boolean; tight?: boolean; children: ReactNode }) {
   return (
@@ -50,7 +53,7 @@ function Row({ label, tight = false, children }: { label: string; top?: boolean;
 }
 
 /** A text the person types, kept as typed while it has the focus so the element's own text does not overwrite it. */
-function Text({ name, value, lines = 1, placeholder, mono = false, onSet }: { name: string; value: string; lines?: number; placeholder?: string; mono?: boolean; onSet: OnSet }) {
+function Text({ name, value, lines = 1, tall = false, placeholder, mono = false, onSet }: { name: string; value: string; lines?: number; tall?: boolean; placeholder?: string; mono?: boolean; onSet: OnSet }) {
   const [typing, setTyping] = useState<string | null>(null);
   const common = {
     value: typing ?? value,
@@ -58,12 +61,12 @@ function Text({ name, value, lines = 1, placeholder, mono = false, onSet }: { na
     onFocus: () => setTyping(value),
     onBlur: () => setTyping(null),
   };
-  if (lines > 1) {
+  if (lines > 1 || tall) {
     return (
       <textarea
         {...common}
-        rows={lines}
-        className={cn(FIELD, 'resize-none py-1')}
+        rows={tall ? undefined : lines}
+        className={cn(FIELD, 'resize-none py-1', tall && 'h-40', mono && 'font-mono')}
         onChange={(event) => {
           setTyping(event.currentTarget.value);
           onSet(name, event.currentTarget.value);
@@ -335,8 +338,13 @@ export function Inspector({
   return (
     <div className="flex flex-col px-3 pt-3 pb-4">
       <Title>{props.heading ?? props.kind ?? ''}</Title>
-      {props.text !== null && (
-        <Row label={props.heading === tr('core.element_kind.text') ? tr('inspector.text') : tr('inspector.name')}>
+      {props.text !== null && props.naming === 'class' && (
+        <Group title={tr('inspector.class_content')}>
+          <Text name="text" value={props.text} tall mono onSet={onSet} />
+        </Group>
+      )}
+      {props.text !== null && props.naming && props.naming !== 'class' && (
+        <Row label={tr(NAMING[props.naming] ?? 'inspector.name')}>
           <Text name="text" value={props.text} lines={Math.min(props.text.split('\n').length, 6)} onSet={onSet} />
         </Row>
       )}

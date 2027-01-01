@@ -358,7 +358,7 @@ export function TextPanelView({ editor, changes, onChange }: { editor: Editor; c
   const text = typed ?? panel.text;
   const lines = text.split('\n').length;
   return (
-    <div className="flex h-full flex-col gap-2 p-3">
+    <div className="flex h-full flex-col gap-2 overflow-x-hidden p-3">
       {panel.languages.length > 1 && (
         <ToggleGroup
           type="single"

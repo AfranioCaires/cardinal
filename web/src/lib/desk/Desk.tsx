@@ -195,6 +195,7 @@ export function Desk({
     last: null,
   });
   const st = state.current;
+  const lintCache = useRef<{ changes: number; count: number; errors: boolean } | null>(null);
   const darkNow = useRef(dark);
   darkNow.current = dark;
   const rail = useRef<RailTool[]>([]);
@@ -459,6 +460,17 @@ export function Desk({
     refresh();
   }
 
+  /** Errors and warnings of a data model, for the canvas badge; validated again only after an edit. */
+  function lintCount(wanted: boolean): { count: number; errors: boolean } {
+    if (!wanted) return { count: 0, errors: false };
+    if (lintCache.current?.changes !== st.changes) {
+      const found: { severity: string; findings: unknown[] }[] = JSON.parse(editor.check()).groups;
+      const count = found.filter((group) => group.severity !== 'hint').reduce((sum, group) => sum + group.findings.length, 0);
+      lintCache.current = { changes: st.changes, count, errors: found.some((group) => group.severity === 'error') };
+    }
+    return lintCache.current;
+  }
+
   function showPanel(panel: string | null) {
     st.panel = panel;
     if (panel) st.lastPanel = panel;
@@ -632,6 +644,7 @@ export function Desk({
   const groups = [0, 1, 2].map((group) => rail.current.filter((tool) => tool.group === group)).filter((tools) => tools.length > 0);
   const panels: string[] = JSON.parse(editor.side_panels());
   const shownPanel = st.panel === null ? null : panels.includes(st.panel) ? st.panel : 'properties';
+  const lint = lintCount(panels.includes('sql') && shownPanel !== 'check');
   const backupAge = st.backupAt === null ? 0 : (Date.now() - st.backupAt) / 1000;
   const hints = (
     [
@@ -939,6 +952,15 @@ export function Desk({
                 {overlay?.bar && !st.field && (
                   <FormatBar bar={overlay.bar} palettes={palettes} width={st.size.w} height={st.size.h} quick={st.quick} onSet={set} />
                 )}
+                {lint.count > 0 && (
+                  <button
+                    className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-[var(--radius-row)] border border-[var(--hairline)] bg-[var(--panel)] px-2 py-1 text-[12.5px] transition-colors duration-[120ms] hover:bg-[var(--hover)]"
+                    onClick={() => showPanel('check')}
+                  >
+                    <span className={cn('grid size-4 place-items-center rounded-full text-[11px] font-bold text-[var(--panel)]', lint.errors ? 'bg-[var(--danger)]' : 'bg-[var(--warning)]')}>!</span>
+                    {tr('check.badge', { count: lint.count })}
+                  </button>
+                )}
                 {overlay?.minimap && <Minimap map={overlay.minimap} onCenter={(x, y) => (editor.center_on(x, y), refresh())} />}
                 {st.field && (
                   <textarea
@@ -970,7 +992,7 @@ export function Desk({
                   {tr(`side.${shownPanel}`)}
                   <PanelButton label={tr('side.hide_panel')} icon={deskIcons.panelClose} onClick={() => showPanel(null)} />
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto select-text">{panelBody(shownPanel)}</div>
+                <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto select-text">{panelBody(shownPanel)}</div>
               </aside>
               <div className="flex w-10 flex-none flex-col items-center gap-1 border-l border-border py-1">
                 {panels.map((name) => (

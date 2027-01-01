@@ -68,6 +68,7 @@ export interface Properties {
   align: number | null;
   measures: [string, string, string, string] | null;
   heading: string | null;
+  naming?: 'class' | 'label' | 'text' | 'name';
   rotation: number | null;
   link: string | null;
   notes: string | null;
