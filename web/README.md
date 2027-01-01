@@ -2,7 +2,7 @@
 
 Opens a `.cardinal` file in the browser and shows its diagrams and documents, read-only. The diagrams are painted on a
 `<canvas>` from the primitives the Rust core draws (`crates/cardinal-web`), and the documents are the core's Typst
-pages as SVG. The interface is Svelte on Vite.
+pages as SVG. The interface is React with shadcn/ui on Vite.
 
 ## Build
 

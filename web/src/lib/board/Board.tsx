@@ -106,7 +106,7 @@ export function Board({ editor, dark, onClose }: { editor: Editor; dark: boolean
   const st = state.current;
   const darkNow = useRef(dark);
   darkNow.current = dark;
-  /** Promises kept until the next commit, as Svelte's `tick`. */
+  /** Promises resolved once React has committed the next render. */
   const ticks = useRef<(() => void)[]>([]);
   const frame = useRef(0);
   const holdTimer = useRef(0);
