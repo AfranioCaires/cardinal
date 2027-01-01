@@ -212,6 +212,20 @@ export interface Sections {
   linkParts: string[];
   linkPart: number;
   colors: { name: string; label: string; value: string | null; shown: string }[];
+  fields: Fields | null;
+}
+
+/** The field list of the one selected table, and its picked field. */
+export interface Fields {
+  rows: { tag: string; name: string; dataType: string; depth: number; key: boolean }[];
+  picked: number | null;
+  documents: boolean;
+  name: string;
+  dataType: string;
+  complement: string;
+  dictionary: string;
+  key: boolean;
+  unique: boolean;
 }
 
 /** The diagram's own properties, when nothing is selected. */

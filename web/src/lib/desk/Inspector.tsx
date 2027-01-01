@@ -6,7 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import { tr } from '../i18n';
-import type { DiagramProps, Palettes, Properties as Props, Sections } from '../board/editor';
+import type { DiagramProps, Fields, Palettes, Properties as Props, Sections } from '../board/editor';
 import { Swatch } from './FormatBar';
 import { deskIcons } from './icons';
 import chevron from '../../../../crates/cardinal/assets/ui-icons/chevron-down.svg?raw';
@@ -20,6 +20,8 @@ export const STEP =
   'grid size-7 flex-none place-items-center rounded-md text-foreground transition-colors duration-[120ms] hover:bg-accent aria-pressed:bg-recessed';
 export const QUIET =
   'h-7 rounded-md border border-input bg-[var(--raised)] px-3 text-[12.5px] font-medium text-foreground transition-colors duration-[120ms] hover:bg-accent';
+export const DANGER =
+  'h-7 rounded-md bg-[var(--danger)] px-3 text-[12.5px] font-medium text-white transition-colors duration-[120ms] hover:bg-[color-mix(in_srgb,var(--danger)_92%,black)] dark:text-[#0a0a0a]';
 export const SEGMENTS = 'h-7 w-auto gap-0.5 rounded-md border border-border bg-background p-[2px]';
 export const SEGMENT = 'h-[22px] flex-none rounded-sm px-2 text-xs font-medium';
 
@@ -219,6 +221,101 @@ function ColorRow({ slot, colors, onSet }: { slot: Sections['colors'][number]; c
   );
 }
 
+type OnField = (op: string, value?: string) => void;
+
+/** A caption and its switch on one line, as the desktop's field toggles. */
+function Toggle({ label, on, onFlip }: { label: string; on: boolean; onFlip: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-7 items-center justify-between pb-1 text-[11.5px] leading-4 text-muted-foreground">
+      {label}
+      <Switch checked={on} onCheckedChange={onFlip} />
+    </label>
+  );
+}
+
+/** The selected table's fields, as the desktop's (crates/cardinal/src/inspector/fields.rs): the list, and below it
+ * the editor of the picked field. */
+function FieldList({ fields, onField }: { fields: Fields; onField: OnField }) {
+  const count = fields.rows.length;
+  const picked = fields.picked;
+  const write = (name: string, value: string) => onField(name, value);
+  return (
+    <section className="flex flex-col">
+      <div className="flex items-center justify-between">
+        <h3 className="m-0 pt-3 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground">{tr('inspector.fields_n', { n: count })}</h3>
+        <div className="flex gap-1">
+          {!fields.documents && (
+            <button className={QUIET} onClick={() => onField('addKey')}>
+              {tr('inspector.add_key_btn')}
+            </button>
+          )}
+          <button className={QUIET} onClick={() => onField('add')}>
+            {tr('inspector.add_field_btn')}
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-col overflow-hidden rounded-[7px] border border-[var(--hairline)] bg-[var(--raised)]">
+        {count === 0 && <div className="p-3 text-[12.5px] leading-5 text-muted-foreground">{tr('inspector.no_fields')}</div>}
+        {fields.rows.map((row, i) => (
+          <button
+            key={i}
+            aria-label={`${row.name || '—'}, ${row.dataType}`}
+            aria-pressed={picked === i}
+            className={cn(
+              'flex h-7 w-full flex-none items-center gap-2 pr-2.5 text-[12.5px] text-foreground transition-colors duration-[120ms] hover:bg-[var(--hover)]',
+              i > 0 && 'border-t border-[var(--hairline)]',
+              picked === i && 'bg-[var(--selected)] hover:bg-[var(--selected)]',
+            )}
+            style={{ paddingLeft: 10 + row.depth * 16 }}
+            onClick={() => onField('pick', String(i))}
+          >
+            <span className={cn('w-[34px] flex-none text-left font-mono text-[11px]', row.key ? 'text-foreground' : 'text-muted-foreground')}>{row.tag}</span>
+            <span className="min-w-0 flex-1 truncate text-left">{row.name || '—'}</span>
+            <span className="max-w-[110px] flex-none truncate font-mono text-[11px] text-muted-foreground">{row.dataType}</span>
+          </button>
+        ))}
+      </div>
+      {picked !== null && (
+        <>
+          <h3 className="m-0 pt-3 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground">{tr('inspector.selected_field')}</h3>
+          <Row label={tr('inspector.name')}>
+            <Text key={`name-${picked}`} name="name" value={fields.name} onSet={write} />
+          </Row>
+          <Row label={tr('inspector.type')}>
+            <Text key={`type-${picked}`} name="type" value={fields.dataType} mono onSet={write} />
+          </Row>
+          {!fields.documents && (
+            <>
+              <Row label={tr('inspector.constraints')}>
+                <Text key={`complement-${picked}`} name="complement" value={fields.complement} mono onSet={write} />
+              </Row>
+              <Toggle label={tr('inspector.primary_key')} on={fields.key} onFlip={(on) => onField('key', on ? 'on' : 'off')} />
+              <Toggle label={tr('inspector.unique')} on={fields.unique} onFlip={(on) => onField('unique', on ? 'on' : 'off')} />
+            </>
+          )}
+          <div className="flex flex-wrap gap-2 pt-2">
+            <button className={cn(QUIET, 'disabled:opacity-45 disabled:hover:bg-[var(--raised)]')} disabled={picked === 0} onClick={() => onField('up')}>
+              {tr('inspector.move_up')}
+            </button>
+            <button className={cn(QUIET, 'disabled:opacity-45 disabled:hover:bg-[var(--raised)]')} disabled={picked + 1 >= count} onClick={() => onField('down')}>
+              {tr('inspector.move_down')}
+            </button>
+            <span className="flex-1" />
+            <button className={DANGER} onClick={() => onField('delete')}>
+              {tr('inspector.delete_field')}
+            </button>
+          </div>
+          <div className="pt-3">
+            <Row label={tr('inspector.data_dictionary')} top>
+              <Text key={`dictionary-${picked}`} name="dictionary" value={fields.dictionary} lines={3} placeholder={tr('inspector.ph.dict')} onSet={write} />
+            </Row>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** The panel when nothing is selected: the diagram's own properties. */
 export function DiagramInspector({ diagram, onSet }: { diagram: DiagramProps; onSet: OnSet }) {
   return (
@@ -287,12 +384,14 @@ export function Inspector({
   palettes,
   onSet,
   onCommand,
+  onField,
 }: {
   props: Props;
   sections: Sections | null;
   palettes: Palettes;
   onSet: OnSet;
   onCommand: (name: string, arg?: string) => void;
+  onField: OnField;
 }) {
   const dashes = [tr('phone.dash_solid'), tr('phone.dash_dashed'), tr('phone.dash_dotted')];
   const heads = [tr('phone.arrows_none'), tr('phone.arrows_start'), tr('phone.arrows_end'), tr('phone.arrows_both')];
@@ -334,6 +433,8 @@ export function Inspector({
     </Row>
   );
   const formats = Boolean(sections?.look);
+  const fields = one ? sections?.fields ?? null : null;
+  const fieldPicked = fields !== null && fields.picked !== null;
 
   return (
     <div className="flex flex-col px-3 pt-3 pb-4">
@@ -375,7 +476,9 @@ export function Inspector({
         </Group>
       )}
 
-      {one && !line && (props.dictionary !== null || props.notes !== null) && (
+      {fields && <FieldList fields={fields} onField={onField} />}
+
+      {one && !line && !fieldPicked && (props.dictionary !== null || props.notes !== null) && (
         <Group>
           {props.dictionary !== null && (
             <Row label={tr('inspector.data_dictionary')} top>

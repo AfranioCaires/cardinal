@@ -245,3 +245,40 @@ fn arranging_lines_up_the_selected_shapes_and_asks_for_enough_of_them() {
     board.command("arrange", "spreadX");
     assert_eq!(top(&board, second), 120.0);
 }
+
+#[test]
+fn a_selected_table_lists_its_fields_and_edits_the_picked_one() {
+    let mut diagram = Diagram::new(DiagramKind::Logical, "Loja");
+    let table = edit::create(
+        &mut diagram,
+        ElementKind::Table(cardinal_core::Table::default()),
+        Point::new(0.0, 0.0),
+    );
+    let bytes = file::write(&Project::single(diagram)).unwrap().into_bytes();
+    let mut board = Board::open(&bytes, "").unwrap();
+    board.doc.select(vec![table]);
+    assert!(board
+        .sections(false)
+        .unwrap()
+        .fields
+        .unwrap()
+        .rows
+        .is_empty());
+    assert!(board.edit_field("addKey", ""));
+    assert!(board.edit_field("name", "id"));
+    assert!(board.edit_field("add", ""));
+    assert!(board.edit_field("type", "TEXT"));
+    assert!(board.edit_field("unique", "on"));
+    assert!(!board.edit_field("nonsense", "x"));
+    let fields = board.sections(false).unwrap().fields.unwrap();
+    let rows: Vec<_> = fields.rows.iter().map(|r| (r.tag, r.key)).collect();
+    assert_eq!(rows, vec![("PK", true), ("UQ", false)]);
+    assert_eq!(fields.picked, Some(1));
+    assert_eq!(fields.data_type, "TEXT");
+    assert!(board.edit_field("up", ""));
+    assert!(board.edit_field("delete", ""));
+    let fields = board.sections(false).unwrap().fields.unwrap();
+    assert_eq!(fields.rows.len(), 1);
+    assert_eq!(fields.rows[0].name, "id");
+    assert_eq!(fields.picked, None);
+}

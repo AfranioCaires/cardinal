@@ -2003,6 +2003,11 @@ impl Editor {
         json(&self.0.sections(dark))
     }
 
+    /// Runs field operation `op` on the one selected table; see [`Board::edit_field`].
+    pub fn edit_field(&mut self, op: &str, value: &str) -> bool {
+        self.0.edit_field(op, value)
+    }
+
     /// JSON of the diagram's own properties, for the inspector when nothing is selected.
     pub fn diagram_props(&self) -> Result<String, JsError> {
         json(&self.0.diagram_props())

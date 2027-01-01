@@ -7,6 +7,7 @@ pub mod clip;
 pub mod comments;
 pub mod doc;
 pub mod drag;
+pub mod fields;
 pub mod format;
 pub mod geometry;
 pub mod gesture;

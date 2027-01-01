@@ -542,6 +542,10 @@ export function Desk({
     if (editor.set(name, value)) refresh();
   }
 
+  function editField(op: string, value = '') {
+    if (editor.edit_field(op, value)) refresh();
+  }
+
   /** Runs one of the core's commands; a text it answers with is a link to open or a copy for the clipboard. */
   function command(name: string, arg = ''): string | undefined {
     const answer = editor.command(name, arg);
@@ -694,7 +698,7 @@ export function Desk({
         return <TextPanelView editor={editor} changes={st.changes} onChange={refresh} />;
       default:
         if (st.props && st.props.count > 0) {
-          return <Inspector props={st.props} sections={st.sections} palettes={palettes} onSet={set} onCommand={onCommand} />;
+          return <Inspector props={st.props} sections={st.sections} palettes={palettes} onSet={set} onCommand={onCommand} onField={editField} />;
         }
         return st.diagram && <DiagramInspector diagram={st.diagram} onSet={set} />;
     }

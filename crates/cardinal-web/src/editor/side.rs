@@ -13,7 +13,7 @@ use cardinal_editor::links::{element_name, paper_targets, set_link};
 use cardinal_editor::offer::{
     Offer, HIGHLIGHTS, INKS, LINE_WIDTHS, LOOKS, LOOK_FILLS, TEXT_COLORS,
 };
-use cardinal_editor::{clip, selection};
+use cardinal_editor::{clip, fields, selection};
 use cardinal_i18n::{tr, tr_n};
 use cardinal_scene::notation::Notation;
 use cardinal_scene::Rgba;
@@ -141,6 +141,36 @@ pub struct Sections {
     link_parts: Vec<String>,
     link_part: usize,
     colors: Vec<Slot>,
+    /// The fields of the one selected table.
+    fields: Option<Fields>,
+}
+
+/// The field list of the one selected table, and its picked field.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Fields {
+    rows: Vec<FieldRow>,
+    picked: Option<usize>,
+    /// Whether the model is a document (NoSQL) one, whose fields take no keys or constraints.
+    documents: bool,
+    name: String,
+    data_type: String,
+    complement: String,
+    dictionary: String,
+    key: bool,
+    unique: bool,
+}
+
+/// One row of the field list.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldRow {
+    /// `PK`, `FK`, `PK FK`, `UQ` or nothing.
+    tag: &'static str,
+    name: String,
+    data_type: String,
+    depth: u8,
+    key: bool,
 }
 
 /// The inspector when nothing is selected: the diagram's own properties.
@@ -427,6 +457,7 @@ impl Board {
             link_parts: Vec::new(),
             link_part: 0,
             colors: slots,
+            fields: self.fields(),
         };
         if !one {
             return Some(sections);
@@ -464,6 +495,57 @@ impl Board {
             .chain(parts.into_iter().map(|(_, label)| label))
             .collect();
         Some(sections)
+    }
+
+    fn fields(&self) -> Option<Fields> {
+        let (_, table) = fields::table(&self.doc)?;
+        let picked = fields::picked(&self.doc);
+        let chosen = picked
+            .and_then(|i| table.fields.get(i))
+            .cloned()
+            .unwrap_or_default();
+        Some(Fields {
+            rows: table
+                .fields
+                .iter()
+                .map(|field| FieldRow {
+                    tag: cardinal_scene::scene::key_tag(field),
+                    name: field.name.clone(),
+                    data_type: field.data_type.clone(),
+                    depth: field.depth,
+                    key: field.primary_key,
+                })
+                .collect(),
+            picked,
+            documents: fields::documents(&self.doc),
+            key: chosen.primary_key,
+            unique: chosen.unique,
+            name: chosen.name,
+            data_type: chosen.data_type,
+            complement: chosen.complement,
+            dictionary: chosen.dictionary,
+        })
+    }
+
+    /// Runs field operation `op` on the one selected table: `addKey`, `add`, `pick` (index `value`), `up`, `down`,
+    /// `delete`, `key` and `unique` (`value` `on` or `off`), or writes `value` as part `op` (`name`, `type`,
+    /// `complement`, `dictionary`) of the picked field. Returns whether it did anything.
+    pub fn edit_field(&mut self, op: &str, value: &str) -> bool {
+        let on = value == "on";
+        match op {
+            "addKey" => fields::add(&mut self.doc, true).is_some(),
+            "add" => fields::add(&mut self.doc, false).is_some(),
+            "pick" => value.parse().is_ok_and(|i| fields::pick(&mut self.doc, i)),
+            "up" => fields::shift(&mut self.doc, true),
+            "down" => fields::shift(&mut self.doc, false),
+            "delete" => fields::remove(&mut self.doc),
+            "key" => fields::set_key(&mut self.doc, on),
+            "unique" => fields::set_unique(&mut self.doc, on),
+            part => fields::Part::ALL
+                .into_iter()
+                .find(|p| p.name() == part)
+                .is_some_and(|part| fields::write(&mut self.doc, part, value)),
+        }
     }
 
     /// The named elements of model `model` a link can point at, leaving out `own`.
