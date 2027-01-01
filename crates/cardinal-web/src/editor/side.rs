@@ -352,11 +352,23 @@ impl Board {
                 .diagram
                 .elements
                 .iter()
-                .filter(|e| e.kind.is_box() && e.parent.is_none())
+                .filter(|e| {
+                    !matches!(
+                        e.kind,
+                        ElementKind::Line(_)
+                            | ElementKind::Attribute(_)
+                            | ElementKind::Cardinality(_)
+                    )
+                })
                 .map(|e| rect(layout::drawn_bounds(e)))
                 .collect(),
             view: rect(view),
         })
+    }
+
+    /// Says the minimap is hidden, as the desktop does when its menu hides it.
+    pub fn minimap_hidden(&mut self) {
+        self.say(tr!("canvas.minimap_hidden"), super::desk::Tone::Info);
     }
 
     /// Moves the view so diagram point (`x`, `y`) is in its middle, as a click on the minimap does.

@@ -24,6 +24,7 @@ const KEYS: &[&str] = &[
     "about.notes.months",
     "about.project_page",
     "about.tagline",
+    "canvas.hide_minimap",
     "canvas.close_tip",
     "canvas.empty_commands",
     "canvas.empty_open",

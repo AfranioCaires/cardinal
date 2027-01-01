@@ -1330,7 +1330,16 @@ export function Desk({
                   </button>
                 )}
                 {st.find && <FindBar editor={editor} replacing={st.find.replacing} opened={st.find.opened} onChange={refresh} onClose={closeFind} />}
-                {st.prefs.minimap && overlay?.minimap && <Minimap map={overlay.minimap} onCenter={(x, y) => (editor.center_on(x, y), refresh())} />}
+                {st.prefs.minimap && overlay?.minimap && <Minimap
+                    map={overlay.minimap}
+                    onCenter={(x, y) => (editor.center_on(x, y), refresh())}
+                    onHide={() => {
+                      saveSetting('hide_minimap', true);
+                      st.prefs = storedPrefs();
+                      editor.minimap_hidden();
+                      refresh();
+                    }}
+                  />}
                 {st.field && (
                   <textarea
                     ref={textarea}
