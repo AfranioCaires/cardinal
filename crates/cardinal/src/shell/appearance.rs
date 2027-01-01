@@ -1,7 +1,6 @@
 //! The appearance button of the tool bar and the popover of preset cards it opens.
 use crate::theme::tokens::{inset, space};
-use cardinal_core::extra::{set_style_preset, style_preset, StylePreset};
-use cardinal_i18n::tr;
+use cardinal_core::extra::{style_preset, StylePreset};
 use gpui::{div, prelude::*, px, AnyElement, Context, Rgba, SharedString, Styled};
 use gpui_component::popover::Popover;
 
@@ -16,14 +15,7 @@ const SAMPLE_W: f32 = 64.0;
 const SAMPLE_H: f32 = 34.0;
 
 fn name(preset: StylePreset) -> &'static str {
-    match preset {
-        StylePreset::Standard => tr!("tools.appearance_standard"),
-        StylePreset::Pastel => tr!("tools.appearance_pastel"),
-        StylePreset::Bold => tr!("tools.appearance_bold"),
-        StylePreset::Outline => tr!("tools.appearance_outline"),
-        StylePreset::Shadow => tr!("tools.appearance_shadow"),
-        StylePreset::Watercolor => tr!("tools.appearance_watercolor"),
-    }
+    cardinal_editor::format::preset_label(preset)
 }
 
 /// A small box drawn the way `preset` draws shapes.
@@ -68,13 +60,11 @@ fn sample(tokens: &Tokens, preset: StylePreset) -> impl IntoElement {
 impl Workspace {
     /// Draws the active diagram in `preset`, as one undo step.
     pub(crate) fn choose_style_preset(&mut self, preset: StylePreset, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc() else { return };
-        if style_preset(&doc.diagram.extra) == preset {
-            return;
+        if let Some(doc) = self.doc_mut() {
+            cardinal_editor::format::set_preset(doc, preset);
         }
-        self.edit_doc(tr!("tools.edit_appearance"), cx, |diagram| {
-            set_style_preset(&mut diagram.extra, preset);
-        });
+        self.inspector.invalidate();
+        cx.notify();
     }
 
     /// `trigger`, the appearance entry of the tools, with the cards of the six presets in a popover above it: the

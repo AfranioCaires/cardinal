@@ -16,6 +16,7 @@ pub mod kinds;
 pub mod library;
 pub mod links;
 pub mod offer;
+pub mod pictures;
 pub mod place;
 pub mod props;
 pub mod selection;

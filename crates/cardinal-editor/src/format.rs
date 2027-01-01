@@ -164,6 +164,34 @@ pub fn apply(diagram: &mut Diagram, targets: &[(ElementId, Range<usize>)], forma
     }
 }
 
+/// The name of style preset `preset`, as the appearance cards show it.
+pub fn preset_label(preset: cardinal_core::extra::StylePreset) -> &'static str {
+    use cardinal_core::extra::StylePreset;
+    match preset {
+        StylePreset::Standard => cardinal_i18n::tr!("tools.appearance_standard"),
+        StylePreset::Pastel => cardinal_i18n::tr!("tools.appearance_pastel"),
+        StylePreset::Bold => cardinal_i18n::tr!("tools.appearance_bold"),
+        StylePreset::Outline => cardinal_i18n::tr!("tools.appearance_outline"),
+        StylePreset::Shadow => cardinal_i18n::tr!("tools.appearance_shadow"),
+        StylePreset::Watercolor => cardinal_i18n::tr!("tools.appearance_watercolor"),
+    }
+}
+
+/// Draws the diagram in `preset`, as one undo step; false when it already is.
+pub fn set_preset(
+    doc: &mut crate::doc::Document,
+    preset: cardinal_core::extra::StylePreset,
+) -> bool {
+    use cardinal_core::extra::{set_style_preset, style_preset};
+    if style_preset(&doc.diagram.extra) == preset {
+        return false;
+    }
+    doc.edit(cardinal_i18n::tr!("tools.edit_appearance"), |diagram| {
+        set_style_preset(&mut diagram.extra, preset)
+    });
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

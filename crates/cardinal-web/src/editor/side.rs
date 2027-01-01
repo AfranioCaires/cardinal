@@ -2,6 +2,7 @@
 //! inspector's sections, the canvas menu's commands, the minimap and the status bar's switches.
 
 use cardinal_core::edit::{apply_style, same_kind, style_of};
+use cardinal_core::extra::{style_preset, StylePreset};
 use cardinal_core::layout::guides::Arrange;
 use cardinal_core::refs::{is_project_link, LinkTarget};
 use cardinal_core::{edit, extra, layout, Color, DiagramKind, ElementId, ElementKind, Flag, Rect};
@@ -171,6 +172,14 @@ pub struct FieldRow {
     data_type: String,
     depth: u8,
     key: bool,
+}
+
+/// What the rail offers past the tools: organizing, and the style presets with the one in use.
+#[derive(Serialize, Debug)]
+pub struct RailExtras {
+    organize: bool,
+    presets: Vec<(&'static str, &'static str)>,
+    preset: &'static str,
 }
 
 /// The inspector when nothing is selected: the diagram's own properties.
@@ -570,6 +579,20 @@ impl Board {
             .collect()
     }
 
+    /// The rail's Diagram and Add groups for this diagram.
+    pub fn rail_extras(&self) -> RailExtras {
+        let kind = self.doc.diagram.kind;
+        let current = style_preset(&self.doc.diagram.extra);
+        RailExtras {
+            organize: kind.spec().layout != cardinal_core::kinds::Layout::ByHand,
+            presets: StylePreset::ALL
+                .into_iter()
+                .map(|p| (p.id(), format::preset_label(p)))
+                .collect(),
+            preset: current.id(),
+        }
+    }
+
     /// The diagram's own properties, for the inspector when nothing is selected.
     pub fn diagram_props(&self) -> DiagramProps {
         let diagram = &self.doc.diagram;
@@ -853,6 +876,10 @@ impl Board {
             "group" => self.group(),
             "ungroup" => self.ungroup(),
             "organize" => self.organize(),
+            "preset" => {
+                let preset = StylePreset::ALL.into_iter().find(|p| p.id() == arg)?;
+                format::set_preset(&mut self.doc, preset);
+            }
             "arrange" => {
                 let how = Arrange::ALL
                     .into_iter()

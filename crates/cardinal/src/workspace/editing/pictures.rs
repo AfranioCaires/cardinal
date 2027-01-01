@@ -1,13 +1,8 @@
 use super::*;
 use cardinal_i18n::tr;
 
-use cardinal_core::model::picture::{mime_of_path, sniff, FORMATS};
-use cardinal_core::{edit, Picture, Point};
-
-/// Longest side, in diagram units, of a newly placed image.
-const PLACED_MAX: f32 = 480.0;
-/// How far each further image of one drop or pick is moved from the one before.
-const STEP: f32 = 24.0;
+use cardinal_core::model::picture::{mime_of_path, FORMATS};
+use cardinal_core::{Picture, Point};
 
 /// Every file extension an image may have, for file dialogs.
 pub(crate) fn picture_extensions() -> Vec<&'static str> {
@@ -24,10 +19,8 @@ pub(crate) fn is_picture_path(path: &std::path::Path) -> bool {
 
 /// The picture of image `bytes` named `name`, with its size in diagram units; `None` when they are not an image.
 fn read_picture(bytes: &[u8], name: &str) -> Option<(Picture, (f32, f32))> {
-    let mime = sniff(bytes).or_else(|| mime_of_path(name))?;
     let (w, h) = crate::render::picture::size_of(bytes)?;
-    let size = edit::picture_size((w as f32, h as f32), PLACED_MAX);
-    Some((Picture::from_bytes(mime, bytes), size))
+    cardinal_editor::pictures::read(bytes, name, (w as f32, h as f32))
 }
 
 impl Workspace {
@@ -58,24 +51,7 @@ impl Workspace {
         }
         let mid = at.unwrap_or_else(|| self.to_diagram(self.canvas_bounds.get().center()));
         let Some(doc) = self.doc_mut() else { return };
-        let layer = doc.layer;
-        let mut made = Vec::new();
-        doc.edit(tr!("workspace.edit.insert_picture"), |diagram| {
-            for (i, (pic, size)) in read.into_iter().enumerate() {
-                let shift = i as f32 * STEP;
-                let id = edit::create_picture(
-                    diagram,
-                    pic,
-                    Point::new(mid.x + shift, mid.y + shift),
-                    size,
-                );
-                if let Some(element) = diagram.get_mut(id) {
-                    element.layer = layer;
-                }
-                made.push(id);
-            }
-        });
-        doc.select(made);
+        cardinal_editor::pictures::insert(doc, read, mid);
         self.inspector.invalidate();
         cx.notify();
     }

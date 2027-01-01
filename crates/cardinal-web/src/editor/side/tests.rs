@@ -299,3 +299,17 @@ fn a_mind_map_picks_its_sides_and_whether_it_lays_itself_out() {
     let props = board.diagram_props();
     assert_eq!((props.mind_right, props.manual), (Some(true), Some(false)));
 }
+
+#[test]
+fn the_rail_offers_organizing_and_switches_the_style_preset() {
+    let mut board = board();
+    let extras = board.rail_extras();
+    assert_eq!(extras.presets.len(), 6);
+    assert_eq!(extras.preset, "standard");
+    assert!(extras.organize);
+    board.command("preset", "pastel");
+    assert_eq!(board.rail_extras().preset, "pastel");
+    assert!(board.doc.undo().is_some());
+    assert_eq!(board.rail_extras().preset, "standard");
+    assert!(board.command("preset", "neon").is_none());
+}

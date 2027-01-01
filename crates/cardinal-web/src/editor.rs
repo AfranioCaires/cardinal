@@ -421,6 +421,17 @@ impl Board {
         )
     }
 
+    /// Places image `bytes` named `name`, whose pixels measure `w` by `h`, in the middle of the view, selected.
+    /// Returns whether it was an image.
+    pub fn insert_picture(&mut self, name: &str, bytes: &[u8], pixels: (f32, f32)) -> bool {
+        let Some(picture) = cardinal_editor::pictures::read(bytes, name, pixels) else {
+            return false;
+        };
+        let middle = self.view_center();
+        cardinal_editor::pictures::insert(&mut self.doc, vec![picture], middle);
+        true
+    }
+
     /// The middle of the room the bars leave, in diagram units.
     fn view_center(&self) -> Point {
         let (top, bottom) = self.covered;
@@ -2013,6 +2024,11 @@ impl Editor {
         json(&self.0.diagram_props())
     }
 
+    /// JSON of the rail's Diagram and Add groups: `{organize, presets, preset}`.
+    pub fn rail_extras(&self) -> Result<String, JsError> {
+        json(&self.0.rail_extras())
+    }
+
     /// JSON of what the canvas menu offers for the selection.
     pub fn menu(&self) -> Result<String, JsError> {
         json(&self.0.menu())
@@ -2088,6 +2104,11 @@ impl Editor {
     /// Runs fix `fix` of the SQL panel's problem `index`; see [`Board::sql_fix`].
     pub fn sql_fix(&mut self, index: usize, migration: bool, fix: &str) -> bool {
         self.0.sql_fix(index, migration, fix)
+    }
+
+    /// Places image `bytes` named `name`, `w` by `h` pixels, in the middle of the view; false when it is no image.
+    pub fn insert_picture(&mut self, name: &str, bytes: &[u8], w: f32, h: f32) -> bool {
+        self.0.insert_picture(name, bytes, (w, h))
     }
 
     /// Marks the model as the version the SQL panel's migrations start from.
