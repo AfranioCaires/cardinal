@@ -5,6 +5,8 @@
 //! semantics (Heuser symbols, cardinality labels, table layout) lives here, in [`notation`] and [`glyphs`], so every
 //! painter (the desktop canvas, the SVG, PNG and PDF exports, the web) draws a diagram the same way.
 
+/// The accent colours of the theme families.
+pub mod accents;
 mod color;
 pub use color::{rgb, Palette, Rgba};
 
