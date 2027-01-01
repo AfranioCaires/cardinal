@@ -684,7 +684,7 @@ export function Desk({
   function item(label: string, run: () => void, keys?: string, icon?: string, danger = false) {
     return (
       <ContextMenuItem key={label} className={cn(danger && 'text-[var(--danger)]')} onSelect={run}>
-        <span className="grid size-4 flex-none place-items-center text-muted-foreground">{icon && <Icon svg={icon} size={14} className={cn(danger && 'text-[var(--danger)]')} />}</span>
+        <span className="grid size-[9.75px] flex-none place-items-center text-muted-foreground">{icon && <Icon svg={icon} size={9.75} className={cn(danger && 'text-[var(--danger)]')} />}</span>
         {label}
         {keys && (
           <ContextMenuShortcut className="flex gap-1">
@@ -724,7 +724,7 @@ export function Desk({
         <>
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <span className="size-4 flex-none" />
+              <span className="size-[9.75px] flex-none" />
               {tr('menu.insert_here')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>{inserts.map((tool) => item(tool.label, () => insertHere(tool.id)))}</ContextMenuSubContent>
           </ContextMenuSub>
@@ -751,7 +751,7 @@ export function Desk({
         {single && menu.links.length > 0 && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <span className="size-4 flex-none" />
+              <span className="size-[9.75px] flex-none" />
               {tr('menu.link')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>{menu.links.map(([label, choice]) => item(label, () => set('linkTarget', String(choice))))}</ContextMenuSubContent>
           </ContextMenuSub>
@@ -770,7 +770,7 @@ export function Desk({
         {menu.turns && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
-              <span className="size-4 flex-none" />
+              <span className="size-[9.75px] flex-none" />
               {tr('menu.rotate')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>
               {item(tr('menu.rotate_right'), () => command('rotateRight'), undefined, deskIcons.rotate)}
@@ -1021,7 +1021,7 @@ export function Desk({
               {status.said.text}
             </span>
           )}
-          {st.backupAt !== null && overlay?.dirty !== undefined && (
+          {st.backupAt !== null && overlay?.dirty && (
             <span>{backupAge < 60 ? tr('shell.backup_now') : tr('shell.backup_ago', { n: Math.floor(backupAge / 60) })}</span>
           )}
           <span>{status?.count}</span>

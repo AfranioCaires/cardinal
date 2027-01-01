@@ -56,7 +56,7 @@ function Pop({ label, face, open, onOpen, children }: { label: string; face: Rea
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <button ref={trigger} aria-label={label} className={cn(BUTTON, 'flex items-center gap-0.5')}>
+            <button ref={trigger} aria-label={label} className={cn(BUTTON, 'flex items-center gap-1')}>
               {face}
               <Icon svg={chevron} size={12} className="text-muted-foreground" />
             </button>
@@ -83,7 +83,7 @@ function Pop({ label, face, open, onOpen, children }: { label: string; face: Rea
 }
 
 function Divider() {
-  return <span className="mx-0.5 h-4 w-px flex-none bg-border" aria-hidden="true" />;
+  return <span className="mx-1 h-[18px] w-px flex-none bg-border" aria-hidden="true" />;
 }
 
 /** A colour to pick (crates/cardinal/src/inspector/colors.rs `swatch`): a 16 px rounded square, or an 18 px circle on
@@ -167,12 +167,12 @@ export function FormatBar({
       ref={row}
       role="toolbar"
       aria-label={tr('inspector.format')}
-      className="absolute z-10 flex items-center gap-0.5 rounded-md border border-[var(--hairline-strong)] bg-[var(--raised)] px-1 shadow-[var(--float-shadow)]"
+      className="absolute z-10 flex items-center gap-1 rounded-md border border-[var(--hairline-strong)] bg-[var(--raised)] px-1 shadow-[var(--float-shadow)]"
       style={{ left: x, top: y, height: BAR_H, visibility: measured ? 'visible' : 'hidden' }}
       onPointerDown={(event) => event.stopPropagation()}
     >
       {offer.fill && (
-        <Pop {...pop('fill')} label={tr('inspector.color_fill')} face={<span className="size-3.5 rounded-full border border-[var(--hairline-strong)]" style={{ background: bar.fill ?? 'var(--raised)' }} />}>
+        <Pop {...pop('fill')} label={tr('inspector.color_fill')} face={<span className="size-4 rounded-full border border-[var(--hairline-strong)]" style={{ background: bar.fill ?? 'var(--raised)' }} />}>
           <Swatches colors={palettes.fills} chosen={bar.fill} name="fill" onSet={onSet} />
         </Pop>
       )}
@@ -180,7 +180,7 @@ export function FormatBar({
         <Pop
           {...pop('border')}
           label={offer.line ? tr('inspector.color_line') : tr('inspector.color_border')}
-          face={<span className="size-3.5 rounded-full border-2" style={{ borderColor: bar.border ?? 'var(--foreground)' }} />}
+          face={<span className="size-4 rounded-full border-2" style={{ borderColor: bar.border ?? 'var(--foreground)' }} />}
         >
           <Swatches colors={palettes.inks} chosen={bar.border} name="border" onSet={onSet} />
         </Pop>
@@ -189,8 +189,8 @@ export function FormatBar({
         <Pop
           label={tr('canvas.format.line')}
           face={
-            <span className="flex w-4 flex-col gap-0.5" aria-hidden="true">
-              {[1, 1.5, 2.5].map((w) => (
+            <span className="flex w-4 flex-col gap-[2px]" aria-hidden="true">
+              {[1, 2, 3].map((w) => (
                 <i key={w} className="block bg-foreground" style={{ height: w }} />
               ))}
             </span>
@@ -231,7 +231,7 @@ export function FormatBar({
         </Pop>
       )}
       {offer.looks && (
-        <Pop label={tr('menu.looks')} face={<span className="px-1 text-[13px] text-muted-foreground">{tr('menu.looks')}</span>}>
+        <Pop label={tr('menu.looks')} face={<span className="text-[12.5px] text-muted-foreground">{tr('menu.looks')}</span>}>
           <div className="flex gap-0.5">
             <Swatch round fill={null} on={bar.fill === null && bar.border === null} label={tr('inspector.color_default')} onPick={() => onSet('look', 'none')} />
             {palettes.looks.map(([fill, border], i) => (
@@ -276,7 +276,7 @@ export function FormatBar({
           <Button label={tr('canvas.format.smaller')} onClick={() => onSet('formatSize', 'down')}>
             <Icon svg={deskIcons.smaller} size={15} />
           </Button>
-          <span className="w-7 text-center font-mono text-xs">{String(Math.round(look.size * 10) / 10)}</span>
+          <span className="flex min-w-[22px] justify-center text-[12.5px] text-muted-foreground">{String(Math.round(look.size * 10) / 10)}</span>
           <Button label={tr('canvas.format.bigger')} onClick={() => onSet('formatSize', 'up')}>
             <Icon svg={deskIcons.bigger} size={15} />
           </Button>

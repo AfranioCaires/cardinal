@@ -306,6 +306,7 @@ export function Shell({
         editor={current.editor}
         dark={dark}
         onClose={() => closeTab(String(current.id))}
+        onBackup={() => keep(current)}
         onCommands={() => setPalette(true)}
         onOpen={() => input.current?.click()}
         onSettings={() => setSettings('appearance')}
