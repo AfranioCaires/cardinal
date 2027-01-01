@@ -2,3 +2,4 @@ node_modules/
 pkg/
 dist/
 public/version.txt
+public/phone/

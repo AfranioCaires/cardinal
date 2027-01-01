@@ -156,6 +156,17 @@ jobs:
           CARGO_PROFILE_RELEASE_LTO: 'thin'
           CARDINAL_VERSION: ${{ needs.version.outputs.number }}
         run: sh build-wasm.sh
+      # cardinal-next serves the HTML phone app (web/) at /phone/, and the GPUI app sends phones there.
+      - name: Build the phone app
+        if: ${{ needs.version.outputs.prerelease == 'true' }}
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'thin'
+          CARDINAL_VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          sh web/build.sh
+          rm -rf crates/cardinal/web/public/phone
+          cp -r web/dist crates/cardinal/web/public/phone
+          echo "VITE_PHONE_WEB=1" >> "$GITHUB_ENV"
       - run: npm install --global vercel@69.10.0
       - name: Deploy
         env:
