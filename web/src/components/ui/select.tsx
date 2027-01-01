@@ -51,7 +51,12 @@ function SelectContent({ className, children, position = 'popper', ...props }: R
   );
 }
 
-function SelectItem({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Item>) {
+function SelectItem({
+  className,
+  children,
+  indicator,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.Item> & { indicator?: React.ReactNode }) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -62,6 +67,7 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {indicator && <SelectPrimitive.ItemIndicator className="flex">{indicator}</SelectPrimitive.ItemIndicator>}
     </SelectPrimitive.Item>
   );
 }

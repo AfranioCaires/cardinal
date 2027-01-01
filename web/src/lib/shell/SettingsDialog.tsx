@@ -273,7 +273,11 @@ export function SettingsDialog({
                     {themes
                       .filter((entry) => entry.dark === shade)
                       .map((entry) => (
-                        <SelectItem key={`${entry.family}:${shade}`} value={`${entry.family}:${shade ? 'dark' : 'light'}`}>
+                        <SelectItem
+                          key={`${entry.family}:${shade}`}
+                          value={`${entry.family}:${shade ? 'dark' : 'light'}`}
+                          indicator={<Icon svg={shellIcons.check} size={14} />}
+                        >
                           <span className="flex items-center gap-2">
                             <ThemeSheet {...entry} />
                             {entry.name}
