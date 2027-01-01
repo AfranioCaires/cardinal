@@ -8,9 +8,8 @@
 
 use crate::theme::Tokens;
 use cardinal_i18n::tr;
+pub use cardinal_scene::accents::AccentDef;
 use cardinal_scene::accents::{canonical_accent, CARDINAL, SOLARIZED};
-pub use cardinal_scene::accents::{Accent, AccentDef};
-use gpui::{rgb, Rgba};
 
 /// A theme family: neutral palettes plus the accents that suit them.
 pub struct Family {
@@ -18,7 +17,6 @@ pub struct Family {
     pub name: &'static str,
     light: fn() -> Tokens,
     dark: fn() -> Tokens,
-    wash: [f32; 2],
     pub accents: &'static [AccentDef],
 }
 
@@ -53,7 +51,6 @@ pub static FAMILIES: [Family; 2] = [
         name: "Cardinal",
         light: Tokens::light,
         dark: Tokens::dark,
-        wash: [0.08, 0.14],
         accents: &CARDINAL,
     },
     Family {
@@ -61,7 +58,6 @@ pub static FAMILIES: [Family; 2] = [
         name: "Solarized",
         light: Tokens::solarized_light,
         dark: Tokens::solarized_dark,
-        wash: [0.10, 0.16],
         accents: &SOLARIZED,
     },
 ];
@@ -230,53 +226,17 @@ impl Appearance {
     /// The accent hover color is derived by mixing toward white (dark) or black (light) rather
     /// than stored, so every accent gets a consistent hover shift.
     pub fn resolve(&self, os_dark: bool) -> Tokens {
-        let fam = self.family();
-        let dark = self.is_dark(os_dark);
-        let def = self.accent_def();
-        compose(
-            fam.neutrals(dark),
-            if dark { def.dark } else { def.light },
-            fam.wash[usize::from(dark)],
+        Tokens::from_colors(
+            cardinal_scene::themes::family(self.family).resolve(self.is_dark(os_dark), self.accent),
         )
     }
-}
-
-fn mix(color: u32, base: u32, amount: f32) -> Rgba {
-    let (from, to) = (rgb(color), rgb(base));
-    Rgba {
-        r: from.r * amount + to.r * (1.0 - amount),
-        g: from.g * amount + to.g * (1.0 - amount),
-        b: from.b * amount + to.b * (1.0 - amount),
-        a: 1.0,
-    }
-}
-
-fn compose(mut tokens: Tokens, accent: Accent, wash: f32) -> Tokens {
-    tokens.accent = rgb(accent.accent);
-    tokens.accent_hover = if tokens.dark {
-        mix(accent.accent, 0xFFFFFF, 0.84)
-    } else {
-        mix(accent.accent, 0x000000, 0.86)
-    };
-    tokens.accent_text = rgb(accent.text);
-    tokens.on_accent = rgb(accent.on);
-    tokens.accent_wash = rgb(accent.wash);
-    tokens.selection = rgb(accent.selection);
-    tokens.selection_wash = Rgba {
-        a: wash,
-        ..rgb(accent.selection)
-    };
-    if let Some((danger, danger_wash)) = accent.danger {
-        tokens.danger = rgb(danger);
-        tokens.danger_wash = rgb(danger_wash);
-    }
-    tokens
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::settings::Settings;
+    use gpui::rgb;
 
     #[test]
     fn old_settings_carry_over() {

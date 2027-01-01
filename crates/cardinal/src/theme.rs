@@ -110,16 +110,6 @@ pub const RAIL_W: f32 = 48.0;
 /// Height of the status bar, in pixels (the book's `.stb`).
 pub const STATUS_H: f32 = 28.0;
 
-fn c(hex: u32) -> Rgba {
-    rgb(hex)
-}
-
-fn a(hex: u32, alpha: f32) -> Rgba {
-    let mut color = rgb(hex);
-    color.a = alpha;
-    color
-}
-
 fn to_color(color: Rgba) -> Color {
     let byte = |channel: f32| (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
     Color(byte(color.r), byte(color.g), byte(color.b), 255)
@@ -223,168 +213,66 @@ impl Tokens {
         self
     }
 
+    /// The tokens of the theme colours `colors`.
+    pub fn from_colors(colors: cardinal_scene::themes::Colors) -> Self {
+        use crate::render::ToGpui as _;
+        Self {
+            dark: colors.dark,
+            chrome: colors.chrome.to_gpui(),
+            panel: colors.panel.to_gpui(),
+            raised: colors.raised.to_gpui(),
+            recessed: colors.recessed.to_gpui(),
+            hover: colors.hover.to_gpui(),
+            pressed: colors.pressed.to_gpui(),
+            selected: colors.selected.to_gpui(),
+            hairline: colors.hairline.to_gpui(),
+            hairline_strong: colors.hairline_strong.to_gpui(),
+            border_hover: colors.border_hover.to_gpui(),
+            text: colors.text.to_gpui(),
+            text_muted: colors.text_muted.to_gpui(),
+            text_faint: colors.text_faint.to_gpui(),
+            primary_hover: colors.primary_hover.to_gpui(),
+            on_primary: colors.on_primary.to_gpui(),
+            accent: colors.accent.to_gpui(),
+            accent_hover: colors.accent_hover.to_gpui(),
+            accent_text: colors.accent_text.to_gpui(),
+            on_accent: colors.on_accent.to_gpui(),
+            accent_wash: colors.accent_wash.to_gpui(),
+            danger: colors.danger.to_gpui(),
+            danger_wash: colors.danger_wash.to_gpui(),
+            warning: colors.warning.to_gpui(),
+            warning_wash: colors.warning_wash.to_gpui(),
+            success: colors.success.to_gpui(),
+            sheet: colors.sheet.to_gpui(),
+            grid: colors.grid.to_gpui(),
+            edge: colors.edge.to_gpui(),
+            ink: colors.ink.to_gpui(),
+            ink_muted: colors.ink_muted.to_gpui(),
+            shape_fill: colors.shape_fill.to_gpui(),
+            header_fill: colors.header_fill.to_gpui(),
+            selection: colors.selection.to_gpui(),
+            selection_wash: colors.selection_wash.to_gpui(),
+        }
+    }
+
     /// Default light palette (DESIGN.md: pure greys, no tint). Image and PDF exports always use it, whatever the UI theme.
     pub fn light() -> Self {
-        Self {
-            dark: false,
-            chrome: c(0xFFFFFF),
-            panel: c(0xFAFAFA),
-            raised: c(0xFFFFFF),
-            recessed: c(0xF2F2F2),
-            hover: a(0x000000, 0.04),
-            pressed: a(0x000000, 0.08),
-            selected: a(0x000000, 0.06),
-            hairline: c(0xEDEDED),
-            hairline_strong: c(0xE3E3E3),
-            border_hover: c(0xC9C9C9),
-            text: c(0x0A0A0A),
-            text_muted: c(0x666666),
-            text_faint: c(0x767676),
-            primary_hover: c(0x27272A),
-            on_primary: c(0xFFFFFF),
-            accent: c(0xC41E3A),
-            accent_hover: c(0xA81832),
-            accent_text: c(0xC41E3A),
-            on_accent: c(0xFFFFFF),
-            accent_wash: c(0xFBE9EC),
-            danger: c(0xC2410C),
-            danger_wash: c(0xFDEDE5),
-            warning: c(0x7A6200),
-            warning_wash: c(0xFBF5DC),
-            success: c(0x0A0A0A),
-            sheet: c(0xFAFAFA),
-            grid: c(0xD4D4D4),
-            edge: c(0x858585),
-            ink: c(0x0A0A0A),
-            ink_muted: c(0x666666),
-            shape_fill: c(0xFFFFFF),
-            header_fill: c(0xFFFFFF),
-            selection: c(0xC41E3A),
-            selection_wash: a(0xC41E3A, 0.08),
-        }
+        Self::from_colors(cardinal_scene::themes::Colors::cardinal_light())
     }
 
-    /// Solarized light palette (Solarized by Ethan Schoonover, https://ethanschoonover.com/solarized/); text shades are one step darker than canonical so small labels stay readable.
+    /// Solarized light palette; see [`cardinal_scene::themes::Colors::solarized_light`].
     pub fn solarized_light() -> Self {
-        Self {
-            dark: false,
-            chrome: c(0xEEE8D5),
-            panel: c(0xF5EFDC),
-            raised: c(0xFDF6E3),
-            recessed: c(0xEEE8D5),
-            hover: a(0x586E75, 0.08),
-            pressed: a(0x586E75, 0.14),
-            selected: a(0x586E75, 0.11),
-            hairline: c(0xE2DBC4),
-            hairline_strong: c(0xD0C8AE),
-            border_hover: c(0xBDB598),
-            text: c(0x073642),
-            text_muted: c(0x4E656D),
-            text_faint: c(0x536970),
-            primary_hover: mix(c(0x073642), c(0xF5EFDC), 0.86),
-            on_primary: c(0xF5EFDC),
-            accent: c(0x268BD2),
-            accent_hover: c(0x1F7ABD),
-            accent_text: c(0x1D6FA8),
-            on_accent: c(0xFDF6E3),
-            accent_wash: c(0xDCE8E6),
-            danger: c(0xC4271F),
-            danger_wash: c(0xF8E2D2),
-            warning: c(0x8F6B00),
-            warning_wash: c(0xF3EBC9),
-            success: c(0x5F7000),
-            sheet: c(0xFDF6E3),
-            grid: c(0xE4DCC4),
-            edge: c(0xB7AE92),
-            ink: c(0x073642),
-            ink_muted: c(0x586E75),
-            shape_fill: c(0xFDF6E3),
-            header_fill: c(0xF1EAD4),
-            selection: c(0x268BD2),
-            selection_wash: a(0x268BD2, 0.10),
-        }
+        Self::from_colors(cardinal_scene::themes::Colors::solarized_light())
     }
 
-    /// Solarized dark palette; see [`Tokens::solarized_light`] for the contrast adjustment.
+    /// Solarized dark palette; see [`cardinal_scene::themes::Colors::solarized_dark`].
     pub fn solarized_dark() -> Self {
-        Self {
-            dark: true,
-            chrome: c(0x00222B),
-            panel: c(0x002B36),
-            raised: c(0x073642),
-            recessed: c(0x00222B),
-            hover: a(0x93A1A1, 0.08),
-            pressed: a(0x93A1A1, 0.14),
-            selected: a(0x93A1A1, 0.11),
-            hairline: c(0x0B3B47),
-            hairline_strong: c(0x184B57),
-            border_hover: c(0x2B5F6B),
-            text: c(0xA6B3B3),
-            text_muted: c(0x96A6A7),
-            text_faint: c(0x8FA5A9),
-            primary_hover: mix(c(0xA6B3B3), c(0x002B36), 0.86),
-            on_primary: c(0x002B36),
-            accent: c(0x268BD2),
-            accent_hover: c(0x3B9BE0),
-            accent_text: c(0x4FA7E4),
-            on_accent: c(0x002B36),
-            accent_wash: c(0x0A3D56),
-            danger: c(0xE5534F),
-            danger_wash: c(0x2E2A30),
-            warning: c(0xC69A1A),
-            warning_wash: c(0x2A2E1E),
-            success: c(0x9BAE1A),
-            sheet: c(0x002B36),
-            grid: c(0x0D3C47),
-            edge: c(0x4F6B72),
-            ink: c(0xA6B3B3),
-            ink_muted: c(0x6E8287),
-            shape_fill: c(0x03303C),
-            header_fill: c(0x073642),
-            selection: c(0x268BD2),
-            selection_wash: a(0x268BD2, 0.16),
-        }
+        Self::from_colors(cardinal_scene::themes::Colors::solarized_dark())
     }
 
     /// Default dark palette (DESIGN.md: pure greys, no tint), used when the resolved theme is dark and no other palette is chosen.
     pub fn dark() -> Self {
-        Self {
-            dark: true,
-            chrome: c(0x0A0A0A),
-            panel: c(0x111111),
-            raised: c(0x161616),
-            recessed: c(0x1C1C1C),
-            hover: a(0xFFFFFF, 0.05),
-            pressed: a(0xFFFFFF, 0.10),
-            selected: a(0xFFFFFF, 0.08),
-            hairline: c(0x1F1F1F),
-            hairline_strong: c(0x2A2A2A),
-            border_hover: c(0x454545),
-            text: c(0xEDEDED),
-            text_muted: c(0xA1A1A1),
-            text_faint: c(0x8A8A8A),
-            primary_hover: c(0xD4D4D4),
-            on_primary: c(0x0A0A0A),
-            accent: c(0xFF5C72),
-            accent_hover: c(0xFF7A8C),
-            accent_text: c(0xFF8A99),
-            on_accent: c(0x2A0A0D),
-            accent_wash: c(0x2A1218),
-            danger: c(0xFF7A45),
-            danger_wash: c(0x2A160C),
-            warning: c(0xE2BE45),
-            warning_wash: c(0x241F0C),
-            success: c(0xEDEDED),
-            sheet: c(0x0D0D0D),
-            grid: c(0x2A2A2A),
-            edge: c(0x7A7A7A),
-            ink: c(0xEDEDED),
-            ink_muted: c(0xA1A1A1),
-            shape_fill: c(0x161616),
-            header_fill: c(0x161616),
-            selection: c(0xFF5C72),
-            selection_wash: a(0xFF5C72, 0.14),
-        }
+        Self::from_colors(cardinal_scene::themes::Colors::cardinal_dark())
     }
 }
 
@@ -717,6 +605,12 @@ pub fn apply(chosen: &Tokens, access: &Accessibility, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
+    fn a(hex: u32, alpha: f32) -> Rgba {
+        Rgba {
+            a: alpha,
+            ..rgb(hex)
+        }
+    }
     use super::*;
     use cardinal_core::palette::ColorVision;
     use gpui::Hsla;
