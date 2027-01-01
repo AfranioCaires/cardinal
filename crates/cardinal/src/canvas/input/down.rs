@@ -7,6 +7,7 @@ use cardinal_i18n::tr;
 
 use cardinal_core::layout::{self, Hit};
 use cardinal_core::{edit, ElementId, ElementKind, Point};
+use cardinal_editor::gesture;
 use gpui::{Context, MouseButton, MouseDownEvent, Window};
 
 use crate::tools::Tool;
@@ -85,9 +86,7 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let hit = self
-            .doc()
-            .and_then(|d| layout::hit(&d.diagram, point, crate::canvas::HIT_PX / d.zoom));
+        let hit = self.doc().and_then(|d| gesture::hit_at(d, point));
         let ctrl = ev.modifiers.control;
         let shift = ev.modifiers.shift;
         let tool = self.tool;
@@ -209,34 +208,7 @@ impl Workspace {
                     cx.notify();
                     return;
                 };
-                let id = doc.diagram.pick_target(target.id(), &[]);
-                // A press inside a group that is already selected keeps it, so the group can be dragged;
-                // releasing without moving then selects the next level in.
-                let inside = doc
-                    .diagram
-                    .owner_path(target.id())
-                    .iter()
-                    .skip(1)
-                    .any(|p| doc.selection.contains(p));
-                let mut then_pick = None;
-                if shift || ctrl {
-                    if doc.selection.contains(&id) {
-                        doc.selection.retain(|x| *x != id);
-                    } else {
-                        doc.selection.push(id);
-                    }
-                    doc.field = None;
-                } else if inside {
-                    then_pick = Some(doc.diagram.pick_target(target.id(), &doc.selection));
-                } else {
-                    if !doc.selection.contains(&id) {
-                        doc.select(vec![id]);
-                    }
-                    doc.field = match target {
-                        Hit::Field(table, i) if table == id => Some((table, i)),
-                        _ => None,
-                    };
-                }
+                let (id, then_pick) = gesture::press_select(doc, target, shift || ctrl);
                 self.inspector.invalidate();
                 if ev.click_count >= 2 && self.drill_down(id, cx) {
                     cx.notify();

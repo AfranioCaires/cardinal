@@ -1,23 +1,14 @@
-use cardinal_core::layout;
-use cardinal_core::{edit, ElementId, Point};
-use cardinal_i18n::tr;
+use cardinal_core::{ElementId, Point};
+use cardinal_editor::gesture;
 use gpui::Context;
 
 use crate::tools::Tool;
 use crate::workspace::Workspace;
 
-/// Pointer travel, in pixels, below which releasing the arrow or line tool draws nothing.
-const MIN_DRAG_PX: f32 = 4.0;
-
 impl Workspace {
     /// The shape an arrow end at `point` glues to: the topmost element under the pointer that lines can attach to.
     pub(crate) fn glue_target(&self, point: Point) -> Option<ElementId> {
-        let doc = self.doc()?;
-        let id = layout::hit(&doc.diagram, point, crate::canvas::HIT_PX / doc.zoom)?.id();
-        doc.diagram
-            .get(id)
-            .filter(|e| super::connectable(&e.kind))
-            .map(|e| e.id)
+        gesture::glue_target(self.doc()?, point)
     }
 
     /// Ends a drag of the arrow or line tool at `to`: draws the line from `from`, glued to `start` and to the shape
@@ -31,22 +22,10 @@ impl Workspace {
         keep: bool,
         cx: &mut Context<Self>,
     ) {
-        let zoom = self.doc().map_or(1.0, |d| d.zoom);
-        if (to.x - from.x).hypot(to.y - from.y) * zoom < MIN_DRAG_PX {
+        let Some(doc) = self.doc_mut() else { return };
+        if !gesture::finish_draw(doc, (from, start), to, arrow) {
             return;
         }
-        let end = self.glue_target(to);
-        let label = [tr!("canvas.edit.draw_line"), tr!("canvas.edit.draw_arrow")][arrow as usize];
-        let Some(doc) = self.doc_mut() else { return };
-        let layer = doc.layer.filter(|_| !doc.diagram.layers.is_empty());
-        let mut made = None;
-        doc.edit(label, |diagram| {
-            made = edit::draw_line(diagram, (from, start), (to, end), arrow);
-            if let Some(element) = made.and_then(|id| diagram.get_mut(id)) {
-                element.layer = layer;
-            }
-        });
-        doc.select(made.into_iter().collect());
         if !keep {
             self.tool = Tool::Select;
         }

@@ -8,14 +8,14 @@
 
 use cardinal_i18n::tr;
 
-use cardinal_core::layout::{self};
-use cardinal_core::{edit, ElementId, ElementKind, Point, Rect};
+use cardinal_core::{ElementId, Point, Rect};
 use gpui::{px, Context, KeyDownEvent, Pixels, ScrollEvent, Window};
 use web_time::Instant;
 
 use crate::render::paint::View;
 use crate::tools::Tool;
 use crate::workspace::{Tone, Workspace};
+use cardinal_editor::gesture::LinkEnd;
 
 mod down;
 mod motion;
@@ -195,76 +195,33 @@ impl Workspace {
     }
 
     fn finish_link(&mut self, from: ElementId, point: Point, deliberate: bool, ctrl: bool) {
-        let Some(current) = self.doc() else {
-            return;
-        };
-        let target = layout::hit(
-            &current.diagram,
-            point,
-            crate::canvas::HIT_PX / current.zoom,
-        )
-        .map(|h| h.id());
-        let Some(to) = target else {
-            self.say(
-                crate::workspace::said!(tr!("canvas.link_drop_on_shape")),
-                Tone::Info,
-            );
-            return;
-        };
-        if to == from && !deliberate {
-            return;
-        }
-        let line_like = self
-            .doc()
-            .and_then(|d| d.diagram.get(to))
-            .is_some_and(|e| e.kind.is_connector());
-        if line_like {
-            self.say(
-                crate::workspace::said!(tr!("canvas.links_between_shapes")),
-                Tone::Info,
-            );
-            return;
-        }
         let Some(doc) = self.doc_mut() else {
             return;
         };
-        let mut probe = doc.diagram.clone();
-        let res = edit::connect(&mut probe, from, to);
-        // A message lands at the height it was dropped at.
-        if let (Ok(made), cardinal_core::DiagramKind::Sequence) = (&res, probe.kind) {
-            if let Some(element) = made.first().and_then(|id| probe.get_mut(*id)) {
-                cardinal_core::uml::set_message_height(element, point.y);
-            }
-        }
-        if res.is_ok() {
-            cardinal_layout::keep_arranged(&mut probe);
-        }
-        match res {
-            Ok(made) => {
-                doc.commit(tr!("canvas.edit.link"), probe);
-                let first = made
-                    .iter()
-                    .copied()
-                    .find(|id| {
-                        doc.diagram
-                            .get(*id)
-                            .is_some_and(|e| matches!(e.kind, ElementKind::Relationship))
-                    })
-                    .or(made.first().copied());
-                doc.select(first.into_iter().collect());
+        match cardinal_editor::gesture::finish_link(doc, from, point, deliberate) {
+            LinkEnd::NoTarget => self.say(
+                crate::workspace::said!(tr!("canvas.link_drop_on_shape")),
+                Tone::Info,
+            ),
+            LinkEnd::Ignored => {}
+            LinkEnd::OnLine => self.say(
+                crate::workspace::said!(tr!("canvas.links_between_shapes")),
+                Tone::Info,
+            ),
+            LinkEnd::Linked { to_self, .. } => {
                 self.inspector.invalidate();
                 if !ctrl && self.tool == Tool::Link {
                     self.tool = Tool::Select;
                 }
                 self.clear_hint();
-                if to == from {
+                if to_self {
                     self.say(
                         crate::workspace::said!(tr!("canvas.self_relationship")),
                         Tone::Ok,
                     );
                 }
             }
-            Err(msg) => self.say(msg, Tone::Error),
+            LinkEnd::Refused(reason) => self.say(reason, Tone::Error),
         }
     }
 
