@@ -241,6 +241,97 @@ pub fn label(action: &str) -> String {
     text.to_string()
 }
 
+/// A key press with its modifiers, as gpui names keys: the key alone, lower case (`s`, `enter`, `f5`, `+`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chord {
+    pub key: String,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
+impl Chord {
+    /// The press a browser reports: `key` is `KeyboardEvent.key`, `code` its `KeyboardEvent.code` (empty when
+    /// unknown). Digits come from `code`, so Shift+1 stays `shift-1` whatever character the layout types; a printed
+    /// symbol such as `+` already carries its Shift, which is then dropped.
+    pub fn from_browser(key: &str, code: &str, ctrl: bool, alt: bool, shift: bool) -> Self {
+        let mut chars = key.chars();
+        let single = match (chars.next(), chars.next()) {
+            (Some(c), None) => Some(c),
+            _ => None,
+        };
+        let digit = code.strip_prefix("Digit").filter(|d| d.len() == 1);
+        let letter = code
+            .strip_prefix("Key")
+            .filter(|l| l.len() == 1)
+            .map(str::to_lowercase);
+        let key = match (single, digit, letter) {
+            (Some(c), _, _) if c.is_ascii_alphabetic() => c.to_ascii_lowercase().to_string(),
+            (_, Some(digit), _) => digit.to_string(),
+            (Some(_), _, Some(letter)) => letter,
+            (Some(' '), _, _) => "space".to_string(),
+            (Some(symbol), _, _) => {
+                return Self {
+                    key: symbol.to_string(),
+                    ctrl,
+                    alt,
+                    shift: false,
+                }
+            }
+            (None, _, _) => named(key),
+        };
+        Self {
+            key,
+            ctrl,
+            alt,
+            shift,
+        }
+    }
+
+    /// Reads a key of [`SHORTCUTS`] (`ctrl-shift-s`, `ctrl--`), whatever order its modifiers come in.
+    pub fn parse(spelled: &str) -> Self {
+        let (mods, last) = match spelled.strip_suffix("--") {
+            Some(rest) => (rest, "-"),
+            None if spelled == "-" => ("", spelled),
+            None => spelled.rsplit_once('-').unwrap_or(("", spelled)),
+        };
+        let has = |name: &str| mods.split('-').any(|m| m == name);
+        Self {
+            key: last.to_string(),
+            ctrl: has("ctrl"),
+            alt: has("alt"),
+            shift: has("shift"),
+        }
+    }
+}
+
+/// A browser's name for a key that types nothing (`Enter`, `ArrowLeft`, `F5`) as gpui names it.
+fn named(key: &str) -> String {
+    match key {
+        "ArrowLeft" => "left".to_string(),
+        "ArrowRight" => "right".to_string(),
+        "ArrowUp" => "up".to_string(),
+        "ArrowDown" => "down".to_string(),
+        "PageUp" => "pageup".to_string(),
+        "PageDown" => "pagedown".to_string(),
+        other => other.to_lowercase(),
+    }
+}
+
+/// The action `chord` runs, looking in `contexts` from the deepest (`Canvas`) to the widest (`Workspace`), as gpui
+/// lets a deeper context win.
+pub fn action_of(chord: &Chord, contexts: &[&str]) -> Option<&'static str> {
+    contexts.iter().find_map(|context| {
+        SHORTCUTS.iter().find_map(|shortcut| {
+            shortcut
+                .keys
+                .iter()
+                .any(|(key, ctx)| ctx == context && Chord::parse(key) == *chord)
+                .then_some(shortcut.action)
+        })
+    })
+}
+
 /// Key `key` as gpui names it (`ctrl-shift-s`) written the way people read it (`Ctrl Shift S`).
 pub fn shown(key: &str) -> String {
     let (mods, last) = match key.strip_suffix("--") {
@@ -273,6 +364,54 @@ pub fn shown(key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn browser(key: &str, code: &str, ctrl: bool, alt: bool, shift: bool) -> Option<&'static str> {
+        action_of(
+            &Chord::from_browser(key, code, ctrl, alt, shift),
+            &["Canvas", "Workspace"],
+        )
+    }
+
+    #[test]
+    fn browser_presses_find_the_actions_the_desktop_binds() {
+        assert_eq!(browser("s", "KeyS", true, false, true), Some("SaveAs"));
+        assert_eq!(browser("Z", "KeyZ", true, false, true), Some("Redo"));
+        assert_eq!(browser("z", "KeyZ", true, false, false), Some("Undo"));
+        assert_eq!(browser("!", "Digit1", false, false, true), Some("ZoomFit"));
+        assert_eq!(
+            browser("+", "Equal", true, false, true),
+            Some("InterfaceBigger")
+        );
+        assert_eq!(
+            browser("Enter", "Enter", true, false, false),
+            Some("PrimaryAction")
+        );
+        assert_eq!(
+            browser("Delete", "Delete", false, false, false),
+            Some("DeleteSel")
+        );
+        assert_eq!(browser("Escape", "", false, false, false), Some("Cancel"));
+        assert_eq!(browser("C", "KeyC", false, true, true), Some("CopyImage"));
+        assert_eq!(browser("q", "KeyQ", false, false, false), None);
+    }
+
+    #[test]
+    fn the_deeper_context_wins_a_key_both_bind() {
+        let chord = Chord::from_browser("V", "KeyV", true, false, true);
+        assert_eq!(
+            action_of(&chord, &["Canvas", "Workspace"]),
+            Some("PasteStyle")
+        );
+        assert_eq!(
+            action_of(&chord, &["Paper", "Workspace"]),
+            Some("PastePlain")
+        );
+    }
+
+    #[test]
+    fn a_letter_typed_by_another_layout_reads_by_its_place() {
+        assert_eq!(browser("ф", "KeyA", true, false, false), Some("SelectAll"));
+    }
 
     #[test]
     fn keys_read_like_the_keys_people_press() {
