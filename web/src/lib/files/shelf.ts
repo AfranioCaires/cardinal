@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { blank, freeName, renamed, summarize, type Summary } from '../core';
 import { tr } from '../i18n';
 import { largestId, loadFiles, removeFile, saveFile } from './store';
@@ -22,11 +23,38 @@ function message(error: unknown): string {
 
 /** The files kept in this browser, read again after every change so another tab's changes show too. */
 export class Shelf {
-  files: File[] = $state([]);
-  used = $state(0);
-  loading = $state(true);
-  failure: Failure | null = $state(null);
+  files: File[] = [];
+  used = 0;
+  loading = true;
+  private shownFailure: Failure | null = null;
   private nextId = 0;
+  private listeners = new Set<() => void>();
+  /** Counts the changes, so a screen that reads the shelf draws again after each. */
+  private version = 0;
+
+  /** Why the last change could not be kept, or `null`. */
+  get failure(): Failure | null {
+    return this.shownFailure;
+  }
+
+  set failure(failure: Failure | null) {
+    this.shownFailure = failure;
+    this.changed();
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  snapshot = () => this.version;
+
+  private changed() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
 
   /** Reads the stored files again. Call once the core has loaded. */
   reload() {
@@ -42,6 +70,7 @@ export class Shelf {
     this.files = read;
     this.used = used;
     this.loading = false;
+    this.changed();
   }
 
   find(id: number): File | undefined {
@@ -68,7 +97,7 @@ export class Shelf {
       saveFile(id, text);
       return true;
     } catch (error) {
-      this.failure = { title: tr('phone.save_failed'), detail: message(error) };
+      this.shownFailure = { title: tr('phone.save_failed'), detail: message(error) };
       return false;
     }
   }
@@ -79,11 +108,12 @@ export class Shelf {
     try {
       text = blank(kind, this.freeName(name));
     } catch (error) {
-      this.failure = { title: tr('phone.save_failed'), detail: message(error) };
+      this.shownFailure = { title: tr('phone.save_failed'), detail: message(error) };
+      this.changed();
       return null;
     }
     const id = this.newId();
-    this.failure = null;
+    this.shownFailure = null;
     this.store(id, text);
     this.reload();
     return this.find(id) ? id : null;
@@ -97,7 +127,7 @@ export class Shelf {
     try {
       this.store(id, renamed(file.text, trimmed));
     } catch (error) {
-      this.failure = { title: tr('phone.save_failed'), detail: message(error) };
+      this.shownFailure = { title: tr('phone.save_failed'), detail: message(error) };
     }
     this.reload();
   }
@@ -110,14 +140,14 @@ export class Shelf {
       const name = this.freeName(tr('phone.copy_of', { name: file.title }));
       this.store(this.newId(), renamed(file.text, name));
     } catch (error) {
-      this.failure = { title: tr('phone.save_failed'), detail: message(error) };
+      this.shownFailure = { title: tr('phone.save_failed'), detail: message(error) };
     }
     this.reload();
   }
 
   /** Keeps the `.cardinal` bytes `bytes` as file `id`, as the board gives them back after editing. */
   save(id: number, bytes: Uint8Array) {
-    this.failure = null;
+    this.shownFailure = null;
     this.store(id, new TextDecoder().decode(bytes));
     this.reload();
   }
@@ -126,7 +156,7 @@ export class Shelf {
     try {
       removeFile(id);
     } catch (error) {
-      this.failure = { title: tr('phone.delete_failed'), detail: message(error) };
+      this.shownFailure = { title: tr('phone.delete_failed'), detail: message(error) };
     }
     this.reload();
   }
@@ -143,7 +173,8 @@ export class Shelf {
       title = summarize(text).title;
     } catch (error) {
       console.error(error);
-      this.failure = { title: tr('phone.open_failed_name', { name }), detail: tr('phone.open_unreadable') };
+      this.shownFailure = { title: tr('phone.open_failed_name', { name }), detail: tr('phone.open_unreadable') };
+      this.changed();
       return null;
     }
     const same = this.files.find((file) => file.text === text);
@@ -151,9 +182,15 @@ export class Shelf {
     const free = this.freeName(title);
     if (free !== title) text = renamed(text, free);
     const id = this.newId();
-    this.failure = null;
+    this.shownFailure = null;
     this.store(id, text);
     this.reload();
     return this.find(id) ? id : null;
   }
+}
+
+/** Draws the calling component again whenever `shelf` changes. */
+export function useShelf(shelf: Shelf): Shelf {
+  useSyncExternalStore(shelf.subscribe, shelf.snapshot);
+  return shelf;
 }

@@ -1,0 +1,91 @@
+.reader {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  background: var(--chrome);
+}
+.top {
+  height: 52px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--hairline);
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 16px/20px 'Geist', sans-serif;
+}
+.desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--recessed);
+}
+:global(:root[data-theme='dark']) .desk {
+  background: var(--desk);
+}
+.pages {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 100%;
+}
+.page {
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px rgb(0 0 0 / 0.05);
+}
+:global(:root[data-theme='dark']) .page {
+  background: #111111;
+}
+.page svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  border-radius: 16px;
+  background: var(--floating);
+  box-shadow: var(--float-shadow);
+  font: 400 13px/18px 'Geist', sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.notice {
+  top: 24px;
+  color: var(--text-muted);
+}
+.failure {
+  color: var(--danger);
+  white-space: normal;
+  max-width: calc(100% - 32px);
+  height: auto;
+  min-height: 32px;
+}
+.count {
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  font-family: 'Ancolia Mono', ui-monospace, monospace;
+  color: var(--text);
+}

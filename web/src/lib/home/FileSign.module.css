@@ -1,0 +1,57 @@
+.slide,
+.page {
+  position: relative;
+  flex: none;
+  display: block;
+}
+.slide span {
+  position: absolute;
+}
+.frame {
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  border-radius: calc(2 * var(--unit));
+}
+.title {
+  left: calc(5 * var(--unit));
+  top: calc(6 * var(--unit));
+  width: calc(22 * var(--unit));
+  height: calc(3 * var(--unit));
+  border-radius: var(--unit);
+  background: var(--ink);
+}
+.line {
+  left: calc(5 * var(--unit));
+  top: calc(12 * var(--unit));
+  width: calc(14 * var(--unit));
+  height: calc(2 * var(--unit));
+  border-radius: var(--unit);
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.picture {
+  left: calc(28 * var(--unit));
+  top: calc(13 * var(--unit));
+  width: calc(14 * var(--unit));
+  height: calc(10 * var(--unit));
+  border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent);
+  border-radius: calc(1.5 * var(--unit));
+}
+.page {
+  width: 32px;
+  height: 44px;
+  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  border-radius: 2px;
+}
+.page span {
+  position: absolute;
+  left: 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.page .heading {
+  top: 6px;
+  width: 14px;
+  height: 3px;
+  background: var(--ink);
+}

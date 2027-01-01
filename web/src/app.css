@@ -1,3 +1,9 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* shadcn's dark variant follows `data-theme` on the root, which follows the theme chosen in Ajustes or the system's. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 @font-face { font-family: 'Geist'; font-weight: 400; src: url('../../crates/cardinal/assets/fonts/Geist-Regular.ttf') format('truetype'); }
 @font-face { font-family: 'Geist'; font-weight: 600; src: url('../../crates/cardinal/assets/fonts/Geist-SemiBold.ttf') format('truetype'); }
 @font-face { font-family: 'Inter'; font-weight: 400; src: url('../../crates/cardinal/assets/fonts/Inter-Regular.ttf') format('truetype'); }
@@ -44,6 +50,13 @@
   --radius-row: 7px;
   --radius-menu: 12px;
   --radius-dialog: 14px;
+  --radius: var(--radius-control);
+  --sheet-shadow: 0 -1px 0 var(--hairline), 0 -8px 32px rgb(0 0 0 / 0.12);
+  --scrim: 0.32;
+  --chosen: var(--raised);
+  --chosen-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 6px rgb(0 0 0 / 0.05);
+  --grab: var(--hairline-strong);
+  --swatch-edge: rgb(0 0 0 / 0.1);
   --control: 28px;
   --row: 32px;
   color-scheme: light;
@@ -81,30 +94,78 @@
   --float-shadow: 0 8px 24px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
   --placeholder: #1a1a1a;
   --handle: #3a3a3a;
+  --sheet-shadow: 0 0 0 1px var(--hairline-strong);
+  --scrim: 0.6;
+  --chosen: #262626;
+  --chosen-shadow: none;
+  --grab: #3a3a3a;
+  --swatch-edge: rgb(255 255 255 / 0.12);
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
-
-html, body, #app {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
+/* shadcn's colour roles, read from the tokens above. The roles are mapped here rather than under shadcn's own variable
+   names because two of those names are ours already with another meaning: our `--accent` is the brand's red, where
+   shadcn's is the faint wash of a hovered item. */
+@theme inline {
+  --color-background: var(--chrome);
+  --color-foreground: var(--text);
+  --color-card: var(--raised);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--floating);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--on-primary);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--recessed);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--on-primary);
+  --color-border: var(--hairline);
+  --color-input: var(--hairline-strong);
+  --color-ring: var(--accent);
+  --color-brand: var(--accent);
+  --color-brand-text: var(--accent-text);
+  --color-brand-wash: var(--accent-wash);
+  --color-faint: var(--text-faint);
+  --color-pressed: var(--pressed);
+  --color-recessed: var(--recessed);
+  --color-danger-wash: var(--danger-wash);
+  --color-warning: var(--warning);
+  --color-warning-wash: var(--warning-wash);
+  --radius-sm: 6px;
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-menu);
+  --radius-xl: var(--radius-dialog);
+  --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Ancolia Mono', ui-monospace, monospace;
 }
 
-body {
-  font: 400 13px/20px 'Geist', 'Inter', system-ui, sans-serif;
-  color: var(--text);
-  background: var(--panel);
-  -webkit-font-smoothing: antialiased;
-}
+@layer base {
+  html, body, #app {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+  }
 
-button {
-  font: inherit;
-  color: inherit;
-}
+  body {
+    font: 400 13px/20px 'Geist', 'Inter', system-ui, sans-serif;
+    color: var(--text);
+    background: var(--panel);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }

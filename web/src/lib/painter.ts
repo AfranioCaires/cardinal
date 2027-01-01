@@ -142,8 +142,8 @@ export function paint(ctx: CanvasRenderingContext2D, shapes: Shape[], view: View
         const points = shape.points;
         if (points.length < 4) break;
         ctx.beginPath();
-        ctx.moveTo(sx(points[0]), sy(points[1]));
-        for (let i = 2; i + 1 < points.length; i += 2) ctx.lineTo(sx(points[i]), sy(points[i + 1]));
+        ctx.moveTo(sx(points[0] ?? 0), sy(points[1] ?? 0));
+        for (let i = 2; i + 1 < points.length; i += 2) ctx.lineTo(sx(points[i] ?? 0), sy(points[i + 1] ?? 0));
         if (shape.closed) ctx.closePath();
         if (shape.fill) {
           ctx.fillStyle = shape.fill;
