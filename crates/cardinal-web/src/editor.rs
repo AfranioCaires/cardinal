@@ -322,6 +322,8 @@ pub struct Board {
     find: Option<find::Find>,
     /// The shape whose service the icons drawer picks.
     icon_target: Option<ElementId>,
+    /// Tells this board's own icons from another open board's.
+    stamp: u64,
 }
 
 impl Board {
@@ -361,6 +363,7 @@ impl Board {
             saved,
             find: None,
             icon_target: None,
+            stamp: drawers::board_stamp(),
         })
     }
 
@@ -1367,6 +1370,7 @@ impl Board {
                 ..Paint::plain(palette(dark))
             }
             .for_screen(self.access.stroke_scale, self.access.vision);
+            self.own_icons();
             let prims = scene::build(&self.drawn(), &paint);
             self.prims = Some((self.doc.rev, dark, prims));
         }
@@ -2098,6 +2102,16 @@ impl Editor {
     /// Adds what tool `tool` makes at canvas point (`x`, `y`), as the canvas menu's Insert here does.
     pub fn insert_at(&mut self, tool: &str, x: f32, y: f32) -> bool {
         self.0.insert_at(tool, x, y)
+    }
+
+    /// Says the minimap is hidden, after its menu hid it.
+    pub fn minimap_hidden(&mut self) {
+        self.0.minimap_hidden();
+    }
+
+    /// Adds the SVG files `names`, with texts `texts`, to the project's own icons; see [`Board::import_icons`].
+    pub fn import_icons(&mut self, names: Vec<String>, texts: Vec<String>) -> bool {
+        self.0.import_icons(&names, texts)
     }
 
     /// Moves the view so diagram point (`x`, `y`) is in its middle.

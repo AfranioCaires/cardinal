@@ -156,3 +156,20 @@ fn the_inspector_names_the_service_and_the_format_bar_offers_to_pick_it() {
     let sections = serde_json::to_value(board.sections(false)).unwrap();
     assert_eq!(sections["service"]["bound"], false);
 }
+
+const SQUARE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>";
+
+#[test]
+fn imported_svg_files_become_the_projects_own_icons_and_bad_ones_are_refused() {
+    let mut board = board(DiagramKind::SystemDesign, "");
+    let names = ["Acme.svg".to_string(), "notes.svg".to_string()];
+    let texts = vec![SQUARE.to_string(), "plain text".to_string()];
+    assert!(board.import_icons(&names, texts));
+    assert_eq!(board.doc.project_ref().icons.len(), 1);
+    let said = board.desk.said.as_ref().map(|said| format!("{said:?}"));
+    assert!(said.is_some_and(|said| said.contains("notes.svg")));
+    let sheet = serde_json::to_value(board.icons("acme", 0, &[])).unwrap();
+    let mine = sheet["project"].as_array().unwrap();
+    assert_eq!(mine.len(), 1);
+    assert!(board.icon_svg(mine[0]["id"].as_str().unwrap()).is_some());
+}

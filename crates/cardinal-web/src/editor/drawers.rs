@@ -2,16 +2,19 @@
 //! icons, which also bind a shape to its service.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use cardinal_core::project::IconProblem;
 use cardinal_core::{layout, ElementId, ElementKind, IconQuery, Point};
 use cardinal_editor::kinds::{self, Services};
 use cardinal_editor::library::Item;
 use cardinal_editor::services::{self, found, found_in_project, set_counts};
 use cardinal_i18n::tr;
 use cardinal_scene::scene::{self, Paint};
-use cardinal_scene::services::{resolve, Icon};
+use cardinal_scene::services::{read_custom_icon, resolve, use_project_icons, Icon};
 use serde::Serialize;
 
+use super::desk::Tone;
 use super::Board;
 use crate::{palette, shapes, Shape};
 
@@ -19,6 +22,14 @@ use crate::{palette, shapes, Shape};
 /// drawing, as the desktop's library rows.
 const THUMB: (f32, f32) = (70.0, 50.0);
 const THUMB_MARGIN: f32 = 5.0;
+
+/// The next number that tells one open board's own icons from another's; the icons are held once for the page.
+static NEXT_BOARD: AtomicU64 = AtomicU64::new(1);
+
+/// A number no other board of the page has.
+pub(super) fn board_stamp() -> u64 {
+    NEXT_BOARD.fetch_add(1, Ordering::Relaxed)
+}
 
 /// An icon of the drawer.
 #[derive(Serialize, Debug, PartialEq)]
@@ -45,6 +56,8 @@ pub struct IconsSheet {
     cells: Vec<IconCell>,
     /// Nothing answers the search.
     none: bool,
+    /// The words of the button that imports SVG files as the project's own icons.
+    import: String,
     /// The note over the grid while it picks the service of a shape.
     picking: Option<String>,
 }
@@ -91,6 +104,7 @@ impl Board {
     /// The icons drawer for `query` in set `set` (0 for all, then the sets in chip order), with the icons placed
     /// last, `recent`, as ids.
     pub fn icons(&self, query: &str, set: usize, recent: &[String]) -> IconsSheet {
+        self.own_icons();
         let query = IconQuery::new(query);
         let counts = set_counts(&query);
         let names = [
@@ -142,17 +156,57 @@ impl Board {
             cells,
             none,
             picking,
+            import: tr!("side.icons_import").to_string(),
         }
+    }
+
+    /// Makes this board's own icons the ones `custom/<name>` ids are drawn from.
+    pub(super) fn own_icons(&self) {
+        use_project_icons(self.stamp, self.doc.rev, &self.doc.project_ref().icons);
+    }
+
+    /// Adds the SVG files `names`, whose texts are `texts`, to the project's own icons in one change, and says why
+    /// the first one that cannot be an icon was left out. Returns whether any was added.
+    pub fn import_icons(&mut self, names: &[String], texts: Vec<String>) -> bool {
+        let mut icons = Vec::new();
+        let mut refused = None;
+        for (file, text) in names.iter().zip(texts) {
+            match read_custom_icon(file, text.into_bytes()) {
+                Ok(icon) => icons.push(icon),
+                Err(problem) => {
+                    refused.get_or_insert((file, problem));
+                }
+            }
+        }
+        if let Some((file, problem)) = refused {
+            let said = match problem {
+                IconProblem::TooLarge => tr!("side.icons_too_large", file = file),
+                IconProblem::NotSvg => tr!("side.icons_not_svg", file = file),
+            };
+            self.say(said, Tone::Error);
+        }
+        if icons.is_empty() || self.doc.read_only {
+            return false;
+        }
+        self.doc.edit_project(|project| {
+            for (name, svg) in icons {
+                project.add_icon(&name, svg);
+            }
+        });
+        self.prims = None;
+        true
     }
 
     /// The SVG text icon `id` is drawn from.
     pub fn icon_svg(&self, id: &str) -> Option<String> {
+        self.own_icons();
         resolve(id).map(|icon| icon.source().into_owned())
     }
 
     /// Adds icon `id` in the middle of the canvas, or binds it to the shape picking its service. Returns whether it
     /// added an element, whose name is then typed.
     pub fn insert_icon(&mut self, id: &str) -> bool {
+        self.own_icons();
         let Some(icon) = resolve(id) else {
             return false;
         };

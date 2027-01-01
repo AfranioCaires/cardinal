@@ -1268,6 +1268,7 @@ export function Desk({
               }}
               onInsert={insertFromLibrary}
               onSave={saveToLibrary}
+              onImported={refresh}
             />
           )}
 

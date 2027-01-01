@@ -10,6 +10,7 @@ import { saveList, storedList } from '../files/store';
 import { FIELD, QUIET, STEP } from './Inspector';
 import { Confirm } from './SidePanels';
 import { deskIcons } from './icons';
+import { DRAWINGS, drawn } from './illustration';
 
 // The drawers of the desktop (panels/drawer, panels/icons, panels/library): a 280 px column between the tool rail and
 // the canvas, with the saved pieces of diagram or the service icons.
@@ -36,6 +37,7 @@ interface IconsSheet {
   cells: IconCell[];
   none: boolean;
   picking: string | null;
+  import: string;
 }
 
 interface LibraryRow {
@@ -112,11 +114,38 @@ function Cell({ editor, icon, onPick }: { editor: Editor; icon: IconCell; onPick
   );
 }
 
-function IconsDrawer({ editor, changes, onPick, onCancel }: { editor: Editor; changes: number; onPick: (id: string) => void; onCancel: () => void }) {
+function IconsDrawer({
+  editor,
+  dark,
+  changes,
+  onPick,
+  onCancel,
+  onImported,
+}: {
+  editor: Editor;
+  dark: boolean;
+  changes: number;
+  onPick: (id: string) => void;
+  onCancel: () => void;
+  onImported: () => void;
+}) {
+  const files = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [set, setSet] = useState(0);
   const recent = storedList('recent_icons').join(',');
   const sheet: IconsSheet = useMemo(() => JSON.parse(editor.icons(query, set, recent)), [editor, query, set, recent, changes]);
+  async function importFiles(input: HTMLInputElement) {
+    const picked = Array.from(input.files ?? []);
+    input.value = '';
+    if (picked.length === 0) return;
+    const texts = await Promise.all(picked.map((file) => file.text()));
+    editor.import_icons(
+      picked.map((file) => file.name),
+      texts,
+    );
+    onImported();
+  }
+
   const row = (cells: IconCell[]) => (
     <div className="flex flex-wrap gap-1">
       {cells.map((icon) => (
@@ -159,9 +188,14 @@ function IconsDrawer({ editor, changes, onPick, onCancel }: { editor: Editor; ch
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
-        {sheet.project && sheet.project.length > 0 && (
+        {sheet.project && (
           <div className="flex flex-col">
-            <SectionLabel text={tr('side.icons_project')} />
+            <SectionLabel text={tr('side.icons_project')}>
+              <button className={QUIET} onClick={() => files.current?.click()}>
+                {sheet.import}
+              </button>
+              <input ref={files} type="file" accept=".svg,image/svg+xml" multiple className="hidden" onChange={(event) => void importFiles(event.currentTarget)} />
+            </SectionLabel>
             {row(sheet.project)}
           </div>
         )}
@@ -172,7 +206,10 @@ function IconsDrawer({ editor, changes, onPick, onCancel }: { editor: Editor; ch
           </div>
         )}
         {sheet.none ? (
-          <p className="m-0 grid flex-1 place-items-center text-[12.5px] text-muted-foreground">{tr('side.icons_none')}</p>
+          <div className="flex w-full flex-col items-center gap-2 py-12">
+            <img src={drawn(DRAWINGS.noResult, dark)} width={240} height={180} alt="" className="flex-none" />
+            <p className="m-0 text-center text-[15px] leading-5 font-semibold text-foreground">{tr('side.icons_none')}</p>
+          </div>
         ) : (
           <div className={cn((sheet.project?.length || sheet.recent.length) && 'pt-3')}>{row(sheet.cells)}</div>
         )}
@@ -299,6 +336,7 @@ export function Drawer({
   onCancelPick,
   onInsert,
   onSave,
+  onImported,
 }: {
   name: DrawerName;
   editor: Editor;
@@ -311,6 +349,7 @@ export function Drawer({
   onCancelPick: () => void;
   onInsert: (text: string, index: number) => void;
   onSave: () => void;
+  onImported: () => void;
 }) {
   useEffect(() => () => editor.cancel_pick_service(), [editor]);
   return (
@@ -320,7 +359,7 @@ export function Drawer({
         <IconButton tip={tr('shell.close')} icon={deskIcons.close} onClick={onClose} />
       </div>
       {name === 'icons' ? (
-        <IconsDrawer editor={editor} changes={changes} onPick={onIcon} onCancel={onCancelPick} />
+        <IconsDrawer editor={editor} dark={dark} changes={changes} onPick={onIcon} onCancel={onCancelPick} onImported={onImported} />
       ) : (
         <LibraryDrawer editor={editor} dark={dark} images={images} picked={picked} onInsert={onInsert} onSave={onSave} />
       )}
