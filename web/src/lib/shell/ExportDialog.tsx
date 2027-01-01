@@ -89,7 +89,7 @@ export function ExportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[440px] bg-panel" aria-describedby={undefined} onOpenAutoFocus={(event) => event.preventDefault()}>
+      <DialogContent className="w-[440px] bg-panel" aria-describedby={undefined}>
         <header className="flex flex-none items-center px-5 pt-[21px] pb-[9px]">
           <DialogTitle className="flex-1">{tr('paper.export.label')}</DialogTitle>
           <DialogClose className="-my-1 grid size-7 place-items-center rounded-[8px] transition-colors duration-[120ms] hover:bg-[var(--hover)]" aria-label={tr('settings.close')}>

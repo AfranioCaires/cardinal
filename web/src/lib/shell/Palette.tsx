@@ -34,7 +34,7 @@ export function Palette({ open, commands, onOpenChange }: { open: boolean; comma
           <div className="flex items-center gap-2 border-b border-[var(--hairline-strong)] pl-[11px] text-muted-foreground">
             <Icon svg={shellIcons.search} size={15} />
             <div className="flex-1 [&>div]:border-0 [&>div]:pl-0">
-              <CommandInput placeholder={tr('palette.placeholder')} />
+              <CommandInput data-autofocus placeholder={tr('palette.placeholder')} />
             </div>
           </div>
           <CommandList>

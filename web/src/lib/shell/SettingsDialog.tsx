@@ -381,16 +381,13 @@ export function SettingsDialog({
               {(['compact', 'wide'] as const).map((entry) => {
                 const on = storedSetting('tool_rail', 'compact') === entry;
                 return (
-                  <button key={entry} role="radio" aria-checked={on} className="group flex flex-col items-center gap-3" onClick={() => set('tool_rail', entry)}>
-                    <span
-                      className={cn(
-                        'overflow-hidden rounded-[7px] border transition-colors duration-[120ms]',
-                        on ? 'border-foreground' : 'border-[var(--hairline-strong)] group-hover:border-[var(--border-hover)]',
-                      )}
-                    >
-                      <RailSheet wide={entry === 'wide'} />
+                  <button key={entry} role="radio" aria-checked={on} className="group flex flex-col items-center gap-1" onClick={() => set('tool_rail', entry)}>
+                    <span className={cn('rounded-[8px] border-2 p-1 transition-colors duration-[120ms]', on ? 'border-[var(--accent)]' : 'border-transparent')}>
+                      <span className="block overflow-hidden rounded-[7px] border border-[var(--hairline-strong)]">
+                        <RailSheet wide={entry === 'wide'} />
+                      </span>
                     </span>
-                    <span className={cn('text-[12.5px] leading-4', on ? 'font-medium text-foreground' : 'text-muted-foreground')}>{tr(`files.rail.${entry}`)}</span>
+                    <span className={cn('text-[12.5px] leading-4 font-medium', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{tr(`files.rail.${entry}`)}</span>
                   </button>
                 );
               })}
