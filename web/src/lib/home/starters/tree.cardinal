@@ -1,0 +1,329 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Decisão de desconto",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "tree",
+          "name": "Decisão de desconto",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "tree_question",
+              "text": "Pedido acima de R$ 500?"
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "tree_question",
+              "text": "Cliente recorrente?"
+            },
+            {
+              "id": 3,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "sim"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "tree_result",
+              "text": "15% de desconto"
+            },
+            {
+              "id": 5,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "sim"
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "tree_result",
+              "text": "10% de desconto"
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "não"
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "tree_question",
+              "text": "Tem cupom?"
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 8,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "não"
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "tree_result",
+              "text": "5% de desconto"
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 8,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 10,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "sim"
+            },
+            {
+              "id": 12,
+              "type": "shape",
+              "shape": "tree_result",
+              "text": "Preço cheio"
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 8,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 12,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "não"
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": -80.0,
+                "y": 40.0,
+                "w": 150.0,
+                "h": 70.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 140.0,
+                "y": -20.0,
+                "w": 150.0,
+                "h": 70.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": -5.0,
+                  "y": 75.0
+                },
+                {
+                  "x": 215.0,
+                  "y": 15.0
+                }
+              ]
+            },
+            "4": {
+              "bounds": {
+                "x": 360.0,
+                "y": -40.0,
+                "w": 130.0,
+                "h": 44.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 15.0
+                },
+                {
+                  "x": 425.0,
+                  "y": -18.0
+                }
+              ]
+            },
+            "6": {
+              "bounds": {
+                "x": 360.0,
+                "y": 20.0,
+                "w": 130.0,
+                "h": 44.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 15.0
+                },
+                {
+                  "x": 425.0,
+                  "y": 42.0
+                }
+              ]
+            },
+            "8": {
+              "bounds": {
+                "x": 140.0,
+                "y": 110.0,
+                "w": 150.0,
+                "h": 70.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": -5.0,
+                  "y": 75.0
+                },
+                {
+                  "x": 215.0,
+                  "y": 145.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": 360.0,
+                "y": 90.0,
+                "w": 130.0,
+                "h": 44.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 145.0
+                },
+                {
+                  "x": 425.0,
+                  "y": 112.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": 360.0,
+                "y": 150.0,
+                "w": 130.0,
+                "h": 44.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 145.0
+                },
+                {
+                  "x": 425.0,
+                  "y": 172.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

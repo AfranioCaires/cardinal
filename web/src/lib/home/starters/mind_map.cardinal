@@ -1,0 +1,906 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Lançamento de produto",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "mind_map",
+          "name": "Lançamento de produto",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "mind_root",
+              "text": "Lançamento do produto"
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Metas",
+              "style": {
+                "border": [
+                  224,
+                  49,
+                  49,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  224,
+                  49,
+                  49,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "1.000 cadastros",
+              "style": {
+                "border": [
+                  224,
+                  49,
+                  49,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  224,
+                  49,
+                  49,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Matérias na imprensa",
+              "style": {
+                "border": [
+                  224,
+                  49,
+                  49,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  224,
+                  49,
+                  49,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Público",
+              "style": {
+                "border": [
+                  25,
+                  113,
+                  194,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 8,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  25,
+                  113,
+                  194,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Pequenas lojas",
+              "style": {
+                "border": [
+                  25,
+                  113,
+                  194,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 8,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 10,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  25,
+                  113,
+                  194,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 12,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Autônomos",
+              "style": {
+                "border": [
+                  25,
+                  113,
+                  194,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 8,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 12,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  25,
+                  113,
+                  194,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 14,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Canais",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 15,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 14,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 16,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Newsletter",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 17,
+              "type": "line",
+              "a": {
+                "element": 14,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 16,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 18,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Redes sociais",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 19,
+              "type": "line",
+              "a": {
+                "element": 14,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 18,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 20,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Parceiros",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 21,
+              "type": "line",
+              "a": {
+                "element": 14,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 20,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  47,
+                  158,
+                  68,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 22,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Cronograma",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 23,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 22,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 24,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Beta em maio",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 25,
+              "type": "line",
+              "a": {
+                "element": 22,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 24,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 26,
+              "type": "shape",
+              "shape": "mind_topic",
+              "text": "Lançamento em junho",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 27,
+              "type": "line",
+              "a": {
+                "element": 22,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 26,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": -90.0,
+                "y": -35.0,
+                "w": 180.0,
+                "h": 70.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 150.0,
+                "y": -95.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "x": 215.0,
+                  "y": -77.0
+                }
+              ]
+            },
+            "4": {
+              "bounds": {
+                "x": 340.0,
+                "y": -120.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": -77.0
+                },
+                {
+                  "x": 405.0,
+                  "y": -102.0
+                }
+              ]
+            },
+            "6": {
+              "bounds": {
+                "x": 340.0,
+                "y": -70.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": -77.0
+                },
+                {
+                  "x": 405.0,
+                  "y": -52.0
+                }
+              ]
+            },
+            "8": {
+              "bounds": {
+                "x": -280.0,
+                "y": -70.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "x": -215.0,
+                  "y": -52.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": -470.0,
+                "y": -95.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": -215.0,
+                  "y": -52.0
+                },
+                {
+                  "x": -405.0,
+                  "y": -77.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": -470.0,
+                "y": -45.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": -215.0,
+                  "y": -52.0
+                },
+                {
+                  "x": -405.0,
+                  "y": -27.0
+                }
+              ]
+            },
+            "14": {
+              "bounds": {
+                "x": 150.0,
+                "y": 30.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "15": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "x": 215.0,
+                  "y": 48.0
+                }
+              ]
+            },
+            "16": {
+              "bounds": {
+                "x": 340.0,
+                "y": -20.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "17": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 48.0
+                },
+                {
+                  "x": 405.0,
+                  "y": -2.0
+                }
+              ]
+            },
+            "18": {
+              "bounds": {
+                "x": 340.0,
+                "y": 30.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "19": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 48.0
+                },
+                {
+                  "x": 405.0,
+                  "y": 48.0
+                }
+              ]
+            },
+            "20": {
+              "bounds": {
+                "x": 340.0,
+                "y": 80.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "21": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 215.0,
+                  "y": 48.0
+                },
+                {
+                  "x": 405.0,
+                  "y": 98.0
+                }
+              ]
+            },
+            "22": {
+              "bounds": {
+                "x": -280.0,
+                "y": 30.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "23": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                {
+                  "x": -215.0,
+                  "y": 48.0
+                }
+              ]
+            },
+            "24": {
+              "bounds": {
+                "x": -470.0,
+                "y": 5.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "25": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": -215.0,
+                  "y": 48.0
+                },
+                {
+                  "x": -405.0,
+                  "y": 23.0
+                }
+              ]
+            },
+            "26": {
+              "bounds": {
+                "x": -470.0,
+                "y": 55.0,
+                "w": 130.0,
+                "h": 36.0
+              }
+            },
+            "27": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": -215.0,
+                  "y": 48.0
+                },
+                {
+                  "x": -405.0,
+                  "y": 73.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

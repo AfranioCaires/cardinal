@@ -1,0 +1,356 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Organograma da empresa",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "org_chart",
+          "name": "Organograma da empresa",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Ana Souza\nDiretora",
+              "extra": {
+                "area": "Diretoria"
+              }
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Bruno Lima\nLíder de vendas",
+              "extra": {
+                "area": "Vendas"
+              }
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Carla Dias\nLíder de TI",
+              "extra": {
+                "area": "TI"
+              }
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Davi Rocha\nLíder de RH",
+              "extra": {
+                "area": "RH"
+              }
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Eva Nunes\nDesenvolvedora",
+              "extra": {
+                "area": "TI"
+              }
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Fábio Reis\nInfraestrutura",
+              "extra": {
+                "area": "TI"
+              }
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "org_person",
+              "text": "Gil Matos\nVendedor",
+              "extra": {
+                "area": "Vendas"
+              }
+            },
+            {
+              "id": 8,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 10,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 12,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 7,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": -90.0,
+                "y": 80.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 160.0,
+                "y": -30.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 160.0,
+                "y": 80.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 160.0,
+                "y": 200.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 410.0,
+                "y": 50.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 410.0,
+                "y": 120.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 410.0,
+                "y": -30.0,
+                "w": 180.0,
+                "h": 56.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 108.0
+                },
+                {
+                  "x": 250.0,
+                  "y": -2.0
+                }
+              ]
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 108.0
+                },
+                {
+                  "x": 250.0,
+                  "y": 108.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 108.0
+                },
+                {
+                  "x": 250.0,
+                  "y": 228.0
+                }
+              ]
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 250.0,
+                  "y": 108.0
+                },
+                {
+                  "x": 500.0,
+                  "y": 78.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 250.0,
+                  "y": 108.0
+                },
+                {
+                  "x": 500.0,
+                  "y": 148.0
+                }
+              ]
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 250.0,
+                  "y": -2.0
+                },
+                {
+                  "x": 500.0,
+                  "y": -2.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

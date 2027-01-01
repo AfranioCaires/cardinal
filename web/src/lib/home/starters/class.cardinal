@@ -1,0 +1,183 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Classes da loja",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "class",
+          "name": "Classes da loja",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "uml_class",
+              "text": "Cliente\n--\n- nome: String\n- email: String\n--\n+ fazerPedido(): Pedido"
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "uml_class",
+              "text": "Pedido\n--\n- numero: Int\n- data: Date\n--\n+ total(): Decimal"
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "uml_class",
+              "text": "ItemPedido\n--\n- quantidade: Int\n--\n+ subtotal(): Decimal"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "uml_class",
+              "text": "Produto\n--\n- descricao: String\n- preco: Decimal"
+            },
+            {
+              "id": 5,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "faz"
+            },
+            {
+              "id": 6,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": false,
+                "marker": "filled_diamond"
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 40.0,
+                "y": 24.0,
+                "w": 180.0,
+                "h": 88.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 350.0,
+                "y": 24.0,
+                "w": 180.0,
+                "h": 88.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 350.0,
+                "y": 244.0,
+                "w": 180.0,
+                "h": 72.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 660.0,
+                "y": 244.0,
+                "w": 180.0,
+                "h": 64.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 130.0,
+                  "y": 68.0
+                },
+                {
+                  "x": 440.0,
+                  "y": 68.0
+                }
+              ]
+            },
+            "6": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 440.0,
+                  "y": 280.0
+                },
+                {
+                  "x": 440.0,
+                  "y": 68.0
+                }
+              ]
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 440.0,
+                  "y": 280.0
+                },
+                {
+                  "x": 750.0,
+                  "y": 276.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

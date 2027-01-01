@@ -1,0 +1,287 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Fazendo um pedido",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "sequence",
+          "name": "Fazendo um pedido",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "uml_lifeline",
+              "text": "Cliente"
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "uml_lifeline",
+              "text": "App"
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "uml_lifeline",
+              "text": "API"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "uml_lifeline",
+              "text": "Banco"
+            },
+            {
+              "id": 5,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "finalizar compra"
+            },
+            {
+              "id": 6,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "POST /pedidos"
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "INSERT pedido"
+            },
+            {
+              "id": 8,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "gravado"
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "201 Created"
+            },
+            {
+              "id": 10,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 1,
+                "arrow": true
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "pedido confirmado"
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 40.0,
+                "y": 40.0,
+                "w": 120.0,
+                "h": 320.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 220.0,
+                "y": 40.0,
+                "w": 120.0,
+                "h": 320.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 400.0,
+                "y": 40.0,
+                "w": 120.0,
+                "h": 320.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 580.0,
+                "y": 40.0,
+                "w": 120.0,
+                "h": 320.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 110.0
+                },
+                {
+                  "x": 0.0,
+                  "y": 110.0
+                }
+              ]
+            },
+            "6": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 150.0
+                },
+                {
+                  "x": 0.0,
+                  "y": 150.0
+                }
+              ]
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 190.0
+                },
+                {
+                  "x": 0.0,
+                  "y": 190.0
+                }
+              ]
+            },
+            "8": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 230.0
+                },
+                {
+                  "x": 0.0,
+                  "y": 230.0
+                }
+              ]
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 270.0
+                },
+                {
+                  "x": 0.0,
+                  "y": 270.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 0.0,
+                  "y": 310.0
+                },
+                {
+                  "x": 0.0,
+                  "y": 310.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

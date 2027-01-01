@@ -1,0 +1,708 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Arquitetura de sistema",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "system_design",
+          "name": "Arquitetura de sistema",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "sys_zone",
+              "text": "Nuvem",
+              "container": true
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "sys_load_balancer",
+              "text": "Balanceador",
+              "owner": 1
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "sys_gateway",
+              "text": "API gateway",
+              "owner": 1
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "sys_auth",
+              "text": "Auth",
+              "owner": 1
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "sys_service",
+              "text": "API",
+              "owner": 1
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "sys_queue",
+              "text": "Fila",
+              "owner": 1
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "sys_cache",
+              "text": "Cache",
+              "owner": 1
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "sys_database",
+              "text": "Banco",
+              "owner": 1
+            },
+            {
+              "id": 9,
+              "type": "shape",
+              "shape": "sys_worker",
+              "text": "Worker",
+              "owner": 1
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "sys_bucket",
+              "text": "Armazenamento",
+              "owner": 1
+            },
+            {
+              "id": 11,
+              "type": "shape",
+              "shape": "sys_cdn",
+              "text": "CDN"
+            },
+            {
+              "id": 12,
+              "type": "shape",
+              "shape": "sys_client",
+              "text": "App web"
+            },
+            {
+              "id": 13,
+              "type": "shape",
+              "shape": "sys_mobile",
+              "text": "App mobile"
+            },
+            {
+              "id": 14,
+              "type": "shape",
+              "shape": "sys_user",
+              "text": "Usuário"
+            },
+            {
+              "id": 15,
+              "type": "line",
+              "a": {
+                "element": 14,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 12,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 16,
+              "type": "line",
+              "a": {
+                "element": 14,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 13,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 17,
+              "type": "line",
+              "a": {
+                "element": 12,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 11,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 18,
+              "type": "line",
+              "a": {
+                "element": 12,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": "HTTPS"
+            },
+            {
+              "id": 19,
+              "type": "line",
+              "a": {
+                "element": 13,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 20,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 21,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 22,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 23,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 7,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 24,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 8,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            },
+            {
+              "id": 25,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": "enfileira"
+            },
+            {
+              "id": 26,
+              "type": "line",
+              "a": {
+                "element": 9,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": "consome"
+            },
+            {
+              "id": 27,
+              "type": "line",
+              "a": {
+                "element": 9,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 10,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "path": "orthogonal",
+              "bends": "rounded",
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 290.0,
+                "y": 20.0,
+                "w": 840.0,
+                "h": 420.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 320.0,
+                "y": 170.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 490.0,
+                "y": 170.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 490.0,
+                "y": 320.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 660.0,
+                "y": 170.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 660.0,
+                "y": 320.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 840.0,
+                "y": 50.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 855.0,
+                "y": 165.0,
+                "w": 100.0,
+                "h": 96.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 840.0,
+                "y": 327.0,
+                "w": 130.0,
+                "h": 70.0
+              }
+            },
+            "10": {
+              "bounds": {
+                "x": 985.0,
+                "y": 320.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 110.0,
+                "y": 20.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "12": {
+              "bounds": {
+                "x": 110.0,
+                "y": 150.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 110.0,
+                "y": 290.0,
+                "w": 130.0,
+                "h": 84.0
+              }
+            },
+            "14": {
+              "bounds": {
+                "x": 20.0,
+                "y": 210.0,
+                "w": 44.0,
+                "h": 80.0
+              }
+            },
+            "15": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 42.0,
+                  "y": 250.0
+                },
+                {
+                  "x": 175.0,
+                  "y": 192.0
+                }
+              ]
+            },
+            "16": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 42.0,
+                  "y": 250.0
+                },
+                {
+                  "x": 175.0,
+                  "y": 332.0
+                }
+              ]
+            },
+            "17": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 175.0,
+                  "y": 192.0
+                },
+                {
+                  "x": 175.0,
+                  "y": 62.0
+                }
+              ]
+            },
+            "18": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 175.0,
+                  "y": 192.0
+                },
+                {
+                  "x": 385.0,
+                  "y": 212.0
+                }
+              ]
+            },
+            "19": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 175.0,
+                  "y": 332.0
+                },
+                {
+                  "x": 385.0,
+                  "y": 212.0
+                }
+              ]
+            },
+            "20": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 385.0,
+                  "y": 212.0
+                },
+                {
+                  "x": 555.0,
+                  "y": 212.0
+                }
+              ]
+            },
+            "21": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 555.0,
+                  "y": 212.0
+                },
+                {
+                  "x": 555.0,
+                  "y": 362.0
+                }
+              ]
+            },
+            "22": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 555.0,
+                  "y": 212.0
+                },
+                {
+                  "x": 725.0,
+                  "y": 212.0
+                }
+              ]
+            },
+            "23": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 725.0,
+                  "y": 212.0
+                },
+                {
+                  "x": 905.0,
+                  "y": 92.0
+                }
+              ]
+            },
+            "24": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 725.0,
+                  "y": 212.0
+                },
+                {
+                  "x": 905.0,
+                  "y": 213.0
+                }
+              ]
+            },
+            "25": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 725.0,
+                  "y": 212.0
+                },
+                {
+                  "x": 725.0,
+                  "y": 362.0
+                }
+              ]
+            },
+            "26": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 905.0,
+                  "y": 362.0
+                },
+                {
+                  "x": 725.0,
+                  "y": 362.0
+                }
+              ]
+            },
+            "27": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 905.0,
+                  "y": 362.0
+                },
+                {
+                  "x": 1050.0,
+                  "y": 362.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

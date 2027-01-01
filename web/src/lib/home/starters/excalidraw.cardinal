@@ -1,0 +1,499 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Chuva de ideias",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "excalidraw",
+          "name": "Chuva de ideias",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "sketch_ellipse",
+              "text": "Como agilizar a integração?",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  255,
+                  236,
+                  153,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "sketch_rectangle",
+              "text": "Checklist da primeira semana",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  165,
+                  216,
+                  255,
+                  255
+                ]
+              },
+              "extra": {
+                "edges": "round"
+              }
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "sketch_rectangle",
+              "text": "Um padrinho por pessoa",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  178,
+                  242,
+                  187,
+                  255
+                ]
+              },
+              "extra": {
+                "edges": "round"
+              }
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "sketch_rectangle",
+              "text": "Ambiente de testes com dados",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  255,
+                  201,
+                  201,
+                  255
+                ]
+              },
+              "extra": {
+                "edges": "round"
+              }
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "sketch_rectangle",
+              "text": "Vídeos curtos de instalação",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  178,
+                  242,
+                  187,
+                  255
+                ]
+              },
+              "extra": {
+                "edges": "round"
+              }
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "sketch_rectangle",
+              "text": "Uma página de onde está tudo",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  165,
+                  216,
+                  255,
+                  255
+                ]
+              },
+              "extra": {
+                "edges": "round"
+              }
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": 8,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": 10,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": 12,
+              "type": "shape",
+              "shape": "sketch_rectangle",
+              "text": "Gravar o primeiro vídeo nesta semana",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                },
+                "fill": [
+                  255,
+                  236,
+                  153,
+                  255
+                ]
+              },
+              "extra": {
+                "edges": "round"
+              }
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 12,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "bends": "curved",
+              "text": "",
+              "style": {
+                "font": {
+                  "family": "Excalifont",
+                  "size": 20.0,
+                  "bold": false,
+                  "italic": false
+                }
+              }
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 330.0,
+                "y": 210.0,
+                "w": 280.0,
+                "h": 130.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 40.0,
+                "y": 60.0,
+                "w": 210.0,
+                "h": 80.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 370.0,
+                "y": 30.0,
+                "w": 210.0,
+                "h": 80.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 700.0,
+                "y": 60.0,
+                "w": 210.0,
+                "h": 80.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 40.0,
+                "y": 410.0,
+                "w": 210.0,
+                "h": 80.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 700.0,
+                "y": 410.0,
+                "w": 210.0,
+                "h": 80.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 470.0,
+                  "y": 275.0
+                },
+                {
+                  "x": 145.0,
+                  "y": 100.0
+                }
+              ]
+            },
+            "8": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 470.0,
+                  "y": 275.0
+                },
+                {
+                  "x": 475.0,
+                  "y": 70.0
+                }
+              ]
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 470.0,
+                  "y": 275.0
+                },
+                {
+                  "x": 805.0,
+                  "y": 100.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 470.0,
+                  "y": 275.0
+                },
+                {
+                  "x": 145.0,
+                  "y": 450.0
+                }
+              ]
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 470.0,
+                  "y": 275.0
+                },
+                {
+                  "x": 805.0,
+                  "y": 450.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": 370.0,
+                "y": 460.0,
+                "w": 210.0,
+                "h": 80.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 145.0,
+                  "y": 450.0
+                },
+                {
+                  "x": 475.0,
+                  "y": 500.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

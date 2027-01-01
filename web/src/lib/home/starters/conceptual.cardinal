@@ -1,0 +1,789 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Loja (conceitual)",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "conceptual",
+          "name": "Loja (conceitual)",
+          "elements": [
+            {
+              "id": 1,
+              "type": "entity",
+              "text": "Cliente"
+            },
+            {
+              "id": 2,
+              "type": "entity",
+              "text": "Pedido"
+            },
+            {
+              "id": 3,
+              "type": "entity",
+              "text": "Produto"
+            },
+            {
+              "id": 4,
+              "type": "relationship",
+              "text": "Faz"
+            },
+            {
+              "id": 5,
+              "type": "relationship",
+              "text": "Contém"
+            },
+            {
+              "id": 6,
+              "type": "attribute",
+              "identifier": true,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Código"
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 8,
+              "type": "attribute",
+              "identifier": false,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Nome"
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 8,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 10,
+              "type": "attribute",
+              "identifier": false,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Email"
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 10,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 12,
+              "type": "attribute",
+              "identifier": true,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Número"
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 12,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 14,
+              "type": "attribute",
+              "identifier": false,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Data"
+            },
+            {
+              "id": 15,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 14,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 16,
+              "type": "attribute",
+              "identifier": true,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Código"
+            },
+            {
+              "id": 17,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 16,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 18,
+              "type": "attribute",
+              "identifier": false,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Descrição"
+            },
+            {
+              "id": 19,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 18,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 20,
+              "type": "attribute",
+              "identifier": false,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Preço"
+            },
+            {
+              "id": 21,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 20,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 22,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 23,
+              "type": "cardinality",
+              "card": "one_one",
+              "line": 22,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 24,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 25,
+              "type": "cardinality",
+              "card": "zero_many",
+              "line": 24,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 26,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 27,
+              "type": "cardinality",
+              "card": "zero_many",
+              "line": 26,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 28,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 29,
+              "type": "cardinality",
+              "card": "zero_many",
+              "line": 28,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 30,
+              "type": "attribute",
+              "identifier": false,
+              "optional": false,
+              "multivalued": false,
+              "card_min": "1",
+              "card_max": "n",
+              "data_type": "",
+              "direction": 0,
+              "text": "Quantidade"
+            },
+            {
+              "id": 31,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 30,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 40.0,
+                "y": 41.0,
+                "w": 120.0,
+                "h": 58.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 450.0,
+                "y": 41.0,
+                "w": 120.0,
+                "h": 58.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 870.0,
+                "y": 41.0,
+                "w": 120.0,
+                "h": 58.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 225.5,
+                "y": 45.0,
+                "w": 149.0,
+                "h": 50.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 635.5,
+                "y": 45.0,
+                "w": 149.0,
+                "h": 50.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 100.0,
+                "y": 127.0,
+                "w": 60.4,
+                "h": 14.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 100.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 107.0,
+                  "y": 134.0
+                }
+              ]
+            },
+            "8": {
+              "bounds": {
+                "x": 100.0,
+                "y": 147.0,
+                "w": 47.6,
+                "h": 14.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 100.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 107.0,
+                  "y": 154.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": 100.0,
+                "y": 167.0,
+                "w": 54.0,
+                "h": 14.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 100.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 107.0,
+                  "y": 174.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": 510.0,
+                "y": 127.0,
+                "w": 60.4,
+                "h": 14.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 510.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 517.0,
+                  "y": 134.0
+                }
+              ]
+            },
+            "14": {
+              "bounds": {
+                "x": 510.0,
+                "y": 147.0,
+                "w": 47.6,
+                "h": 14.0
+              }
+            },
+            "15": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 510.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 517.0,
+                  "y": 154.0
+                }
+              ]
+            },
+            "16": {
+              "bounds": {
+                "x": 930.0,
+                "y": 127.0,
+                "w": 60.4,
+                "h": 14.0
+              }
+            },
+            "17": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 930.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 937.0,
+                  "y": 134.0
+                }
+              ]
+            },
+            "18": {
+              "bounds": {
+                "x": 930.0,
+                "y": 147.0,
+                "w": 79.600006,
+                "h": 14.0
+              }
+            },
+            "19": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 930.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 937.0,
+                  "y": 154.0
+                }
+              ]
+            },
+            "20": {
+              "bounds": {
+                "x": 930.0,
+                "y": 167.0,
+                "w": 54.0,
+                "h": 14.0
+              }
+            },
+            "21": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 930.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 937.0,
+                  "y": 174.0
+                }
+              ]
+            },
+            "22": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 100.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 300.0,
+                  "y": 70.0
+                }
+              ]
+            },
+            "23": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "24": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 510.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 300.0,
+                  "y": 70.0
+                }
+              ]
+            },
+            "25": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "26": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 510.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 710.0,
+                  "y": 70.0
+                }
+              ]
+            },
+            "27": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "28": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 930.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 710.0,
+                  "y": 70.0
+                }
+              ]
+            },
+            "29": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "30": {
+              "bounds": {
+                "x": 710.5,
+                "y": 123.0,
+                "w": 86.0,
+                "h": 14.0
+              }
+            },
+            "31": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 710.0,
+                  "y": 70.0
+                },
+                {
+                  "x": 717.5,
+                  "y": 130.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

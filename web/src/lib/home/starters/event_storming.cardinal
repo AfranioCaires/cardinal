@@ -1,0 +1,471 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Storm de checkout",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "event_storming",
+          "name": "Storm de checkout",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "es_context",
+              "text": "Pedidos",
+              "container": true
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "es_context",
+              "text": "Pagamentos",
+              "container": true
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "es_actor",
+              "text": "Cliente"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "es_command",
+              "text": "Fazer pedido"
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "es_aggregate",
+              "text": "Pedido"
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "es_event",
+              "text": "Pedido feito"
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "es_policy",
+              "text": "Sempre que um pedido for feito, cobrar o cartão"
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "es_read_model",
+              "text": "Status do pedido"
+            },
+            {
+              "id": 9,
+              "type": "shape",
+              "shape": "es_command",
+              "text": "Cobrar cartão"
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "es_external",
+              "text": "Gateway de pagamento"
+            },
+            {
+              "id": 11,
+              "type": "shape",
+              "shape": "es_event",
+              "text": "Pagamento capturado"
+            },
+            {
+              "id": 12,
+              "type": "shape",
+              "shape": "es_hotspot",
+              "text": "E se o cartão for recusado?"
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 14,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 15,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 16,
+              "type": "line",
+              "a": {
+                "element": 6,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 7,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 17,
+              "type": "line",
+              "a": {
+                "element": 7,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 9,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 18,
+              "type": "line",
+              "a": {
+                "element": 9,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 10,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 19,
+              "type": "line",
+              "a": {
+                "element": 10,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 11,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 20,
+              "type": "line",
+              "a": {
+                "element": 11,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 8,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 20.0,
+                "y": 20.0,
+                "w": 1480.0,
+                "h": 230.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 20.0,
+                "y": 270.0,
+                "w": 1480.0,
+                "h": 230.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 50.0,
+                "y": 100.0,
+                "w": 100.0,
+                "h": 80.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 190.0,
+                "y": 80.0,
+                "w": 120.0,
+                "h": 120.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 360.0,
+                "y": 80.0,
+                "w": 180.0,
+                "h": 120.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 580.0,
+                "y": 80.0,
+                "w": 120.0,
+                "h": 120.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 750.0,
+                "y": 80.0,
+                "w": 120.0,
+                "h": 120.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 1340.0,
+                "y": 80.0,
+                "w": 120.0,
+                "h": 120.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 750.0,
+                "y": 330.0,
+                "w": 120.0,
+                "h": 120.0
+              }
+            },
+            "10": {
+              "bounds": {
+                "x": 920.0,
+                "y": 330.0,
+                "w": 180.0,
+                "h": 110.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 1140.0,
+                "y": 330.0,
+                "w": 120.0,
+                "h": 120.0
+              }
+            },
+            "12": {
+              "bounds": {
+                "x": 1340.0,
+                "y": 335.0,
+                "w": 110.0,
+                "h": 110.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 100.0,
+                  "y": 140.0
+                },
+                {
+                  "x": 250.0,
+                  "y": 140.0
+                }
+              ]
+            },
+            "14": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 250.0,
+                  "y": 140.0
+                },
+                {
+                  "x": 450.0,
+                  "y": 140.0
+                }
+              ]
+            },
+            "15": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 450.0,
+                  "y": 140.0
+                },
+                {
+                  "x": 640.0,
+                  "y": 140.0
+                }
+              ]
+            },
+            "16": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 640.0,
+                  "y": 140.0
+                },
+                {
+                  "x": 810.0,
+                  "y": 140.0
+                }
+              ]
+            },
+            "17": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 810.0,
+                  "y": 140.0
+                },
+                {
+                  "x": 810.0,
+                  "y": 390.0
+                }
+              ]
+            },
+            "18": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 810.0,
+                  "y": 390.0
+                },
+                {
+                  "x": 1010.0,
+                  "y": 385.0
+                }
+              ]
+            },
+            "19": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1010.0,
+                  "y": 385.0
+                },
+                {
+                  "x": 1200.0,
+                  "y": 390.0
+                }
+              ]
+            },
+            "20": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1200.0,
+                  "y": 390.0
+                },
+                {
+                  "x": 1400.0,
+                  "y": 140.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

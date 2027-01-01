@@ -6,54 +6,82 @@
 @font-face { font-family: 'Ancolia Mono'; src: url('../../crates/cardinal/assets/fonts/AncoliaMono-Regular.ttf') format('truetype'); }
 @font-face { font-family: 'Excalifont'; src: url('../../crates/cardinal/assets/fonts/Excalifont-Regular.ttf') format('truetype'); }
 
-/* The desktop's tokens (crates/cardinal/src/theme.rs): light, then dark when the system is. */
+/* The desktop's tokens (crates/cardinal/src/theme.rs), light, then dark when the app is: `data-theme` on the root
+   follows the theme chosen in Ajustes, or the system's. */
 :root {
   --chrome: #ffffff;
   --panel: #fafafa;
   --raised: #ffffff;
   --recessed: #f2f2f2;
+  --hover: rgb(0 0 0 / 0.04);
+  --pressed: rgb(0 0 0 / 0.08);
   --hairline: #ededed;
   --hairline-strong: #e3e3e3;
   --border-hover: #c9c9c9;
   --text: #0a0a0a;
   --text-muted: #666666;
   --text-faint: #767676;
+  --primary: #0a0a0a;
+  --primary-hover: #27272a;
+  --on-primary: #ffffff;
   --accent: #c41e3a;
   --accent-hover: #a81832;
   --accent-text: #c41e3a;
   --on-accent: #ffffff;
   --accent-wash: #fbe9ec;
   --danger: #c2410c;
+  --danger-wash: #fdede5;
+  --warning: #7a6200;
+  --warning-wash: #fbf5dc;
+  --ink: #0a0a0a;
+  --sheet: #fafafa;
   --desk: #f2f2f2;
+  --floating: #ffffff;
+  --float-shadow: 0 8px 24px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.06);
+  --placeholder: #efefef;
+  --handle: #e3e3e3;
   --radius-control: 8px;
   --radius-row: 7px;
   --radius-menu: 12px;
+  --radius-dialog: 14px;
   --control: 28px;
   --row: 32px;
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --chrome: #0a0a0a;
-    --panel: #111111;
-    --raised: #161616;
-    --recessed: #1c1c1c;
-    --hairline: #1f1f1f;
-    --hairline-strong: #2a2a2a;
-    --border-hover: #454545;
-    --text: #ededed;
-    --text-muted: #a1a1a1;
-    --text-faint: #8a8a8a;
-    --accent: #ff5c72;
-    --accent-hover: #ff7a8c;
-    --accent-text: #ff8a99;
-    --on-accent: #2a0a0d;
-    --accent-wash: #2a1218;
-    --danger: #ff7a45;
-    --desk: #0a0a0a;
-    color-scheme: dark;
-  }
+:root[data-theme='dark'] {
+  --chrome: #0a0a0a;
+  --panel: #111111;
+  --raised: #161616;
+  --recessed: #1c1c1c;
+  --hover: rgb(255 255 255 / 0.05);
+  --pressed: rgb(255 255 255 / 0.09);
+  --hairline: #1f1f1f;
+  --hairline-strong: #2a2a2a;
+  --border-hover: #454545;
+  --text: #ededed;
+  --text-muted: #a1a1a1;
+  --text-faint: #8a8a8a;
+  --primary: #ededed;
+  --primary-hover: #d4d4d4;
+  --on-primary: #0a0a0a;
+  --accent: #ff5c72;
+  --accent-hover: #ff7a8c;
+  --accent-text: #ff8a99;
+  --on-accent: #2a0a0d;
+  --accent-wash: #2a1218;
+  --danger: #ff7a45;
+  --danger-wash: #2a160c;
+  --warning: #e2be45;
+  --warning-wash: #241f0c;
+  --ink: #ededed;
+  --sheet: #0d0d0d;
+  --desk: #050505;
+  --floating: #1c1c1c;
+  --float-shadow: 0 8px 24px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --placeholder: #1a1a1a;
+  --handle: #3a3a3a;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }

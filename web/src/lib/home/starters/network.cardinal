@@ -1,0 +1,662 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Rede do escritório",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "network",
+          "name": "Rede do escritório",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "net_cloud",
+              "text": "Internet"
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "net_firewall",
+              "text": "fw01"
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "net_router",
+              "text": "gw01"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "net_switch",
+              "text": "core01"
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "net_zone",
+              "text": "Servidores",
+              "container": true,
+              "extra": {
+                "cidr": "10.0.10.0/24"
+              }
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "net_switch",
+              "text": "sw-srv",
+              "owner": 5,
+              "extra": {
+                "ip": "10.0.10.2"
+              }
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "net_server",
+              "text": "app01",
+              "owner": 5,
+              "extra": {
+                "ip": "10.0.10.11"
+              }
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "net_server",
+              "text": "app02",
+              "owner": 5,
+              "extra": {
+                "ip": "10.0.10.12"
+              }
+            },
+            {
+              "id": 9,
+              "type": "shape",
+              "shape": "net_server",
+              "text": "db01",
+              "owner": 5,
+              "extra": {
+                "ip": "10.0.10.20"
+              }
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "net_zone",
+              "text": "Escritório",
+              "container": true,
+              "extra": {
+                "cidr": "10.0.20.0/24"
+              }
+            },
+            {
+              "id": 11,
+              "type": "shape",
+              "shape": "net_switch",
+              "text": "sw-office",
+              "owner": 10,
+              "extra": {
+                "ip": "10.0.20.3"
+              }
+            },
+            {
+              "id": 12,
+              "type": "shape",
+              "shape": "net_printer",
+              "text": "prn01",
+              "owner": 10,
+              "extra": {
+                "ip": "10.0.20.40"
+              }
+            },
+            {
+              "id": 13,
+              "type": "shape",
+              "shape": "net_ap",
+              "text": "ap01",
+              "owner": 10,
+              "extra": {
+                "ip": "10.0.20.2"
+              }
+            },
+            {
+              "id": 14,
+              "type": "shape",
+              "shape": "net_workstation",
+              "text": "pc-31",
+              "owner": 10,
+              "extra": {
+                "ip": "10.0.20.31"
+              }
+            },
+            {
+              "id": 15,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": false,
+                "label": "WAN"
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "1 Gb",
+              "style": {
+                "border": [
+                  178,
+                  106,
+                  0,
+                  255
+                ]
+              }
+            },
+            {
+              "id": 16,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false,
+                "label": "LAN"
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": false,
+                "label": "Gi0/0"
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "1 Gb"
+            },
+            {
+              "id": 17,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false,
+                "label": "Te0/1"
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": false,
+                "label": "Te1/1"
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "10 Gb"
+            },
+            {
+              "id": 18,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": "10 Gb"
+            },
+            {
+              "id": 19,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 11,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": "10 Gb"
+            },
+            {
+              "id": 20,
+              "type": "line",
+              "a": {
+                "element": 6,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 7,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 21,
+              "type": "line",
+              "a": {
+                "element": 6,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 8,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 22,
+              "type": "line",
+              "a": {
+                "element": 6,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 9,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 23,
+              "type": "line",
+              "a": {
+                "element": 11,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 12,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 24,
+              "type": "line",
+              "a": {
+                "element": 11,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 13,
+                "arrow": false
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "path": "orthogonal",
+              "text": ""
+            },
+            {
+              "id": 25,
+              "type": "line",
+              "a": {
+                "element": 13,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 14,
+                "arrow": false
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "Wi-Fi"
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 20.0,
+                "y": 172.0,
+                "w": 120.0,
+                "h": 70.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 336.0,
+                "y": 168.0,
+                "w": 60.0,
+                "h": 44.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 632.0,
+                "y": 170.0,
+                "w": 64.0,
+                "h": 40.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 932.0,
+                "y": 175.0,
+                "w": 80.0,
+                "h": 30.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 1362.0,
+                "y": 0.0,
+                "w": 476.0,
+                "h": 414.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 1422.0,
+                "y": 187.0,
+                "w": 80.0,
+                "h": 30.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 1738.0,
+                "y": 44.0,
+                "w": 40.0,
+                "h": 56.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 1738.0,
+                "y": 174.0,
+                "w": 40.0,
+                "h": 56.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 1738.0,
+                "y": 304.0,
+                "w": 40.0,
+                "h": 56.0
+              }
+            },
+            "10": {
+              "bounds": {
+                "x": 1208.0,
+                "y": 454.0,
+                "w": 784.0,
+                "h": 266.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 1268.0,
+                "y": 507.0,
+                "w": 80.0,
+                "h": 30.0
+              }
+            },
+            "12": {
+              "bounds": {
+                "x": 1584.0,
+                "y": 498.0,
+                "w": 56.0,
+                "h": 48.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 1584.0,
+                "y": 620.0,
+                "w": 56.0,
+                "h": 44.0
+              }
+            },
+            "14": {
+              "bounds": {
+                "x": 1876.0,
+                "y": 618.0,
+                "w": 56.0,
+                "h": 48.0
+              }
+            },
+            "15": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 80.0,
+                  "y": 207.0
+                },
+                {
+                  "x": 366.0,
+                  "y": 190.0
+                }
+              ]
+            },
+            "16": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 366.0,
+                  "y": 190.0
+                },
+                {
+                  "x": 664.0,
+                  "y": 190.0
+                }
+              ]
+            },
+            "17": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 664.0,
+                  "y": 190.0
+                },
+                {
+                  "x": 972.0,
+                  "y": 190.0
+                }
+              ]
+            },
+            "18": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 972.0,
+                  "y": 190.0
+                },
+                {
+                  "x": 1462.0,
+                  "y": 202.0
+                }
+              ]
+            },
+            "19": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 972.0,
+                  "y": 190.0
+                },
+                {
+                  "x": 1308.0,
+                  "y": 522.0
+                }
+              ]
+            },
+            "20": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1462.0,
+                  "y": 202.0
+                },
+                {
+                  "x": 1758.0,
+                  "y": 72.0
+                }
+              ]
+            },
+            "21": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1462.0,
+                  "y": 202.0
+                },
+                {
+                  "x": 1758.0,
+                  "y": 202.0
+                }
+              ]
+            },
+            "22": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1462.0,
+                  "y": 202.0
+                },
+                {
+                  "x": 1758.0,
+                  "y": 332.0
+                }
+              ]
+            },
+            "23": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1308.0,
+                  "y": 522.0
+                },
+                {
+                  "x": 1612.0,
+                  "y": 522.0
+                }
+              ]
+            },
+            "24": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1308.0,
+                  "y": 522.0
+                },
+                {
+                  "x": 1612.0,
+                  "y": 642.0
+                }
+              ]
+            },
+            "25": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 1612.0,
+                  "y": 642.0
+                },
+                {
+                  "x": 1904.0,
+                  "y": 642.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,171 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Retrospectiva",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "free",
+          "name": "Retrospectiva",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "free_container",
+              "text": "Foi bem",
+              "container": true
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Par em bugs difíceis",
+              "owner": 1
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Entrega no prazo",
+              "owner": 1
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "free_container",
+              "text": "Melhorar",
+              "container": true
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Reuniões longas",
+              "owner": 4
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Testes instáveis",
+              "owner": 4
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Escopo mudou no meio",
+              "owner": 4
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "free_container",
+              "text": "Ações",
+              "container": true
+            },
+            {
+              "id": 9,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Pauta em toda reunião",
+              "owner": 8
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "free_rounded_rectangle",
+              "text": "Consertar o pipeline de CI",
+              "owner": 8
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 20.0,
+                "y": 20.0,
+                "w": 220.0,
+                "h": 420.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 35.0,
+                "y": 70.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 35.0,
+                "y": 144.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 260.0,
+                "y": 20.0,
+                "w": 220.0,
+                "h": 420.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 275.0,
+                "y": 70.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 275.0,
+                "y": 144.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 275.0,
+                "y": 218.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 500.0,
+                "y": 20.0,
+                "w": 220.0,
+                "h": 420.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 515.0,
+                "y": 70.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            },
+            "10": {
+              "bounds": {
+                "x": 515.0,
+                "y": 144.0,
+                "w": 190.0,
+                "h": 58.0
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

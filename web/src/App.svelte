@@ -1,329 +1,206 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import markLight from '../../crates/cardinal/assets/logo/cardinal-mark.svg?raw';
-  import markDark from '../../crates/cardinal/assets/logo/cardinal-mark-dark.svg?raw';
-  import folderOpen from '../../crates/cardinal/assets/ui-icons/folder-open.svg?raw';
-  import { load, open, themeOf, type Entry, type Reader } from './lib/core';
-  import DiagramView from './lib/DiagramView.svelte';
-  import DocumentView from './lib/DocumentView.svelte';
-  import { kindLabel, tr } from './lib/i18n';
+  import { languageFor, load, open, useLanguage, type Reader } from './lib/core';
+  import { Shelf, type File } from './lib/files/shelf.svelte';
+  import { saveLanguage, saveMode, storedLanguage, storedMode, type Mode } from './lib/files/store';
+  import Home from './lib/home/Home.svelte';
+  import './lib/home/phone.css';
+  import { setWords } from './lib/i18n';
+  import DiagramScreen from './lib/reader/DiagramScreen.svelte';
+  import DocumentReader from './lib/reader/DocumentReader.svelte';
+  import Presenting from './lib/reader/Presenting.svelte';
+  import Settings from './lib/settings/Settings.svelte';
+
+  type Page = 'main' | 'language' | 'credits';
+  type Screen =
+    | { name: 'home' }
+    | { name: 'settings'; page: Page }
+    | { name: 'diagram'; id: number; model: string }
+    | { name: 'document'; id: number; paper: string }
+    | { name: 'present'; id: number; presentation: string };
 
   const scheme = matchMedia('(prefers-color-scheme: dark)');
+  const shelf = new Shelf();
 
-  let dark = $state(scheme.matches);
+  let mode: Mode = $state(storedMode());
+  let systemDark = $state(scheme.matches);
+  let language: string | null = $state(storedLanguage());
+  /** Counts the times the words changed, so the screens are drawn again in the new language. */
+  let wordsVersion = $state(0);
   let ready = $state(false);
-  let reader: Reader | null = $state(null);
-  let project = $state('');
-  let entries: Entry[] = $state([]);
-  let selected = $state('');
-  let failure = $state('');
-  let dropping = $state(false);
+  /** The screens walked through, the one shown last; the browser's back button steps back through them. */
+  let screens: Screen[] = $state([{ name: 'home' }]);
+  let reader: Reader | null = null;
+  let readerOf = -1;
   let input: HTMLInputElement;
 
-  const sheet = $derived(ready ? themeOf(dark).sheet : 'transparent');
-  const diagrams = $derived(entries.filter((entry) => entry.kind !== 'paper'));
-  const documents = $derived(entries.filter((entry) => entry.kind === 'paper'));
-  const chosen = $derived(entries.find((entry) => entry.id === selected));
+  const dark = $derived(mode === 'dark' || (mode === 'system' && systemDark));
+  const screen = $derived(screens[screens.length - 1] ?? { name: 'home' });
+  const shown: File | undefined = $derived('id' in screen ? shelf.find(screen.id) : undefined);
 
-  async function read(file: File) {
-    failure = '';
+  $effect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  });
+
+  function applyLanguage() {
+    const code = language ?? languageFor(navigator.language);
+    setWords(useLanguage(code));
+    document.documentElement.lang = code;
+    wordsVersion++;
+  }
+
+  /** The reader of file `file`, opened again only when another file is shown. */
+  function readerFor(file: File): Reader | null {
+    if (reader && readerOf === file.id) return reader;
     try {
-      await load();
-      const next = open(new Uint8Array(await file.arrayBuffer()));
+      const next = open(new TextEncoder().encode(file.text));
       reader?.free();
       reader = next;
-      project = next.name() || file.name;
-      entries = JSON.parse(next.models());
-      selected = entries[0]?.id ?? '';
+      readerOf = file.id;
+      return next;
     } catch (error) {
       console.error(error);
-      failure = `${tr('phone.open_failed_name', { name: file.name })}. ${tr('phone.open_unreadable')}`;
+      return null;
     }
   }
 
-  function picked(event: Event) {
-    const file = (event.currentTarget as HTMLInputElement).files?.[0];
-    if (file) read(file);
-    (event.currentTarget as HTMLInputElement).value = '';
+  function go(next: Screen) {
+    screens = [...screens, next];
+    history.pushState({ depth: screens.length }, '');
   }
 
-  function dropped(event: DragEvent) {
-    event.preventDefault();
-    dropping = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) read(file);
+  /** Goes back to the screen before, through the browser's history so its back button stays in step. */
+  function back() {
+    if (screens.length > 1) history.back();
+  }
+
+  function stepBack() {
+    if (screens.length > 1) screens = screens.slice(0, -1);
+  }
+
+  /** Opens file `id` on the screen its kind has: a document to read, slides to show, or a diagram. */
+  function openFile(id: number) {
+    const file = shelf.find(id);
+    if (!file) return;
+    if (file.kind === 'paper') go({ name: 'document', id, paper: file.item });
+    else if (file.kind === 'presentation') go({ name: 'present', id, presentation: file.item });
+    else openDiagram(id, file.item);
+  }
+
+  /** Shows diagram `model` of file `id`. The board editor (Fase 2a) takes the place of `DiagramScreen` here. */
+  function openDiagram(id: number, model: string) {
+    go({ name: 'diagram', id, model });
+  }
+
+  function presentationOf(file: File): string | null {
+    const opened = readerFor(file);
+    if (!opened) return null;
+    const presentations: { id: string }[] = JSON.parse(opened.presentations());
+    return presentations[0]?.id ?? null;
+  }
+
+  async function picked(event: Event) {
+    const target = event.currentTarget as HTMLInputElement;
+    const picked = target.files?.[0];
+    target.value = '';
+    if (!picked) return;
+    const id = shelf.adopt(picked.name, new Uint8Array(await picked.arrayBuffer()));
+    if (id !== null) openFile(id);
+  }
+
+  function setMode(next: Mode) {
+    mode = next;
+    saveMode(next);
+  }
+
+  function setLanguage(code: string | null) {
+    language = code;
+    saveLanguage(code);
+    applyLanguage();
+    back();
   }
 
   onMount(() => {
-    const follow = () => (dark = scheme.matches);
+    const follow = () => (systemDark = scheme.matches);
     scheme.addEventListener('change', follow);
-    load().then(() => (ready = true));
-    const fonts = ['400 16px Inter', '600 16px Inter', '16px "Ancolia Mono"', '16px Excalifont'];
+    const popped = () => stepBack();
+    window.addEventListener('popstate', popped);
+    history.replaceState({ depth: 1 }, '');
+    load()
+      .then(() => {
+        applyLanguage();
+        shelf.reload();
+        ready = true;
+      })
+      .catch((error) => console.error(error));
+    // Another tab of the app, or of the GPUI build, changed the files.
+    const changed = (event: StorageEvent) => {
+      if (ready && (event.key === null || event.key.startsWith('cardinal/phone/'))) shelf.reload();
+    };
+    window.addEventListener('storage', changed);
+    const fonts = ['400 16px Geist', '600 16px Geist', '400 16px Inter', '600 16px Inter', '16px "Ancolia Mono"', '16px Excalifont'];
     Promise.all(fonts.map((font) => document.fonts.load(font))).catch((error) => console.error(error));
-    return () => scheme.removeEventListener('change', follow);
+    return () => {
+      scheme.removeEventListener('change', follow);
+      window.removeEventListener('popstate', popped);
+      window.removeEventListener('storage', changed);
+    };
+  });
+
+  $effect(() => {
+    if (screen.name === 'home' && reader) {
+      reader.free();
+      reader = null;
+      readerOf = -1;
+    }
   });
 </script>
 
-<svelte:window
-  ondragover={(event) => {
-    event.preventDefault();
-    dropping = true;
-  }}
-  ondragleave={(event) => {
-    if (!event.relatedTarget) dropping = false;
-  }}
-  ondrop={dropped}
-/>
-
 <input bind:this={input} type="file" accept=".cardinal,application/json" hidden onchange={picked} />
 
-<div class={["app", { dropping }]}>
-  <header>
-    <span class="mark" aria-hidden="true">{@html dark ? markDark : markLight}</span>
-    <span class="title">{project || 'Cardinal'}</span>
-    {#if reader}
-      <button class="open" onclick={() => input.click()}>
-        {@html folderOpen}<span>{tr('phone.open_file')}</span>
-      </button>
+<div class="app phone">
+  {#key wordsVersion}
+    {#if screen.name === 'settings'}
+      <Settings
+        page={screen.page}
+        {mode}
+        {language}
+        used={shelf.used}
+        files={shelf.files.length}
+        onpage={(page) => go({ name: 'settings', page })}
+        onback={back}
+        onmode={setMode}
+        onlanguage={setLanguage}
+      />
+    {:else if screen.name === 'document' && shown && readerFor(shown)}
+      {const file = $derived(shown)}
+      <DocumentReader
+        reader={readerFor(file)!}
+        paper={screen.paper}
+        title={file.title}
+        {dark}
+        onback={back}
+        onpresent={presentationOf(file)
+          ? () => {
+              const presentation = presentationOf(file);
+              if (presentation) go({ name: 'present', id: file.id, presentation });
+            }
+          : undefined}
+      />
+    {:else if screen.name === 'present' && shown && readerFor(shown)}
+      <Presenting reader={readerFor(shown)!} presentation={screen.presentation} {dark} onclose={back} />
+    {:else if screen.name === 'diagram' && shown && readerFor(shown)}
+      <DiagramScreen reader={readerFor(shown)!} model={screen.model} title={shown.title} {dark} onback={back} />
+    {:else}
+      <Home {shelf} {dark} onopen={openFile} onsettings={() => go({ name: 'settings', page: 'main' })} onpick={() => input.click()} />
     {/if}
-  </header>
-
-  {#if reader && chosen}
-    <div class="body">
-      <nav>
-        {#each [{ label: tr('shell.items.diagrams'), items: diagrams }, { label: tr('shell.items.documents'), items: documents }] as group (group.label)}
-          {#if group.items.length}
-            <h2>{group.label}</h2>
-            <ul>
-              {#each group.items as entry (entry.id)}
-                <li>
-                  <button class={{ selected: entry.id === selected }} aria-current={entry.id === selected} onclick={() => (selected = entry.id)}>
-                    <span class="name">{entry.name}</span>
-                    <span class="kind">{kindLabel(entry.kind)}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        {/each}
-      </nav>
-      <main>
-        {#if chosen.kind === 'paper'}
-          <DocumentView {reader} paper={chosen.id} {dark} />
-        {:else}
-          <DiagramView {reader} model={chosen.id} {dark} {sheet} />
-        {/if}
-      </main>
-    </div>
-  {:else}
-    <main class="empty">
-      <button class="primary" onclick={() => input.click()}>
-        {@html folderOpen}<span>{tr('phone.open_file')}</span>
-      </button>
-      {#if failure}
-        <p class="failure" role="alert">{failure}</p>
-      {/if}
-    </main>
-  {/if}
-  {#if reader && failure}
-    <p class="toast" role="alert">{failure}</p>
-  {/if}
+  {/key}
 </div>
 
 <style>
   .app {
-    display: flex;
-    flex-direction: column;
     height: 100%;
-  }
-  .app.dropping {
-    box-shadow: inset 0 0 0 2px var(--accent);
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-    height: 48px;
-    padding: 0 8px 0 16px;
-    padding-top: env(safe-area-inset-top);
-    border-bottom: 1px solid var(--hairline);
+    overflow: hidden;
     background: var(--chrome);
-  }
-  .mark {
-    display: grid;
-    width: 20px;
-    height: 20px;
-  }
-  .mark :global(svg) {
-    width: 100%;
-    height: 100%;
-  }
-  .title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font: 600 14px/20px 'Geist', sans-serif;
-  }
-  button :global(svg) {
-    width: 16px;
-    height: 16px;
-    flex: none;
-  }
-  .open,
-  .primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: var(--control);
-    padding: 0 10px;
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-control);
-    background: var(--raised);
-    font: 500 12.5px/16px 'Geist', sans-serif;
-    cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease;
-  }
-  .open:hover {
-    border-color: var(--border-hover);
-  }
-  .primary {
-    height: 36px;
-    padding: 0 16px;
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 13px;
-  }
-  .primary:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-  }
-  .body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  nav {
-    flex: none;
-    width: 248px;
-    overflow: auto;
-    padding: 8px;
-    border-right: 1px solid var(--hairline);
-    background: var(--panel);
-  }
-  h2 {
-    margin: 12px 8px 4px;
-    font: 400 11.5px/16px 'Geist', sans-serif;
-    color: var(--text-faint);
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  li button {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    width: 100%;
-    min-height: 44px;
-    padding: 4px 8px;
-    border: 0;
-    border-radius: var(--radius-row);
-    background: transparent;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color 120ms ease;
-  }
-  li button:hover {
-    background: var(--recessed);
-  }
-  li button.selected {
-    background: var(--accent-wash);
-  }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font: 500 13px/18px 'Geist', sans-serif;
-  }
-  .selected .name {
-    color: var(--accent-text);
-  }
-  .kind {
-    font: 400 11.5px/16px 'Geist', sans-serif;
-    color: var(--text-muted);
-  }
-  main {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-  }
-  .empty {
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 24px;
-  }
-  .failure {
-    max-width: 360px;
-    margin: 0;
-    text-align: center;
-    color: var(--danger);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    top: 60px;
-    transform: translateX(-50%);
-    max-width: min(480px, calc(100% - 32px));
-    margin: 0;
-    padding: 8px 12px;
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-menu);
-    background: var(--raised);
-    color: var(--danger);
-  }
-
-  @media (max-width: 720px) {
-    .body {
-      flex-direction: column;
-    }
-    nav {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      width: auto;
-      padding: 4px 8px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      border-right: 0;
-      border-bottom: 1px solid var(--hairline);
-    }
-    h2 {
-      display: none;
-    }
-    ul {
-      display: flex;
-      gap: 4px;
-    }
-    li button {
-      width: max-content;
-      max-width: 220px;
-    }
-    .open span {
-      display: none;
-    }
-    .open {
-      width: 44px;
-      height: 44px;
-      justify-content: center;
-      padding: 0;
-    }
   }
 </style>

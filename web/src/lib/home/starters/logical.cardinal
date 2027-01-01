@@ -1,0 +1,468 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Loja (lógico)",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "logical",
+          "name": "Loja (lógico)",
+          "elements": [
+            {
+              "id": 1,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "id",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "nome",
+                  "data_type": "VARCHAR(80)",
+                  "complement": "NOT NULL",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "email",
+                  "data_type": "VARCHAR(120)",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": true
+                }
+              ],
+              "constraints": [
+                {
+                  "kind": "primary_key",
+                  "name": "",
+                  "fields": [
+                    0
+                  ]
+                },
+                {
+                  "kind": "unique",
+                  "name": "",
+                  "fields": [
+                    2
+                  ]
+                }
+              ],
+              "show_constraints": true,
+              "text": "cliente"
+            },
+            {
+              "id": 2,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "id",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "feito_em",
+                  "data_type": "DATE",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "cliente_id",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": true,
+                  "unique": false
+                }
+              ],
+              "constraints": [
+                {
+                  "kind": "primary_key",
+                  "name": "",
+                  "fields": [
+                    0
+                  ]
+                },
+                {
+                  "kind": "foreign_key",
+                  "name": "",
+                  "fields": [
+                    2
+                  ],
+                  "references": 1,
+                  "referenced_fields": [
+                    0
+                  ],
+                  "line": 5
+                }
+              ],
+              "show_constraints": true,
+              "text": "pedido"
+            },
+            {
+              "id": 3,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "id",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "descricao",
+                  "data_type": "VARCHAR(120)",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "preco",
+                  "data_type": "DECIMAL(10,2)",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [
+                {
+                  "kind": "primary_key",
+                  "name": "",
+                  "fields": [
+                    0
+                  ]
+                }
+              ],
+              "show_constraints": true,
+              "text": "produto"
+            },
+            {
+              "id": 4,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "pedido_id",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": true,
+                  "unique": false
+                },
+                {
+                  "name": "produto_id",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": true,
+                  "unique": false
+                },
+                {
+                  "name": "quantidade",
+                  "data_type": "INT",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [
+                {
+                  "kind": "primary_key",
+                  "name": "",
+                  "fields": [
+                    0,
+                    1
+                  ]
+                },
+                {
+                  "kind": "foreign_key",
+                  "name": "",
+                  "fields": [
+                    0
+                  ],
+                  "references": 2,
+                  "referenced_fields": [
+                    0
+                  ],
+                  "line": 8
+                },
+                {
+                  "kind": "foreign_key",
+                  "name": "",
+                  "fields": [
+                    1
+                  ],
+                  "references": 3,
+                  "referenced_fields": [
+                    0
+                  ],
+                  "line": 11
+                }
+              ],
+              "show_constraints": true,
+              "text": "item_pedido"
+            },
+            {
+              "id": 5,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 1,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 6,
+              "type": "cardinality",
+              "card": "zero_many",
+              "line": 5,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 7,
+              "type": "cardinality",
+              "card": "one_one",
+              "line": 5,
+              "manual": false,
+              "at_b": true,
+              "text": ""
+            },
+            {
+              "id": 8,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 9,
+              "type": "cardinality",
+              "card": "zero_many",
+              "line": 8,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 10,
+              "type": "cardinality",
+              "card": "one_one",
+              "line": 8,
+              "manual": false,
+              "at_b": true,
+              "text": ""
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 12,
+              "type": "cardinality",
+              "card": "zero_many",
+              "line": 11,
+              "manual": false,
+              "at_b": false,
+              "text": ""
+            },
+            {
+              "id": 13,
+              "type": "cardinality",
+              "card": "one_one",
+              "line": 11,
+              "manual": false,
+              "at_b": true,
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 44.0,
+                "y": 38.0,
+                "w": 192.0,
+                "h": 104.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 305.0,
+                "y": 38.0,
+                "w": 170.0,
+                "h": 104.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 539.6,
+                "y": 268.0,
+                "w": 220.79999,
+                "h": 104.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 565.0,
+                "y": 38.0,
+                "w": 170.0,
+                "h": 104.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 390.0,
+                  "y": 90.0
+                },
+                {
+                  "x": 140.0,
+                  "y": 90.0
+                }
+              ]
+            },
+            "6": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 650.0,
+                  "y": 90.0
+                },
+                {
+                  "x": 390.0,
+                  "y": 90.0
+                }
+              ]
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "10": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 650.0,
+                  "y": 90.0
+                },
+                {
+                  "x": 650.0,
+                  "y": 320.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 35.0,
+                "h": 15.0
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

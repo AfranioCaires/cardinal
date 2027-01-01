@@ -1,0 +1,234 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Loja online em contexto",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "c4",
+          "name": "Loja online em contexto",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "c4_person",
+              "text": "Cliente\nNavega e compra produtos"
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "c4_person",
+              "text": "Equipe interna\nGerencia produtos e pedidos"
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "c4_system",
+              "text": "Loja online\nPermite navegar, comprar e acompanhar pedidos"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "c4_external",
+              "text": "Gateway de pagamento\nCobra cartões",
+              "extra": {
+                "tech": "REST"
+              }
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "c4_external",
+              "text": "Serviço de e-mail\nEntrega e-mails dos pedidos"
+            },
+            {
+              "id": 6,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "Compra produtos usando"
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "Gerencia pedidos usando"
+            },
+            {
+              "id": 8,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "Cobra cartões usando"
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": "Envia e-mails usando"
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 20.0,
+                "y": 20.0,
+                "w": 170.0,
+                "h": 150.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 20.0,
+                "y": 285.0,
+                "w": 170.0,
+                "h": 150.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 380.0,
+                "y": 40.0,
+                "w": 210.0,
+                "h": 110.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 779.0,
+                "y": 40.0,
+                "w": 210.0,
+                "h": 110.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 779.0,
+                "y": 190.0,
+                "w": 210.0,
+                "h": 110.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 105.0,
+                  "y": 95.0
+                },
+                {
+                  "x": 485.0,
+                  "y": 95.0
+                }
+              ]
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 105.0,
+                  "y": 360.0
+                },
+                {
+                  "x": 485.0,
+                  "y": 95.0
+                }
+              ]
+            },
+            "8": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 485.0,
+                  "y": 95.0
+                },
+                {
+                  "x": 884.0,
+                  "y": 95.0
+                }
+              ]
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 485.0,
+                  "y": 95.0
+                },
+                {
+                  "x": 884.0,
+                  "y": 245.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,421 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Loja (NoSQL)",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "document",
+          "name": "Loja (NoSQL)",
+          "elements": [
+            {
+              "id": 1,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "nome",
+                  "data_type": "String",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "email",
+                  "data_type": "String",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "endereco",
+                  "data_type": "Object",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "rua",
+                  "data_type": "String",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false,
+                  "depth": 1
+                },
+                {
+                  "name": "cidade",
+                  "data_type": "String",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false,
+                  "depth": 1
+                }
+              ],
+              "constraints": [],
+              "show_constraints": false,
+              "text": "clientes"
+            },
+            {
+              "id": 2,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "cliente_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": true,
+                  "unique": false
+                },
+                {
+                  "name": "feito_em",
+                  "data_type": "Date",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "itens",
+                  "data_type": "Array",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "produto_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false,
+                  "depth": 1
+                },
+                {
+                  "name": "quantidade",
+                  "data_type": "Int32",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false,
+                  "depth": 1
+                },
+                {
+                  "name": "preco",
+                  "data_type": "Double",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false,
+                  "depth": 1
+                },
+                {
+                  "name": "total",
+                  "data_type": "Double",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [
+                {
+                  "kind": "foreign_key",
+                  "name": "",
+                  "fields": [
+                    1
+                  ],
+                  "references": 1,
+                  "referenced_fields": [
+                    0
+                  ],
+                  "line": 5
+                }
+              ],
+              "show_constraints": false,
+              "text": "pedidos"
+            },
+            {
+              "id": 3,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "descricao",
+                  "data_type": "String",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "preco",
+                  "data_type": "Double",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "tags",
+                  "data_type": "Array<String>",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [],
+              "show_constraints": false,
+              "text": "produtos"
+            },
+            {
+              "id": 4,
+              "type": "table",
+              "fields": [
+                {
+                  "name": "_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": true,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "produto_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": true,
+                  "unique": false
+                },
+                {
+                  "name": "cliente_id",
+                  "data_type": "ObjectId",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": true,
+                  "unique": false
+                },
+                {
+                  "name": "nota",
+                  "data_type": "Int32",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                },
+                {
+                  "name": "comentario",
+                  "data_type": "String",
+                  "complement": "",
+                  "primary_key": false,
+                  "foreign_key": false,
+                  "unique": false
+                }
+              ],
+              "constraints": [
+                {
+                  "kind": "foreign_key",
+                  "name": "",
+                  "fields": [
+                    1
+                  ],
+                  "references": 3,
+                  "referenced_fields": [
+                    0
+                  ],
+                  "line": 6
+                },
+                {
+                  "kind": "foreign_key",
+                  "name": "",
+                  "fields": [
+                    2
+                  ],
+                  "references": 1,
+                  "referenced_fields": [
+                    0
+                  ],
+                  "line": 7
+                }
+              ],
+              "show_constraints": false,
+              "text": "avaliacoes"
+            },
+            {
+              "id": 5,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 1,
+                "arrow": true
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 6,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 7,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 1,
+                "arrow": true
+              },
+              "dashed": true,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 64.8,
+                "y": 45.0,
+                "w": 170.4,
+                "h": 170.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 43.200005,
+                "y": 333.0,
+                "w": 213.59999,
+                "h": 214.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 324.0,
+                "y": 317.0,
+                "w": 192.0,
+                "h": 126.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 320.4,
+                "y": 56.0,
+                "w": 199.2,
+                "h": 148.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 150.0,
+                  "y": 440.0
+                },
+                {
+                  "x": 150.0,
+                  "y": 130.0
+                }
+              ]
+            },
+            "6": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 420.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 420.0,
+                  "y": 380.0
+                }
+              ]
+            },
+            "7": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 420.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 150.0,
+                  "y": 130.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

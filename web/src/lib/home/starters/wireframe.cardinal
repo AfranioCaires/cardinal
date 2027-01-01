@@ -1,0 +1,262 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Telas da loja",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "wireframe",
+          "name": "Telas da loja",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "ui_window",
+              "text": "Entrar",
+              "container": true
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "ui_input",
+              "text": "nome@empresa.com",
+              "owner": 1
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "ui_input",
+              "text": "••••••••",
+              "owner": 1
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "ui_checkbox",
+              "text": "Lembrar de mim",
+              "owner": 1
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "ui_button",
+              "text": "Entrar",
+              "owner": 1
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "ui_browser",
+              "text": "https://loja.exemplo.com/pedidos",
+              "container": true
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "ui_input",
+              "text": "Buscar pedidos…",
+              "owner": 6
+            },
+            {
+              "id": 8,
+              "type": "shape",
+              "shape": "ui_button",
+              "text": "Novo pedido",
+              "owner": 6
+            },
+            {
+              "id": 9,
+              "type": "shape",
+              "shape": "ui_tabs",
+              "text": "Pedidos | Clientes | Relatórios",
+              "owner": 6,
+              "container": true
+            },
+            {
+              "id": 10,
+              "type": "shape",
+              "shape": "ui_table",
+              "text": "Pedido | Cliente | Status\n1024 | Ana | Pago\n1025 | Bruno | Aberto",
+              "owner": 9
+            },
+            {
+              "id": 11,
+              "type": "shape",
+              "shape": "ui_button",
+              "text": "Sair",
+              "owner": 6
+            },
+            {
+              "id": 12,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 11,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 1,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": false,
+              "smart": false,
+              "path": "orthogonal",
+              "text": ""
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 40.0,
+                "y": 60.0,
+                "w": 300.0,
+                "h": 270.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 64.0,
+                "y": 110.0,
+                "w": 252.0,
+                "h": 32.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 64.0,
+                "y": 156.0,
+                "w": 252.0,
+                "h": 32.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 64.0,
+                "y": 204.0,
+                "w": 160.0,
+                "h": 20.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 216.0,
+                "y": 270.0,
+                "w": 100.0,
+                "h": 34.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 440.0,
+                "y": 20.0,
+                "w": 460.0,
+                "h": 350.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 464.0,
+                "y": 72.0,
+                "w": 300.0,
+                "h": 32.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 776.0,
+                "y": 72.0,
+                "w": 100.0,
+                "h": 32.0
+              }
+            },
+            "9": {
+              "bounds": {
+                "x": 464.0,
+                "y": 120.0,
+                "w": 412.0,
+                "h": 190.0
+              }
+            },
+            "10": {
+              "bounds": {
+                "x": 476.0,
+                "y": 162.0,
+                "w": 388.0,
+                "h": 120.0
+              }
+            },
+            "11": {
+              "bounds": {
+                "x": 464.0,
+                "y": 324.0,
+                "w": 88.0,
+                "h": 32.0
+              }
+            },
+            "12": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 266.0,
+                  "y": 287.0
+                },
+                {
+                  "x": 670.0,
+                  "y": 195.0
+                }
+              ]
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 508.0,
+                  "y": 340.0
+                },
+                {
+                  "x": 190.0,
+                  "y": 390.0
+                },
+                {
+                  "x": 190.0,
+                  "y": 195.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

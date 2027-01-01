@@ -1,0 +1,369 @@
+{
+  "format": "cardinal",
+  "version": 3,
+  "app": "Cardinal 0.1.0",
+  "project": {
+    "name": "Revisão de documento",
+    "models": [
+      {
+        "id": "m1",
+        "diagram": {
+          "kind": "state",
+          "name": "Revisão de documento",
+          "elements": [
+            {
+              "id": 1,
+              "type": "shape",
+              "shape": "uml_initial_state",
+              "text": ""
+            },
+            {
+              "id": 2,
+              "type": "shape",
+              "shape": "uml_state",
+              "text": "Rascunho"
+            },
+            {
+              "id": 3,
+              "type": "shape",
+              "shape": "uml_state",
+              "text": "Enviado"
+            },
+            {
+              "id": 4,
+              "type": "shape",
+              "shape": "uml_choice",
+              "text": ""
+            },
+            {
+              "id": 5,
+              "type": "shape",
+              "shape": "uml_state",
+              "text": "Aprovado"
+            },
+            {
+              "id": 6,
+              "type": "shape",
+              "shape": "uml_state",
+              "text": "Rejeitado"
+            },
+            {
+              "id": 7,
+              "type": "shape",
+              "shape": "uml_final_state",
+              "text": ""
+            },
+            {
+              "id": 8,
+              "type": "line",
+              "a": {
+                "element": 1,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 9,
+              "type": "line",
+              "a": {
+                "element": 2,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 3,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "enviar"
+            },
+            {
+              "id": 10,
+              "type": "line",
+              "a": {
+                "element": 3,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 4,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "revisar"
+            },
+            {
+              "id": 11,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 5,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "[aprovado]"
+            },
+            {
+              "id": 12,
+              "type": "line",
+              "a": {
+                "element": 4,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 6,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": "[recusado]"
+            },
+            {
+              "id": 13,
+              "type": "line",
+              "a": {
+                "element": 5,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 7,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": true,
+              "text": ""
+            },
+            {
+              "id": 14,
+              "type": "line",
+              "a": {
+                "element": 6,
+                "arrow": false
+              },
+              "line_end": {
+                "element": 2,
+                "arrow": true
+              },
+              "dashed": false,
+              "width": 1.0,
+              "open_arrow": true,
+              "smart": false,
+              "path": "orthogonal",
+              "text": "corrigir"
+            }
+          ],
+          "layout": {
+            "1": {
+              "bounds": {
+                "x": 30.0,
+                "y": 120.0,
+                "w": 20.0,
+                "h": 20.0
+              }
+            },
+            "2": {
+              "bounds": {
+                "x": 100.0,
+                "y": 105.0,
+                "w": 120.0,
+                "h": 50.0
+              }
+            },
+            "3": {
+              "bounds": {
+                "x": 300.0,
+                "y": 105.0,
+                "w": 120.0,
+                "h": 50.0
+              }
+            },
+            "4": {
+              "bounds": {
+                "x": 492.0,
+                "y": 112.0,
+                "w": 36.0,
+                "h": 36.0
+              }
+            },
+            "5": {
+              "bounds": {
+                "x": 600.0,
+                "y": 25.0,
+                "w": 120.0,
+                "h": 50.0
+              }
+            },
+            "6": {
+              "bounds": {
+                "x": 600.0,
+                "y": 195.0,
+                "w": 120.0,
+                "h": 50.0
+              }
+            },
+            "7": {
+              "bounds": {
+                "x": 809.0,
+                "y": 39.0,
+                "w": 22.0,
+                "h": 22.0
+              }
+            },
+            "8": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 40.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 160.0,
+                  "y": 130.0
+                }
+              ]
+            },
+            "9": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 160.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 360.0,
+                  "y": 130.0
+                }
+              ]
+            },
+            "10": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 360.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 510.0,
+                  "y": 130.0
+                }
+              ]
+            },
+            "11": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 510.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 660.0,
+                  "y": 50.0
+                }
+              ]
+            },
+            "12": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 510.0,
+                  "y": 130.0
+                },
+                {
+                  "x": 660.0,
+                  "y": 220.0
+                }
+              ]
+            },
+            "13": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 660.0,
+                  "y": 50.0
+                },
+                {
+                  "x": 820.0,
+                  "y": 50.0
+                }
+              ]
+            },
+            "14": {
+              "bounds": {
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.0,
+                "h": 0.0
+              },
+              "points": [
+                {
+                  "x": 660.0,
+                  "y": 220.0
+                },
+                {
+                  "x": 160.0,
+                  "y": 220.0
+                },
+                {
+                  "x": 160.0,
+                  "y": 130.0
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}
