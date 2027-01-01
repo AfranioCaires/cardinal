@@ -622,6 +622,23 @@ pub fn shortcut_hint(action: &str) -> String {
     cardinal_core::keymap::shortcut(action).map_or_else(String::new, |shortcut| shortcut.hint())
 }
 
+/// The action of the shared shortcuts table a browser key press runs in `context` (`Canvas`, `Paper` or
+/// `Workspace`), falling back to the workspace's; empty for none. `key` and `code` are the event's.
+#[wasm_bindgen]
+pub fn key_action(
+    key: &str,
+    code: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    context: &str,
+) -> String {
+    let chord = cardinal_core::keymap::Chord::from_browser(key, code, ctrl, alt, shift);
+    cardinal_core::keymap::action_of(&chord, &[context, "Workspace"])
+        .unwrap_or_default()
+        .to_string()
+}
+
 /// JSON array of `{label, entries: [[action, keys]]}`: the shortcuts page's areas for the search `query`.
 #[wasm_bindgen]
 pub fn shortcut_list(query: &str) -> Result<String, JsError> {

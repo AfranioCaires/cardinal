@@ -8,6 +8,7 @@ import init, {
   embed_in_png,
   example_file,
   shortcut_hint,
+  key_action,
   export_diagram,
   export_formats,
   export_image,
@@ -326,6 +327,11 @@ export function keysOf(action: string): string {
     hints.set(action, hint);
   }
   return hint;
+}
+
+/** The action of the shared shortcuts table that key press `event` runs in `context` (`Canvas`, `Workspace`), or ''. */
+export function actionOf(event: KeyboardEvent, context = 'Canvas'): string {
+  return key_action(event.key, event.code ?? '', event.ctrlKey || event.metaKey, event.altKey, event.shiftKey, context);
 }
 
 /** The shortcuts page's areas for the search `query`. */

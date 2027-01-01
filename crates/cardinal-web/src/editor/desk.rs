@@ -2,6 +2,7 @@
 //! desktop's rules (`crates/cardinal/src/canvas/input`). What is drawn over the diagram (hover, ports, handles, the
 //! band, guides) comes back as the same shapes the diagram is painted with.
 
+use cardinal_core::keymap::{action_of, Chord};
 use cardinal_core::layout::{self, Hit};
 use cardinal_core::{edit, ElementId, ElementKind, Point, Rect};
 use cardinal_editor::bends::{self, Bend};
@@ -893,9 +894,10 @@ impl Board {
         true
     }
 
-    /// Runs the key `key` (as the browser names it) pressed on the canvas. Returns `write` when it opens the text
-    /// field on the selection, `done` when it did something, or an empty string when the canvas does not use it.
-    pub fn key(&mut self, key: &str, keys: Keys) -> &'static str {
+    /// Runs the key `key` pressed on the canvas, with `code` the browser's name for where it sits (empty when
+    /// unknown), through the desktop's shortcuts. Returns `write` when it opens the text field on the selection,
+    /// `done` when it did something, or an empty string when the canvas does not use it.
+    pub fn key(&mut self, key: &str, code: &str, keys: Keys) -> &'static str {
         let arrow = match key {
             "ArrowLeft" => Some((-1.0, 0.0)),
             "ArrowRight" => Some((1.0, 0.0)),
@@ -914,31 +916,25 @@ impl Board {
             self.nudge(dx * step, dy * step);
             return "done";
         }
-        if keys.ctrl {
-            let lower = key.to_lowercase();
-            return match lower.as_str() {
-                "z" if keys.shift => self.done(Board::redo),
-                "z" => self.done(Board::undo),
-                "y" => self.done(Board::redo),
-                "a" => {
-                    self.select_all();
-                    "done"
-                }
-                "d" => {
-                    self.duplicate();
-                    "done"
-                }
-                _ => "",
-            };
-        }
-        match key {
-            "Delete" | "Backspace" => {
+        let chord = Chord::from_browser(key, code, keys.ctrl, keys.alt, keys.shift);
+        match action_of(&chord, &["Canvas", "Workspace"]) {
+            Some("Undo") => self.done(Board::undo),
+            Some("Redo") => self.done(Board::redo),
+            Some("SelectAll") => {
+                self.select_all();
+                "done"
+            }
+            Some("Duplicate") => {
+                self.duplicate();
+                "done"
+            }
+            Some("DeleteSel") => {
                 if !self.doc.read_only {
                     self.delete();
                 }
                 "done"
             }
-            "Escape" => {
+            Some("Cancel") => {
                 if !matches!(self.desk.drag, Drag::None) {
                     self.desk.drag = Drag::None;
                 } else if self.desk.tool != Tool::Select {
@@ -948,15 +944,10 @@ impl Board {
                 }
                 "done"
             }
-            "F2" | "Enter" => {
-                if self.write() {
-                    "write"
-                } else {
-                    ""
-                }
-            }
-            _ if keys.alt || keys.shift => "",
-            _ => match Tool::from_key(self.doc.diagram.kind, key) {
+            Some("Rename" | "EnterSel") if self.write() => "write",
+            Some(_) => "",
+            None if keys.ctrl || keys.alt || keys.shift => "",
+            None => match Tool::from_key(self.doc.diagram.kind, key) {
                 Some(tool) if !self.doc.read_only || matches!(tool, Tool::Select | Tool::Hand) => {
                     self.desk.tool = tool;
                     self.desk.drag = Drag::None;

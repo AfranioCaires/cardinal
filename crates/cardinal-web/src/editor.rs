@@ -2017,8 +2017,8 @@ impl Editor {
     }
 
     /// Runs key `key`; returns `write`, `done` or an empty string.
-    pub fn key(&mut self, key: &str, shift: bool, ctrl: bool, alt: bool) -> String {
-        self.0.key(key, Keys { shift, ctrl, alt }).to_string()
+    pub fn key(&mut self, key: &str, code: &str, shift: bool, ctrl: bool, alt: bool) -> String {
+        self.0.key(key, code, Keys { shift, ctrl, alt }).to_string()
     }
 
     pub fn select_all(&mut self) {

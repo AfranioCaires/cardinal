@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { openBoard, saveBoard, type Editor } from '../board/editor';
-import { catalog as readCatalog, documentText, exampleText, exportImage, importFile, open, primaryAction, readableExtensions, swatches, templateAdded, templateFile, type Catalog, type Reader } from '../core';
+import { actionOf, catalog as readCatalog, documentText, exampleText, exportImage, importFile, open, primaryAction, readableExtensions, swatches, templateAdded, templateFile, type Catalog, type Reader } from '../core';
 import { Desk } from '../desk/Desk';
 import type { Shelf } from '../files/shelf';
 import { saveEntry, storedEntry, storedSetting, type Mode } from '../files/store';
@@ -383,16 +383,15 @@ export function Shell({
   useEffect(() => {
     // Capturing on the window runs before the desk's own keys, which would take these letters as tools.
     const shortcut = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      const run = {
-        k: () => setPalette((shown) => !shown),
-        o: () => input.current?.click(),
-        ',': () => setSettings('appearance'),
-        s: () => keep(openedNow.current.find((entry) => String(entry.id) === activeNow.current)),
-        l: () => deskControl.current?.('organize'),
-      }[key];
-      if (!run || event.shiftKey) return;
+      const runs: Record<string, () => void> = {
+        Palette: () => setPalette((shown) => !shown),
+        OpenFile: () => input.current?.click(),
+        OpenSettings: () => setSettings('appearance'),
+        Save: () => keep(openedNow.current.find((entry) => String(entry.id) === activeNow.current)),
+        Organize: () => deskControl.current?.('organize'),
+      };
+      const run = runs[actionOf(event, 'Workspace')];
+      if (!run) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       run();

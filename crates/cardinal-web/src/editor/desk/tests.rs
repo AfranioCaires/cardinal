@@ -192,19 +192,20 @@ fn ctrl_keeps_the_tool_for_another_shape() {
 #[test]
 fn keys_delete_undo_redo_select_all_and_nudge() {
     let mut board = board();
-    assert_eq!(board.key("a", CTRL), "done");
+    assert_eq!(board.key("a", "", CTRL), "done");
     assert_eq!(board.doc.selection.len(), 2);
     let id = id_of(&board, "Conferir");
     let x = board.doc.diagram.get(id).unwrap().bounds.x;
-    board.key("ArrowRight", NONE);
-    board.key("ArrowRight", SHIFT);
+    board.key("ArrowRight", "", NONE);
+    board.key("ArrowRight", "", SHIFT);
     assert_eq!(board.doc.diagram.get(id).unwrap().bounds.x, x + 13.0);
-    board.key("Delete", NONE);
+    board.key("Delete", "", NONE);
     assert!(board.doc.diagram.elements.is_empty());
-    board.key("z", CTRL);
+    board.key("z", "", CTRL);
     assert_eq!(board.doc.diagram.elements.len(), 2);
     board.key(
         "z",
+        "",
         Keys {
             shift: true,
             ..CTRL
@@ -216,9 +217,9 @@ fn keys_delete_undo_redo_select_all_and_nudge() {
 #[test]
 fn a_letter_picks_its_tool_and_escape_goes_back() {
     let mut board = board();
-    assert_eq!(board.key("h", NONE), "done");
+    assert_eq!(board.key("h", "", NONE), "done");
     assert_eq!(board.desk_overlay(false).tool, "hand");
-    board.key("Escape", NONE);
+    board.key("Escape", "", NONE);
     assert_eq!(board.desk_overlay(false).tool, "select");
 }
 

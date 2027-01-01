@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { keysOf, primaryAction, themeOf, type Shape } from '../core';
+import { actionOf, keysOf, primaryAction, themeOf, type Shape } from '../core';
 import { tr } from '../i18n';
 import { Images, paint, type View } from '../painter';
 import { Editor as Core } from '../../core/cardinal_web.js';
@@ -790,61 +790,40 @@ export function Desk({
     paper?.addEventListener('wheel', wheel, { passive: false });
     const keyDown = (event: KeyboardEvent) => {
       if (typingIn(event.target) || event.isComposing || editor.reviewing()) return;
-      const ctrl = event.ctrlKey || event.metaKey;
-      if (ctrl && !event.shiftKey && !event.altKey && event.key === 'Enter') {
-        event.preventDefault();
-        primary();
-        return;
-      }
-      if (ctrl && !event.shiftKey && !event.altKey && ['f', 'h'].includes(event.key.toLowerCase())) {
-        event.preventDefault();
-        openFind(event.key.toLowerCase() === 'h');
-        return;
-      }
       if (event.key === ' ') {
         event.preventDefault();
         if (!event.repeat) editor.space(true);
         return;
       }
-      // The canvas menu's shortcuts the core's key handler leaves to the page (crates/cardinal/src/workspace/actions.rs).
-      const letter = event.key.toLowerCase();
+      // The shortcuts of the desktop's keymap that the page runs; the core's key handler takes the rest.
       const selected = (st.overlay?.selected ?? 0) > 0;
-      const shortcut =
-        (event.shiftKey || ctrl) && event.altKey && !(event.shiftKey && ctrl) && letter === 'c'
-          ? () => void copyPicture(false)
-          : ctrl && event.shiftKey && !event.altKey && letter === 'c'
-            ? () => command('copyStyle')
-            : ctrl && event.shiftKey && !event.altKey && letter === 'v'
-              ? () => command('pasteStyle')
-              : ctrl && event.altKey && !event.shiftKey && letter === 'l'
-                ? () => command(JSON.parse(editor.menu()).locked ? 'unlock' : 'lock')
-                : ctrl && !event.altKey && !event.shiftKey && letter === 'e'
-                  ? () => void exportSelection()
-                  : undefined;
-      if (shortcut && selected) {
+      const action = actionOf(event);
+      const pageRuns: Record<string, () => void> = {
+        PrimaryAction: primary,
+        Find: () => openFind(false),
+        Replace: () => openFind(true),
+        Palette: () => onCommands?.(),
+        OpenFile: () => onOpen?.(),
+        OpenSettings: () => onSettings?.(),
+        Organize: () => command('organize'),
+        ToggleToolNames: () => wideRail(!st.wideRail),
+      };
+      const selectionRuns: Record<string, () => void> = {
+        CopyImage: () => void copyPicture(false),
+        CopyStyle: () => command('copyStyle'),
+        PasteStyle: () => command('pasteStyle'),
+        LockSel: () => command(JSON.parse(editor.menu()).locked ? 'unlock' : 'lock'),
+        ExportPng: () => void exportSelection(),
+      };
+      const run = pageRuns[action] ?? (selected ? selectionRuns[action] : undefined);
+      if (run) {
         event.preventDefault();
         shortcut();
         return;
       }
       // Copy, cut and paste arrive as the browser's clipboard events below.
-      if (ctrl && ['c', 'x', 'v'].includes(letter)) return;
-      const opens = ctrl && !event.altKey ? { k: onCommands, o: onOpen, ',': onSettings }[event.key.toLowerCase()] : undefined;
-      if (opens) {
-        event.preventDefault();
-        opens();
-        return;
-      }
-      if (ctrl && !event.shiftKey && !event.altKey && letter === 'l') {
-        event.preventDefault();
-        command('organize');
-        return;
-      }
-      if (ctrl && event.shiftKey && event.key.toLowerCase() === 'b') {
-        event.preventDefault();
-        wideRail(!st.wideRail);
-        return;
-      }
-      const answer = editor.key(event.key, event.shiftKey, ctrl, event.altKey);
+      if (['CopySel', 'CutSel', 'PasteSel'].includes(action)) return;
+      const answer = editor.key(event.key, event.code ?? '', event.shiftKey, event.ctrlKey || event.metaKey, event.altKey);
       if (!answer) return;
       event.preventDefault();
       refresh();
