@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Icon } from '@/components/icon';
+import { FitIcon as Icon } from './FitIcon';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -38,7 +38,7 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
 }
 
 function Title({ children }: { children: ReactNode }) {
-  return <h2 className="m-0 pt-1 pb-2 text-[12.5px] leading-4 font-semibold text-foreground">{children}</h2>;
+  return <h2 className="m-0 pt-[7px] pb-[9px] text-[12.5px] leading-4 font-semibold text-foreground">{children}</h2>;
 }
 
 /** The caption of the one element's text, by how the core says it is edited. */
@@ -460,6 +460,33 @@ export function Inspector({
           <Text name="text" value={props.text} lines={Math.min(props.text.split('\n').length, 6)} onSet={onSet} />
         </Row>
       )}
+      {one && sections?.service && (
+        <>
+          <Row label={tr('inspector.service')}>
+            <span className="text-[12.5px] text-muted-foreground">{sections.service.name}</span>
+          </Row>
+          <div className="flex flex-wrap gap-2 pb-2">
+            <button className={QUIET} onClick={() => onCommand('servicePick')}>
+              {tr('inspector.service_pick')}
+            </button>
+            {sections.service.bound && (
+              <>
+                <button className={QUIET} onClick={() => onCommand('serviceUnbind')}>
+                  {tr('inspector.service_unbind')}
+                </button>
+                <button className={QUIET} onClick={() => onCommand('serviceAs', 'icon')}>
+                  {tr('inspector.service_as_icon')}
+                </button>
+              </>
+            )}
+            {sections.service.card && (
+              <button className={QUIET} onClick={() => onCommand('serviceAs', 'card')}>
+                {tr('inspector.service_as_card')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
       {!formats && rotation}
 
       {sections && formats && (
@@ -507,7 +534,7 @@ export function Inspector({
       {sections && sections.linked.length > 0 && (
         <Group title={tr('inspector.linked_to')}>
           {sections.linked.map((linked) => (
-            <button key={linked.id} className={cn(QUIET, '-mx-2 flex h-7 items-center truncate text-left')} onClick={() => onCommand('select', String(linked.id))}>
+            <button key={linked.id} className="flex h-7 items-center truncate rounded-md px-0.5 text-left text-[12.5px] transition-colors duration-[120ms] hover:bg-accent" onClick={() => onCommand('select', String(linked.id))}>
               <span className="truncate">{linked.label}</span>
             </button>
           ))}

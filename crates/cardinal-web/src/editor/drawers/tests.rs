@@ -133,3 +133,26 @@ fn a_library_item_lands_as_fresh_elements_selected_in_one_undo_step() {
     assert!(board.undo());
     assert_eq!(board.doc().diagram.elements.len(), 1);
 }
+
+#[test]
+fn the_inspector_names_the_service_and_the_format_bar_offers_to_pick_it() {
+    let mut board = board(DiagramKind::SystemDesign, "");
+    let id = board.doc().diagram.elements[0].id;
+    board.doc.select(vec![id]);
+    let sections = serde_json::to_value(board.sections(false)).unwrap();
+    assert_eq!(sections["service"]["bound"], false);
+    board.pick_service(id);
+    board.insert_icon("aws/s3");
+    let sections = serde_json::to_value(board.sections(false)).unwrap();
+    assert_eq!(sections["service"]["name"], "Amazon S3");
+    assert_eq!(sections["service"]["bound"], true);
+    let bar = serde_json::to_value(board.desk_overlay(false)).unwrap();
+    assert_eq!(bar["bar"]["offer"]["service"], id.0);
+    board.command("serviceAs", "icon");
+    let sections = serde_json::to_value(board.sections(false)).unwrap();
+    assert_eq!(sections["service"]["card"], true);
+    board.command("serviceAs", "card");
+    board.command("serviceUnbind", "");
+    let sections = serde_json::to_value(board.sections(false)).unwrap();
+    assert_eq!(sections["service"]["bound"], false);
+}

@@ -14,6 +14,7 @@ use cardinal_editor::links::{element_name, paper_targets, set_link};
 use cardinal_editor::offer::{
     Offer, HIGHLIGHTS, INKS, LINE_WIDTHS, LOOKS, LOOK_FILLS, TEXT_COLORS,
 };
+use cardinal_editor::services;
 use cardinal_editor::{clip, fields, selection};
 use cardinal_i18n::{tr, tr_n};
 use cardinal_scene::notation::Notation;
@@ -146,6 +147,19 @@ pub struct Sections {
     colors: Vec<Slot>,
     /// The fields of the one selected table.
     fields: Option<Fields>,
+    /// The service of the one selected shape, when it can stand for one.
+    service: Option<Service>,
+}
+
+/// The cloud service a system design shape stands for, as the inspector shows it.
+#[derive(Serialize, Debug)]
+pub struct Service {
+    /// The product's name, or the translated "none".
+    name: String,
+    /// It stands for a service and is drawn as the shape that plays its part: it can be unbound or shown bare.
+    bound: bool,
+    /// It is the bare icon of a service that has a shape of its own to go back to.
+    card: bool,
 }
 
 /// The field list of the one selected table, and its picked field.
@@ -275,7 +289,7 @@ impl Board {
 
     fn offer(&self) -> Option<Offer> {
         Offer::of_all(&self.doc.diagram, &self.doc.selection, |element, kind| {
-            cardinal_editor::services::bindable_shape(element, kind).is_some()
+            services::bindable_shape(element, kind).is_some()
         })
     }
 
@@ -476,10 +490,12 @@ impl Board {
             link_part: 0,
             colors: slots,
             fields: self.fields(),
+            service: None,
         };
         if !one {
             return Some(sections);
         }
+        sections.service = service_of(element, self.doc.diagram.kind);
         sections.linked = selection::linked_to(&self.doc.diagram, element.id)
             .into_iter()
             .map(|(id, label)| Linked { id: id.0, label })
@@ -881,6 +897,18 @@ impl Board {
             "group" => self.group(),
             "ungroup" => self.ungroup(),
             "organize" => self.organize(),
+            "serviceUnbind" => {
+                let id = self.first()?.id;
+                self.doc.edit(tr!("side.edit.unbind_service"), |diagram| {
+                    services::unbind(diagram, id);
+                });
+            }
+            "serviceAs" => {
+                let id = self.first()?.id;
+                self.doc.edit(tr!("side.edit.service_look"), |diagram| {
+                    services::show_as(diagram, id, arg == "card");
+                });
+            }
             "preset" => {
                 let preset = StylePreset::ALL.into_iter().find(|p| p.id() == arg)?;
                 format::set_preset(&mut self.doc, preset);
@@ -1129,6 +1157,21 @@ fn arrange_name(how: Arrange) -> &'static str {
         Arrange::SpreadX => "spreadX",
         Arrange::SpreadY => "spreadY",
     }
+}
+
+/// The service row of the inspector for `element`, as the desktop's: none for shapes that can't stand for one.
+fn service_of(element: &Element, kind: DiagramKind) -> Option<Service> {
+    let shape = services::bindable_shape(element, kind)?;
+    let icon = cardinal_scene::services::bound(element);
+    let bare = shape == cardinal_core::shapes::ICON_SHAPE;
+    Some(Service {
+        name: icon.as_ref().map_or_else(
+            || tr!("inspector.service_none").to_string(),
+            |icon| icon.label().to_string(),
+        ),
+        bound: icon.is_some() && !bare,
+        card: icon.is_some_and(|icon| bare && icon.role() != cardinal_core::shapes::ICON_SHAPE),
+    })
 }
 
 #[cfg(test)]

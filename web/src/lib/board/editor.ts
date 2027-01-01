@@ -107,6 +107,10 @@ export interface RailTool {
   group: number;
   marks: Offered['marks'];
   cue: string | null;
+  /** The side of the glyph in its 16 px slot and its shift, as the desktop draws it. */
+  fit: [number, number, number];
+  /** The same in the 15 px slot of a row of the wide rail. */
+  rowFit: [number, number, number];
 }
 
 export interface Said {
@@ -215,6 +219,8 @@ export interface Sections {
   linkPart: number;
   colors: { name: string; label: string; value: string | null; shown: string }[];
   fields: Fields | null;
+  /** The service of the one selected shape, when it can stand for one. */
+  service: { name: string; bound: boolean; card: boolean } | null;
 }
 
 /** The field list of the one selected table, and its picked field. */

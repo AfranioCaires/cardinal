@@ -25,6 +25,10 @@ use crate::{palette, shapes, Shape};
 pub const PASTE_STEP: f32 = 24.0;
 /// What marks elements copied from Cardinal on the clipboard, as the desktop writes them.
 const CLIP_MARK: &str = "cardinal-elements:";
+/// The slot of a rail glyph, as the desktop's rail icons.
+const RAIL_GLYPH: f32 = 16.0;
+/// The slot of a glyph in a row of the wide rail, as the desktop's list rows.
+const ROW_GLYPH: f32 = 15.0;
 
 /// The keys held with a press, a move or a key.
 #[derive(Clone, Copy, Debug, Default)]
@@ -105,6 +109,18 @@ pub struct RailTool {
     marks: Vec<Mark>,
     /// The letters a sticky note's icon carries.
     cue: Option<&'static str>,
+    /// `[side, dx, dy]` of the glyph in its 16 px slot, so it looks as large as the rest of the rail.
+    fit: [f32; 3],
+    /// The same in the 15 px slot of a row of the wide rail.
+    #[serde(rename = "rowFit")]
+    row_fit: [f32; 3],
+}
+
+/// `[side, dx, dy]` of the icon at `key` (an asset path such as `icons/x.svg`, or `tools/<name>`) in a square slot
+/// of `slot` pixels, as the desktop draws it.
+pub(crate) fn fitted(key: &str, slot: f32) -> [f32; 3] {
+    let fit = cardinal_editor::optics::optics(key).fit(slot);
+    [fit.side, fit.dx, fit.dy]
 }
 
 /// The status bar: the diagram's kind, the selection, how many elements there are and the zoom.
@@ -179,6 +195,8 @@ impl Board {
             .enumerate()
             .map(|(i, tool)| RailTool {
                 id: tool_id(tool),
+                fit: fitted(&tool.optics_key(), RAIL_GLYPH),
+                row_fit: fitted(&tool.optics_key(), ROW_GLYPH),
                 label: tool.label(),
                 key: tool.key(),
                 group: usize::from(i >= split) + usize::from(i >= link_at),

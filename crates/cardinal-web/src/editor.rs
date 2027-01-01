@@ -2045,6 +2045,11 @@ impl Editor {
         json(&self.0.desk_overlay(dark))
     }
 
+    /// `[side, dx, dy]` of the icon at `key` in a square slot of `slot` pixels, as the desktop draws it.
+    pub fn icon_fit(key: &str, slot: f32) -> Vec<f32> {
+        desk::fitted(key, slot).to_vec()
+    }
+
     /// JSON of the colours the format bar and the inspector offer.
     pub fn palettes() -> Result<String, JsError> {
         json(&side::palettes())

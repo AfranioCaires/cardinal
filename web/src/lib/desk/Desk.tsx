@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Icon } from '@/components/icon';
+import { FitIcon as Icon } from './FitIcon';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -111,6 +111,11 @@ function measure(text: string, size: number): number {
   return measurer.measureText(text).width;
 }
 
+/** The size and shift of a rail glyph in its slot, as the desktop draws it. */
+function railFit([side, dx, dy]: [number, number, number]): CSSProperties {
+  return { width: side, height: side, transform: `translate(${dx}px, ${dy}px)` };
+}
+
 function pathOf(mark: RailTool['marks'][number]): string {
   const points: string[] = [];
   for (let i = 0; i + 1 < mark.points.length; i += 2) points.push(`${mark.points[i]} ${mark.points[i + 1]}`);
@@ -161,7 +166,7 @@ function PanelButton({ label, icon, pressed = false, onClick }: { label: string;
         <button
           aria-label={label}
           aria-pressed={pressed}
-          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-recessed aria-pressed:text-foreground"
+          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground"
           onClick={onClick}
         >
           <Icon svg={icon} size={16} />
@@ -180,11 +185,11 @@ function RailButton({ label, tip, icon, wide = false, onClick }: { label: string
           aria-label={label}
           className={cn(
             'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground',
-            wide ? 'h-8 w-full gap-2 px-2' : 'size-8 justify-center',
+            wide ? 'h-8 w-full gap-1 px-2' : 'size-7 justify-center',
           )}
           onClick={onClick}
         >
-          <Icon svg={icon} size={18} />
+          <Icon svg={icon} size={wide ? 15 : 16} />
           {wide && <span className="truncate text-[12.5px]">{label}</span>}
         </button>
       </TooltipTrigger>
@@ -218,14 +223,14 @@ function RailEntry({ label, icon, keys, wide, pressed = false, ...rest }: { labe
       aria-label={label}
       aria-pressed={pressed}
       className={cn(
-        'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-recessed aria-pressed:text-foreground',
+        'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground',
         wide ? 'h-8 w-full gap-1 px-2' : 'size-8 justify-center',
       )}
     >
-      <Icon svg={icon} size={18} />
+      <Icon svg={icon} size={wide ? 15 : 16} />
       {wide && (
         <>
-          <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px]">{label}</span>
+          <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{label}</span>
           {keys && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{keys}</span>}
         </>
       )}
@@ -932,7 +937,13 @@ export function Desk({
   )
     .filter(([given]) => given)
     .map(([, keys, label]) => [keys, label] as const);
-  const onCommand = (name: string, arg?: string) => (name === 'openLink' ? openLink() : void command(name, arg));
+  const onCommand = (name: string, arg?: string) => {
+    const service = st.overlay?.bar?.offer.service ?? null;
+    if (name === 'openLink') openLink();
+    else if (name === 'servicePick') {
+      if (service !== null) pickService(service);
+    } else void command(name, arg);
+  };
 
   function panelBody(name: string) {
     switch (name) {
@@ -954,11 +965,11 @@ export function Desk({
     }
   }
 
-  /** A row of the canvas menu as the desktop draws it: a 16 px icon slot, the label, each key of its shortcut capped. */
+  /** A row of the canvas menu as the desktop draws it: a 15 px icon slot, the label, each key of its shortcut capped. */
   function item(label: string, run: () => void, keys?: string, icon?: string, danger = false) {
     return (
-      <ContextMenuItem key={label} className={cn(danger && 'text-[var(--danger)]')} onSelect={run}>
-        <span className="grid size-[9.75px] flex-none place-items-center text-muted-foreground">{icon && <Icon svg={icon} size={9.75} className={cn(danger && 'text-[var(--danger)]')} />}</span>
+      <ContextMenuItem key={label} className={cn('gap-x-1 pl-[4.75px]', danger && 'text-[var(--danger)]')} onSelect={run}>
+        <span className="grid size-[15px] flex-none place-items-center text-muted-foreground">{icon && <Icon svg={icon} size={15} className={cn(danger && 'text-[var(--danger)]')} />}</span>
         {label}
         {keys && (
           <ContextMenuShortcut className="flex gap-1">
@@ -997,14 +1008,14 @@ export function Desk({
       return (
         <>
           <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <span className="size-[9.75px] flex-none" />
+            <ContextMenuSubTrigger className="gap-x-1 pl-[4.75px]">
+              <span className="size-[15px] flex-none" />
               {tr('menu.insert_here')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>{inserts.map((tool) => item(tool.label, () => insertHere(tool.id)))}</ContextMenuSubContent>
           </ContextMenuSub>
           {item(tr('menu.paste'), () => void pasteFromClipboard(), 'Ctrl V')}
           {style(false)}
-          <ContextMenuSeparator />
+          <ContextMenuSeparator className="my-[2.625px]" />
           {item(tr('menu.select_all'), () => (editor.select_all(), refresh()), 'Ctrl A')}
           {item(tr('menu.organize'), () => command('organize'), 'Ctrl L')}
           {item(tr('menu.fit'), () => (editor.fit(), refresh()), 'Ctrl 0', deskIcons.maximize)}
@@ -1024,15 +1035,15 @@ export function Desk({
         {single && item(tr('menu.connect'), () => command('connect'), undefined, deskIcons.link)}
         {single && menu.links.length > 0 && (
           <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <span className="size-[9.75px] flex-none" />
+            <ContextMenuSubTrigger className="gap-x-1 pl-[4.75px]">
+              <span className="size-[15px] flex-none" />
               {tr('menu.link')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>{menu.links.map(([label, choice]) => item(label, () => set('linkTarget', String(choice))))}</ContextMenuSubContent>
           </ContextMenuSub>
         )}
         {single && menu.hasLink && item(tr('menu.open_link'), openLink)}
         {single && menu.hasLink && item(tr('menu.remove_link'), () => command('removeLink'))}
-        <ContextMenuSeparator />
+        <ContextMenuSeparator className="my-[2.625px]" />
         {item(tr('menu.cut'), () => void copyToClipboard(true), 'Ctrl X')}
         {item(tr('menu.copy'), () => void copyToClipboard(false), 'Ctrl C', deskIcons.copy)}
         {item(tr('menu.copy_drawio'), () => clip(command('copyDrawio')), undefined, deskIcons.copy)}
@@ -1043,8 +1054,8 @@ export function Desk({
         {item(tr('menu.duplicate'), () => act('duplicate'), 'Ctrl D', deskIcons.files)}
         {menu.turns && (
           <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <span className="size-[9.75px] flex-none" />
+            <ContextMenuSubTrigger className="gap-x-1 pl-[4.75px]">
+              <span className="size-[15px] flex-none" />
               {tr('menu.rotate')}</ContextMenuSubTrigger>
             <ContextMenuSubContent>
               {item(tr('menu.rotate_right'), () => command('rotateRight'), undefined, deskIcons.rotate)}
@@ -1054,16 +1065,16 @@ export function Desk({
             </ContextMenuSubContent>
           </ContextMenuSub>
         )}
-        <ContextMenuSeparator />
+        <ContextMenuSeparator className="my-[2.625px]" />
         {style(true)}
         {item(tr('menu.lock'), () => command('lock'), 'Ctrl Alt L', deskIcons.lock)}
         {item(tr('menu.save_to_library'), saveToLibrary)}
         {!single && item(tr('menu.group'), () => command('group'), 'Ctrl G')}
         {menu.groups && item(tr('menu.ungroup'), () => command('ungroup'), 'Ctrl Shift G')}
-        <ContextMenuSeparator />
+        <ContextMenuSeparator className="my-[2.625px]" />
         {!single && item(tr('menu.organize_these'), () => command('organize'))}
         {item(tr('menu.new_view'), () => command('newView'), undefined, deskIcons.plus)}
-        <ContextMenuSeparator />
+        <ContextMenuSeparator className="my-[2.625px]" />
         {item(tr('menu.delete'), () => act('delete'), 'Del', deskIcons.trash, true)}
       </>
     );
@@ -1116,17 +1127,17 @@ export function Desk({
 
         <div className="relative flex min-h-0 min-w-0">
           <nav
-            className={cn('flex flex-none flex-col border-r border-border py-2', st.wideRail ? 'w-[212px] px-2' : 'w-12 items-center')}
+            className={cn('flex flex-none flex-col border-r border-border py-2', st.wideRail ? 'w-[212px]' : 'w-12 items-center')}
             aria-label={tr('tools.label.select')}
           >
-            <div className={cn('mb-2 flex flex-none flex-col border-b border-border pb-2', st.wideRail ? 'w-full' : 'items-center')}>
+            <div className={cn('mb-2 flex w-full flex-none flex-col border-b border-border pb-2', st.wideRail ? 'px-2' : 'items-center')}>
               <RailButton label={tr('shell.project.title')} tip={tr('shell.project.tip')} icon={deskIcons.folder} wide={st.wideRail} onClick={() => onProject?.()} />
             </div>
-            <div className={cn('flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none]', !st.wideRail && 'items-center')}>
+            <div className={cn('flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none]', st.wideRail ? 'px-2' : 'items-center')}>
               {groups.map((tools, i) => (
                 <div key={i} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
                   {st.wideRail ? (
-                    <span className={cn('px-2 pb-1 text-[11px] leading-[14px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
+                    <span className={cn('px-2 pb-1 text-[11px] leading-[18px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
                   ) : (
                     i > 0 && <hr className="my-1 h-px w-6 border-0 bg-border" />
                   )}
@@ -1137,24 +1148,26 @@ export function Desk({
                           aria-label={tool.label}
                           aria-pressed={overlay?.tool === tool.id}
                           className={cn(
-                            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-recessed aria-pressed:text-foreground',
+                            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground',
                             st.wideRail ? 'h-8 w-full gap-1 px-2' : 'size-8 justify-center',
                           )}
                           onClick={() => pickTool(tool.id)}
                         >
-                          <svg viewBox="0 0 18 18" className="size-[18px] flex-none fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]" aria-hidden="true">
-                            {tool.marks.map((mark, j) => (
-                              <path key={j} d={pathOf(mark)} className={cn(mark.fill && 'fill-current')} />
-                            ))}
-                            {tool.cue && (
-                              <text x="9" y="11.5" textAnchor="middle" className="fill-current stroke-0 font-mono text-[6px]">
-                                {tool.cue}
-                              </text>
-                            )}
-                          </svg>
+                          <span className={cn('relative grid flex-none place-items-center', st.wideRail ? 'size-[15px]' : 'size-4')} aria-hidden="true">
+                            <svg
+                              viewBox="0 0 18 18"
+                              className="flex-none overflow-visible fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round]"
+                              style={railFit(st.wideRail ? tool.rowFit : tool.fit)}
+                            >
+                              {tool.marks.map((mark, j) => (
+                                <path key={j} d={pathOf(mark)} className={cn('[stroke-width:1.5px] [vector-effect:non-scaling-stroke]', mark.fill && 'fill-current')} />
+                              ))}
+                            </svg>
+                            {tool.cue && <span className="absolute inset-0 grid place-items-center font-mono text-[11px] leading-[14px]">{tool.cue}</span>}
+                          </span>
                           {st.wideRail && (
                             <>
-                              <span className="min-w-0 flex-1 truncate pl-1 text-left text-[12.5px]">{tool.label}</span>
+                              <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{tool.label}</span>
                               {tool.key && (
                                 <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{tool.key.toUpperCase()}</span>
                               )}
@@ -1229,7 +1242,7 @@ export function Desk({
               ).map(([heading, entries]) => (
                 <div key={heading} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
                   {st.wideRail ? (
-                    <span className="px-2 pt-3 pb-1 text-[11px] leading-[14px] font-semibold text-faint">{tr(heading)}</span>
+                    <span className="px-2 pt-3 pb-1 text-[11px] leading-[18px] font-semibold text-faint">{tr(heading)}</span>
                   ) : (
                     <hr className="my-1 h-px w-6 border-0 bg-border" />
                   )}
@@ -1237,7 +1250,7 @@ export function Desk({
                 </div>
               ))}
             </div>
-            <div className={cn('flex flex-none gap-1 pt-2', st.wideRail ? 'w-full items-center' : 'flex-col items-center')}>
+            <div className={cn('flex flex-none gap-1 pt-2', st.wideRail ? 'w-full items-center px-2' : 'flex-col items-center')}>
               {st.wideRail ? (
                 <>
                   <RailButton label={tr('shell.tools_collapse')} icon={deskIcons.panelLeftClose} onClick={() => wideRail(false)} />
@@ -1351,7 +1364,7 @@ export function Desk({
                 )}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent>{canvasMenu()}</ContextMenuContent>
+            <ContextMenuContent collisionPadding={8}>{canvasMenu()}</ContextMenuContent>
           </ContextMenu>
 
           {shownPanel ? (
@@ -1361,7 +1374,7 @@ export function Desk({
                   {tr(`side.${shownPanel}`)}
                   <PanelButton label={tr('side.hide_panel')} icon={deskIcons.panelClose} onClick={() => showPanel(null)} />
                 </div>
-                <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto select-text">{panelBody(shownPanel)}</div>
+                <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto select-text [scrollbar-width:none]">{panelBody(shownPanel)}</div>
               </aside>
               <div className="flex w-10 flex-none flex-col items-center gap-1 border-l border-border py-1">
                 {panels.map((name) => (
