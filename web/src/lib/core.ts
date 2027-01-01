@@ -5,6 +5,7 @@ import init, {
   catalog as catalog_json,
   document_cover,
   document_from,
+  embed_in_png,
   example_file,
   export_diagram,
   export_formats,
@@ -17,13 +18,25 @@ import init, {
   fold,
   free_name,
   languages,
+  primary_action,
   renamed,
   repository,
   resolve_language,
   set_language,
+  set_theme,
+  shortcut_list,
+  space_name,
+  space_renamed,
+  sql_dialects,
   strings,
   summary,
+  template_added,
+  template_cards,
+  template_file,
+  template_removed,
   theme,
+  theme_accent,
+  theme_list,
   version,
 } from '../core/cardinal_web.js';
 import wasmUrl from '../core/cardinal_web_bg.wasm?url';
@@ -209,6 +222,8 @@ export function documentCover(slug: string, dark: boolean): string {
 /** A document read from a file of any format the core reads. */
 export interface Imported {
   text: string;
+  /** The tool the file came from, as the desktop's message names it; `null` for Cardinal's own files. */
+  label: string | null;
   warnings: string[];
 }
 
@@ -237,9 +252,104 @@ export function exportFile(bytes: Uint8Array, model: string, id: string): Uint8A
   return export_diagram(bytes, model, id);
 }
 
-/** Diagram `model` of the `.cardinal` file `bytes` as an SVG picture, on white or see-through. */
-export function exportImage(bytes: Uint8Array, model: string, transparent: boolean): string {
-  return export_image(bytes, model, transparent);
+/** What an image export covers and how it looks, as the desktop's export dialog sets it. */
+export interface PictureOptions {
+  /** The ids of the elements to draw, with what is attached to them; empty draws the whole diagram. */
+  only: number[];
+  transparent: boolean;
+  /** Stores the drawn part in the picture, so Cardinal and draw.io open it as an editable diagram. */
+  embed: boolean;
+}
+
+/** Diagram `model` of the `.cardinal` file `bytes` as an SVG picture of what `options` selects. */
+export function exportImage(bytes: Uint8Array, model: string, options: PictureOptions): string {
+  return export_image(bytes, model, JSON.stringify(options.only), options.transparent, options.embed);
+}
+
+/** The PNG `png` with the part of diagram `model` of `bytes` that `only` selects stored inside. */
+export function embedInPng(png: Uint8Array, bytes: Uint8Array, model: string, only: number[]): Uint8Array {
+  return embed_in_png(png, bytes, model, JSON.stringify(only));
+}
+
+/** A theme of the settings' select: a family in one mode, with the colours of its swatch. */
+export interface ThemeEntry {
+  family: string;
+  dark: boolean;
+  name: string;
+  sheet: string;
+  edge: string;
+  accent: string;
+}
+
+/** Every theme family light, then every one dark, as the desktop's select lists them. */
+export function themeList(): ThemeEntry[] {
+  return JSON.parse(theme_list());
+}
+
+/** The accent family `family` keeps when it is chosen with `accent`. */
+export function themeAccent(family: string, accent: string): string {
+  return theme_accent(family, accent);
+}
+
+/** Makes the core draw in theme `family` with `accent`; answers the stylesheet tokens that differ from its own. */
+export function setTheme(family: string, accent: string, dark: boolean): [string, string][] {
+  return JSON.parse(set_theme(family, accent, dark));
+}
+
+/** The SQL dialects a new project can start with, as the settings file names them and as shown. */
+export function sqlDialects(): { id: string; label: string }[] {
+  return JSON.parse(sql_dialects());
+}
+
+/** One area of the shortcuts page, with its (action, keys) rows. */
+export interface ShortcutArea {
+  label: string;
+  entries: [string, string][];
+}
+
+/** The shortcuts page's areas for the search `query`. */
+export function shortcutList(query: string): ShortcutArea[] {
+  return JSON.parse(shortcut_list(query));
+}
+
+/** The main action the title bar offers for a diagram of kind `kind`: `toLogical`, `sql`, or empty for none. */
+export function primaryAction(kind: string): string {
+  return primary_action(kind);
+}
+
+/** The workspace's name in `manifest`, the text of `space.json`; the default name when it has none. */
+export function spaceNameOf(manifest: string): string {
+  return space_name(manifest);
+}
+
+/** `manifest` with the workspace renamed `name`, keeping the rest. */
+export function spaceRenamed(manifest: string, name: string): string {
+  return space_renamed(manifest, name);
+}
+
+/** One of the user's templates, as its card shows it. */
+export interface TemplateCard {
+  name: string;
+  kind: string;
+}
+
+/** The user's templates in `list`, the text of `templates.json`. */
+export function templateCards(list: string): TemplateCard[] {
+  return JSON.parse(template_cards(list));
+}
+
+/** `list` with a template of what `only` selects of diagram `model` of `bytes` (all of it when empty), and its name. */
+export function templateAdded(list: string, bytes: Uint8Array, model: string, only: number[]): [string, string] {
+  return JSON.parse(template_added(list, bytes, model, JSON.stringify(only)));
+}
+
+export function templateRemoved(list: string, index: number): string {
+  return template_removed(list, index);
+}
+
+/** The text of a new `.cardinal` file made from template `index` of `list`. */
+export function templateFile(list: string, index: number): string {
+  return template_file(list, index);
 }
 
 /** An accent the settings offer, as CSS colours for one theme. */
@@ -254,11 +364,12 @@ export interface Swatch {
   danger: [string, string] | null;
 }
 
-export function swatches(dark: boolean): Swatch[] {
-  return JSON.parse(accent_swatches(dark));
+/** The accents theme family `family` offers, for the dark or the light theme. */
+export function swatches(family: string, dark: boolean): Swatch[] {
+  return JSON.parse(accent_swatches(family, dark));
 }
 
-/** The accent id a stored setting stands for, the first accent for an unknown one. */
-export function accentId(stored: string): string {
-  return accent_named(stored);
+/** The accent id a stored setting stands for in theme family `family`, its first accent for an unknown one. */
+export function accentId(family: string, stored: string): string {
+  return accent_named(family, stored);
 }

@@ -41,6 +41,9 @@
   --warning: #7a6200;
   --warning-wash: #fbf5dc;
   --ink: #0a0a0a;
+  --ink-muted: #666666;
+  --grid: #d4d4d4;
+  --shape-fill: #ffffff;
   --sheet: #fafafa;
   --desk: #f2f2f2;
   --floating: #ffffff;
@@ -90,6 +93,9 @@
   --warning: #e2be45;
   --warning-wash: #241f0c;
   --ink: #ededed;
+  --ink-muted: #a1a1a1;
+  --grid: #2a2a2a;
+  --shape-fill: #161616;
   --sheet: #0d0d0d;
   --desk: #050505;
   --floating: #1c1c1c;

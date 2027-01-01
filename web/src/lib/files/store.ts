@@ -4,7 +4,8 @@
 //
 // - `cardinal/phone/<id>.cardinal`: each file, as `.cardinal` text;
 // - `cardinal/phone/order.json`: `[{"id", "edited"}]`, the last changed first, `edited` in Unix seconds or 0;
-// - `cardinal/settings.json`: the preferences, of which this app reads and writes `mode` and `language`.
+// - `cardinal/settings.json`: the preferences, under the GPUI app's keys where both apps have the setting;
+// - `cardinal/templates.json` and `cardinal/space.json`: the user's templates and the workspace's name.
 
 const PREFIX = 'cardinal/';
 const FOLDER = 'phone';
@@ -209,4 +210,62 @@ export function saveLanguage(language: string | null) {
     if (language) settings.language = language;
     else delete settings.language;
   });
+}
+
+/** The theme family chosen, as stored; an empty string for the default. */
+export function storedFamily(): string {
+  const family = settings().family;
+  return typeof family === 'string' ? family : '';
+}
+
+export function saveFamily(family: string) {
+  saveSettings((settings) => {
+    settings.family = family;
+  });
+}
+
+/** Preference `key` of `settings.json`, or `fallback` when it is missing or of another type than `fallback`. */
+export function storedSetting<T extends string | number | boolean>(key: string, fallback: T): T {
+  const value = settings()[key];
+  return typeof value === typeof fallback ? (value as T) : fallback;
+}
+
+/** Sets preference `key` of `settings.json` to `value`, or removes it for `undefined`, keeping the others. */
+export function saveSetting(key: string, value: string | number | boolean | undefined) {
+  saveSettings((settings) => {
+    if (value === undefined) delete settings[key];
+    else settings[key] = value;
+  });
+}
+
+/** The group of preferences `key` of `settings.json`, such as `export`, each missing one taken from `defaults`. */
+export function storedGroup<T extends Record<string, string | number | boolean>>(key: string, defaults: T): T {
+  const group = settings()[key];
+  const stored = group && typeof group === 'object' && !Array.isArray(group) ? (group as Record<string, unknown>) : {};
+  const merged = { ...defaults };
+  for (const name of Object.keys(defaults) as (keyof T)[]) {
+    const value = stored[name as string];
+    if (typeof value === typeof defaults[name]) merged[name] = value as T[keyof T];
+  }
+  return merged;
+}
+
+/** Changes preference `name` of the group `key` of `settings.json`, keeping the group's others. */
+export function saveGroupSetting(key: string, name: string, value: string | number | boolean) {
+  saveSettings((settings) => {
+    const group = settings[key];
+    const next = group && typeof group === 'object' && !Array.isArray(group) ? { ...(group as Record<string, unknown>) } : {};
+    next[name] = value;
+    settings[key] = next;
+  });
+}
+
+/** The text of `localStorage` entry `cardinal/<name>`, such as `templates.json`, or `null`. */
+export function storedEntry(name: string): string | null {
+  return read(name);
+}
+
+/** Stores `text` as entry `cardinal/<name>`; throws when the browser refuses. */
+export function saveEntry(name: string, text: string) {
+  write(name, text);
 }
