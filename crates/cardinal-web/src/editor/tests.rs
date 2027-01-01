@@ -293,3 +293,16 @@ fn the_scene_draws_the_diagram_in_view() {
         .collect();
     assert!(texts.contains(&"Conferir") && texts.contains(&"Enviar"));
 }
+
+#[test]
+fn the_sheet_says_how_the_text_is_edited() {
+    let mut board = board();
+    tap_on(&mut board, "Enviar", 0.0);
+    assert_eq!(board.properties(false).unwrap().naming, Some("name"));
+
+    let mut diagram = Diagram::new(DiagramKind::Class, "Classes");
+    let class = cardinal_core::shapes::def("uml_class").unwrap();
+    let id = edit::create_shape(&mut diagram, class, Point::new(0.0, 0.0));
+    let element = diagram.get(id).unwrap();
+    assert_eq!(naming(element, &diagram), Some("class"));
+}

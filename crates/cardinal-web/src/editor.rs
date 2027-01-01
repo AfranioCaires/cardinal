@@ -239,6 +239,9 @@ pub struct Properties {
     measures: Option<[String; 4]>,
     /// What the one selected element is, as the inspector heads it.
     heading: Option<String>,
+    /// How the inspector edits the one element's text: `class` (the whole box as a tall area), `label` (a UML
+    /// line's), `text`, `name`, or left out for a connector, which has none.
+    naming: Option<&'static str>,
     /// The turn of the one selected shape, in degrees, for the shapes that turn.
     rotation: Option<f32>,
     link: Option<String>,
@@ -1553,6 +1556,7 @@ impl Board {
             measures: (one && !line)
                 .then(|| Measure::ALL.map(|m| props::show_number(m.of(element)))),
             heading: one.then(|| element.kind.label().to_string()),
+            naming: one.then(|| naming(element, &self.doc.diagram)).flatten(),
             rotation: (one && layout::turns(element)).then_some(element.rotation),
             link: one.then(|| element.link.clone()),
             notes: one.then(|| element.notes.clone()),
@@ -2079,3 +2083,21 @@ impl Editor {
 
 #[cfg(test)]
 mod tests;
+
+/// How the desktop inspector edits an element's text (crates/cardinal/src/inspector/panels/element.rs).
+fn naming(element: &Element, diagram: &Diagram) -> Option<&'static str> {
+    if cardinal_core::uml::is_class_box(element) {
+        return Some("class");
+    }
+    if element.kind.is_line() && diagram.kind.is_uml() {
+        return Some("label");
+    }
+    if element.kind.is_connector() {
+        return None;
+    }
+    Some(if matches!(element.kind, ElementKind::Text) {
+        "text"
+    } else {
+        "name"
+    })
+}
