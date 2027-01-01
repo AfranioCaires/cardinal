@@ -141,6 +141,8 @@ export interface Offer {
   looks: boolean;
   line: boolean;
   corners: boolean | null;
+  /** The shape whose service the bar offers to pick. */
+  service: number | null;
 }
 
 /** The look of the text the formatting controls change. */

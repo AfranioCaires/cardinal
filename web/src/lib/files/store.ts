@@ -242,6 +242,18 @@ export function saveSetting(key: string, value: string | number | boolean | unde
   });
 }
 
+/** The list of strings `key` of `settings.json`, without the entries of another type. */
+export function storedList(key: string): string[] {
+  const list = settings()[key];
+  return Array.isArray(list) ? list.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
+export function saveList(key: string, values: string[]) {
+  saveSettings((settings) => {
+    settings[key] = values;
+  });
+}
+
 /** The group of preferences `key` of `settings.json`, such as `export`, each missing one taken from `defaults`. */
 export function storedGroup<T extends Record<string, string | number | boolean>>(key: string, defaults: T): T {
   const group = settings()[key];

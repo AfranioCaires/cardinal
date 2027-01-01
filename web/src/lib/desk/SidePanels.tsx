@@ -19,7 +19,7 @@ const AUTHOR = 'cardinal/author';
 type Changed = () => void;
 
 /** A delete that asks first, in a popover beside its button. */
-function Confirm({ label, title, detail, confirm, onConfirm }: { label: string; title: string; detail: string; confirm: string; onConfirm: () => void }) {
+export function Confirm({ label, title, detail, confirm, onConfirm }: { label: string; title: string; detail: string; confirm: string; onConfirm: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>

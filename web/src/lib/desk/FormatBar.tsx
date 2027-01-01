@@ -126,6 +126,7 @@ export function FormatBar({
   height,
   quick,
   onSet,
+  onService,
 }: {
   bar: Bar;
   palettes: Palettes;
@@ -133,6 +134,7 @@ export function FormatBar({
   height: number;
   quick: number;
   onSet: (name: string, value: string) => void;
+  onService: (id: number) => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
@@ -150,7 +152,7 @@ export function FormatBar({
   });
   const { offer, look } = bar;
   if (bar.x + bar.w < 0 || bar.y + bar.h < 0 || bar.x > width || bar.y > height) return null;
-  if (!look && !offer.fill && !offer.border && !offer.looks && !offer.line && offer.corners === null) return null;
+  if (!look && !offer.fill && !offer.border && !offer.looks && !offer.line && offer.corners === null && offer.service === null) return null;
   const x = Math.min(Math.max(bar.x + bar.w / 2 - measured / 2, EDGE), Math.max(width - measured - EDGE, EDGE));
   const above = bar.y - BAR_GAP - BAR_H;
   const y = above >= EDGE ? above : Math.min(bar.y + bar.h + BAR_GAP, height - BAR_H - EDGE);
@@ -160,7 +162,7 @@ export function FormatBar({
     ['underline', 'underline'],
     ['strike', 'strike'],
   ];
-  const styled = offer.fill || offer.border || offer.looks || offer.line || offer.corners !== null;
+  const styled = offer.fill || offer.border || offer.looks || offer.line || offer.corners !== null || offer.service !== null;
 
   return (
     <div
@@ -250,6 +252,11 @@ export function FormatBar({
       {offer.corners !== null && (
         <Button label={tr('canvas.format.corners')} onClick={() => onSet('corners', String(!offer.corners))}>
           <span className={cn('size-3.5 border-[1.5px] border-foreground', offer.corners ? 'rounded-[5px]' : 'rounded-none')} />
+        </Button>
+      )}
+      {offer.service !== null && (
+        <Button label={tr('inspector.service_pick')} onClick={() => offer.service !== null && onService(offer.service)}>
+          <Icon svg={deskIcons.server} size={15} />
         </Button>
       )}
       {look && (

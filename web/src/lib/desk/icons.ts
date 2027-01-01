@@ -50,6 +50,8 @@ import palette from '../../../../crates/cardinal/assets/ui-icons/palette.svg?raw
 import download from '../../../../crates/cardinal/assets/ui-icons/download.svg?raw';
 import layoutDashboard from '../../../../crates/cardinal/assets/ui-icons/layout-dashboard.svg?raw';
 import imagePlus from '../../../../crates/cardinal/assets/ui-icons/image-plus.svg?raw';
+import server from '../../../../crates/cardinal/assets/ui-icons/server.svg?raw';
+import shapes from '../../../../crates/cardinal/assets/ui-icons/shapes.svg?raw';
 import bookmarkPlus from '../../../../crates/cardinal/assets/ui-icons/bookmark-plus.svg?raw';
 
 /** The kit's link glyph (Lucide, ISC), which the desktop's own icon set does not redraw, at the set's 1.5 stroke. */
@@ -111,4 +113,6 @@ export const deskIcons = {
   imagePlus,
   search,
   replace,
+  server,
+  shapes,
 };

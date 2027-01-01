@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import {
   ContextMenu,
@@ -25,6 +25,7 @@ import { DiagramInspector, Inspector } from './Inspector';
 import { FindBar } from './FindBar';
 import { Minimap } from './Minimap';
 import { Review } from './Review';
+import { Drawer, DRAWER_W, LIBRARY_KEY, pushRecentIcon, storedLibrary, type DrawerName } from './Drawers';
 import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
 import { svgToPng } from './picture';
 import { deskIcons } from './icons';
@@ -48,7 +49,6 @@ const ACCESS = { color_vision: 'standard', thick_lines: false, motion: 'system' 
 /** How much wider the rail is with the tools' names, as the desktop's 212 px against 48 px. */
 const RAIL_GROWTH = 164;
 const SIDE_KEY = 'cardinal/desk-side';
-const LIBRARY_KEY = 'cardinal/library.json';
 const GROUP_HEADINGS = ['shell.tools_navigate', 'shell.tools_elements', 'shell.tools_connect'];
 
 /** The preferences of the settings window the desk follows. */
@@ -138,6 +138,8 @@ interface State {
   prefs: Prefs;
   /** The find bar while it is open: whether Ctrl+H asked for its replace row, and how many times it was asked for. */
   find: { replacing: boolean; opened: number } | null;
+  /** The drawer opened from the rail, shown while the diagram's kind offers it. */
+  drawer: DrawerName | null;
   /** Whether the style presets show beside the rail. */
   appearance: boolean;
   menu: Menu | null;
@@ -291,6 +293,7 @@ export function Desk({
     wideRail: storedSetting<string>('tool_rail', 'compact') === 'wide',
     prefs: storedPrefs(),
     find: null,
+    drawer: null,
     appearance: false,
     menu: null,
     menuAt: { x: 0, y: 0 },
@@ -307,10 +310,10 @@ export function Desk({
   const lintCache = useRef<{ changes: number; count: number; errors: boolean } | null>(null);
   const darkNow = useRef(dark);
   darkNow.current = dark;
-  const rail = useRef<{ kind: string | undefined; tools: RailTool[] }>({ kind: undefined, tools: [] });
+  const rail = useRef<{ kind: string | undefined; tools: RailTool[]; drawers: DrawerName[] }>({ kind: undefined, tools: [], drawers: [] });
   // A model converted or picked in the project can be of another kind, with other tools.
   if (rail.current.tools.length === 0 || rail.current.kind !== state.current.overlay?.diagram) {
-    rail.current = { kind: state.current.overlay?.diagram, tools: JSON.parse(editor.rail()) };
+    rail.current = { kind: state.current.overlay?.diagram, tools: JSON.parse(editor.rail()), drawers: JSON.parse(editor.drawers()) };
   }
   const [palettes] = useState<Palettes>(() => JSON.parse(Core.palettes()));
   /** What the canvas last copied, for the menu's paste when the browser keeps the clipboard from the page. */
@@ -636,17 +639,43 @@ export function Desk({
   }
 
   function saveToLibrary() {
-    let items: unknown[] = [];
-    try {
-      const kept: unknown = JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '[]');
-      if (Array.isArray(kept)) items = kept;
-    } catch (error) {
-      // A library the page cannot read is started again rather than lost with the new item.
-      console.warn(error);
-    }
+    // A library the page cannot read is started again rather than lost with the new item.
+    const items = storedLibrary();
     const item = command('libraryItem', String(items.length + 1));
     if (!item) return;
     localStorage.setItem(LIBRARY_KEY, JSON.stringify([...items, JSON.parse(item)]));
+    refresh();
+  }
+
+  function shownDrawer(): DrawerName | null {
+    return st.drawer && rail.current.drawers.includes(st.drawer) ? st.drawer : null;
+  }
+
+  /** Opens `name`, or closes it when it is open, panning the view by the change in width so the diagram stays put. */
+  function toggleDrawer(name: DrawerName, open = st.drawer !== name) {
+    const before = shownDrawer() !== null;
+    st.drawer = open ? name : null;
+    const after = shownDrawer() !== null;
+    const shift = (Number(after) - Number(before)) * DRAWER_W;
+    if (shift) editor.pan(-shift, 0);
+    if (!after) editor.cancel_pick_service();
+    refresh();
+  }
+
+  function pickService(id: number) {
+    editor.pick_service(id);
+    toggleDrawer('icons', true);
+  }
+
+  function insertIcon(id: string) {
+    const made = editor.insert_icon(id);
+    if (made) pushRecentIcon(id);
+    refresh();
+    if (made) void startWriting();
+  }
+
+  function insertFromLibrary(text: string, index: number) {
+    if (editor.insert_library(text, index)) refresh();
   }
 
   async function insertPictures(files: File[]) {
@@ -1176,6 +1205,11 @@ export function Desk({
                   [
                     'shell.tools_add',
                     <>
+                      {rail.current.drawers.map((name) => (
+                        <Fragment key={name}>
+                          {railTip(tr(`side.${name}`), '', <RailEntry label={tr(`side.${name}`)} icon={name === 'icons' ? deskIcons.server : deskIcons.shapes} wide={st.wideRail} pressed={shownDrawer() === name} onClick={() => toggleDrawer(name)} />)}
+                        </Fragment>
+                      ))}
                       {railTip(tr('shell.add_picture'), '', <RailEntry label={tr('shell.add_picture')} icon={deskIcons.imagePlus} wide={st.wideRail} onClick={() => pictureInput.current?.click()} />)}
                       <input
                         ref={pictureInput}
@@ -1218,6 +1252,25 @@ export function Desk({
               )}
             </div>
           </nav>
+
+          {shownDrawer() && (
+            <Drawer
+              name={shownDrawer() ?? 'library'}
+              editor={editor}
+              dark={dark}
+              images={images.current}
+              changes={st.changes}
+              picked={(st.props?.count ?? 0) > 0}
+              onClose={() => toggleDrawer(st.drawer ?? 'library', false)}
+              onIcon={insertIcon}
+              onCancelPick={() => {
+                editor.cancel_pick_service();
+                refresh();
+              }}
+              onInsert={insertFromLibrary}
+              onSave={saveToLibrary}
+            />
+          )}
 
           <ContextMenu
             onOpenChange={(open) => {
@@ -1265,7 +1318,7 @@ export function Desk({
                   </div>
                 )}
                 {overlay?.bar && !st.field && (
-                  <FormatBar bar={overlay.bar} palettes={palettes} width={st.size.w} height={st.size.h} quick={st.quick} onSet={set} />
+                  <FormatBar bar={overlay.bar} palettes={palettes} width={st.size.w} height={st.size.h} quick={st.quick} onSet={set} onService={pickService} />
                 )}
                 {lint.count > 0 && (
                   <button

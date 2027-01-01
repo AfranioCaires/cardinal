@@ -27,6 +27,7 @@ use wasm_bindgen::prelude::*;
 use crate::{json, palette, shapes, Shape};
 
 mod desk;
+mod drawers;
 mod find;
 mod panels;
 mod prefs;
@@ -314,6 +315,8 @@ pub struct Board {
     /// The conversion to a logical model being reviewed before it is applied.
     review: Option<review::Review>,
     find: Option<find::Find>,
+    /// The shape whose service the icons drawer picks.
+    icon_target: Option<ElementId>,
 }
 
 impl Board {
@@ -349,6 +352,7 @@ impl Board {
             access: prefs::Access::default(),
             review: None,
             find: None,
+            icon_target: None,
         })
     }
 
@@ -2185,6 +2189,49 @@ impl Editor {
 
     pub fn remove_view(&mut self) -> bool {
         self.0.remove_view()
+    }
+
+    /// JSON of the drawers the rail offers for the shown diagram.
+    pub fn drawers(&self) -> Result<String, JsError> {
+        json(&self.0.drawers())
+    }
+
+    /// JSON of the icons drawer for `query` in set `set`, with the recent icon ids `recent`, comma separated.
+    pub fn icons(&self, query: &str, set: usize, recent: &str) -> Result<String, JsError> {
+        let recent: Vec<String> = recent
+            .split(',')
+            .filter(|id| !id.is_empty())
+            .map(str::to_string)
+            .collect();
+        json(&self.0.icons(query, set, &recent))
+    }
+
+    pub fn icon_svg(&self, id: &str) -> Option<String> {
+        self.0.icon_svg(id)
+    }
+
+    /// Adds icon `id`, or binds it to the shape picking its service; whether an element was added.
+    pub fn insert_icon(&mut self, id: &str) -> bool {
+        self.0.insert_icon(id)
+    }
+
+    /// Makes the icons drawer pick the service of shape `id`.
+    pub fn pick_service(&mut self, id: u32) {
+        self.0.pick_service(ElementId(id));
+    }
+
+    pub fn cancel_pick_service(&mut self) {
+        self.0.cancel_pick_service();
+    }
+
+    /// JSON of the rows of the library stored as `text`, with previews in the light or the dark theme.
+    pub fn library_rows(&self, text: &str, dark: bool) -> Result<String, JsError> {
+        json(&self.0.library_rows(text, dark))
+    }
+
+    /// Adds a copy of item `index` of the library stored as `text` in the middle of the canvas.
+    pub fn insert_library(&mut self, text: &str, index: usize) -> bool {
+        self.0.insert_library(text, index)
     }
 
     /// JSON of the names of the panels the right strip offers.

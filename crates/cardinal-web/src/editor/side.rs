@@ -45,6 +45,8 @@ pub struct Offered {
     looks: bool,
     line: bool,
     corners: Option<bool>,
+    /// The shape whose service the bar offers to pick.
+    service: Option<ElementId>,
 }
 
 /// The look of the text the formatting controls would change.
@@ -272,7 +274,9 @@ impl Board {
     }
 
     fn offer(&self) -> Option<Offer> {
-        Offer::of_all(&self.doc.diagram, &self.doc.selection, |_, _| false)
+        Offer::of_all(&self.doc.diagram, &self.doc.selection, |element, kind| {
+            cardinal_editor::services::bindable_shape(element, kind).is_some()
+        })
     }
 
     /// The format bar over the selection, or nothing when nothing is selected or a gesture or typing is under way.
@@ -300,6 +304,7 @@ impl Board {
                 looks: offer.looks,
                 line: offer.line,
                 corners: offer.corners,
+                service: offer.service,
             },
             look: self.text_look(),
             fill: first.style.fill.map(hex),
