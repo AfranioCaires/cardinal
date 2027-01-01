@@ -14,11 +14,11 @@ use crate::doc::Document;
 use crate::panels::unsupported::Unsupported;
 pub(crate) use cardinal_formats::imports::read_text_file;
 pub(crate) use cardinal_formats::imports::{
-    arranged, kind_of, mermaid_import, noted, read_text, sniff_dialect, sniff_schema,
-    unsupported_mermaid, ImportKind,
+    arranged, kind_of, mermaid_import, noted, read_text, sniff_schema, unsupported_mermaid,
+    ImportKind,
 };
 #[cfg(not(target_family = "wasm"))]
-pub(crate) use cardinal_formats::imports::{is_mermaid, read_repository};
+pub(crate) use cardinal_formats::imports::{is_mermaid, read_repository, sniff_dialect};
 
 /// Every import the menus and the palette offer: the schema languages, then the other tools whose files Cardinal
 /// reads (draw.io, Excalidraw, Astah, StarUML, Enterprise Architect...).
