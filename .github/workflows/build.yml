@@ -150,23 +150,21 @@ jobs:
           node-version: 24
       # Vercel's machines have no Rust, so the wasm is built here; `vercel build` then runs Vite on top of it.
       # Runs from the root because the Vercel project already points to crates/cardinal/web.
+      # The stable site still serves the GPUI web build; cardinal-next serves the React app in web/ instead.
       - name: Build the wasm
+        if: ${{ needs.version.outputs.prerelease != 'true' }}
         working-directory: crates/cardinal/web
         env:
           CARGO_PROFILE_RELEASE_LTO: 'thin'
           CARDINAL_VERSION: ${{ needs.version.outputs.number }}
         run: sh build-wasm.sh
-      # cardinal-next serves the HTML phone app (web/) at /phone/, and the GPUI app sends phones there.
-      - name: Build the phone app
+      - name: Build the web app
         if: ${{ needs.version.outputs.prerelease == 'true' }}
         env:
           CARGO_PROFILE_RELEASE_LTO: 'thin'
           CARDINAL_VERSION: ${{ needs.version.outputs.number }}
-        run: |
-          sh web/build.sh
-          rm -rf crates/cardinal/web/public/phone
-          cp -r web/dist crates/cardinal/web/public/phone
-          echo "VITE_PHONE_WEB=1" >> "$GITHUB_ENV"
+          SITE_URL: https://${{ env.NEXT_DOMAIN }}
+        run: sh web/build.sh
       - run: npm install --global vercel@69.10.0
       - name: Deploy
         env:
@@ -174,9 +172,24 @@ jobs:
           STABLE_URL: ${{ vars.SITE_URL }}
         run: |
           if [ "$PRERELEASE" = true ]; then
-            export SITE_URL="https://$NEXT_DOMAIN"
             vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
-            vercel build --token="$VERCEL_TOKEN"
+            # The React app is already built, so it goes up as a prebuilt output (Vercel's Build Output API v3)
+            # with the same cache headers vercel.json gives the GPUI build, and the old /phone/ address sent home.
+            rm -rf .vercel/output
+            mkdir -p .vercel/output
+            cp -r web/dist .vercel/output/static
+            cat > .vercel/output/config.json <<'JSON'
+          {
+            "version": 3,
+            "routes": [
+              { "src": "/phone(/.*)?", "status": 308, "headers": { "Location": "/" } },
+              { "src": "/assets/(.*)", "headers": { "Cache-Control": "public, max-age=31536000, immutable" }, "continue": true },
+              { "src": "/sw.js", "headers": { "Cache-Control": "no-cache" }, "continue": true },
+              { "src": "/manifest.webmanifest", "headers": { "Content-Type": "application/manifest+json" }, "continue": true }
+            ]
+          }
+          JSON
+            echo '{"target":"preview","argv":[],"builds":[]}' > .vercel/output/builds.json
             url=$(vercel deploy --prebuilt --token="$VERCEL_TOKEN")
             vercel alias set "$url" "$NEXT_DOMAIN" --token="$VERCEL_TOKEN"
           else

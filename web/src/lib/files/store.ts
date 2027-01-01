@@ -269,3 +269,27 @@ export function storedEntry(name: string): string | null {
 export function saveEntry(name: string, text: string) {
   write(name, text);
 }
+
+const ADOPTED = 'autosave-adopted';
+
+/**
+ * The unsaved documents the GPUI web build left in its recovery area, handed out once per browser so the file list
+ * can keep them. The originals stay where they are.
+ */
+export function takeGpuiAutosaves(): string[] {
+  const store = storage();
+  if (!store || read(ADOPTED) !== null) return [];
+  const texts: string[] = [];
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    if (!key?.startsWith(`${PREFIX}autosave/`) || !key.endsWith(`.${EXTENSION}`)) continue;
+    const text = store.getItem(key);
+    if (text) texts.push(text);
+  }
+  try {
+    write(ADOPTED, '1');
+  } catch (error) {
+    console.error(error);
+  }
+  return texts;
+}

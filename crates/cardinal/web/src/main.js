@@ -9,22 +9,8 @@ if ("serviceWorker" in navigator && !location.search.includes("host=1") && impor
   navigator.serviceWorker.register("./sw.js").catch((error) => console.error(error));
 }
 
-// Builds that carry the HTML phone app (cardinal-next) send phones to it: a touch screen whose short side is under 600 px.
-function phoneWanted() {
-  const short = Math.min(innerWidth, innerHeight);
-  return matchMedia("(pointer: coarse)").matches && short > 0 && short < 600;
-}
-
-if (import.meta.env.VITE_PHONE_WEB === "1" && !location.search.includes("host=1") && phoneWanted()) {
-  location.replace("./phone/");
-} else {
-  start();
-}
-
-function start() {
-  init().catch((e) => {
-    if (String(e).includes("Using exceptions for control flow")) return;
-    status.textContent = (portuguese ? "Não foi possível iniciar: " : "Could not start: ") + e;
-    console.error(e);
-  });
-}
+init().catch((e) => {
+  if (String(e).includes("Using exceptions for control flow")) return;
+  status.textContent = (portuguese ? "Não foi possível iniciar: " : "Could not start: ") + e;
+  console.error(e);
+});

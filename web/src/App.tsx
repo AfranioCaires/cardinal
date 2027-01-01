@@ -4,7 +4,7 @@ import { Desk } from './lib/desk/Desk';
 import { openBoard, saveBoard, type Editor } from './lib/board/editor';
 import { accentId, languageFor, load, open, setTheme, themeAccent, useLanguage, type Reader } from './lib/core';
 import { Shelf, useShelf, type File } from './lib/files/shelf';
-import { saveAccent, saveFamily, saveLanguage, saveMode, storedAccent, storedFamily, storedLanguage, storedMode, type Mode } from './lib/files/store';
+import { saveAccent, saveFamily, saveLanguage, saveMode, storedAccent, storedFamily, storedLanguage, storedMode, takeGpuiAutosaves, type Mode } from './lib/files/store';
 import { Home } from './lib/home/Home';
 import { setWords, tr } from './lib/i18n';
 import { DocumentReader } from './lib/reader/DocumentReader';
@@ -197,6 +197,13 @@ export function App() {
         ready.current = true;
         applyLanguage(storedLanguage());
         shelf.reload();
+        for (const text of takeGpuiAutosaves()) {
+          try {
+            shelf.keep(text);
+          } catch (error) {
+            console.error(error);
+          }
+        }
       })
       .catch((error) => console.error(error));
     // Another tab of the app, or of the GPUI build, changed the files.
