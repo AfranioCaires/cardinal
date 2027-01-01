@@ -28,6 +28,7 @@ use crate::{json, palette, shapes, Shape};
 
 mod desk;
 mod panels;
+mod prefs;
 mod side;
 
 pub use desk::{Keys, Pressed};
@@ -306,6 +307,8 @@ pub struct Board {
     desk: desk::Desk,
     /// The style last copied with Copy style.
     style_clip: Option<cardinal_core::edit::ElementStyle>,
+    /// How lines are drawn on screen for the accessibility settings: their thickness and the colour vision.
+    access: prefs::Access,
 }
 
 impl Board {
@@ -338,6 +341,7 @@ impl Board {
             images: HashMap::new(),
             desk: desk::Desk::default(),
             style_clip: None,
+            access: prefs::Access::default(),
         })
     }
 
@@ -1322,7 +1326,7 @@ impl Board {
                 keep_ink: true,
                 ..Paint::plain(palette(dark))
             }
-            .for_screen(1.0, cardinal_core::palette::ColorVision::Standard);
+            .for_screen(self.access.stroke_scale, self.access.vision);
             let prims = scene::build(&self.drawn(), &paint);
             self.prims = Some((self.doc.rev, dark, prims));
         }
@@ -2058,6 +2062,21 @@ impl Editor {
 
     pub fn toggle_snap(&mut self) {
         self.0.toggle_snap();
+    }
+
+    /// Draws lines thicker with `thick`, and the colours for colour vision `vision` (`protanopia`, `deuteranopia`,
+    /// `tritanopia` or anything else for standard).
+    pub fn set_access(&mut self, thick: bool, vision: &str) -> bool {
+        self.0.set_access(thick, vision)
+    }
+
+    pub fn set_snap(&mut self, on: bool) {
+        self.0.set_snap(on);
+    }
+
+    /// Gives a blank project with no SQL dialect the dialect `name`.
+    pub fn seed_dialect(&mut self, name: &str) -> bool {
+        self.0.seed_dialect(name)
     }
 
     /// JSON of the names of the panels the right strip offers.

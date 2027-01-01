@@ -26,6 +26,7 @@ import { Minimap } from './Minimap';
 import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
 import { svgToPng } from './picture';
 import { deskIcons } from './icons';
+import { SETTINGS_EVENT, saveSetting, storedGroup, storedSetting } from '../files/store';
 
 // The desktop canvas (crates/cardinal/src/shell and canvas) over the Rust core: the core decides what the mouse and
 // the keys do, this paints the diagram, the bars around it and the controls over it.
@@ -40,12 +41,38 @@ const CARET_ROOM = 20;
 const LINE = 16;
 /** Seconds between the backups of an edited file, as the desktop's default autosave. */
 const BACKUP_SECS = 20;
-const RAIL_KEY = 'cardinal/desk-rail';
+/** The accessibility preferences the desk draws with, as the settings window stores them. */
+const ACCESS = { color_vision: 'standard', thick_lines: false, motion: 'system' };
 /** How much wider the rail is with the tools' names, as the desktop's 212 px against 48 px. */
 const RAIL_GROWTH = 164;
 const SIDE_KEY = 'cardinal/desk-side';
 const LIBRARY_KEY = 'cardinal/library.json';
 const GROUP_HEADINGS = ['shell.tools_navigate', 'shell.tools_elements', 'shell.tools_connect'];
+
+/** The preferences of the settings window the desk follows. */
+interface Prefs {
+  background: string;
+  minimap: boolean;
+  /** `system`, `reduce` or `full`. */
+  motion: string;
+  backupSecs: number;
+}
+
+function storedPrefs(): Prefs {
+  return {
+    background: storedSetting('background', 'dots'),
+    minimap: !storedSetting('hide_minimap', false),
+    motion: storedGroup('accessibility', ACCESS).motion,
+    backupSecs: storedSetting('autosave_secs', BACKUP_SECS),
+  };
+}
+
+/** Makes the core draw and snap as the settings ask. */
+function applyToCore(editor: Editor) {
+  const access = storedGroup('accessibility', ACCESS);
+  editor.set_access(access.thick_lines, access.color_vision);
+  editor.set_snap(!storedSetting('snap_off', false));
+}
 
 /** What the rail offers past the tools. */
 interface RailExtras {
@@ -106,6 +133,7 @@ interface State {
   panel: string | null;
   lastPanel: string;
   wideRail: boolean;
+  prefs: Prefs;
   /** Whether the style presets show beside the rail. */
   appearance: boolean;
   menu: Menu | null;
@@ -256,7 +284,8 @@ export function Desk({
     // The desktop starts with the side area hidden until it is opened.
     panel: localStorage.getItem(SIDE_KEY) === 'hidden' ? null : localStorage.getItem(SIDE_KEY),
     lastPanel: 'properties',
-    wideRail: localStorage.getItem(RAIL_KEY) === 'wide',
+    wideRail: storedSetting<string>('tool_rail', 'compact') === 'wide',
+    prefs: storedPrefs(),
     appearance: false,
     menu: null,
     menuAt: { x: 0, y: 0 },
@@ -266,6 +295,10 @@ export function Desk({
     last: null,
   });
   const st = state.current;
+  useState(() => {
+    applyToCore(editor);
+    editor.seed_dialect(storedSetting('sql_dialect', ''));
+  });
   const lintCache = useRef<{ changes: number; count: number; errors: boolean } | null>(null);
   const darkNow = useRef(dark);
   darkNow.current = dark;
@@ -336,7 +369,8 @@ export function Desk({
     ctx.fillRect(0, 0, w, h);
     const [ox = 0, oy = 0, zoom = 1] = editor.view();
     const view: View = { ox, oy, zoom };
-    dots(ctx, view, isDark);
+    if (st.prefs.background === 'dots') dots(ctx, view, isDark);
+    else if (st.prefs.background === 'grid') lines(ctx, view, isDark);
     if (!images.current) return;
     const shapes: Shape[] = JSON.parse(editor.scene(isDark));
     paint(ctx, shapes, view, images.current);
@@ -359,6 +393,18 @@ export function Desk({
       }
     }
     ctx.fill();
+  }
+
+  /** The line grid of the canvas, at 55% of the dots' colour as the desktop draws it (canvas/grid.rs). */
+  function lines(ctx: CanvasRenderingContext2D, view: View, isDark: boolean) {
+    let step = 20;
+    while (step * view.zoom < 12) step *= 2;
+    const gap = step * view.zoom;
+    const x0 = ((view.ox % gap) + gap) % gap;
+    const y0 = ((view.oy % gap) + gap) % gap;
+    ctx.fillStyle = isDark ? 'rgb(42 42 42 / 0.55)' : 'rgb(212 212 212 / 0.55)';
+    for (let x = x0; x < st.size.w; x += gap) ctx.fillRect(x, 0, 1, st.size.h);
+    for (let y = y0; y < st.size.h; y += gap) ctx.fillRect(0, y, st.size.w, 1);
   }
 
   function local(event: { clientX: number; clientY: number }) {
@@ -554,7 +600,7 @@ export function Desk({
     if (wide === st.wideRail) return;
     editor.pan(wide ? -RAIL_GROWTH : RAIL_GROWTH, 0);
     st.wideRail = wide;
-    localStorage.setItem(RAIL_KEY, wide ? 'wide' : 'compact');
+    saveSetting('tool_rail', wide ? 'wide' : 'compact');
     render();
   }
 
@@ -754,8 +800,19 @@ export function Desk({
   }, [dark]);
 
   useEffect(() => {
-    const timer = setInterval(backup, BACKUP_SECS * 1000);
+    const timer = setInterval(backup, st.prefs.backupSecs * 1000);
     return () => clearInterval(timer);
+  }, [st.prefs.backupSecs]);
+
+  useEffect(() => {
+    const follow = () => {
+      st.prefs = storedPrefs();
+      applyToCore(editor);
+      wideRail(storedSetting<string>('tool_rail', 'compact') === 'wide');
+      refresh();
+    };
+    window.addEventListener(SETTINGS_EVENT, follow);
+    return () => window.removeEventListener(SETTINGS_EVENT, follow);
   }, []);
 
   const overlay = st.overlay;
@@ -926,7 +983,13 @@ export function Desk({
 
   return (
     <TooltipProvider>
-      <div className="grid h-full grid-rows-[44px_minmax(0,1fr)_28px] bg-[var(--chrome)] font-['Inter','Geist',system-ui,sans-serif] text-[13px] text-foreground select-none">
+      <div
+        className={cn(
+          "grid h-full grid-rows-[44px_minmax(0,1fr)_28px] bg-[var(--chrome)] font-['Inter','Geist',system-ui,sans-serif] text-[13px] text-foreground select-none",
+          st.prefs.motion === 'reduce' && '[&_*]:!animate-none [&_*]:!transition-none',
+          st.prefs.motion === 'system' && 'motion-reduce:[&_*]:!animate-none motion-reduce:[&_*]:!transition-none',
+        )}
+      >
         <header className="flex min-w-0 items-center gap-3 border-b border-border px-3">
           {titleBar ? titleBar() : <>
           <Tooltip>
@@ -1154,7 +1217,7 @@ export function Desk({
                     {tr('check.badge', { count: lint.count })}
                   </button>
                 )}
-                {overlay?.minimap && <Minimap map={overlay.minimap} onCenter={(x, y) => (editor.center_on(x, y), refresh())} />}
+                {st.prefs.minimap && overlay?.minimap && <Minimap map={overlay.minimap} onCenter={(x, y) => (editor.center_on(x, y), refresh())} />}
                 {st.field && (
                   <textarea
                     ref={textarea}

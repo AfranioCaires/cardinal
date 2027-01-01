@@ -174,6 +174,9 @@ export function storedLanguage(): string | null {
 }
 
 /** Changes the preferences in `change`, keeping every other one the GPUI app stores there. */
+/** The window event sent after a preference changes, for the views that follow the settings. */
+export const SETTINGS_EVENT = 'cardinal:settings';
+
 function saveSettings(change: (settings: Record<string, unknown>) => void) {
   const next = settings();
   change(next);
@@ -183,6 +186,7 @@ function saveSettings(change: (settings: Record<string, unknown>) => void) {
     // Preferences that fail to save are not worth interrupting for, as in the GPUI app: they hold until the page closes.
     console.error(error);
   }
+  window.dispatchEvent(new Event(SETTINGS_EVENT));
 }
 
 /** The accent chosen, as stored; an empty string when none is. */
