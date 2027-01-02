@@ -228,7 +228,8 @@ impl Board {
         self.saved = self.doc.project();
     }
 
-    /// Opens the comparison of the open model with its saved version.
+    /// Opens the comparison of the open model with its first marked version, or with its saved version when it has
+    /// none, as the desktop's web build does: it has no saved file to offer first.
     pub fn open_compare(&mut self) -> bool {
         let model = self.doc.active_model.clone();
         let mut sources = vec![Source::Saved];
@@ -240,7 +241,8 @@ impl Board {
                 .filter(|snapshot| snapshot.model == model)
                 .map(|snapshot| Source::Snapshot(snapshot.id)),
         );
-        self.compare_source(0, sources)
+        let first = usize::from(sources.len() > 1);
+        self.compare_source(first, sources)
     }
 
     pub fn comparing(&self) -> bool {

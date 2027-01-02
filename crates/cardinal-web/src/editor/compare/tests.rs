@@ -90,3 +90,18 @@ fn data_models_offer_the_migration_script_in_each_dialect() {
         Some(false)
     );
 }
+
+#[test]
+fn the_comparison_opens_on_the_marked_version_when_there_is_one() {
+    let mut board = open(SHOP);
+    cardinal_editor::sql::mark_version(&mut board.doc);
+    let first = board.doc.diagram.elements[0].id;
+    board.doc.select(vec![first]);
+    board.delete();
+    assert!(board.open_compare());
+    let sheet = serde_json::to_value(board.compare_sheet(false)).unwrap();
+    let sources = sheet["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 2);
+    assert_eq!(sources[1]["chosen"], true);
+    assert!(!sheet["rows"].as_array().unwrap().is_empty());
+}
