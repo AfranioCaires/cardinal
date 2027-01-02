@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 import * as homeIcons from '../home/icons';
 import { tr } from '../i18n';
-import { FIELD } from '../desk/Inspector';
+import { FIELD, QUIET } from '../desk/Inspector';
 import { paperIcons } from '../paper/icons';
 import { RailButton, SEGMENT, SEGMENTS } from '../paper/PaperSide';
 import { Chevron, Divider, DROPDOWN, Tip, TOOL } from '../paper/PaperToolbar';
@@ -317,7 +317,7 @@ function NotesBox({ deck, text, className, rows, onDone }: { deck: Deck; text: s
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-8 items-center gap-2">
-      <span className="w-[104px] flex-none truncate text-[12.5px] leading-4 text-muted-foreground">{label}</span>
+      <span className="w-[72px] flex-none truncate text-[12.5px] leading-4 text-muted-foreground">{label}</span>
       <div className="flex min-w-0 flex-1 items-center">{children}</div>
     </div>
   );
@@ -332,7 +332,7 @@ function Pick({ label, choices, chosen, onPick }: { label: string; choices: { va
       <SelectContent>
         {choices.map((choice) => (
           <SelectItem key={choice.value || '-'} value={choice.value || '-'}>
-            <span className="truncate">{choice.label}</span>
+            <span className="truncate whitespace-pre">{choice.label}</span>
           </SelectItem>
         ))}
       </SelectContent>
@@ -400,9 +400,9 @@ function Steps({ steps, step, onPreview }: { steps: string[]; step: number | nul
   );
 }
 
-/** The inspector's group heading under a rule (ui.rs `section_label`). */
+/** The inspector's group heading (ui.rs `section_label`). */
 function SectionHeading({ children }: { children: ReactNode }) {
-  return <h3 className="m-0 mt-2 flex h-8 items-center border-t border-[var(--hairline)] text-[12.5px] leading-4 font-semibold">{children}</h3>;
+  return <h3 className="m-0 pt-3 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground">{children}</h3>;
 }
 
 function Inspector({ deck, state, onChange, onSay }: { deck: Deck; state: DeckState; onChange: (laidOut: boolean) => void; onSay: (text: string) => void }) {
@@ -463,6 +463,13 @@ function Inspector({ deck, state, onChange, onSay }: { deck: Deck; state: DeckSt
                         {state.linked.found ? tr('slides.linked') : tr('paper.missing_diagram')}
                       </span>
                     </Row>
+                    {state.linked.tour && (
+                      <div className="pt-2">
+                        <button className={cn(QUIET, 'w-full')} onClick={() => act(() => deck.add_tour())}>
+                          {state.linked.tour}
+                        </button>
+                      </div>
+                    )}
                     <SectionHeading>{tr('slides.reveal.label')}</SectionHeading>
                     <Row label={tr('slides.reveal.mode')}>
                       <Segments

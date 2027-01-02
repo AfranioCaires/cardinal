@@ -18,7 +18,7 @@ use cardinal_core::project::ModelId;
 use cardinal_core::ElementId;
 use cardinal_editor::doc::Document;
 use cardinal_editor::slides::{self as rules, TRANSITIONS};
-use cardinal_i18n::tr;
+use cardinal_i18n::{tr, tr_n};
 use cardinal_paper::{Date, Pages};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -97,6 +97,8 @@ pub struct Linked {
     pub steps: Vec<String>,
     /// The step previewed: the parts of the later steps are faded.
     pub step: Option<usize>,
+    /// What the button that makes a slide of each frame or group of the diagram says, when it has any.
+    pub tour: Option<String>,
 }
 
 /// A slide as presenter mode reads it.
@@ -232,6 +234,34 @@ impl DeckEditor {
         self.step(tr!("slides.edit.crop"), |presentation| {
             edit::set_crop(presentation, slide, DiagramCrop::Area(area))
         })
+    }
+
+    /// Adds a slide for each frame or group of the slide's diagram after it, and shows the first.
+    pub fn add_tour(&mut self) -> bool {
+        let Some(model) = self
+            .presentation()
+            .and_then(|p| p.slides.get(self.selected)?.diagram.as_ref())
+            .map(|diagram| diagram.model.clone())
+        else {
+            return false;
+        };
+        let Some(diagram) = self.doc.model_diagram(&model).cloned() else {
+            return false;
+        };
+        let at = self.selected + 1;
+        let mut added = Vec::new();
+        self.step(tr!("slides.edit.tour"), |presentation| {
+            added = edit::add_tour(presentation, at, &model, &diagram);
+            !added.is_empty()
+        });
+        let Some(first) = added
+            .first()
+            .and_then(|id| self.presentation()?.index_of(*id))
+        else {
+            return false;
+        };
+        self.select(first);
+        true
     }
 
     /// Reveals the slide's diagram all at once, or one step per layer (`by_layer`). Returns `false` when the diagram
@@ -474,14 +504,22 @@ impl DeckEditor {
             })
             .collect();
         let diagrams = rules::shows_diagram(slide.layout).then(|| {
-            let mut choices = vec![Choice {
+            let mut choices: Vec<Choice> = project
+                .models
+                .iter()
+                .map(|model| Choice {
+                    value: model.id.0.clone(),
+                    label: format!(
+                        "{}  {}",
+                        (cardinal_editor::kinds::ui(model.diagram.kind).chip)(),
+                        model.diagram.name
+                    ),
+                })
+                .collect();
+            choices.push(Choice {
                 value: String::new(),
                 label: tr!("slides.no_diagram").to_string(),
-            }];
-            choices.extend(project.models.iter().map(|model| Choice {
-                value: model.id.0.clone(),
-                label: model.diagram.name.clone(),
-            }));
+            });
             let chosen = slide
                 .diagram
                 .as_ref()
@@ -498,6 +536,15 @@ impl DeckEditor {
                 found: project.model(&diagram.model).is_some(),
                 steps: slide.steps.iter().map(|step| step.name.clone()).collect(),
                 step: self.previewed.filter(|step| *step < slide.steps.len()),
+                tour: project.model(&diagram.model).and_then(|model| {
+                    let stops = edit::tour_stops(&model.diagram);
+                    let first = stops.first()?;
+                    Some(if cardinal_core::shapes::is_frame(first) {
+                        tr_n!("slides.tour.frames", stops.len())
+                    } else {
+                        tr_n!("slides.tour.groups", stops.len())
+                    })
+                }),
             });
         Some(DeckState {
             selected: index,
@@ -1018,6 +1065,10 @@ impl Deck {
         self.0.pick_reveal(by_layer)
     }
 
+    pub fn add_tour(&mut self) -> bool {
+        self.0.add_tour()
+    }
+
     pub fn preview_step(&mut self, index: usize) {
         self.0.preview_step(index);
     }
@@ -1194,5 +1245,25 @@ mod tests {
         assert!(!deck.pick_reveal(true));
         assert!(deck.pick_reveal(false));
         assert!(deck.state().unwrap().linked.unwrap().steps.is_empty());
+    }
+
+    #[test]
+    fn a_tour_adds_a_slide_per_frame_of_the_diagram_and_shows_the_first() {
+        let text = crate::shell::example_text("Architecture").unwrap();
+        let mut project = format::read(&text).unwrap();
+        let model = project.models[0].id.clone();
+        let id = project.add_presentation("Aula");
+        if let Some(presentation) = project.presentation_mut(&id) {
+            edit::add_slide(presentation, 0, SlideLayout::DiagramTitle);
+        }
+        let bytes = format::write(&project).unwrap().into_bytes();
+        let mut deck = DeckEditor::open(&bytes, &id.0, TODAY).unwrap();
+        assert!(deck.set_diagram(&model.0));
+        let before = deck.state().unwrap().slides;
+        assert!(deck.state().unwrap().linked.unwrap().tour.is_some());
+        assert!(deck.add_tour());
+        let state = deck.state().unwrap();
+        assert!(state.slides > before);
+        assert_eq!(state.selected, 1);
     }
 }
