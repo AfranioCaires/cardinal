@@ -30,8 +30,10 @@ import { Review } from './Review';
 import { Drawer, DRAWER_W, LIBRARY_KEY, pushRecentIcon, storedLibrary, type DrawerName } from './Drawers';
 import { CheckPanelView, CommentsPanel, LayersPanel, SqlPanelView, TextPanelView } from './SidePanels';
 import { svgToPng } from './picture';
+import { FrameMeter, frameDrawn } from './FrameMeter';
+import { PROJECT_W, ProjectPanel, type ProjectMode } from './ProjectPanel';
 import { deskIcons } from './icons';
-import { SETTINGS_EVENT, saveSetting, storedGroup, storedSetting } from '../files/store';
+import { SETTINGS_EVENT, saveGroupSetting, saveSetting, storedGroup, storedSetting } from '../files/store';
 
 // The desktop canvas (crates/cardinal/src/shell and canvas) over the Rust core: the core decides what the mouse and
 // the keys do, this paints the diagram, the bars around it and the controls over it.
@@ -50,6 +52,10 @@ const BACKUP_SECS = 20;
 const ACCESS = { color_vision: 'standard', thick_lines: false, motion: 'system' };
 /** How much wider the rail is with the tools' names, as the desktop's 212 px against 48 px. */
 const RAIL_GROWTH = 164;
+const RAIL_W = 48;
+/** The minimap's width and its margin from the canvas's edges, which the meter and the floating bar keep clear of. */
+const MINIMAP_W = 112;
+const OVERLAY = 12;
 const SIDE_KEY = 'cardinal/desk-side';
 const GROUP_HEADINGS = ['shell.tools_navigate', 'shell.tools_elements', 'shell.tools_connect'];
 
@@ -60,6 +66,9 @@ interface Prefs {
   /** `system`, `reduce` or `full`. */
   motion: string;
   backupSecs: number;
+  /** The tools float in a bar at the bottom of the canvas instead of the rail. */
+  floatingTools: boolean;
+  frameMeter: boolean;
 }
 
 function storedPrefs(): Prefs {
@@ -68,6 +77,8 @@ function storedPrefs(): Prefs {
     minimap: !storedSetting('hide_minimap', false),
     motion: storedGroup('accessibility', ACCESS).motion,
     backupSecs: storedSetting('autosave_secs', BACKUP_SECS),
+    floatingTools: storedSetting('floating_tools', false),
+    frameMeter: storedSetting('frame_meter', false),
   };
 }
 
@@ -159,6 +170,8 @@ interface State {
   backupAt: number | null;
   /** The last press of the mouse, to count double clicks. */
   last: { x: number; y: number; at: number; button: number; clicks: number } | null;
+  project: ProjectMode;
+  projectWidth: number;
 }
 
 function PanelButton({ label, icon, pressed = false, onClick }: { label: string; icon: string; pressed?: boolean; onClick: () => void }) {
@@ -179,15 +192,16 @@ function PanelButton({ label, icon, pressed = false, onClick }: { label: string;
   );
 }
 
-function RailButton({ label, tip, icon, wide = false, onClick }: { label: string; tip?: string; icon: string; wide?: boolean; onClick: () => void }) {
+function RailButton({ label, tip, icon, wide = false, pressed, side = 'right', onClick }: { label: string; tip?: string; icon: string; wide?: boolean; pressed?: boolean; side?: 'right' | 'top'; onClick: () => void }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           aria-label={label}
+          aria-pressed={pressed}
           className={cn(
-            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground',
-            wide ? 'h-8 w-full gap-1 px-2' : 'size-7 justify-center',
+            'flex flex-none items-center rounded-md transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground',
+            wide ? 'h-8 w-full gap-1 px-2 text-muted-foreground' : 'size-7 justify-center text-foreground',
           )}
           onClick={onClick}
         >
@@ -195,7 +209,7 @@ function RailButton({ label, tip, icon, wide = false, onClick }: { label: string
           {wide && <span className="truncate text-[12.5px]">{label}</span>}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="right">{tip ?? label}</TooltipContent>
+      <TooltipContent side={side}>{tip ?? label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -233,11 +247,16 @@ function RailEntry({ label, icon, keys, wide, pressed = false, ...rest }: { labe
       {wide && (
         <>
           <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{label}</span>
-          {keys && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{keys}</span>}
+          {keys && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 text-[11px] text-faint">{keys}</span>}
         </>
       )}
     </button>
   );
+}
+
+function storedProject(): ProjectMode {
+  const mode = storedSetting<string>('project_panel', 'closed');
+  return mode === 'open' || mode === 'pinned' ? mode : 'closed';
 }
 
 function download(name: string, blob: Blob) {
@@ -250,7 +269,7 @@ function download(name: string, blob: Blob) {
 }
 
 /**
- * The desktop editor. The callbacks open what the rest of the app offers: the project, settings, the command palette
+ * The desktop editor. The callbacks open what the rest of the app offers: the project's documents, settings, the command palette
  * and the file picker; a hint or button for one that is not given is left out. `onBackup` keeps the edited file.
  * `titleBar`, when given, draws the title bar's row in place of the desk's own tab; it is called on every draw.
  */
@@ -259,7 +278,7 @@ export function Desk({
   dark,
   onClose,
   onBackup,
-  onProject,
+  onItem,
   onSettings,
   onCommands,
   onOpen,
@@ -271,7 +290,8 @@ export function Desk({
   dark: boolean;
   onClose: () => void;
   onBackup?: () => void;
-  onProject?: () => void;
+  /** Opens document or presentation `id` of the file, which the desk does not show. */
+  onItem?: (id: string, kind: string) => void;
   onSettings?: () => void;
   onCommands?: () => void;
   onOpen?: () => void;
@@ -308,6 +328,8 @@ export function Desk({
     quick: 0,
     backupAt: null,
     last: null,
+    project: storedProject(),
+    projectWidth: Math.min(420, Math.max(200, storedGroup('side_widths', { project: PROJECT_W }).project)),
   });
   const st = state.current;
   useState(() => {
@@ -368,6 +390,7 @@ export function Desk({
   }
 
   function draw() {
+    const began = performance.now();
     frame.current = 0;
     const target = canvas.current;
     const { w, h } = st.size;
@@ -393,6 +416,7 @@ export function Desk({
     const shapes: Shape[] = JSON.parse(editor.scene(isDark));
     paint(ctx, shapes, view, images.current);
     if (st.overlay) paint(ctx, st.overlay.shapes, view, images.current);
+    if (st.prefs.frameMeter) frameDrawn(began);
   }
 
   /** The dot grid of the canvas: every 20 units, doubled while the dots would be under 12 pixels apart. */
@@ -616,10 +640,43 @@ export function Desk({
   /** Opens or closes the tools' names, moving the view by the change in width so the diagram stays put. */
   function wideRail(wide: boolean) {
     if (wide === st.wideRail) return;
-    editor.pan(wide ? -RAIL_GROWTH : RAIL_GROWTH, 0);
+    if (!st.prefs.floatingTools) editor.pan(wide ? -RAIL_GROWTH : RAIL_GROWTH, 0);
     st.wideRail = wide;
     saveSetting('tool_rail', wide ? 'wide' : 'compact');
     render();
+  }
+
+  /** The width the rail takes: none while the tools float. */
+  function railWidth(prefs = st.prefs): number {
+    if (prefs.floatingTools) return 0;
+    return st.wideRail ? RAIL_W + RAIL_GROWTH : RAIL_W;
+  }
+
+  /** The width the pinned project panel takes beside the rail: none while it floats or is closed. */
+  function projectColumn(): number {
+    return st.project === 'pinned' ? st.projectWidth : 0;
+  }
+
+  /** Shows the project panel as `mode`, moving the view by the change in width so the diagram stays put. */
+  function setProject(mode: ProjectMode) {
+    const before = projectColumn();
+    st.project = mode;
+    editor.pan(before - projectColumn(), 0);
+    saveSetting('project_panel', mode);
+    refresh();
+  }
+
+  function projectWidth(width: number, done: boolean) {
+    const before = projectColumn();
+    st.projectWidth = width;
+    editor.pan(before - projectColumn(), 0);
+    if (done) saveGroupSetting('side_widths', 'project', width);
+    refresh(true);
+  }
+
+  function toggleProject() {
+    void finishWriting();
+    setProject(st.project === 'closed' ? 'open' : 'closed');
   }
 
   /** Writes `text` to the clipboard; the core already said what it copied. */
@@ -758,6 +815,10 @@ export function Desk({
         if (editor.open_compare()) refresh();
         return undefined;
       }
+      if (name === 'project') {
+        toggleProject();
+        return undefined;
+      }
       if (name === 'views') return editor.views();
       if (name === 'view') {
         editor.set_view(arg);
@@ -813,6 +874,8 @@ export function Desk({
         OpenSettings: () => onSettings?.(),
         Organize: () => command('organize'),
         ToggleToolNames: () => wideRail(!st.wideRail),
+        ProjectPanel: toggleProject,
+        FrameMeter: () => saveSetting('frame_meter', !st.prefs.frameMeter || undefined),
       };
       const selectionRuns: Record<string, () => void> = {
         CopyImage: () => void copyPicture(false),
@@ -885,7 +948,9 @@ export function Desk({
 
   useEffect(() => {
     const follow = () => {
+      const before = railWidth();
       st.prefs = storedPrefs();
+      editor.pan(before - railWidth(), 0);
       applyToCore(editor);
       wideRail(storedSetting<string>('tool_rail', 'compact') === 'wide');
       refresh();
@@ -897,18 +962,9 @@ export function Desk({
   const overlay = st.overlay;
   const status = overlay?.status;
   const extras: RailExtras = JSON.parse(editor.rail_extras());
-  const railTip = (label: string, keys: string, trigger: ReactNode) =>
-    st.wideRail ? (
-      trigger
-    ) : (
-      <Tooltip>
-        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-        <TooltipContent side="right">
-          {label}
-          {keys && <span className="font-mono text-faint">{keys}</span>}
-        </TooltipContent>
-      </Tooltip>
-    );
+  const minimapShown = st.prefs.minimap && !!overlay?.minimap;
+  /** What the floating bar keeps from the canvas's sides: clear of the minimap, and as far from the left edge. */
+  const clear = minimapShown ? OVERLAY * 2 + MINIMAP_W : OVERLAY;
   const groups = [0, 1, 2].map((group) => rail.current.tools.filter((tool) => tool.group === group)).filter((tools) => tools.length > 0);
   const panels: string[] = JSON.parse(editor.side_panels());
   const shownPanel = st.panel === null ? null : panels.includes(st.panel) ? st.panel : 'properties';
@@ -1066,6 +1122,163 @@ export function Desk({
     );
   }
 
+  /** The tools and the rail's other entries in their groups: rows with names in the wide rail, icons in the narrow
+   * rail and on the floating bar, where the groups sit side by side. */
+  function toolEntries(wide: boolean, bar: boolean) {
+    const rule = bar ? <hr className="mx-1 h-5 w-px flex-none border-0 bg-border" /> : <hr className="my-1 h-px w-6 border-0 bg-border" />;
+    const railTip = (label: string, keys: string, trigger: ReactNode) =>
+      wide ? (
+        trigger
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent side={bar ? 'top' : 'right'}>
+            {label}
+            {keys && <span className="font-mono text-faint">{keys}</span>}
+          </TooltipContent>
+        </Tooltip>
+      );
+    return (
+      <>
+              {groups.map((tools, i) => (
+                <div key={i} className={cn('flex gap-1', bar ? 'items-center' : 'flex-col', !wide && !bar && 'items-center')}>
+                  {wide ? (
+                    <span className={cn('px-2 pb-1 text-[11px] leading-[18px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
+                  ) : (
+                    i > 0 && rule
+                  )}
+                  {tools.map((tool) => (
+                    <Tooltip key={tool.id}>
+                      <TooltipTrigger asChild>
+                        <button
+                          aria-label={tool.label}
+                          aria-pressed={overlay?.tool === tool.id}
+                          className={cn(
+                            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground',
+                            wide ? 'h-8 w-full gap-1 px-2' : 'size-8 justify-center',
+                          )}
+                          onClick={() => pickTool(tool.id)}
+                        >
+                          <span className={cn('relative grid flex-none place-items-center', wide ? 'size-[15px]' : 'size-4')} aria-hidden="true">
+                            <svg
+                              viewBox="0 0 18 18"
+                              className="flex-none overflow-visible fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round]"
+                              style={railFit(wide ? tool.rowFit : tool.fit)}
+                            >
+                              {tool.marks.map((mark, j) => (
+                                <path key={j} d={pathOf(mark)} className={cn('[stroke-width:1.5px] [vector-effect:non-scaling-stroke]', mark.fill && 'fill-current')} />
+                              ))}
+                            </svg>
+                            {tool.cue && <span className="absolute inset-0 grid place-items-center font-mono text-[11px] leading-[14px]">{tool.cue}</span>}
+                          </span>
+                          {wide && (
+                            <>
+                              <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{tool.label}</span>
+                              {tool.key && (
+                                <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 text-[11px] text-faint">{tool.key.toUpperCase()}</span>
+                              )}
+                            </>
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      {!wide && (
+                        <TooltipContent side={bar ? 'top' : 'right'}>
+                          {tool.label}
+                          {tool.key && <span className="font-mono text-faint">{tool.key.toUpperCase()}</span>}
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  ))}
+                </div>
+              ))}
+              {(
+                [
+                  [
+                    'shell.tools_diagram',
+                    <>
+                      {extras.organize && railTip(tr('shell.organize'), keysOf('Organize'), <RailEntry label={tr('shell.organize')} icon={deskIcons.layoutDashboard} keys={keysOf('Organize')} wide={wide} onClick={() => command('organize')} />)}
+                      <Popover open={st.appearance} onOpenChange={(open) => { st.appearance = open; render(); }}>
+                        {railTip(tr('tools.appearance'), '', <PopoverTrigger asChild><RailEntry label={tr('tools.appearance')} icon={deskIcons.palette} wide={wide} pressed={st.appearance} /></PopoverTrigger>)}
+                        <PopoverContent side="top" align="start" className="flex w-[280px] flex-wrap gap-2 p-2">
+                          {extras.presets.map(([id, label]) => (
+                            <button
+                              key={id}
+                              aria-label={label}
+                              aria-pressed={id === extras.preset}
+                              className="flex flex-col items-center gap-1 rounded-[7px] border border-[var(--hairline)] p-2 aria-pressed:border-foreground"
+                              onClick={() => {
+                                st.appearance = false;
+                                command('preset', id);
+                              }}
+                            >
+                              <span className="grid h-[34px] w-16 place-items-center">
+                                <span className="h-[22px] w-[50px] rounded-[4px]" style={PRESET_SAMPLES[id]} />
+                              </span>
+                              <span className="text-[11.5px] leading-4 text-foreground">{label}</span>
+                            </button>
+                          ))}
+                        </PopoverContent>
+                      </Popover>
+                    </>,
+                  ],
+                  [
+                    'shell.tools_add',
+                    <>
+                      {rail.current.drawers.map((name) => (
+                        <Fragment key={name}>
+                          {railTip(tr(`side.${name}`), '', <RailEntry label={tr(`side.${name}`)} icon={name === 'icons' ? deskIcons.server : deskIcons.shapes} wide={wide} pressed={shownDrawer() === name} onClick={() => toggleDrawer(name)} />)}
+                        </Fragment>
+                      ))}
+                      {railTip(tr('shell.add_picture'), '', <RailEntry label={tr('shell.add_picture')} icon={deskIcons.imagePlus} wide={wide} onClick={() => pictureInput.current?.click()} />)}
+                      <input
+                        ref={pictureInput}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        hidden
+                        onChange={(event) => {
+                          const files = Array.from(event.currentTarget.files ?? []);
+                          event.currentTarget.value = '';
+                          void insertPictures(files);
+                        }}
+                      />
+                    </>,
+                  ],
+                ] as const
+              ).map(([heading, entries]) => (
+                <div key={heading} className={cn('flex gap-1', bar ? 'items-center' : 'flex-col', !wide && !bar && 'items-center')}>
+                  {wide ? (
+                    <span className="px-2 pt-3 pb-1 text-[11px] leading-[18px] font-semibold text-faint">{tr(heading)}</span>
+                  ) : (
+                    rule
+                  )}
+                  {entries}
+                </div>
+              ))}
+      </>
+    );
+  }
+
+  function projectPanel() {
+    if (st.project === 'closed') return null;
+    return (
+      <ProjectPanel
+        editor={editor}
+        mode={st.project}
+        width={st.projectWidth}
+        left={railWidth()}
+        changes={st.changes}
+        onMode={setProject}
+        onWidth={projectWidth}
+        onItem={(id, kind) => void finishWriting().then(() => onItem?.(id, kind))}
+        onChange={() => {
+          rail.current.tools = [];
+          refresh();
+        }}
+      />
+    );
+  }
+
   return (
     <TooltipProvider>
       <div
@@ -1112,129 +1325,16 @@ export function Desk({
         </header>
 
         <div className="relative flex min-h-0 min-w-0">
+          {!st.prefs.floatingTools && (
           <nav
             className={cn('flex flex-none flex-col border-r border-border py-2', st.wideRail ? 'w-[212px]' : 'w-12 items-center')}
             aria-label={tr('tools.label.select')}
           >
             <div className={cn('mb-2 flex w-full flex-none flex-col border-b border-border pb-2', st.wideRail ? 'px-2' : 'items-center')}>
-              <RailButton label={tr('shell.project.title')} tip={tr('shell.project.tip')} icon={deskIcons.folder} wide={st.wideRail} onClick={() => onProject?.()} />
+              <RailButton label={tr('shell.project.title')} tip={tr('shell.project.tip')} icon={deskIcons.folder} wide={st.wideRail} pressed={st.project !== 'closed'} onClick={toggleProject} />
             </div>
             <div className={cn('flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [scrollbar-width:none]', st.wideRail ? 'px-2' : 'items-center')}>
-              {groups.map((tools, i) => (
-                <div key={i} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
-                  {st.wideRail ? (
-                    <span className={cn('px-2 pb-1 text-[11px] leading-[18px] font-semibold text-faint', i > 0 && 'pt-3')}>{tr(GROUP_HEADINGS[tools[0]?.group ?? 0] ?? '')}</span>
-                  ) : (
-                    i > 0 && <hr className="my-1 h-px w-6 border-0 bg-border" />
-                  )}
-                  {tools.map((tool) => (
-                    <Tooltip key={tool.id}>
-                      <TooltipTrigger asChild>
-                        <button
-                          aria-label={tool.label}
-                          aria-pressed={overlay?.tool === tool.id}
-                          className={cn(
-                            'flex flex-none items-center rounded-md text-muted-foreground transition-colors duration-[120ms] hover:bg-accent hover:text-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground',
-                            st.wideRail ? 'h-8 w-full gap-1 px-2' : 'size-8 justify-center',
-                          )}
-                          onClick={() => pickTool(tool.id)}
-                        >
-                          <span className={cn('relative grid flex-none place-items-center', st.wideRail ? 'size-[15px]' : 'size-4')} aria-hidden="true">
-                            <svg
-                              viewBox="0 0 18 18"
-                              className="flex-none overflow-visible fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round]"
-                              style={railFit(st.wideRail ? tool.rowFit : tool.fit)}
-                            >
-                              {tool.marks.map((mark, j) => (
-                                <path key={j} d={pathOf(mark)} className={cn('[stroke-width:1.5px] [vector-effect:non-scaling-stroke]', mark.fill && 'fill-current')} />
-                              ))}
-                            </svg>
-                            {tool.cue && <span className="absolute inset-0 grid place-items-center font-mono text-[11px] leading-[14px]">{tool.cue}</span>}
-                          </span>
-                          {st.wideRail && (
-                            <>
-                              <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{tool.label}</span>
-                              {tool.key && (
-                                <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 font-mono text-[11px] text-faint">{tool.key.toUpperCase()}</span>
-                              )}
-                            </>
-                          )}
-                        </button>
-                      </TooltipTrigger>
-                      {!st.wideRail && (
-                        <TooltipContent side="right">
-                          {tool.label}
-                          {tool.key && <span className="font-mono text-faint">{tool.key.toUpperCase()}</span>}
-                        </TooltipContent>
-                      )}
-                    </Tooltip>
-                  ))}
-                </div>
-              ))}
-              {(
-                [
-                  [
-                    'shell.tools_diagram',
-                    <>
-                      {extras.organize && railTip(tr('shell.organize'), keysOf('Organize'), <RailEntry label={tr('shell.organize')} icon={deskIcons.layoutDashboard} keys={keysOf('Organize')} wide={st.wideRail} onClick={() => command('organize')} />)}
-                      <Popover open={st.appearance} onOpenChange={(open) => { st.appearance = open; render(); }}>
-                        {railTip(tr('tools.appearance'), '', <PopoverTrigger asChild><RailEntry label={tr('tools.appearance')} icon={deskIcons.palette} wide={st.wideRail} pressed={st.appearance} /></PopoverTrigger>)}
-                        <PopoverContent side="top" align="start" className="flex w-[280px] flex-wrap gap-2 p-2">
-                          {extras.presets.map(([id, label]) => (
-                            <button
-                              key={id}
-                              aria-label={label}
-                              aria-pressed={id === extras.preset}
-                              className="flex flex-col items-center gap-1 rounded-[7px] border border-[var(--hairline)] p-2 aria-pressed:border-foreground"
-                              onClick={() => {
-                                st.appearance = false;
-                                command('preset', id);
-                              }}
-                            >
-                              <span className="grid h-[34px] w-16 place-items-center">
-                                <span className="h-[22px] w-[50px] rounded-[4px]" style={PRESET_SAMPLES[id]} />
-                              </span>
-                              <span className="text-[11.5px] leading-4 text-foreground">{label}</span>
-                            </button>
-                          ))}
-                        </PopoverContent>
-                      </Popover>
-                    </>,
-                  ],
-                  [
-                    'shell.tools_add',
-                    <>
-                      {rail.current.drawers.map((name) => (
-                        <Fragment key={name}>
-                          {railTip(tr(`side.${name}`), '', <RailEntry label={tr(`side.${name}`)} icon={name === 'icons' ? deskIcons.server : deskIcons.shapes} wide={st.wideRail} pressed={shownDrawer() === name} onClick={() => toggleDrawer(name)} />)}
-                        </Fragment>
-                      ))}
-                      {railTip(tr('shell.add_picture'), '', <RailEntry label={tr('shell.add_picture')} icon={deskIcons.imagePlus} wide={st.wideRail} onClick={() => pictureInput.current?.click()} />)}
-                      <input
-                        ref={pictureInput}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        hidden
-                        onChange={(event) => {
-                          const files = Array.from(event.currentTarget.files ?? []);
-                          event.currentTarget.value = '';
-                          void insertPictures(files);
-                        }}
-                      />
-                    </>,
-                  ],
-                ] as const
-              ).map(([heading, entries]) => (
-                <div key={heading} className={cn('flex flex-col gap-1', !st.wideRail && 'items-center')}>
-                  {st.wideRail ? (
-                    <span className="px-2 pt-3 pb-1 text-[11px] leading-[18px] font-semibold text-faint">{tr(heading)}</span>
-                  ) : (
-                    <hr className="my-1 h-px w-6 border-0 bg-border" />
-                  )}
-                  {entries}
-                </div>
-              ))}
+              {toolEntries(st.wideRail, false)}
             </div>
             <div className={cn('flex flex-none gap-1 pt-2', st.wideRail ? 'w-full items-center px-2' : 'flex-col items-center')}>
               {st.wideRail ? (
@@ -1251,6 +1351,8 @@ export function Desk({
               )}
             </div>
           </nav>
+          )}
+          {st.project === 'pinned' && projectPanel()}
 
           {shownDrawer() && (
             <Drawer
@@ -1330,7 +1432,22 @@ export function Desk({
                   </button>
                 )}
                 {st.find && <FindBar editor={editor} replacing={st.find.replacing} opened={st.find.opened} onChange={refresh} onClose={closeFind} />}
-                {st.prefs.minimap && overlay?.minimap && <Minimap
+                {st.prefs.floatingTools && (
+                  <div className="pointer-events-none absolute bottom-3 flex justify-center" style={{ left: clear, right: clear }}>
+                    <div
+                      role="toolbar"
+                      aria-label={tr('tools.label.select')}
+                      className="pointer-events-auto flex min-w-0 items-center gap-1 overflow-x-auto rounded-[12px] border border-[var(--hairline)] bg-[var(--raised)] p-1 shadow-[var(--float-shadow)] [scrollbar-width:none]"
+                    >
+                      <RailButton label={tr('shell.project.title')} tip={tr('shell.project.tip')} icon={deskIcons.folder} side="top" pressed={st.project !== 'closed'} onClick={toggleProject} />
+                      <RailButton label={tr('shell.settings_tip')} icon={deskIcons.settings} side="top" onClick={() => onSettings?.()} />
+                      <hr className="mx-1 h-5 w-px flex-none border-0 bg-border" />
+                      {toolEntries(false, true)}
+                    </div>
+                  </div>
+                )}
+                {st.prefs.frameMeter && <FrameMeter right={minimapShown ? OVERLAY * 2 + MINIMAP_W : OVERLAY} />}
+                {minimapShown && overlay?.minimap && <Minimap
                     map={overlay.minimap}
                     onCenter={(x, y) => (editor.center_on(x, y), refresh())}
                     onHide={() => {
@@ -1365,14 +1482,14 @@ export function Desk({
 
           {shownPanel ? (
             <>
-              <aside className="flex w-80 flex-none flex-col border-l border-border bg-[var(--chrome)]" aria-label={tr(`side.${shownPanel}`)}>
+              <aside className="flex w-80 flex-none flex-col border-l border-border bg-[var(--panel)]" aria-label={tr(`side.${shownPanel}`)}>
                 <div className="flex h-9 flex-none items-center justify-between border-b border-border pr-1.5 pl-3 text-[13px] font-medium">
                   {tr(`side.${shownPanel}`)}
                   <PanelButton label={tr('side.hide_panel')} icon={deskIcons.panelClose} onClick={() => showPanel(null)} />
                 </div>
                 <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto select-text [scrollbar-width:none]">{panelBody(shownPanel)}</div>
               </aside>
-              <div className="flex w-10 flex-none flex-col items-center gap-1 border-l border-border py-1">
+              <div className="flex w-10 flex-none flex-col items-center gap-1 border-l border-border bg-[var(--panel)] py-1">
                 {panels.map((name) => (
                   <PanelButton key={name} label={tr(`side.${name}`)} icon={PANEL_ICONS[name] ?? deskIcons.sliders} pressed={shownPanel === name} onClick={() => showPanel(name)} />
                 ))}
@@ -1383,6 +1500,7 @@ export function Desk({
               <PanelButton label={tr('side.show_panel')} icon={deskIcons.panelOpen} onClick={() => showPanel(st.lastPanel)} />
             </div>
           )}
+          {st.project === 'open' && projectPanel()}
           {editor.reviewing() && <Review editor={editor} dark={dark} images={images.current} onDone={refresh} />}
           {editor.comparing() && (
             <Compare

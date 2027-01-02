@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { openBoard, saveBoard, type Editor } from '../board/editor';
-import { actionOf, catalog as readCatalog, documentText, exampleText, exportImage, importFile, open, primaryAction, readableExtensions, swatches, templateAdded, templateFile, type Catalog, type Reader } from '../core';
+import { actionOf, catalog as readCatalog, keysOf, documentText, exampleText, exportImage, importFile, open, primaryAction, readableExtensions, swatches, templateAdded, templateFile, type Catalog, type Reader } from '../core';
 import { Desk } from '../desk/Desk';
 import type { Shelf } from '../files/shelf';
-import { saveEntry, storedEntry, storedSetting, type Mode } from '../files/store';
+import { saveEntry, saveSetting, storedEntry, storedSetting, type Mode } from '../files/store';
 import { kindLabel, tr } from '../i18n';
 import { WideReader } from '../reader/WideReader';
 import { openWriter, type Writer } from '../paper/writer';
@@ -22,6 +22,8 @@ interface Opened {
   editor: Editor | null;
   reader: Reader | null;
   writer: Writer | null;
+  /** The document or presentation of the file shown, when it is not the one the file opens on. */
+  item?: string;
 }
 
 /** How long a document rests after a change before it is kept, in milliseconds. */
@@ -183,6 +185,25 @@ export function Shell({
     setActive(String(id));
   }
 
+  /** Shows document or presentation `item` of the diagram's file in its tab, in its own editor. */
+  function openItem(item: string, kind: string) {
+    const entry = openedNow.current.find((other) => String(other.id) === activeNow.current);
+    if (!entry?.editor) return;
+    const bytes = saveBoard(entry.editor);
+    let next: Opened;
+    try {
+      next = kind === 'paper' ? { id: entry.id, editor: null, reader: null, writer: openWriter(bytes, item), item } : { id: entry.id, editor: null, reader: open(bytes), writer: null, item };
+    } catch (error) {
+      shelf.failure = { title: tr('phone.open_failed_name', { name: currentFile?.title ?? '' }), detail: message(error) };
+      return;
+    }
+    shelf.save(entry.id, bytes);
+    entry.editor.free();
+    const all = openedNow.current.map((other) => (other === entry ? next : other));
+    openedNow.current = all;
+    setOpened(all);
+  }
+
   function closeTab(key: string) {
     const all = openedNow.current;
     if (key === HOME) {
@@ -342,6 +363,9 @@ export function Shell({
       commands.push({ id: 'removeView', label: tr('palette.remove_view'), run: () => run('removeView') });
     }
     commands.push({ id: 'compare', label: tr('palette.compare'), run: () => run('compare') });
+    commands.push({ id: 'project_panel', label: tr('palette.project_panel'), keys: keysOf('ProjectPanel').split(' '), run: () => run('project') });
+    const floating = storedSetting('floating_tools', false);
+    commands.push({ id: 'floating_tools', label: tr(floating ? 'palette.tool_rail' : 'palette.floating_tools'), run: () => saveSetting('floating_tools', !floating || undefined) });
     if (panels.includes('comments')) commands.push({ id: 'comments', label: tr('palette.comments'), run: () => run('panel:comments') });
     if (panels.includes('sql')) commands.push({ id: 'sql', label: tr('settings.keys.sql_panel'), run: () => run('panel:sql') });
     commands.push(
@@ -361,6 +385,8 @@ export function Shell({
       { id: 'export_pdf', label: tr('palette.export_pdf'), run: printDiagram },
     );
   }
+  const meter = storedSetting('frame_meter', false);
+  commands.push({ id: 'frame_meter', label: tr(meter ? 'palette.hide_frame_meter' : 'palette.show_frame_meter'), keys: keysOf('FrameMeter').split(' '), run: () => saveSetting('frame_meter', !meter || undefined) });
   commands.push({ id: 'space_rename', label: tr('menu.space_rename'), run: () => setRenaming(true) });
   if (current) commands.push({ id: 'close_tab', label: tr('palette.close_tab'), run: () => closeTab(String(current.id)) });
   commands.push({ id: 'theme', label: tr(dark ? 'palette.theme_to_light' : 'palette.theme_to_dark'), run: () => onMode(dark ? 'light' : 'dark') });
@@ -518,6 +544,7 @@ export function Shell({
         editor={current.editor}
         dark={dark}
         onClose={() => closeTab(String(current.id))}
+        onItem={openItem}
         onCommands={() => setPalette(true)}
         onOpen={() => input.current?.click()}
         onSettings={() => setSettings('appearance')}
@@ -535,8 +562,8 @@ export function Shell({
         reader={shown}
         writer={current.writer}
         onEdited={() => edited(current.id)}
-        item={currentFile.item}
-        kind={currentFile.kind === 'paper' ? 'paper' : 'presentation'}
+        item={current.item ?? currentFile.item}
+        kind={current.writer ? 'paper' : 'presentation'}
         title={currentFile.title}
         dark={dark}
         bar={titleBar}

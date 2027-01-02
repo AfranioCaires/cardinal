@@ -52,6 +52,10 @@ import layoutDashboard from '../../../../crates/cardinal/assets/ui-icons/layout-
 import imagePlus from '../../../../crates/cardinal/assets/ui-icons/image-plus.svg?raw';
 import server from '../../../../crates/cardinal/assets/ui-icons/server.svg?raw';
 import shapes from '../../../../crates/cardinal/assets/ui-icons/shapes.svg?raw';
+import scanEye from '../../../../crates/cardinal/assets/ui-icons/scan-eye.svg?raw';
+import chevronRight from '../../../../crates/cardinal/assets/ui-icons/chevron-right.svg?raw';
+import more from '../../../../crates/cardinal/assets/ui-icons/more-horizontal.svg?raw';
+import pin from '../../../../crates/cardinal/assets/ui-icons/pin.svg?raw';
 import bookmarkPlus from '../../../../crates/cardinal/assets/ui-icons/bookmark-plus.svg?raw';
 
 /** The kit's link glyph (Lucide, ISC), which the desktop's own icon set does not redraw, at the set's 1.5 stroke. */
@@ -115,4 +119,8 @@ export const deskIcons = {
   replace,
   server,
   shapes,
+  scanEye,
+  chevronRight,
+  more,
+  pin,
 };
