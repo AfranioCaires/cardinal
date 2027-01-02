@@ -25,9 +25,9 @@ type OnSet = (name: string, value: string) => void;
 
 /** The first heading of the panel (props.rs `title`). */
 /** Segmented choices as the desktop's small segmented tab bar draws them: a recessed track, the chosen raised. */
-export const SEGMENTS = 'h-[30px] w-auto gap-0 rounded-md border-0 bg-[var(--recessed)] p-[2px]';
+export const SEGMENTS = 'h-7 w-auto gap-0 rounded-md border-0 bg-[var(--recessed)] p-[3px]';
 export const SEGMENT =
-  'h-[26px] flex-none rounded-[5px] border-0 px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-[var(--raised)] data-[state=on]:text-foreground data-[state=on]:shadow-[0_0_0_1px_var(--hairline-strong)]';
+  'h-[22px] flex-none rounded-[5px] border-0 px-[7px] text-[12.5px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-[var(--raised)] data-[state=on]:text-foreground data-[state=on]:shadow-[0_0_0_1px_var(--hairline-strong)]';
 
 function Title({ children }: { children: ReactNode }) {
   return <h3 className="m-0 px-3 pt-3 pb-1 text-[12.5px] leading-5 font-semibold text-foreground">{children}</h3>;
