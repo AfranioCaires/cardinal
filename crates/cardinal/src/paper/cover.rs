@@ -1,7 +1,6 @@
 //! The cover's texts changed right where the page draws them: a click on the title, the code, the version, the date
 //! or the figure opens a box over it, and a click on the status opens its choices there.
 
-use cardinal_core::palette::contrast_ratio;
 use cardinal_core::project::ModelId;
 use cardinal_core::Color;
 use cardinal_i18n::tr;
@@ -13,10 +12,10 @@ use gpui::{
 use gpui_component::input::Escape;
 use gpui_component::menu::DropdownMenu as _;
 
-use super::props::Field;
 use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
+use cardinal_editor::writing::props::{self as rules, Field};
 
 /// Room around a cover text that still takes its click, in screen pixels.
 const PAD: f32 = 4.0;
@@ -26,18 +25,6 @@ const EDITOR_MIN_W: f32 = 160.0;
 const MIN_SIZE: f32 = 9.0;
 /// Line height of the typed text, as a fraction of its size: about what the looks set a wrapped title in.
 const LEADING: f32 = 1.2;
-
-/// The greys the place of an empty text is drawn in, the first that reads on the cover's ground being taken: the
-/// app's faintest text on light and on dark, and a darker one for a light grey ground.
-const GHOST_INKS: [Color; 3] = [
-    Color(0x76, 0x76, 0x76, 255),
-    Color(0x8A, 0x8A, 0x8A, 255),
-    Color(0x5C, 0x5C, 0x5C, 255),
-];
-/// The inks a place takes with the pointer on it, one for each kind of ground.
-const GHOST_INKS_OVER: [Color; 2] = [Color(0x0A, 0x0A, 0x0A, 255), Color(0xED, 0xED, 0xED, 255)];
-/// The least contrast a place is drawn with (WCAG AA for text).
-const GHOST_CONTRAST: f32 = 4.5;
 
 /// The cover text being typed over: which one, where the cover draws it, and in which paper.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,18 +37,6 @@ pub(crate) struct CoverEdit {
     paper: ModelId,
 }
 
-/// The paper property a cover text is, or `None` for the status, which is picked rather than typed.
-fn field_of(key: CoverKey) -> Option<Field> {
-    match key {
-        CoverKey::Title => Some(Field::Name),
-        CoverKey::Code => Some(Field::Code),
-        CoverKey::Version => Some(Field::Version),
-        CoverKey::Date => Some(Field::Date),
-        CoverKey::Highlight => Some(Field::Highlight),
-        CoverKey::Status => None,
-    }
-}
-
 /// What the box over cover text `key` reads in words, for a screen reader.
 fn label_of(key: CoverKey) -> SharedString {
     SharedString::from(match key {
@@ -72,23 +47,6 @@ fn label_of(key: CoverKey) -> SharedString {
         CoverKey::Status => tr!("paper.props.status"),
         CoverKey::Highlight => tr!("paper.props.highlight"),
     })
-}
-
-/// The stretch of its line, in points, that takes a click on the title: the whole text column, short of the cover
-/// texts beside it, so a click anywhere on the title's line edits it and not only one on its letters.
-fn title_span(title: &CoverField, others: &[&CoverField], column: (f32, f32)) -> (f32, f32) {
-    let (mut from, mut to) = (column.0.min(title.x), column.1.max(title.x + title.w));
-    let beside = others.iter().filter(|other| {
-        other.key != CoverKey::Title && other.y < title.y + title.h && title.y < other.y + other.h
-    });
-    for other in beside {
-        if other.x >= title.x + title.w {
-            to = to.min(other.x);
-        } else if other.x + other.w <= title.x {
-            from = from.max(other.x + other.w);
-        }
-    }
-    (from, to)
 }
 
 /// A press and release of the left button at `position`, sent through the window as the pointer would.
@@ -118,19 +76,7 @@ fn rgba(color: Color) -> Rgba {
 
 /// The grey a place is drawn in on `ground`, and its ink with the pointer on it.
 fn ghost_inks(ground: Color) -> (Rgba, Rgba) {
-    let [mut rest, ..] = GHOST_INKS;
-    for ink in GHOST_INKS {
-        if contrast_ratio(ink, ground) >= GHOST_CONTRAST {
-            rest = ink;
-            break;
-        }
-    }
-    let [dark, light] = GHOST_INKS_OVER;
-    let over = if contrast_ratio(dark, ground) >= contrast_ratio(light, ground) {
-        dark
-    } else {
-        light
-    };
+    let (rest, over) = rules::ghost_inks(ground);
     (rgba(rest), rgba(over))
 }
 
@@ -229,27 +175,10 @@ fn ghost_piece(ghost: &CoverGhost, origin: (f32, f32), scale: f32, density: f32)
 impl Workspace {
     /// What cover text `key` shows now: the paper's own value, or what the cover prints in its place when it has none.
     fn cover_text(&self, key: CoverKey) -> String {
-        let Some(paper) = self.doc().and_then(|d| d.paper()) else {
-            return String::new();
-        };
-        let props = &paper.props;
-        let first = |texts: &[&String]| {
-            texts
-                .iter()
-                .map(|text| text.trim())
-                .find(|text| !text.is_empty())
-                .unwrap_or_default()
-                .to_string()
-        };
-        match key {
-            CoverKey::Title => paper.name.clone(),
-            CoverKey::Code => props.code.clone(),
-            CoverKey::Version => props.version.clone(),
-            CoverKey::Date if props.date.is_empty() => super::today_label(),
-            CoverKey::Date => props.date.clone(),
-            CoverKey::Highlight => first(&[&props.highlight, &props.code, &paper.name]),
-            CoverKey::Status => super::status_label(props.status).to_string(),
-        }
+        self.doc()
+            .and_then(|d| d.paper())
+            .map(|paper| rules::cover_text(paper, key, &super::today_label()))
+            .unwrap_or_default()
     }
 
     /// Shows the places of the empty texts on page `page` while the pointer is `over` it.
@@ -298,7 +227,7 @@ impl Workspace {
         let Some(paper) = doc.active_paper.clone() else {
             return;
         };
-        if field_of(field.key).is_none() {
+        if Field::of_cover(field.key).is_none() {
             return;
         }
         let edit = CoverEdit {
@@ -337,15 +266,18 @@ impl Workspace {
         let same_paper = self
             .doc()
             .is_some_and(|d| d.id == edit.doc && d.active_paper.as_ref() == Some(&edit.paper));
-        let Some(field) = field_of(edit.key).filter(|_| same_paper) else {
-            return;
-        };
-        let typed = self.paper.cover_input.read(cx).value().to_string();
-        let value = typed.split_whitespace().collect::<Vec<_>>().join(" ");
-        if value == self.cover_text(edit.key) {
+        if !same_paper {
             return;
         }
-        self.set_paper_field(field, value, cx);
+        let typed = self.paper.cover_input.read(cx).value().to_string();
+        let today = super::today_label();
+        let changed = self
+            .doc()
+            .and_then(|d| d.paper())
+            .and_then(|paper| rules::typed_over(paper, edit.key, &typed, &today));
+        if let Some((field, value)) = changed {
+            self.set_paper_field(field, value, cx);
+        }
     }
 
     /// Closes the box over the cover and leaves the paper as it was.
@@ -376,7 +308,12 @@ impl Workspace {
         let editing = self.paper.cover_edit.as_ref();
         let editing = editing.filter(|e| !e.empty).map(|e| e.at);
         let right = layout.text_right(page).unwrap_or(page_w);
-        let on_page: Vec<&CoverField> = layout.covers.iter().filter(|f| f.page == page).collect();
+        let on_page: Vec<CoverField> = layout
+            .covers
+            .iter()
+            .filter(|f| f.page == page)
+            .copied()
+            .collect();
         layout
             .covers
             .iter()
@@ -387,7 +324,7 @@ impl Workspace {
                     return self.render_cover_editor(field, (right, page_w), scale, tokens, cx);
                 }
                 let (from, to) = match field.key {
-                    CoverKey::Title => title_span(field, &on_page, (page_w - right, right)),
+                    CoverKey::Title => rules::title_span(field, &on_page, (page_w - right, right)),
                     _ => (field.x, field.x + field.w),
                 };
                 let (left, top) = (from * scale - PAD, field.y * scale - PAD);
@@ -578,36 +515,5 @@ impl Workspace {
                     .aria_label(label_of(field.key)),
             )
             .into_any_element()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn field(key: CoverKey, x: f32, y: f32, w: f32) -> CoverField {
-        CoverField {
-            key,
-            page: 0,
-            x,
-            y,
-            w,
-            h: 20.0,
-            size: 12.0,
-        }
-    }
-
-    #[test]
-    fn a_click_anywhere_on_the_titles_line_edits_it_short_of_a_text_beside_it() {
-        let title = field(CoverKey::Title, 100.0, 200.0, 120.0);
-        let alone = title_span(&title, &[&title], (72.0, 520.0));
-        assert_eq!(alone, (72.0, 520.0));
-
-        let code = field(CoverKey::Code, 400.0, 205.0, 60.0);
-        let below = field(CoverKey::Date, 72.0, 300.0, 80.0);
-        assert_eq!(
-            title_span(&title, &[&title, &code, &below], (72.0, 520.0)),
-            (72.0, 400.0)
-        );
     }
 }

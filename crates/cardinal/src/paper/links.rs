@@ -8,8 +8,8 @@ use std::ops::Range;
 use web_time::{Duration, Instant};
 
 use cardinal_core::paper::{edit, BlockId};
+use cardinal_editor::writing::props::{self as writing, Follow};
 use cardinal_i18n::tr;
-use cardinal_paper::Destination;
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Context, FontWeight,
     Pixels, Point, SharedString, Window,
@@ -227,11 +227,9 @@ impl Workspace {
         else {
             return;
         };
-        let (Some(before), Some(after)) = (text.get(..card.full.start), text.get(card.full.end..))
-        else {
+        let Some(plain) = writing::unlinked(&text, &card.full, &card.label) else {
             return;
         };
-        let plain = format!("{before}{}{after}", card.label);
         let block = card.block;
         self.paper_step(tr!("paper.link.remove"), |paper| {
             edit::set_text(paper, block, &plain)
@@ -270,27 +268,24 @@ impl Workspace {
         let Some(paper) = doc.paper() else {
             return false;
         };
-        let Some(text) = paper.block(block).and_then(|b| b.kind.text()) else {
+        let Some(follow) = writing::follow(paper, doc.project_ref(), block, caret) else {
             return false;
         };
-        let links = cardinal_paper::links_of(text);
-        let chosen = links
-            .iter()
-            .find(|link| caret.is_some_and(|at| link.full.contains(&at)))
-            .or(links.first());
-        let Some(link) = chosen else { return false };
-        let destination = cardinal_paper::destination_of(paper, doc.project_ref(), &link.target);
-        let broken = BrokenCard {
-            block,
-            full: link.full.clone(),
-            label: text.get(link.label.clone()).unwrap_or_default().to_string(),
-            target: link.target.clone(),
-            at: self.block_anchor(block),
-        };
-        match destination {
-            Some(Destination::Block(target)) => self.jump_to(block, target, cx),
-            Some(Destination::Document(id)) => self.open_paper(&id, cx),
-            None => {
+        match follow {
+            Follow::Block(target) => self.jump_to(block, target, cx),
+            Follow::Document(id) => self.open_paper(&id, cx),
+            Follow::Broken {
+                full,
+                label,
+                target,
+            } => {
+                let broken = BrokenCard {
+                    block,
+                    full,
+                    label,
+                    target,
+                    at: self.block_anchor(block),
+                };
                 self.paper.link = None;
                 self.paper.broken = Some(broken);
             }

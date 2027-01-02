@@ -22,18 +22,9 @@ use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
 
-/// A text box of the document's properties.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Field {
-    Name,
-    Code,
-    Version,
-    Date,
-    Highlight,
-}
+pub(crate) use cardinal_editor::writing::props::Field;
 
-/// The width the diagram block's Width choices set, in their order.
-const WIDTHS: [f32; 3] = [0.5, 0.75, 1.0];
+use cardinal_editor::writing::props::{width_choice, WIDTHS};
 
 /// The pointer group of an aesthetic card, whose page draws the edge.
 const AESTHETIC_CARD: &str = "paper-aesthetic";
@@ -209,15 +200,7 @@ impl Workspace {
         let Some(paper) = self.doc().and_then(|d| d.paper()) else {
             return;
         };
-        let props = &paper.props;
-        let unchanged = match which {
-            Field::Name => value.is_empty() || paper.name == value,
-            Field::Code => props.code == value,
-            Field::Version => props.version == value,
-            Field::Date => props.date == value,
-            Field::Highlight => props.highlight == value,
-        };
-        if unchanged {
+        if !which.changes(paper, &value) {
             return;
         }
         let label = if which == Field::Name {
@@ -226,13 +209,7 @@ impl Workspace {
             tr!("paper.edit.props")
         };
         if let Some(doc) = self.doc_mut() {
-            doc.edit_paper(label, |paper| match which {
-                Field::Name => paper.name = value,
-                Field::Code => paper.props.code = value,
-                Field::Version => paper.props.version = value,
-                Field::Date => paper.props.date = value,
-                Field::Highlight => paper.props.highlight = value,
-            });
+            doc.edit_paper(label, |paper| which.set(paper, value));
         }
         cx.notify();
     }
@@ -603,10 +580,7 @@ impl Workspace {
                     ),
                 )
             });
-        let width_index = WIDTHS
-            .iter()
-            .position(|w| (w - width).abs() < 0.01)
-            .unwrap_or(2);
+        let width_index = width_choice(width);
         let widths = {
             let workspace = cx.entity().downgrade();
             ui::segmented(
@@ -761,7 +735,7 @@ impl Workspace {
             .h(px(158.0))
             .p_0()
             .accessibility_label(SharedString::from(
-                aesthetic_label(slug, &aesthetic.name).to_string(),
+                cardinal_editor::writing::props::aesthetic_label(slug, &aesthetic.name).to_string(),
             ))
             .child(page)
             .on_click(cx.listener(move |this, _, _, cx| this.set_paper_aesthetic(slug, cx)));
@@ -771,7 +745,8 @@ impl Workspace {
                 .gap(px(space::TIGHT))
                 .text_size(ui::text_size(ui::TextRole::Control))
                 .child(SharedString::from(
-                    aesthetic_label(slug, &aesthetic.name).to_string(),
+                    cardinal_editor::writing::props::aesthetic_label(slug, &aesthetic.name)
+                        .to_string(),
                 ))
                 .when(chosen, |label| {
                     label.child(ui::icon_sized(
@@ -791,20 +766,5 @@ impl Workspace {
             );
         }
         grid.into_any_element()
-    }
-}
-
-/// The name of the built-in aesthetic `slug` in the interface language; the file's own name for any other.
-fn aesthetic_label<'a>(slug: &str, name: &'a str) -> &'a str {
-    match slug {
-        "academico" => tr!("paper.aesthetic_name.academico"),
-        "caderno-tecnico" => tr!("paper.aesthetic_name.caderno_tecnico"),
-        "corporativo" => tr!("paper.aesthetic_name.corporativo"),
-        "despojado" => tr!("paper.aesthetic_name.despojado"),
-        "dither" => tr!("paper.aesthetic_name.dither"),
-        "especime" => tr!("paper.aesthetic_name.especime"),
-        "grade-suica" => tr!("paper.aesthetic_name.grade_suica"),
-        "memorando" => tr!("paper.aesthetic_name.memorando"),
-        _ => name,
     }
 }

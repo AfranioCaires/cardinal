@@ -781,24 +781,6 @@ fn the_cover_figure_is_typed_in_the_properties_and_undone_in_one_step(cx: &mut T
     assert_eq!(figure(cx, &workspace), "");
 }
 
-#[test]
-fn the_look_thumbnails_draw_the_documents_own_labels_and_its_first_text_blocks() {
-    let mut paper = Paper::new(ModelId("m1".into()), "Incident");
-    paper.props.code = "INC-1".into();
-    paper.props.highlight = "47 min".into();
-    paper.push(BlockKind::heading(1, "Timeline"));
-    paper.push(BlockKind::Diagram {
-        model: ModelId("m2".into()),
-        width: 1.0,
-        crop: DiagramCrop::Whole,
-    });
-    paper.push(BlockKind::paragraph("Text"));
-    let sample = super::layout::aesthetic_sample(&paper);
-    assert_eq!(sample.props.highlight, "47 min");
-    assert_eq!(sample.props.code, "INC-1");
-    assert_eq!(sample.blocks.len(), 2, "the diagram is left out");
-}
-
 #[gpui::test]
 fn a_removed_diagram_block_gets_a_card_that_names_the_diagram_until_another_is_chosen(
     cx: &mut TestAppContext,

@@ -13,6 +13,8 @@ use cardinal_core::Color;
 use cardinal_i18n::tr;
 use cardinal_paper::{BlockMark, TextMap};
 
+pub mod props;
+
 /// Where the caret goes on a key, short of the page keys, which depend on the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motion {

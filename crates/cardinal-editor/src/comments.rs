@@ -1,6 +1,7 @@
 //! Review comments: threads pinned to a model, one of its elements or a spot, kept in the project.
 
 use cardinal_core::codec::civil_from_days;
+use cardinal_core::paper::BlockId;
 use cardinal_core::project::Comment;
 use cardinal_core::ElementId;
 use cardinal_i18n::tr;
@@ -91,6 +92,28 @@ pub fn threads(doc: &Document, show_resolved: bool) -> Threads {
     }
 }
 
+/// The threads of the open paper in the order of the blocks they are pinned to, the resolved ones only when
+/// `show_resolved`.
+pub fn paper_threads(doc: &Document, show_resolved: bool) -> Threads {
+    let paper = doc.paper();
+    let mut all: Vec<&Comment> = doc
+        .project_ref()
+        .comments
+        .iter()
+        .filter(|c| &c.model == doc.open_item() && c.reply_to.is_none())
+        .collect();
+    all.sort_by_key(|c| c.block.and_then(|b| paper.and_then(|p| p.index_of(b))));
+    Threads {
+        focus: None,
+        shown: all
+            .iter()
+            .filter(|c| show_resolved || !c.resolved)
+            .map(|c| c.id)
+            .collect(),
+        resolved: all.iter().filter(|c| c.resolved).count(),
+    }
+}
+
 /// The replies to thread `id` in the open item.
 pub fn replies(doc: &Document, id: u32) -> Vec<&Comment> {
     doc.project_ref()
@@ -109,19 +132,42 @@ pub fn post(
     element: Option<ElementId>,
     created: String,
 ) {
+    post_on(doc, text, author, reply_to, (element, None), created);
+}
+
+/// Posts `text` by `author` at `created` on the open paper: as a reply to `reply_to`, else pinned to `block`.
+pub fn post_on_block(
+    doc: &mut Document,
+    text: &str,
+    author: &str,
+    reply_to: Option<u32>,
+    block: Option<BlockId>,
+    created: String,
+) {
+    post_on(doc, text, author, reply_to, (None, block), created);
+}
+
+fn post_on(
+    doc: &mut Document,
+    text: &str,
+    author: &str,
+    reply_to: Option<u32>,
+    (element, block): (Option<ElementId>, Option<BlockId>),
+    created: String,
+) {
     let text = text.trim();
     if text.is_empty() {
         return;
     }
     let model = doc.open_item().clone();
-    let element = reply_to.map_or(element, |_| None);
+    let (element, block) = reply_to.map_or((element, block), |_| (None, None));
     doc.edit_project(|project| {
         let id = project.next_comment_id();
         project.comments.push(Comment {
             id,
             model,
             element,
-            block: None,
+            block,
             author: author.trim().to_string(),
             text: text.to_string(),
             created,

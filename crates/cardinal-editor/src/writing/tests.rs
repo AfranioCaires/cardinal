@@ -287,3 +287,111 @@ fn a_block_reaches_down_to_the_next_block_on_its_page() {
     let second = block_rect(&marks, &pages, (40.0, 50.0), BlockId(2)).unwrap();
     assert_eq!(second.h, 800.0 - 50.0 - 180.0);
 }
+
+fn cover_field(
+    key: cardinal_paper::CoverKey,
+    x: f32,
+    y: f32,
+    w: f32,
+) -> cardinal_paper::CoverField {
+    cardinal_paper::CoverField {
+        key,
+        page: 0,
+        x,
+        y,
+        w,
+        h: 20.0,
+        size: 12.0,
+    }
+}
+
+#[test]
+fn a_click_anywhere_on_the_titles_line_edits_it_short_of_a_text_beside_it() {
+    use cardinal_paper::CoverKey;
+    let title = cover_field(CoverKey::Title, 100.0, 200.0, 120.0);
+    let alone = props::title_span(&title, &[title], (72.0, 520.0));
+    assert_eq!(alone, (72.0, 520.0));
+
+    let code = cover_field(CoverKey::Code, 400.0, 205.0, 60.0);
+    let below = cover_field(CoverKey::Date, 72.0, 300.0, 80.0);
+    assert_eq!(
+        props::title_span(&title, &[title, code, below], (72.0, 520.0)),
+        (72.0, 400.0)
+    );
+}
+
+#[test]
+fn what_is_typed_over_the_cover_keeps_single_spaces_and_skips_an_unchanged_text() {
+    use cardinal_paper::CoverKey;
+    let paper = paper(vec![]);
+    assert_eq!(
+        props::typed_over(&paper, CoverKey::Code, "  CNV   7 ", "01.01.2027"),
+        Some((props::Field::Code, "CNV 7".into()))
+    );
+    assert_eq!(
+        props::typed_over(&paper, CoverKey::Date, "01.01.2027", "01.01.2027"),
+        None
+    );
+    assert_eq!(
+        props::typed_over(&paper, CoverKey::Status, "Final", "01.01.2027"),
+        None
+    );
+}
+
+#[test]
+fn an_empty_name_leaves_the_paper_its_own() {
+    let mut paper = paper(vec![]);
+    assert!(!props::Field::Name.changes(&paper, ""));
+    assert!(props::Field::Code.changes(&paper, "A-1"));
+    props::Field::Code.set(&mut paper, "A-1".into());
+    assert_eq!(props::Field::Code.value(&paper), "A-1");
+    assert!(!props::Field::Code.changes(&paper, "A-1"));
+}
+
+#[test]
+fn a_dragged_handle_leaves_the_diagram_at_the_nearest_width_choice() {
+    assert_eq!(props::nearest_width(0.58), 0.5);
+    assert_eq!(props::nearest_width(0.7), 0.75);
+    assert_eq!(props::nearest_width(1.4), 1.0);
+    assert_eq!(props::width_choice(0.75), 1);
+    assert_eq!(props::width_choice(0.6), 2);
+}
+
+#[test]
+fn a_link_to_a_heading_leads_to_it_and_one_to_nothing_is_broken() {
+    let paper = paper(vec![
+        BlockKind::heading(1, "Vendas"),
+        BlockKind::paragraph("Veja [as vendas](#vendas) e [isto](#nada)."),
+    ]);
+    let project = Project::new("p");
+    let text = id(&paper, 1);
+    assert_eq!(
+        props::follow(&paper, &project, text, Some(6)),
+        Some(props::Follow::Block(id(&paper, 0)))
+    );
+    let Some(props::Follow::Broken { label, target, .. }) =
+        props::follow(&paper, &project, text, Some(30))
+    else {
+        panic!("the second link leads nowhere");
+    };
+    assert_eq!((label.as_str(), target.as_str()), ("isto", "#nada"));
+    assert_eq!(props::follow(&paper, &project, id(&paper, 0), None), None);
+}
+
+#[test]
+fn the_look_thumbnails_draw_the_documents_own_labels_and_its_first_text_blocks() {
+    let mut paper = Paper::new(ModelId("m1".into()), "Incident");
+    paper.props.code = "INC-1".into();
+    paper.props.highlight = "47 min".into();
+    paper.push(BlockKind::heading(1, "Timeline"));
+    paper.push(BlockKind::Diagram {
+        model: ModelId("m2".into()),
+        width: 1.0,
+        crop: DiagramCrop::Whole,
+    });
+    paper.push(BlockKind::paragraph("Text"));
+    let sample = props::aesthetic_sample(&paper);
+    assert_eq!(sample.props.highlight, "47 min");
+    assert_eq!(sample.props.code, "INC-1");
+    assert_eq!(sample.blocks.len(), 2, "the diagram is left out");
+}

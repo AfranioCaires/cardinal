@@ -6,7 +6,6 @@ use cardinal_core::model::DiagramKind;
 use cardinal_core::paper::{edit, BlockId, BlockKind, Linked};
 use cardinal_core::presentation::DiagramCrop;
 use cardinal_core::project::ModelId;
-use cardinal_core::Rect;
 use cardinal_i18n::tr;
 use cardinal_sql::Dialect;
 use gpui::{div, prelude::*, px, AnyElement, Context, Div, SharedString};
@@ -20,11 +19,6 @@ use crate::theme::{Tokens, MONO_FONT};
 use crate::ui;
 use crate::workspace::{Tone, Workspace};
 use cardinal_editor::writing::LiveBlock;
-
-/// Fewest diagram units a side of the cropped area can have.
-const SMALLEST_AREA: f32 = 8.0;
-/// The share of the diagram's size an area starts at when the crop is turned to Area.
-const STARTING_AREA: f32 = 0.6;
 
 impl Workspace {
     /// The kind of model `model` is and its name, when the project has it.
@@ -354,22 +348,15 @@ impl Workspace {
     }
 
     fn starting_area(&self, block: BlockId) -> DiagramCrop {
-        let extent = self
-            .doc()
+        self.doc()
             .and_then(|doc| {
-                let BlockKind::Diagram { model, .. } = &doc.paper()?.block(block)?.kind else {
-                    return None;
-                };
-                doc.project_ref().model(model)?.diagram.extent()
+                Some(cardinal_editor::writing::props::starting_area(
+                    doc.paper()?,
+                    doc.project_ref(),
+                    block,
+                ))
             })
-            .unwrap_or(Rect::new(0.0, 0.0, 400.0, 300.0));
-        let (w, h) = (extent.w * STARTING_AREA, extent.h * STARTING_AREA);
-        DiagramCrop::Area(Rect::new(
-            extent.x + (extent.w - w) / 2.0,
-            extent.y + (extent.h - h) / 2.0,
-            w,
-            h,
-        ))
+            .unwrap_or(DiagramCrop::Whole)
     }
 
     /// Sets what diagram block `block` shows, as one undo step.
@@ -385,19 +372,16 @@ impl Workspace {
         let Some(block) = self.paper.selected else {
             return;
         };
-        let [x, y, w, h] = self.paper.crop_inputs.each_ref().map(|input| {
-            input
-                .read(cx)
-                .value()
-                .trim()
-                .parse::<f32>()
-                .ok()
-                .filter(|n| n.is_finite())
-        });
-        let (Some(x), Some(y), Some(w), Some(h)) = (x, y, w, h) else {
+        let typed = self
+            .paper
+            .crop_inputs
+            .each_ref()
+            .map(|input| input.read(cx).value().to_string());
+        let Some(area) =
+            cardinal_editor::writing::props::typed_area(typed.each_ref().map(String::as_str))
+        else {
             return;
         };
-        let area = Rect::new(x, y, w.max(SMALLEST_AREA), h.max(SMALLEST_AREA));
         let unchanged = self
             .selected_block()
             .is_some_and(|b| matches!(&b.kind, BlockKind::Diagram { crop, .. } if *crop == DiagramCrop::Area(area)));

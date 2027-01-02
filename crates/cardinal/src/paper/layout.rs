@@ -1105,7 +1105,7 @@ impl Workspace {
         let sample = self
             .doc()
             .and_then(|d| d.paper())
-            .map(aesthetic_sample)
+            .map(cardinal_editor::writing::props::aesthetic_sample)
             .unwrap_or_else(|| cardinal_core::paper::Paper::new(ModelId("m1".into()), ""));
         let jobs: Vec<(String, Markup)> = cardinal_paper::Aesthetic::builtin_slugs()
             .filter_map(|slug| {
@@ -1333,31 +1333,6 @@ fn inner_page(
         .find(|page| *page >= 2);
     diagram.or((count > 2).then_some(2))
 }
-
-/// The start of `paper` as every aesthetic draws it in the properties: its cover labels and the first text blocks,
-/// without the blocks that read a model.
-pub(super) fn aesthetic_sample(paper: &cardinal_core::paper::Paper) -> cardinal_core::paper::Paper {
-    use cardinal_core::paper::BlockKind;
-    let mut sample = cardinal_core::paper::Paper::new(paper.id.clone(), paper.name.clone());
-    sample.props = paper.props.clone();
-    let text_blocks = paper.blocks.iter().filter(|block| {
-        matches!(
-            block.kind,
-            BlockKind::Heading { .. }
-                | BlockKind::Paragraph { .. }
-                | BlockKind::ListItem { .. }
-                | BlockKind::Table { .. }
-                | BlockKind::Quote { .. }
-                | BlockKind::Callout { .. }
-        )
-    });
-    for block in text_blocks.take(SAMPLE_BLOCKS) {
-        sample.push(block.kind.clone());
-    }
-    sample
-}
-
-const SAMPLE_BLOCKS: usize = 12;
 
 #[cfg(test)]
 mod tests {

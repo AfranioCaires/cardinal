@@ -5,6 +5,7 @@ use crate::theme::tokens::{inset, optical, space};
 use crate::ui::Face as _;
 use cardinal_core::paper::{BlockId, BlockKind, Paper};
 use cardinal_core::project::{Comment, Project};
+use cardinal_editor::writing::props as writing;
 use cardinal_i18n::tr;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Styled, Window};
 use gpui_component::button::Button;
@@ -16,54 +17,17 @@ use crate::theme::Tokens;
 use crate::ui;
 use crate::workspace::Workspace;
 
-/// Longest a block's name gets before it is cut.
-const LABEL_CHARS: usize = 48;
-
 /// What a block of `paper` is called where comments name it, with its icon.
 pub(crate) fn block_label(paper: &Paper, project: &Project, block: BlockId) -> (IconName, String) {
-    let cut = |text: &str| -> String {
-        let line = text.lines().next().unwrap_or("").trim();
-        if line.chars().count() > LABEL_CHARS {
-            format!("{}…", line.chars().take(LABEL_CHARS).collect::<String>())
-        } else {
-            line.to_string()
-        }
+    let icon = match paper.block(block).map(|b| &b.kind) {
+        Some(BlockKind::Heading { .. }) => IconName::Heading,
+        Some(BlockKind::Diagram { .. }) => IconName::Network,
+        Some(BlockKind::Table { .. }) => IconName::Table,
+        Some(BlockKind::Image { .. }) => IconName::Image,
+        Some(BlockKind::Code { .. }) => IconName::Code,
+        _ => IconName::FileText,
     };
-    let Some(found) = paper.block(block) else {
-        return (IconName::FileText, String::new());
-    };
-    match &found.kind {
-        BlockKind::Heading { text, .. } => (IconName::Heading, cut(&text.text)),
-        BlockKind::Diagram { .. } => {
-            let name = paper
-                .diagram_caption(project, block)
-                .map(|(n, name)| format!("{} {n} — {name}", tr!("paper.diagram")))
-                .unwrap_or_else(|| tr!("paper.diagram").to_string());
-            (IconName::Network, name)
-        }
-        BlockKind::Table { rows } => {
-            let first: Vec<&str> = rows
-                .first()
-                .map(|row| {
-                    row.iter()
-                        .map(|c| c.text.as_str())
-                        .filter(|t| !t.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default();
-            (IconName::Table, cut(&first.join(" · ")))
-        }
-        BlockKind::Image { caption, .. } => (
-            IconName::Image,
-            if caption.is_empty() {
-                tr!("paper.image").to_string()
-            } else {
-                cut(caption)
-            },
-        ),
-        BlockKind::Code { text, .. } => (IconName::Code, cut(text)),
-        kind => (IconName::FileText, kind.text().map(cut).unwrap_or_default()),
-    }
+    (icon, writing::block_label(paper, project, block))
 }
 
 impl Workspace {

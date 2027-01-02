@@ -280,8 +280,7 @@ pub(crate) fn today() -> Date {
 
 /// Today's date as the cover's date label shows it when the paper gives none.
 pub(crate) fn today_label() -> String {
-    let date = today();
-    format!("{:02}.{:02}.{}", date.day, date.month, date.year)
+    cardinal_editor::writing::props::date_label(today())
 }
 
 /// The Typst markup of `paper`, with its linked diagrams drawn as they are now in `project`, as it prints: on light
