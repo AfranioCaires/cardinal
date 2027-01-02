@@ -9,6 +9,8 @@ import alignStart from '../../../../crates/cardinal/assets/ui-icons/align-left.s
 import alignCenter from '../../../../crates/cardinal/assets/ui-icons/align-center.svg?raw';
 import alignEnd from '../../../../crates/cardinal/assets/ui-icons/align-right.svg?raw';
 import alignJustify from '../../../../crates/cardinal/assets/ui-icons/align-justify.svg?raw';
+import minus from '../../../../crates/cardinal/assets/ui-icons/minus.svg?raw';
+import eyeOff from '../../../../crates/cardinal/assets/ui-icons/eye-off.svg?raw';
 import triangleAlert from '../../../../crates/cardinal/assets/ui-icons/triangle-alert.svg?raw';
 import list from '../../../../crates/cardinal/assets/ui-icons/list.svg?raw';
 import listOrdered from '../../../../crates/cardinal/assets/ui-icons/list-ordered.svg?raw';
@@ -45,7 +47,7 @@ import fileText from '../../../../crates/cardinal/assets/ui-icons/file-text.svg?
 import arrowLeft from '../../../../crates/cardinal/assets/ui-icons/arrow-left.svg?raw';
 import x from '../../../../crates/cardinal/assets/ui-icons/x.svg?raw';
 
-export const paperIcons = { bold, italic, underline, baseline, highlighter, alignStart, alignCenter, alignEnd, alignJustify, list, listOrdered, chevron, check, info, code, separator, toc, table, image, asterisk, network, bookOpen, fileCode, shieldCheck, layoutGrid, files, heading, quote, filePlus, link, unlink, copy, rotateCcw, sliders, comments, panelOpen, panelClose, externalLink, trash, search, fileText, arrowLeft, x, triangleAlert };
+export const paperIcons = { bold, italic, underline, baseline, highlighter, alignStart, alignCenter, alignEnd, alignJustify, list, listOrdered, chevron, check, info, code, separator, toc, table, image, asterisk, network, bookOpen, fileCode, shieldCheck, layoutGrid, files, heading, quote, filePlus, link, unlink, copy, rotateCcw, sliders, comments, panelOpen, panelClose, externalLink, trash, search, fileText, arrowLeft, x, triangleAlert, minus, eyeOff };
 
 /** The icon of an Insert menu item, by the name the core gives it. */
 export const itemIcons: Record<string, string> = {

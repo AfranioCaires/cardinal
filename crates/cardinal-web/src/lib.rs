@@ -18,6 +18,7 @@ use cardinal_scene::{Palette, Rgba};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+pub mod deck;
 pub mod editor;
 mod home;
 mod shell;

@@ -18,10 +18,10 @@ const NARROW_W = 1100;
 const PREVIEW_DELAY = 450;
 
 /** A ghost control of the desktop (ui::control, 28 px): the hover and pressed washes, muted until it is on. */
-const CONTROL =
+export const CONTROL =
   'flex h-7 flex-none items-center rounded-md text-[12.5px] leading-4 font-normal outline-none transition-colors duration-[120ms] hover:bg-[var(--hover)] disabled:pointer-events-none data-[state=open]:bg-[var(--selected)]';
-const TOOL = cn(CONTROL, 'w-7 justify-center text-muted-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground');
-const DROPDOWN = cn(CONTROL, 'gap-1 pr-1 pl-2');
+export const TOOL = cn(CONTROL, 'w-7 justify-center text-muted-foreground aria-pressed:bg-[var(--selected)] aria-pressed:text-foreground');
+export const DROPDOWN = cn(CONTROL, 'gap-1 pr-1 pl-2');
 
 const ALIGN_ICONS = [paperIcons.alignStart, paperIcons.alignCenter, paperIcons.alignEnd, paperIcons.alignJustify];
 const ALIGN_LABELS = ['paper.align.start', 'paper.align.center', 'paper.align.end', 'paper.align.justify'];
@@ -44,7 +44,7 @@ export interface ToolbarActions {
   write: () => void;
 }
 
-function Tip({ label, children }: { label: string; children: ReactNode }) {
+export function Tip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
@@ -53,11 +53,11 @@ function Tip({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Chevron() {
+export function Chevron() {
   return <Icon svg={paperIcons.chevron} size={12} className="text-muted-foreground" />;
 }
 
-function Divider() {
+export function Divider() {
   return <span aria-hidden className="mx-2 h-4 w-px flex-none bg-[var(--hairline)]" />;
 }
 

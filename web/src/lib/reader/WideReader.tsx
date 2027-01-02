@@ -3,12 +3,15 @@ import { Icon } from '@/components/icon';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import type { Reader } from '../core';
+import { open, type Reader } from '../core';
 import { tr } from '../i18n';
 import * as homeIcons from '../home/icons';
 import { shellIcons } from '../shell/icons';
 import { barButton } from '../shell/TitleBar';
 import { Presenting } from './Presenting';
+import { deckState, type Deck, type DeckState } from '../slides/deck';
+import { SlideEditor } from '../slides/SlideEditor';
+import { Presenter, type PresenterSlide } from '../slides/Presenter';
 import { PageMarks } from '../paper/PageMarks';
 import { PaperToolbar, type ToolbarActions } from '../paper/PaperToolbar';
 import { choicesOf, keyName, stateOf, type Boxed, type Covers, type Diagram, type Followed, type Writer, type WriterState } from '../paper/writer';
@@ -106,6 +109,7 @@ export function WideReader({
   onEdited,
   onOpenItem,
   link,
+  deck,
 }: {
   /** What lays the pages out: the reader, or the writer of a document being written. */
   reader: Reader | Writer;
@@ -126,6 +130,8 @@ export function WideReader({
   onOpenItem?: (item: string, kind: 'paper' | 'model') => void;
   /** Filled with Ctrl+K's work in a document: choosing a link for the selected words, saying whether it did. */
   link?: MutableRefObject<(() => boolean) | null>;
+  /** The presentation's editor, when its slides are edited rather than read. */
+  deck?: Deck | null;
 }) {
   const desk = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -138,6 +144,12 @@ export function WideReader({
   const [said, setSaid] = useState('');
   /** The slide the show started on, while it shows. */
   const [presenting, setPresenting] = useState<number | null>(null);
+  /** What the show reads when the slides are edited: the file as it is now. */
+  const [showReader, setShowReader] = useState<Reader | null>(null);
+  /** The slide presenter mode started on, while it shows. */
+  const [presenter, setPresenter] = useState<number | null>(null);
+  const [decked, setDecked] = useState<DeckState | null>(null);
+  const [deckScale, setDeckScale] = useState(0.5);
   const [zoom, setZoom] = useState(1);
   const [current, setCurrent] = useState(0);
   /** Where to scroll once the pages are drawn at a new zoom. */
@@ -191,9 +203,11 @@ export function WideReader({
       await nextPaint();
       if (!live) return;
       try {
-        const count = slides ? (reader as Reader).present(item, dark, ...today()) : reader.lay_out(item, dark, ...today());
+        // A deck's slides keep their aesthetic's paper in the dark theme too, as the desktop's slide view draws them.
+        const count = deck ? deck.lay_out(false) : slides ? (reader as Reader).present(item, dark, ...today()) : reader.lay_out(item, dark, ...today());
         const next = drawn(count);
         setPages(next);
+        if (deck) setDecked(deckState(deck));
         if (writer) {
           setWritten(stateOf(writer));
           setCovers(JSON.parse(writer.covers()));
@@ -208,7 +222,7 @@ export function WideReader({
     return () => {
       live = false;
     };
-  }, [reader, item, dark, slides, writer]);
+  }, [reader, item, dark, slides, writer, deck]);
 
   /** The `count` pages laid out last, keeping the drawing of each the writer says did not change. */
   function drawn(count: number): Page[] {
@@ -220,8 +234,9 @@ export function WideReader({
         next.push(kept);
         continue;
       }
-      const [w, h] = reader.page_size(i);
-      next.push({ svg: reader.page(i) ?? '', w: w ?? 595, h: h ?? 842, key });
+      const source = deck ?? reader;
+      const [w, h] = source.page_size(i);
+      next.push({ svg: source.page(i) ?? '', w: w ?? 595, h: h ?? 842, key });
     }
     return next;
   }
@@ -260,6 +275,32 @@ export function WideReader({
     const count = again ? (last.count % 3) + 1 : 1;
     lastPress.current = { at: event.timeStamp, x: event.clientX, y: event.clientY, count };
     return Math.max(event.detail, count);
+  }
+
+  /** Reads the deck again after a change, laying the slides out anew with `laidOut`. */
+  function refreshDeck(laidOut: boolean) {
+    if (!deck) return;
+    if (laidOut) {
+      try {
+        const next = drawn(deck.lay_out(false));
+        pagesNow.current = next;
+        setPages(next);
+        setFailure('');
+      } catch (error) {
+        setFailure(tr('paper.layout_failed', { error: error instanceof Error ? error.message : String(error) }));
+      }
+    }
+    const state = deckState(deck);
+    setDecked(state);
+    if (state) setCurrent(state.selected);
+    onEdited?.();
+  }
+
+  /** What the show and the PDF read: the reader, or the file as the deck has it now. */
+  function readerNow(): Reader {
+    if (!deck) return reader as Reader;
+    deck.commit();
+    return open(deck.save());
   }
 
   /** Follows the link under client point (`x`, `y`) of page `page`; `false` when there is none. */
@@ -572,12 +613,22 @@ export function WideReader({
     const keys = (event: KeyboardEvent) => {
       if (presenting !== null || event.altKey) return;
       const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, [contenteditable]');
+      if (presenter !== null) return;
       if (slides && !typing && !event.ctrlKey && !event.metaKey) {
         // The filmstrip's keys: the arrows and the page keys pick the slide before or after.
-        if (['ArrowDown', 'ArrowRight', 'PageDown'].includes(event.key)) setCurrent((page) => Math.min(page + 1, Math.max(pages.length - 1, 0)));
-        else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(event.key)) setCurrent((page) => Math.max(page - 1, 0));
-        else return;
+        const by = ['ArrowDown', 'ArrowRight', 'PageDown'].includes(event.key) ? 1 : ['ArrowUp', 'ArrowLeft', 'PageUp'].includes(event.key) ? -1 : 0;
+        if (!by) return;
         event.preventDefault();
+        if (deck) {
+          deck.select(Math.max(current + by, 0));
+          refreshDeck(false);
+        } else setCurrent((page) => Math.min(Math.max(page + by, 0), Math.max(pages.length - 1, 0)));
+        return;
+      }
+      if (deck && !typing && (event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+        const again = event.key.toLowerCase() === 'y' || event.shiftKey;
+        if (again ? deck.redo() : deck.undo()) refreshDeck(true);
         return;
       }
       if (!(event.ctrlKey || event.metaKey) || slides) return;
@@ -614,6 +665,7 @@ export function WideReader({
 
   /** Shows the slides over the whole screen from slide `from`, as the desktop's show does. */
   function present(from: number) {
+    if (deck) setShowReader(readerNow());
     setPresenting(from);
     // The show still runs in the window when the browser refuses the whole screen.
     document.documentElement.requestFullscreen?.().catch(() => undefined);
@@ -640,7 +692,7 @@ export function WideReader({
     setSaid('');
     await nextPaint();
     try {
-      if (format === 'pdf') download(slides ? (reader as Reader).slides_pdf(item, ...today()) : reader.pdf(item, ...today()), `${title}.pdf`, 'application/pdf');
+      if (format === 'pdf') download(slides ? readerNow().slides_pdf(item, ...today()) : reader.pdf(item, ...today()), `${title}.pdf`, 'application/pdf');
       else download(reader.export_paper(item, format), `${title}.${format}`, format === 'md' ? 'text/markdown' : 'text/html');
     } catch (error) {
       console.error(error);
@@ -687,6 +739,11 @@ export function WideReader({
           <DropdownMenuContent desk align="end" sideOffset={2}>
             <DropdownMenuItem desk onSelect={() => present(0)}>{tr('slides.present.start')}</DropdownMenuItem>
             <DropdownMenuItem desk onSelect={() => present(current)}>{tr('slides.present.here')}</DropdownMenuItem>
+            {deck && (
+              <DropdownMenuItem desk onSelect={() => setPresenter(current)}>
+                {tr('slides.present.presenter')}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
@@ -797,12 +854,14 @@ export function WideReader({
   const slideH = (shown?.h ?? 0) * PIXELS_PER_POINT;
   const stageScale =
     shown && stageSize.w > 0 ? Math.min(Math.max(Math.min((stageSize.w - 2 * STAGE_PAD) / slideW, (stageSize.h - 2 * STAGE_PAD - NOTES_H) / slideH), 0.1), 2) : 0.5;
-  const minutes = useMemo(() => (slides ? (reader as Reader).minutes(item) : 0), [reader, item, slides]);
+  const outline: [string, { title: string; notes: string; seconds: number }[]] | null = useMemo(() => (deck && decked ? JSON.parse(deck.outline()) : null), [deck, decked]);
+  const readMinutes = useMemo(() => (slides && !deck ? (reader as Reader).minutes(item) : 0), [reader, item, slides, deck]);
+  const minutes = outline ? Math.ceil(outline[1].reduce((sum, slide) => sum + slide.seconds, 0) / 60) : readMinutes;
   const readWords = useMemo(() => (slides ? 0 : reader.words(item)), [reader, item, slides]);
   const words = written ? written.words : readWords;
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[44px_auto_minmax(0,1fr)_28px] bg-[var(--chrome)] text-[13px] text-foreground">
-      <header className="col-span-2 flex min-w-0 items-center border-b border-border bg-[var(--chrome)] px-3">{bar(actions)}</header>
+      <header className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center border-b border-border bg-[var(--chrome)] px-3">{bar(actions)}</header>
       <div className={cn('col-start-1 row-start-2 min-w-0', !side && 'col-span-2')}>
         {writer && written && choices ? (
           <PaperToolbar state={written} choices={choices} width={width} diagrams={diagrams} actions={toolbarActions} sideShown={side} onShowSide={() => showPanel('properties')} />
@@ -858,7 +917,9 @@ export function WideReader({
           />
         </div>
       )}
-      {slides ? (
+      {slides && deck && decked ? (
+        <SlideEditor deck={deck} state={decked} failure={failure} onChange={refreshDeck} onSay={setSaid} onScale={setDeckScale} />
+      ) : slides ? (
         <div className="col-span-2 row-start-3 grid min-h-0 grid-cols-[196px_minmax(0,1fr)]">
           <aside className="flex min-h-0 flex-col border-r border-[var(--hairline)] bg-panel">
             <div className="flex h-10 flex-none items-center gap-2 px-3">
@@ -947,15 +1008,16 @@ export function WideReader({
         )}
         </div>
       )}
-      <footer className="col-span-2 flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">
+      <footer className="col-span-2 row-start-4 flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">
         <span>{slides ? tr('slides.kind') : tr('paper.kind')}</span>
+        {decked && <span>{tr('slides.slide_selected', { n: decked.selected + 1 })}</span>}
         {said && (
           <span role="alert" className="truncate text-[var(--danger)]">
             {said}
           </span>
         )}
         <span className="flex-1" />
-        <span role="status">{busy || exporting ? tr('paper.laying_out') : writer?.dirty() ? tr('paper.unsaved') : tr('paper.saved')}</span>
+        <span role="status">{busy || exporting ? tr('paper.laying_out') : writer?.dirty() || decked?.dirty ? tr('paper.unsaved') : tr('paper.saved')}</span>
         {slides ? (
           <span>{`${tr(pages.length === 1 ? 'slides.count.one' : 'slides.count.other', { n: pages.length })} · ${tr('slides.minutes', { n: minutes })}`}</span>
         ) : (
@@ -965,7 +1027,7 @@ export function WideReader({
           </>
         )}
         {slides ? (
-          <span className="font-mono text-foreground">{percent(stageScale)}</span>
+          <span className="font-mono text-foreground">{percent(deck ? deckScale : stageScale)}</span>
         ) : (
         <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -1019,9 +1081,17 @@ export function WideReader({
           onClose={() => setBroken(null)}
         />
       )}
+      {presenter !== null && outline && (
+        <Presenter
+          name={outline[0]}
+          start={presenter}
+          slides={pages.map((page, i): PresenterSlide => ({ svg: page.svg, w: page.w, h: page.h, title: outline[1][i]?.title ?? '', notes: outline[1][i]?.notes ?? '', seconds: outline[1][i]?.seconds ?? 0 }))}
+          onClose={() => setPresenter(null)}
+        />
+      )}
       {presenting !== null && (
         <div className="fixed inset-0 z-50">
-          <Presenting reader={reader as Reader} presentation={item} dark={dark} start={presenting} onClose={stopPresenting} />
+          <Presenting reader={showReader ?? (reader as Reader)} presentation={item} dark={dark} start={presenting} onClose={stopPresenting} />
         </div>
       )}
     </div>

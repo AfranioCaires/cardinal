@@ -704,6 +704,39 @@ const KEYS: &[&str] = &[
     "slides.slides",
     "slides.transition.cut",
     "slides.untitled",
+    "slides.slide_selected",
+    "slides.add",
+    "slides.bad_duration",
+    "slides.diagram",
+    "slides.duplicate",
+    "slides.duration",
+    "slides.layout.label",
+    "slides.new_layout",
+    "slides.origin",
+    "slides.present.presenter",
+    "slides.presenter.back",
+    "slides.presenter.blank",
+    "slides.presenter.elapsed",
+    "slides.presenter.end",
+    "slides.presenter.forward",
+    "slides.presenter.larger",
+    "slides.presenter.last",
+    "slides.presenter.left",
+    "slides.presenter.no_audience",
+    "slides.presenter.now",
+    "slides.presenter.of_now",
+    "slides.presenter.smaller",
+    "slides.presenter.space",
+    "slides.presenter.title",
+    "slides.presenter_notes",
+    "slides.remove",
+    "slides.slide_n",
+    "slides.tab.notes",
+    "slides.tab.slide",
+    "slides.tab.transition",
+    "slides.text",
+    "slides.title",
+    "slides.transition.label",
     "sql_panel.changed_since",
     "sql_panel.copy_script",
     "sql_panel.full_script",
@@ -875,8 +908,45 @@ pub fn strings_now() -> HashMap<&'static str, &'static str> {
         .collect()
 }
 
-fn date_label(today: Date) -> String {
+pub(crate) fn date_label(today: Date) -> String {
     format!("{:02}.{:02}.{}", today.day, today.month, today.year)
+}
+
+/// The Typst markup of presentation `id` of `project`, one slide a page, on a dark sheet when `dark`.
+pub(crate) fn slides_markup(
+    project: &Project,
+    id: &str,
+    dark: bool,
+    today: Date,
+) -> Result<cardinal_paper::Markup, String> {
+    let presentation = project
+        .presentation(&ModelId(id.to_string()))
+        .ok_or_else(|| id.to_string())?;
+    let aesthetic = cardinal_paper::labels::aesthetic_named(&presentation.props.aesthetic)
+        .ok_or_else(|| cardinal_i18n::get("paper.no_aesthetic").to_string())?;
+    let aesthetic = if dark {
+        aesthetic.on_dark(DARK_SLIDE)
+    } else {
+        aesthetic
+    };
+    let labels = cardinal_paper::labels::labels_of_kind(String::new(), Status::Draft);
+    let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
+        let diagram: &Diagram = &project.model(model)?.diagram;
+        let area = match crop {
+            DiagramCrop::Whole => None,
+            DiagramCrop::Area(area) => Some(*area),
+        };
+        Some(cardinal_scene::svg::svg(diagram, palette(dark), None, "", "", area).into_bytes())
+    };
+    Ok(cardinal_paper::slides_typst(
+        presentation,
+        project,
+        &aesthetic,
+        &labels,
+        &date_label(today),
+        &svg,
+        &svg,
+    ))
 }
 
 impl Library {
@@ -900,35 +970,7 @@ impl Library {
         dark: bool,
         today: Date,
     ) -> Result<cardinal_paper::Markup, String> {
-        let project = &self.project;
-        let presentation = project
-            .presentation(&ModelId(id.to_string()))
-            .ok_or_else(|| id.to_string())?;
-        let aesthetic = cardinal_paper::labels::aesthetic_named(&presentation.props.aesthetic)
-            .ok_or_else(|| cardinal_i18n::get("paper.no_aesthetic").to_string())?;
-        let aesthetic = if dark {
-            aesthetic.on_dark(DARK_SLIDE)
-        } else {
-            aesthetic
-        };
-        let labels = cardinal_paper::labels::labels_of_kind(String::new(), Status::Draft);
-        let svg = |model: &ModelId, crop: &DiagramCrop| -> Option<Vec<u8>> {
-            let diagram: &Diagram = &project.model(model)?.diagram;
-            let area = match crop {
-                DiagramCrop::Whole => None,
-                DiagramCrop::Area(area) => Some(*area),
-            };
-            Some(cardinal_scene::svg::svg(diagram, palette(dark), None, "", "", area).into_bytes())
-        };
-        Ok(cardinal_paper::slides_typst(
-            presentation,
-            project,
-            &aesthetic,
-            &labels,
-            &date_label(today),
-            &svg,
-            &svg,
-        ))
+        slides_markup(&self.project, id, dark, today)
     }
 
     /// Lays out presentation `id` one slide a page, on a dark sheet when `dark`, and returns its slide count. The

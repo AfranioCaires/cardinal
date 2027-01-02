@@ -8,6 +8,7 @@ import { saveEntry, saveSetting, storedEntry, storedSetting, type Mode } from '.
 import { kindLabel, tr } from '../i18n';
 import { WideReader } from '../reader/WideReader';
 import { openWriter, type Writer } from '../paper/writer';
+import { openDeck, type Deck } from '../slides/deck';
 import { exportAs, ExportDialog } from './ExportDialog';
 import { ImageDialog, type ImageFormat } from './ImageDialog';
 import { Palette, type PaletteCommand } from './Palette';
@@ -22,6 +23,8 @@ interface Opened {
   editor: Editor | null;
   reader: Reader | null;
   writer: Writer | null;
+  /** The presentation being edited, beside the reader that shows it. */
+  deck?: Deck | null;
   /** The diagram, document or presentation of the file the tab shows, when it is not the one the file opens on. */
   item?: string;
 }
@@ -126,10 +129,11 @@ export function Shell({
 
   /** Keeps what the diagram or the document in tab `id` changed in its file. */
   function keep(entry: Opened | undefined) {
-    if (entry?.writer?.dirty()) {
+    const text = entry?.writer ?? entry?.deck;
+    if (entry && text?.dirty()) {
       try {
-        shelf.save(entry.id, entry.writer.save());
-        entry.writer.saved();
+        shelf.save(entry.id, text.save());
+        text.saved();
       } catch (error) {
         shelf.failure = { title: tr('phone.save_failed'), detail: message(error) };
       }
@@ -172,7 +176,7 @@ export function Shell({
         file.kind === 'paper'
           ? { id, editor: null, reader: null, writer: openWriter(bytes, file.item) }
           : file.kind === 'presentation'
-            ? { id, editor: null, reader: open(bytes), writer: null }
+            ? { id, editor: null, reader: open(bytes), writer: null, deck: openDeck(bytes, file.item) }
             : { id, editor: await openBoard(bytes, file.item), reader: null, writer: null };
     } catch (error) {
       console.error(error);
@@ -202,7 +206,7 @@ export function Shell({
         kind === 'paper'
           ? { id, editor: null, reader: null, writer: openWriter(bytes, item), item }
           : kind === 'presentation'
-            ? { id, editor: null, reader: open(bytes), writer: null, item }
+            ? { id, editor: null, reader: open(bytes), writer: null, deck: openDeck(bytes, item), item }
             : { id, editor: await openBoard(bytes, item), reader: null, writer: null, item };
     } catch (error) {
       console.error(error);
@@ -212,6 +216,7 @@ export function Shell({
     was.editor?.free();
     was.reader?.free();
     was.writer?.free();
+    was.deck?.free();
     const next = openedNow.current.map((other) => (other === was ? entry : other));
     openedNow.current = next;
     setOpened(next);
@@ -232,6 +237,7 @@ export function Shell({
     entry.editor?.free();
     entry.reader?.free();
     entry.writer?.free();
+    entry.deck?.free();
     const next = all.filter((other) => other !== entry);
     openedNow.current = next;
     setOpened(next);
@@ -503,6 +509,7 @@ export function Shell({
         entry.editor?.free();
         entry.reader?.free();
         entry.writer?.free();
+        entry.deck?.free();
       }
     },
     [],
@@ -577,6 +584,7 @@ export function Shell({
         key={`${current.id}/${current.item ?? ''}`}
         reader={shown}
         writer={current.writer}
+        deck={current.deck}
         onEdited={() => edited(current.id)}
         onOpenItem={(item, kind) => void openItem(current.id, item, kind)}
         link={paperLink}
