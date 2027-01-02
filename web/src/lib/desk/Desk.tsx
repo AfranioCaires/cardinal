@@ -247,7 +247,7 @@ function RailEntry({ label, icon, keys, wide, pressed = false, ...rest }: { labe
       {wide && (
         <>
           <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{label}</span>
-          {keys && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 text-[11px] text-faint">{keys}</span>}
+          {keys && <span className="flex h-[18px] flex-none items-center rounded-[4px] border border-[var(--hairline)] px-1 text-[11px] leading-[14px] text-faint">{keys}</span>}
         </>
       )}
     </button>
@@ -1014,9 +1014,9 @@ export function Desk({
         <span className="grid size-[15px] flex-none place-items-center text-muted-foreground">{icon && <Icon svg={icon} size={15} className={cn(danger && 'text-[var(--danger)]')} />}</span>
         {label}
         {keys && (
-          <ContextMenuShortcut className="flex gap-1">
+          <ContextMenuShortcut className="flex gap-1 pl-3">
             {keys.split(' ').map((key) => (
-              <kbd key={key} className="grid h-5 min-w-5 place-items-center rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--panel)] px-1 font-mono text-[11px] text-muted-foreground">
+              <kbd key={key} className="grid h-5 min-w-5 place-items-center rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--recessed)] px-1 font-mono text-[11px] leading-[14px] text-muted-foreground">
                 {key}
               </kbd>
             ))}
@@ -1057,7 +1057,7 @@ export function Desk({
           </ContextMenuSub>
           {item(tr('menu.paste'), () => void pasteFromClipboard(), keysOf('PasteSel'))}
           {style(false)}
-          <ContextMenuSeparator className="my-[2.625px]" />
+          <ContextMenuSeparator />
           {item(tr('menu.select_all'), () => (editor.select_all(), refresh()), keysOf('SelectAll'))}
           {item(tr('menu.organize'), () => command('organize'), keysOf('Organize'))}
           {item(tr('menu.fit'), () => (editor.fit(), refresh()), keysOf('ZoomFit'), deskIcons.maximize)}
@@ -1085,7 +1085,7 @@ export function Desk({
         )}
         {single && menu.hasLink && item(tr('menu.open_link'), openLink)}
         {single && menu.hasLink && item(tr('menu.remove_link'), () => command('removeLink'))}
-        <ContextMenuSeparator className="my-[2.625px]" />
+        <ContextMenuSeparator />
         {item(tr('menu.cut'), () => void copyToClipboard(true), keysOf('CutSel'))}
         {item(tr('menu.copy'), () => void copyToClipboard(false), keysOf('CopySel'), deskIcons.copy)}
         {item(tr('menu.copy_drawio'), () => clip(command('copyDrawio')), undefined, deskIcons.copy)}
@@ -1107,16 +1107,16 @@ export function Desk({
             </ContextMenuSubContent>
           </ContextMenuSub>
         )}
-        <ContextMenuSeparator className="my-[2.625px]" />
+        <ContextMenuSeparator />
         {style(true)}
         {item(tr('menu.lock'), () => command('lock'), keysOf('LockSel'), deskIcons.lock)}
         {item(tr('menu.save_to_library'), saveToLibrary)}
         {!single && item(tr('menu.group'), () => command('group'), keysOf('GroupSel'))}
         {menu.groups && item(tr('menu.ungroup'), () => command('ungroup'), keysOf('UngroupSel'))}
-        <ContextMenuSeparator className="my-[2.625px]" />
+        <ContextMenuSeparator />
         {!single && item(tr('menu.organize_these'), () => command('organize'))}
         {item(tr('menu.new_view'), () => command('newView'), undefined, deskIcons.plus)}
-        <ContextMenuSeparator className="my-[2.625px]" />
+        <ContextMenuSeparator />
         {item(tr('menu.delete'), () => act('delete'), keysOf('DeleteSel'), deskIcons.trash, true)}
       </>
     );
@@ -1175,7 +1175,7 @@ export function Desk({
                             <>
                               <span className="min-w-0 flex-1 truncate text-left text-[12.5px]">{tool.label}</span>
                               {tool.key && (
-                                <span className="grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-border px-1 text-[11px] text-faint">{tool.key.toUpperCase()}</span>
+                                <span className="flex h-[18px] flex-none items-center rounded-[4px] border border-[var(--hairline)] px-1 text-[11px] leading-[14px] text-faint">{tool.key.toUpperCase()}</span>
                               )}
                             </>
                           )}

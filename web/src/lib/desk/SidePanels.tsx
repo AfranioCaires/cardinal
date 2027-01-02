@@ -511,13 +511,17 @@ export function SqlPanelView({ editor, changes, onChange, onSay }: { editor: Edi
   );
 }
 
+/** A line of the text panel as the desktop's editor draws it, broken at the field's edge. The numbers sit in rows that
+ * wrap the same way under the field, so a wrapped line keeps one number. */
+const WRAPPED = 'pl-[5px] pr-5 whitespace-pre-wrap [overflow-wrap:anywhere]';
+
 export function TextPanelView({ editor, changes, onChange }: { editor: Editor; changes: number; onChange: Changed }) {
   const [language, setLanguage] = useState('');
   const panel: TextPanel = useMemo(() => JSON.parse(editor.text_form(language)), [editor, changes, language]);
   const [typed, setTyped] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const text = typed ?? panel.text;
-  const lines = text.split('\n').length;
+  const gutter = `calc(${String(text.split('\n').length).length}ch + 10px)`;
   return (
     <div className="flex h-full flex-col gap-2 overflow-x-hidden p-3">
       {panel.languages.length > 1 && (
@@ -571,19 +575,23 @@ export function TextPanelView({ editor, changes, onChange }: { editor: Editor; c
           {error}
         </p>
       ))}
-      <div className="min-h-64 flex-1 overflow-auto rounded-md border border-input focus-within:border-[var(--accent)]">
-        <div className="flex min-h-full py-1.5 font-mono text-xs leading-[18px]">
-          <div aria-hidden className="flex-none border-r border-[var(--hairline)] px-2 text-right text-muted-foreground select-none">
-            {Array.from({ length: lines }, (_, i) => (
-              <div key={i}>{i + 1}</div>
+      <div className="min-h-64 flex-1 overflow-y-auto rounded-md border border-input focus-within:border-[var(--accent)]">
+        <div className="relative min-h-full py-0.5 font-mono text-xs leading-[18px]">
+          <div aria-hidden className="select-none">
+            {text.split('\n').map((line, i) => (
+              <div key={i} className="flex">
+                <span className="flex-none pl-[10px] text-right text-muted-foreground" style={{ width: gutter }}>
+                  {i + 1}
+                </span>
+                <span className={cn('min-w-0 flex-1 text-transparent', WRAPPED)}>{line || ' '}</span>
+              </div>
             ))}
           </div>
           <textarea
             spellCheck={false}
-            wrap="off"
             aria-label={tr('side.text')}
-            className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-2 outline-none"
-            style={{ height: lines * 18 }}
+            className={cn('absolute inset-y-0.5 right-0 resize-none overflow-hidden bg-transparent outline-none', WRAPPED)}
+            style={{ left: gutter }}
             value={text}
             readOnly={!panel.writable}
             onChange={(event) => setTyped(event.currentTarget.value)}
