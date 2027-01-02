@@ -186,3 +186,26 @@
       0 0 0 3px var(--accent-wash);
   }
 }
+
+/* The caret of a document blinks at the Windows default of 530 ms a phase (paper/text.rs `DEFAULT_BLINK`), and stays
+   on with reduced motion. */
+@keyframes paper-caret {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.paper-caret {
+  animation: paper-caret 1060ms step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-caret {
+    animation: none;
+  }
+}

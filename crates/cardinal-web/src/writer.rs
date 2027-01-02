@@ -50,6 +50,8 @@ impl From<PageRect> for Boxed {
 pub struct Item {
     pub label: String,
     pub icon: &'static str,
+    /// The Insert menu group it belongs to, which the "/" menu titles.
+    pub group: usize,
 }
 
 /// The open "/" menu: the items matching what was typed, and the highlighted one.
@@ -65,10 +67,14 @@ pub struct SlashMenu {
 pub struct State {
     /// The caret, while there is one and nothing is selected.
     pub caret: Option<Boxed>,
+    /// The colour the caret is drawn in: the ink of the paper's look on its sheet.
+    pub ink: Option<String>,
     /// The boxes of the selected text, one per line.
     pub selection: Vec<Boxed>,
     /// The selected block when it holds no text, such as a diagram, ringed as the desktop rings it.
     pub block: Option<Boxed>,
+    /// Whether that block is a diagram, whose ring shows its side handles.
+    pub diagram: bool,
     /// The name of the style of the selected block.
     pub style: &'static str,
     /// Index in [`PaperEditor::styles`] of that style, when it is one of them.
@@ -126,6 +132,7 @@ fn item(slash: &SlashItem) -> Item {
     Item {
         label: slash.label(),
         icon: icon_of(slash),
+        group: slash.group(),
     }
 }
 
@@ -916,10 +923,22 @@ impl PaperEditor {
             Some(BlockKind::ListItem { ordered: false, .. }) => Some("bullets"),
             _ => None,
         };
+        let ink = paper
+            .and_then(cardinal_paper::labels::aesthetic_of)
+            .map(|look| {
+                if self.dark {
+                    look.on_dark(&dark_sheet())
+                } else {
+                    look
+                }
+            })
+            .map(|look| look.colors.ink);
         State {
             caret: shown,
+            ink,
             selection,
             block,
+            diagram: matches!(kind, Some(BlockKind::Diagram { .. })),
             style: rules::style_name(kind),
             style_index,
             writable: kind.is_some_and(BlockKind::is_text),

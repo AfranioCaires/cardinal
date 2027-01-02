@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent as ReactFormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -9,6 +9,9 @@ import * as homeIcons from '../home/icons';
 import { shellIcons } from '../shell/icons';
 import { barButton } from '../shell/TitleBar';
 import { Presenting } from './Presenting';
+import { PageMarks } from '../paper/PageMarks';
+import { PaperToolbar, type ToolbarActions } from '../paper/PaperToolbar';
+import { choicesOf, keyName, stateOf, type Diagram, type Writer, type WriterState } from '../paper/writer';
 
 /** Screen pixels per Typst point at 100%: a point is 1/72 inch and a pixel 1/96 (paper.rs `ZOOM`). */
 const PIXELS_PER_POINT = 96 / 72;
@@ -35,7 +38,12 @@ interface Page {
   svg: string;
   w: number;
   h: number;
+  /** What the page shows, as the writer numbers it, so a page that did not change keeps its drawing. */
+  key: string;
 }
+
+/** Space kept above and below the caret when the pages scroll to it (paper.rs `SCROLL_MARGIN`). */
+const SCROLL_MARGIN = 80;
 
 /** Lets a notice paint before work that holds the main thread. */
 function nextPaint() {
@@ -52,6 +60,11 @@ function topOf(sheet: HTMLElement, desk: HTMLElement) {
   return sheet.getBoundingClientRect().top - desk.getBoundingClientRect().top + desk.scrollTop;
 }
 
+/** A page's drawing, set again only when its SVG changes, so the marks over it redraw alone. */
+const PageArt = memo(function PageArt({ svg }: { svg: string }) {
+  return <div className="absolute inset-0 [&>svg]:block [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />;
+});
+
 function percent(zoom: number) {
   return `${Math.round(zoom * 100)}%`;
 }
@@ -60,7 +73,8 @@ function percent(zoom: number) {
  * A document or a presentation in a tab. A document shows as the desktop's paper view (crates/cardinal/src/paper.rs):
  * its pages one under the other at their printed size, in rows of thumbnails when zoomed far out, the page, the words
  * and the zoom in the status bar. A presentation shows as its slides view (crates/cardinal/src/slides): the filmstrip,
- * the slide fitted on the stage and its notes. It only reads: the editor of Fase 4 fills `toolbar` and writes on them.
+ * the slide fitted on the stage and its notes. With a `writer`, a document is written on its pages as the desktop
+ * writes on them (paper/text.rs): the toolbar over the pages, the caret, the selection and the keys.
  */
 export function WideReader({
   reader,
@@ -70,8 +84,11 @@ export function WideReader({
   dark,
   bar,
   toolbar,
+  writer,
+  onEdited,
 }: {
-  reader: Reader;
+  /** What lays the pages out: the reader, or the writer of a document being written. */
+  reader: Reader | Writer;
   /** The id of the document or the presentation in the file. */
   item: string;
   kind: 'paper' | 'presentation';
@@ -81,6 +98,10 @@ export function WideReader({
   bar: (actions: ReactNode) => ReactNode;
   /** The row of tools over the pages, once documents can be edited. */
   toolbar?: ReactNode;
+  /** The document's writer, when it is written on rather than read. */
+  writer?: Writer | null;
+  /** Called after every change the writer makes, so the file can be kept. */
+  onEdited?: () => void;
 }) {
   const desk = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -97,7 +118,22 @@ export function WideReader({
   const [current, setCurrent] = useState(0);
   /** Where to scroll once the pages are drawn at a new zoom. */
   const scrollTo = useRef<{ left: number; top: number } | { page: number } | null>(null);
-  const notes = useMemo(() => (kind === 'presentation' ? (JSON.parse(reader.notes(item)) as string[]) : []), [reader, item, kind]);
+  const notes = useMemo(() => (kind === 'presentation' ? (JSON.parse((reader as Reader).notes(item)) as string[]) : []), [reader, item, kind]);
+  const pagesNow = useRef(pages);
+  pagesNow.current = pages;
+  /** What the writer draws over the pages and in the toolbar. */
+  const [written, setWritten] = useState<WriterState | null>(null);
+  const choices = useMemo(() => (writer ? choicesOf(writer) : null), [writer]);
+  /** The box that takes the keys and the text typed, kept at the caret for the input method's window. */
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  /** Whether the next drawing brings the caret into view. */
+  const reveal = useRef(false);
+  /** Whether the paste under way is Ctrl+Shift+V's, which keeps only the text. */
+  const plain = useRef(false);
+  const composing = useRef(false);
+  const pressed = useRef(false);
+  const [width, setWidth] = useState(() => window.innerWidth);
   const zoomNow = useRef(zoom);
   zoomNow.current = zoom;
   const slides = kind === 'presentation';
@@ -112,13 +148,10 @@ export function WideReader({
       await nextPaint();
       if (!live) return;
       try {
-        const count = slides ? reader.present(item, dark, ...today()) : reader.lay_out(item, dark, ...today());
-        const next: Page[] = [];
-        for (let i = 0; i < count; i++) {
-          const [w, h] = reader.page_size(i);
-          next.push({ svg: reader.page(i) ?? '', w: w ?? 595, h: h ?? 842 });
-        }
+        const count = slides ? (reader as Reader).present(item, dark, ...today()) : reader.lay_out(item, dark, ...today());
+        const next = drawn(count);
         setPages(next);
+        if (writer) setWritten(stateOf(writer));
         setCurrent((page) => Math.min(page, Math.max(next.length - 1, 0)));
       } catch (error) {
         setFailure(tr('paper.layout_failed', { error: error instanceof Error ? error.message : String(error) }));
@@ -129,7 +162,181 @@ export function WideReader({
     return () => {
       live = false;
     };
-  }, [reader, item, dark, slides]);
+  }, [reader, item, dark, slides, writer]);
+
+  /** The `count` pages laid out last, keeping the drawing of each the writer says did not change. */
+  function drawn(count: number): Page[] {
+    const next: Page[] = [];
+    for (let i = 0; i < count; i++) {
+      const key = writer ? writer.page_key(i) : '';
+      const kept = pagesNow.current[i];
+      if (writer && kept && kept.key === key) {
+        next.push(kept);
+        continue;
+      }
+      const [w, h] = reader.page_size(i);
+      next.push({ svg: reader.page(i) ?? '', w: w ?? 595, h: h ?? 842, key });
+    }
+    return next;
+  }
+
+  /** Lays the pages out again after the writer changed them, and draws what it says; with `show`, scrolls to the
+   * caret. */
+  function refresh(show = true) {
+    if (!writer) return;
+    try {
+      const next = drawn(writer.lay_out(item, dark, ...today()));
+      pagesNow.current = next;
+      setPages(next);
+      setFailure('');
+    } catch (error) {
+      setFailure(tr('paper.layout_failed', { error: error instanceof Error ? error.message : String(error) }));
+    }
+    setWritten(stateOf(writer));
+    reveal.current = show;
+    onEdited?.();
+  }
+
+  /** Gives the keys back to the page, as after a toolbar button or menu. */
+  function write() {
+    input.current?.focus({ preventScroll: true });
+  }
+
+  /** Runs `change` on the writer, lays the pages out and goes on writing. */
+  function act(change: (writer: Writer) => void) {
+    if (!writer) return;
+    change(writer);
+    refresh();
+    write();
+  }
+
+  const toolbarActions: ToolbarActions = {
+    style: (index) => act((w) => w.set_style(index)),
+    flag: (flag, on) => act((w) => w.set_flag(flag, on)),
+    color: (index) => act((w) => w.set_color(index)),
+    highlight: (index) => act((w) => w.set_highlight(index)),
+    align: (index) => act((w) => w.set_align(index)),
+    list: (ordered) => act((w) => w.toggle_list(ordered)),
+    insert: (group, index) => {
+      if (!writer) return '';
+      const asked = writer.insert(group, index);
+      refresh();
+      if (!asked) write();
+      return asked;
+    },
+    diagram: (id) => act((w) => w.insert_diagram(id)),
+    write,
+  };
+
+  function diagrams(): Diagram[] {
+    return writer ? JSON.parse(writer.diagrams()) : [];
+  }
+
+  /** The page under client point (`x`, `y`), or the nearest one, and the point on it in points. */
+  function pagePoint(x: number, y: number): [number, number, number] | null {
+    const sheets = desk.current?.querySelectorAll<HTMLElement>('[data-page]');
+    let best: [number, number, number] | null = null;
+    let distance = Infinity;
+    sheets?.forEach((sheet) => {
+      const box = sheet.getBoundingClientRect();
+      const away = Math.max(box.top - y, y - box.bottom, 0);
+      if (away < distance) {
+        distance = away;
+        best = [Number(sheet.dataset.page), (x - box.left) / scale, (y - box.top) / scale];
+      }
+    });
+    return best;
+  }
+
+  useEffect(() => {
+    if (!writer) return;
+    const moved = (event: PointerEvent) => {
+      if (!pressed.current) return;
+      const at = pagePoint(event.clientX, event.clientY);
+      if (!at) return;
+      writer.drag_to(...at);
+      setWritten(stateOf(writer));
+    };
+    const up = () => {
+      if (!pressed.current) return;
+      pressed.current = false;
+      writer.release();
+    };
+    const resized = () => setWidth(window.innerWidth);
+    window.addEventListener('pointermove', moved);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('resize', resized);
+    return () => {
+      window.removeEventListener('pointermove', moved);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('resize', resized);
+    };
+  });
+
+  useLayoutEffect(() => {
+    // The box that takes the typing stands at the caret, where the input method opens its window.
+    const caret = written?.caret;
+    const box = input.current;
+    const sheet = caret ? desk.current?.querySelector<HTMLElement>(`[data-page="${caret.page}"]`) : null;
+    if (box && caret && sheet) {
+      const rect = sheet.getBoundingClientRect();
+      box.style.left = `${rect.left + caret.x * scale}px`;
+      box.style.top = `${rect.top + caret.y * scale}px`;
+      box.style.height = `${caret.h * scale}px`;
+    }
+    const target = desk.current;
+    if (!reveal.current || !caret || !sheet || !target) return;
+    reveal.current = false;
+    const top = topOf(sheet, target) + caret.y * scale;
+    const bottom = top + caret.h * scale;
+    const view = target.clientHeight;
+    const margin = Math.min(SCROLL_MARGIN, view / 4);
+    if (top < target.scrollTop + margin) target.scrollTo(target.scrollLeft, Math.max(top - margin, 0));
+    else if (bottom > target.scrollTop + view - margin) target.scrollTo(target.scrollLeft, bottom - view + margin);
+  });
+
+  function keyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (!writer || composing.current || event.nativeEvent.isComposing) return;
+    const native = event.nativeEvent;
+    const name = keyName(native);
+    if (!name) return;
+    const ctrl = native.ctrlKey || native.metaKey;
+    if (ctrl && name === 'v') {
+      plain.current = native.shiftKey;
+      return;
+    }
+    if (writer.key(name, ctrl, native.shiftKey, native.altKey)) {
+      event.preventDefault();
+      event.stopPropagation();
+      refresh();
+    } else if (name === 'tab') event.preventDefault();
+  }
+
+  function typed(event: ReactFormEvent<HTMLTextAreaElement>) {
+    const box = event.currentTarget;
+    if (!writer || composing.current || !box.value) return;
+    writer.type_text(box.value);
+    box.value = '';
+    refresh();
+  }
+
+  function copied(event: ReactClipboardEvent<HTMLTextAreaElement>, cut: boolean) {
+    if (!writer) return;
+    const copy: { text: string; html: string } | null = JSON.parse(writer.copy(cut));
+    event.preventDefault();
+    if (!copy) return;
+    event.clipboardData.setData('text/plain', copy.text);
+    event.clipboardData.setData('text/html', copy.html);
+    if (cut) refresh();
+  }
+
+  function pasted(event: ReactClipboardEvent<HTMLTextAreaElement>) {
+    if (!writer) return;
+    event.preventDefault();
+    writer.paste(event.clipboardData.getData('text/plain'), event.clipboardData.getData('text/html'), plain.current);
+    plain.current = false;
+    refresh();
+  }
 
   useEffect(() => {
     const target = stage.current;
@@ -269,7 +476,7 @@ export function WideReader({
     setSaid('');
     await nextPaint();
     try {
-      if (format === 'pdf') download(slides ? reader.slides_pdf(item, ...today()) : reader.pdf(item, ...today()), `${title}.pdf`, 'application/pdf');
+      if (format === 'pdf') download(slides ? (reader as Reader).slides_pdf(item, ...today()) : reader.pdf(item, ...today()), `${title}.pdf`, 'application/pdf');
       else download(reader.export_paper(item, format), `${title}.${format}`, format === 'md' ? 'text/markdown' : 'text/html');
     } catch (error) {
       console.error(error);
@@ -325,7 +532,26 @@ export function WideReader({
   );
 
   const sheets = pages.map((page, i) => {
-    const sheet = (
+    const sheet = writer && !grid && written ? (
+      <div
+        key={i}
+        data-page={i}
+        className="relative flex-none cursor-text shadow-[0_0_0_0.67px_var(--hairline-strong)] select-none"
+        style={{ width: page.w * scale, height: page.h * scale }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          const box = event.currentTarget.getBoundingClientRect();
+          writer.press(i, (event.clientX - box.left) / scale, (event.clientY - box.top) / scale, Math.max(event.detail, 1), event.shiftKey);
+          pressed.current = true;
+          write();
+          refresh(false);
+        }}
+      >
+        <PageArt svg={page.svg} />
+        <PageMarks page={i} scale={scale} state={written} focused={focused} onSlash={(index) => act((w) => w.pick_slash(index))} />
+      </div>
+    ) : (
       <div
         key={i}
         data-page={i}
@@ -358,12 +584,40 @@ export function WideReader({
   const slideH = (shown?.h ?? 0) * PIXELS_PER_POINT;
   const stageScale =
     shown && stageSize.w > 0 ? Math.min(Math.max(Math.min((stageSize.w - 2 * STAGE_PAD) / slideW, (stageSize.h - 2 * STAGE_PAD - NOTES_H) / slideH), 0.1), 2) : 0.5;
-  const minutes = useMemo(() => (slides ? reader.minutes(item) : 0), [reader, item, slides]);
-  const words = useMemo(() => (slides ? 0 : reader.words(item)), [reader, item, slides]);
+  const minutes = useMemo(() => (slides ? (reader as Reader).minutes(item) : 0), [reader, item, slides]);
+  const readWords = useMemo(() => (slides ? 0 : reader.words(item)), [reader, item, slides]);
+  const words = written ? written.words : readWords;
   return (
     <div className="grid h-full grid-rows-[44px_auto_minmax(0,1fr)_28px] bg-[var(--chrome)] text-[13px] text-foreground">
       <header className="flex min-w-0 items-center border-b border-border bg-[var(--chrome)] px-3">{bar(actions)}</header>
-      <div>{toolbar}</div>
+      <div>
+        {writer && written && choices ? <PaperToolbar state={written} choices={choices} width={width} diagrams={diagrams} actions={toolbarActions} /> : toolbar}
+        {writer && (
+          <textarea
+            ref={input}
+            aria-label={title}
+            autoCapitalize="off"
+            autoComplete="off"
+            spellCheck={false}
+            className="pointer-events-none fixed top-0 left-0 z-[-1] w-px resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent opacity-0 outline-none"
+            onKeyDown={keyDown}
+            onInput={typed}
+            onCompositionStart={() => (composing.current = true)}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              event.currentTarget.value = '';
+              if (!writer || !event.data) return;
+              writer.type_text(event.data);
+              refresh();
+            }}
+            onCopy={(event) => copied(event, false)}
+            onCut={(event) => copied(event, true)}
+            onPaste={pasted}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+          />
+        )}
+      </div>
       {slides ? (
         <div className="grid min-h-0 grid-cols-[196px_minmax(0,1fr)]">
           <aside className="flex min-h-0 flex-col border-r border-[var(--hairline)] bg-panel">
@@ -447,7 +701,7 @@ export function WideReader({
           </span>
         )}
         <span className="flex-1" />
-        <span role="status">{busy || exporting ? tr('paper.laying_out') : tr('paper.saved')}</span>
+        <span role="status">{busy || exporting ? tr('paper.laying_out') : writer?.dirty() ? tr('paper.unsaved') : tr('paper.saved')}</span>
         {slides ? (
           <span>{`${tr(pages.length === 1 ? 'slides.count.one' : 'slides.count.other', { n: pages.length })} · ${tr('slides.minutes', { n: minutes })}`}</span>
         ) : (
@@ -478,7 +732,7 @@ export function WideReader({
       </footer>
       {presenting !== null && (
         <div className="fixed inset-0 z-50">
-          <Presenting reader={reader} presentation={item} dark={dark} start={presenting} onClose={stopPresenting} />
+          <Presenting reader={reader as Reader} presentation={item} dark={dark} start={presenting} onClose={stopPresenting} />
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@ import type { Shelf } from '../files/shelf';
 import { saveEntry, storedEntry, storedSetting, type Mode } from '../files/store';
 import { kindLabel, tr } from '../i18n';
 import { WideReader } from '../reader/WideReader';
+import { openWriter, type Writer } from '../paper/writer';
 import { exportAs, ExportDialog } from './ExportDialog';
 import { ImageDialog, type ImageFormat } from './ImageDialog';
 import { Palette, type PaletteCommand } from './Palette';
@@ -15,12 +16,16 @@ import { SpaceNameDialog, spaceName, TEMPLATES } from './Space';
 import { barButton, TitleBar, type Tab } from './TitleBar';
 import { WideHome } from './WideHome';
 
-/** A file open in a tab: a diagram on the desk, or a document or presentation to read. */
+/** A file open in a tab: a diagram on the desk, a document being written, or a presentation to read. */
 interface Opened {
   id: number;
   editor: Editor | null;
   reader: Reader | null;
+  writer: Writer | null;
 }
+
+/** How long a document rests after a change before it is kept, in milliseconds. */
+const KEEP_AFTER = 1500;
 
 const HOME = 'home';
 
@@ -115,10 +120,28 @@ export function Shell({
   const current = opened.find((entry) => String(entry.id) === active);
   const currentFile = current ? shelf.find(current.id) : undefined;
 
-  /** Keeps what the diagram in tab `id` changed in its file. */
+  /** Keeps what the diagram or the document in tab `id` changed in its file. */
   function keep(entry: Opened | undefined) {
+    if (entry?.writer?.dirty()) {
+      try {
+        shelf.save(entry.id, entry.writer.save());
+        entry.writer.saved();
+      } catch (error) {
+        shelf.failure = { title: tr('phone.save_failed'), detail: message(error) };
+      }
+      return;
+    }
     if (!entry?.editor || !entry.editor.dirty()) return;
     shelf.save(entry.id, saveBoard(entry.editor));
+  }
+
+  const keepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Keeps the document in tab `id` once it rests, unless backups are off. */
+  function edited(id: number) {
+    if (keepTimer.current) clearTimeout(keepTimer.current);
+    if (storedSetting('autosave_off', false)) return;
+    keepTimer.current = setTimeout(() => keep(openedNow.current.find((entry) => entry.id === id)), KEEP_AFTER);
   }
 
   function keepAll() {
@@ -142,9 +165,11 @@ export function Shell({
     let entry: Opened;
     try {
       entry =
-        file.kind === 'paper' || file.kind === 'presentation'
-          ? { id, editor: null, reader: open(bytes) }
-          : { id, editor: await openBoard(bytes, file.item), reader: null };
+        file.kind === 'paper'
+          ? { id, editor: null, reader: null, writer: openWriter(bytes, file.item) }
+          : file.kind === 'presentation'
+            ? { id, editor: null, reader: open(bytes), writer: null }
+            : { id, editor: await openBoard(bytes, file.item), reader: null, writer: null };
     } catch (error) {
       console.error(error);
       shelf.failure = { title: tr('phone.open_failed_name', { name: file.title }), detail: tr('phone.open_unreadable') };
@@ -172,6 +197,7 @@ export function Shell({
     keep(entry);
     entry.editor?.free();
     entry.reader?.free();
+    entry.writer?.free();
     const next = all.filter((other) => other !== entry);
     openedNow.current = next;
     setOpened(next);
@@ -435,6 +461,7 @@ export function Shell({
         keep(entry);
         entry.editor?.free();
         entry.reader?.free();
+        entry.writer?.free();
       }
     },
     [],
@@ -446,7 +473,7 @@ export function Shell({
       key: String(entry.id),
       chip: tr(`shell.chip.${file?.kind ?? ''}`),
       title: file?.title ?? '',
-      dirty: entry.editor?.dirty() ?? false,
+      dirty: entry.editor?.dirty() ?? entry.writer?.dirty() ?? false,
     };
   });
   if (homeTab) tabs.push({ key: HOME, chip: '', title: tr('shell.home_tab'), dirty: false, home: true });
@@ -500,11 +527,14 @@ export function Shell({
         pictures={deskPictures}
       />
     );
-  } else if (current?.reader && currentFile) {
-    body = (
+  } else if ((current?.reader || current?.writer) && currentFile) {
+    const shown = current.writer ?? current.reader;
+    body = shown && (
       <WideReader
         key={current.id}
-        reader={current.reader}
+        reader={shown}
+        writer={current.writer}
+        onEdited={() => edited(current.id)}
         item={currentFile.item}
         kind={currentFile.kind === 'paper' ? 'paper' : 'presentation'}
         title={currentFile.title}
