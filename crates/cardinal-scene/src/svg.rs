@@ -68,7 +68,26 @@ pub fn svg(
     metadata: &str,
     frame: Option<Rect>,
 ) -> String {
-    let prims = scene::build(diagram, &Paint::plain(palette));
+    svg_painted(
+        diagram,
+        &Paint::plain(palette),
+        paper,
+        content,
+        metadata,
+        frame,
+    )
+}
+
+/// Like [`svg`], drawn with `paint`, as the slide editor fades the parts of a reveal's later steps.
+pub fn svg_painted(
+    diagram: &Diagram,
+    paint: &Paint,
+    paper: Option<&str>,
+    content: &str,
+    metadata: &str,
+    frame: Option<Rect>,
+) -> String {
+    let prims = scene::build(diagram, paint);
     let bounds = frame.unwrap_or_else(|| scene::bounds_of(diagram, &prims).inflate(24.0));
     let (x, y, w, h) = (
         bounds.x.floor(),

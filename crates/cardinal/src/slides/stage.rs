@@ -35,8 +35,6 @@ use crate::workspace::Workspace;
 const STAGE_PAD: f32 = 28.0;
 /// Height kept under the slide for the notes box.
 const NOTES_H: f32 = 156.0;
-/// Margin around a diagram drawn whole, in diagram units.
-const DIAGRAM_MARGIN: f32 = 16.0;
 
 /// Colours of the slide's content, from its aesthetic.
 #[derive(Clone, Copy)]
@@ -106,7 +104,7 @@ impl ArtCache {
             self.stamp.set(stamp);
             self.entries.borrow_mut().clear();
         }
-        let shown = shown_elements(diagram, hidden);
+        let shown = cardinal_editor::slides::shown_elements(diagram, hidden);
         let key = (
             model.clone(),
             if hidden.is_empty() {
@@ -121,7 +119,8 @@ impl ArtCache {
         }
         let light = cardinal_scene::Palette::light();
         let whole = scene::build(diagram, &Paint::plain(light));
-        let bounds = scene::bounds_of(diagram, &whole).inflate(DIAGRAM_MARGIN);
+        let bounds =
+            scene::bounds_of(diagram, &whole).inflate(cardinal_editor::slides::DIAGRAM_MARGIN);
         let prims = match (hidden.is_empty(), remove) {
             (true, _) => whole,
             (false, true) => scene::build(
@@ -148,26 +147,6 @@ impl ArtCache {
         self.entries.borrow_mut().insert(key, art.clone());
         art
     }
-}
-
-/// The elements of `diagram` a reveal shows: those `hidden` does not name, without the lines that end on a hidden
-/// one.
-fn shown_elements(diagram: &Diagram, hidden: &Hidden) -> Vec<ElementId> {
-    let hides = |id: Option<ElementId>| {
-        id.and_then(|id| diagram.get(id))
-            .is_some_and(|element| hidden.hides(element))
-    };
-    diagram
-        .elements
-        .iter()
-        .filter(|element| !hidden.hides(element))
-        .filter(|element| {
-            element
-                .line()
-                .is_none_or(|line| !hides(line.a.element) && !hides(line.line_end.element))
-        })
-        .map(|element| element.id)
-        .collect()
 }
 
 /// What a slide's diagram region shows.
@@ -773,8 +752,7 @@ impl Workspace {
         };
         let (slide, drag) = (cropping.slide, cropping.drag.take());
         let Some((from, to)) = drag else { return };
-        let area = Rect::from_points(from, to);
-        if area.w >= 8.0 && area.h >= 8.0 {
+        if let Some(area) = cardinal_editor::slides::crop_area(from, to) {
             self.slides_step(tr!("slides.edit.crop"), |presentation| {
                 edit::set_crop(presentation, slide, DiagramCrop::Area(area))
             });

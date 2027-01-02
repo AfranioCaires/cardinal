@@ -3,10 +3,13 @@
 
 use std::ops::Range;
 
+use cardinal_core::geom::{Point, Rect};
 use cardinal_core::model::{Flag, Mark};
 use cardinal_core::paper::{edit, Block, BlockId, BlockKind, BlockList};
 use cardinal_core::presentation::navigate;
+use cardinal_core::presentation::navigate::Hidden;
 use cardinal_core::presentation::{SlideLayout, Transition};
+use cardinal_core::{Diagram, ElementId};
 use cardinal_paper::slides::{BODY, HEADINGS, SMALL};
 
 /// The text blocks of `blocks` as lines, in order.
@@ -214,6 +217,45 @@ pub fn toggle_column(blocks: &mut Vec<Block>, range: Range<usize>, flag: Flag) -
     changed
 }
 
+/// The room kept around a whole diagram on a slide, in diagram units.
+pub const DIAGRAM_MARGIN: f32 = 16.0;
+
+/// The smallest side of a chosen area of a slide's diagram, in diagram units; a smaller drag keeps the crop as it was.
+const LEAST_CROP: f32 = 8.0;
+
+/// What a slide shows of `diagram` when it shows all of it: its drawing's bounds and [`DIAGRAM_MARGIN`] around them.
+pub fn diagram_frame(diagram: &Diagram) -> Rect {
+    let light = cardinal_scene::Palette::light();
+    let whole = cardinal_scene::scene::build(diagram, &cardinal_scene::scene::Paint::plain(light));
+    cardinal_scene::scene::bounds_of(diagram, &whole).inflate(DIAGRAM_MARGIN)
+}
+
+/// The elements of `diagram` a reveal shows: those `hidden` does not name, without the lines that end on a hidden
+/// one.
+pub fn shown_elements(diagram: &Diagram, hidden: &Hidden) -> Vec<ElementId> {
+    let hides = |id: Option<ElementId>| {
+        id.and_then(|id| diagram.get(id))
+            .is_some_and(|element| hidden.hides(element))
+    };
+    diagram
+        .elements
+        .iter()
+        .filter(|element| !hidden.hides(element))
+        .filter(|element| {
+            element
+                .line()
+                .is_none_or(|line| !hides(line.a.element) && !hides(line.line_end.element))
+        })
+        .map(|element| element.id)
+        .collect()
+}
+
+/// The area a drag from `from` to `to` chooses of a slide's diagram, or `None` when it is too small to show anything.
+pub fn crop_area(from: Point, to: Point) -> Option<Rect> {
+    let area = Rect::from_points(from, to);
+    (area.w >= LEAST_CROP && area.h >= LEAST_CROP).then_some(area)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,5 +356,37 @@ mod tests {
             .collect();
         assert_eq!(shown, ["1.", "2.", "", "1.", "\u{2013}"]);
         assert_eq!(block_look(&BlockKind::paragraph("c")).size, BODY);
+    }
+
+    #[test]
+    fn a_drag_chooses_an_area_only_when_it_is_large_enough() {
+        let area = crop_area(Point::new(40.0, 30.0), Point::new(10.0, 10.0)).unwrap();
+        assert_eq!((area.x, area.y, area.w, area.h), (10.0, 10.0, 30.0, 20.0));
+        assert_eq!(crop_area(Point::new(0.0, 0.0), Point::new(5.0, 40.0)), None);
+    }
+
+    #[test]
+    fn a_reveal_leaves_out_hidden_elements_and_the_lines_that_end_on_them() {
+        let diagram = cardinal_interop::dsl::parse(
+            "entity A; entity B; entity C;\nrelationship R (A (1,1), B (0,n));\nrelationship S (B (1,1), C (0,n));",
+        )
+        .unwrap()
+        .diagram;
+        let named = |text: &str| diagram.elements.iter().find(|e| e.text == text).unwrap().id;
+        let hidden = Hidden {
+            layers: Vec::new(),
+            elements: vec![named("C")],
+        };
+        let shown = shown_elements(&diagram, &hidden);
+        assert!(shown.contains(&named("A")) && shown.contains(&named("B")));
+        assert!(!shown.contains(&named("C")));
+        let lines = diagram
+            .elements
+            .iter()
+            .filter(|e| e.line().is_some() && shown.contains(&e.id))
+            .count();
+        assert_eq!(lines, 3);
+        let frame = diagram_frame(&diagram);
+        assert!(frame.w > 2.0 * DIAGRAM_MARGIN && frame.h > 2.0 * DIAGRAM_MARGIN);
     }
 }
