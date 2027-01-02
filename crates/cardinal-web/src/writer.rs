@@ -14,11 +14,13 @@ use cardinal_core::project::ModelId;
 use cardinal_editor::doc::Document;
 use cardinal_editor::writing::{self as rules, Drag, LiveBlock, Motion, PaperStyle, SlashItem};
 use cardinal_i18n::tr;
-use cardinal_paper::{BlockMark, Date, PageRect, Pages, Session, TextMap};
+use cardinal_paper::{BlockMark, CoverField, CoverGhost, Date, PageRect, Pages, Session, TextMap};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use crate::{dark_sheet, diagram_art, json, Library};
+
+mod panel;
 
 /// The alignments the toolbar offers, in its order.
 const ALIGNS: [Align; 4] = [Align::Start, Align::Center, Align::End, Align::Justify];
@@ -136,6 +138,17 @@ fn item(slash: &SlashItem) -> Item {
     }
 }
 
+/// A diagram of the project as the Insert menu lists it to pick one.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct PickerDiagram {
+    pub id: String,
+    pub name: String,
+    /// The kind's short name, such as `ER`.
+    pub chip: &'static str,
+    /// The diagram block of the paper that already shows it, as "Diagram n".
+    pub used: Option<String>,
+}
+
 /// What an item of the Insert menu asks of the page after it is picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picked {
@@ -171,6 +184,15 @@ pub struct PaperEditor {
     drag: Option<Drag>,
     /// The "/" menu, while open: what was typed after the slash and the highlighted row.
     slash: Option<(String, usize)>,
+    /// The cover texts of the laid-out pages, and what the editor draws for the empty ones.
+    covers: Vec<CoverField>,
+    ghosts: Vec<CoverGhost>,
+    /// The paragraph a followed link was in, to go back to.
+    back: Option<BlockId>,
+    /// The block a followed link leads to, for the page to scroll to and flash once.
+    flash: Option<BlockId>,
+    /// The broken link last followed: its block, its byte range there and its label.
+    broken: Option<(BlockId, std::ops::Range<usize>, String)>,
 }
 
 impl PaperEditor {
@@ -203,6 +225,11 @@ impl PaperEditor {
             goal_x: None,
             drag: None,
             slash: None,
+            covers: Vec::new(),
+            ghosts: Vec::new(),
+            back: None,
+            flash: None,
+            broken: None,
         })
     }
 
@@ -269,6 +296,8 @@ impl PaperEditor {
             .collect();
         self.map = pages.text_map();
         self.marks = pages.block_marks();
+        self.covers = pages.cover_fields();
+        self.ghosts = pages.cover_ghosts();
         self.pages = Some(pages);
         Ok(self.sizes.len())
     }
@@ -823,12 +852,17 @@ impl PaperEditor {
         });
     }
 
-    /// The diagrams of the project, as the Insert menu lists them to pick one: id, name and kind.
-    pub fn diagrams(&self) -> Vec<crate::Entry> {
-        self.library()
-            .entries()
+    /// The diagrams of the project, as the Insert menu lists them to pick one.
+    pub fn diagrams(&self) -> Vec<PickerDiagram> {
+        self.doc
+            .models()
             .into_iter()
-            .filter(|entry| entry.kind != "paper")
+            .map(|(id, kind, name)| PickerDiagram {
+                used: self.used_as(&id),
+                id: id.0,
+                name,
+                chip: (cardinal_editor::kinds::ui(kind).chip)(),
+            })
             .collect()
     }
 

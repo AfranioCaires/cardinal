@@ -261,3 +261,143 @@ fn the_choices_list_every_style_and_colour() {
     assert_eq!(choices.colors[0].1, None);
     assert_eq!(choices.highlights[1].1.as_deref(), Some("#fef08aff"));
 }
+
+#[test]
+fn the_picker_lists_a_diagram_with_its_kind_and_the_block_that_shows_it() {
+    let editor = opened();
+    let diagrams = editor.diagrams();
+    assert_eq!(diagrams.len(), 1);
+    assert!(!diagrams[0].chip.is_empty());
+    assert!(diagrams[0].used.is_some());
+    let (svg, counts) = editor.preview(&diagrams[0].id).unwrap();
+    assert!(svg.starts_with("<svg") || svg.contains("<svg"));
+    assert!(!counts.is_empty());
+}
+
+#[test]
+fn typing_over_the_cover_code_changes_the_paper_as_one_step() {
+    let mut editor = opened();
+    let covers = editor.covers();
+    assert!(covers.texts.iter().any(|t| t.key == "title"));
+    assert!(editor.set_cover("code", "  ESC   1 "));
+    assert_eq!(editor.paper().unwrap().props.code, "ESC 1");
+    assert!(!editor.set_cover("code", "ESC 1"));
+    assert_eq!(editor.cover_value("code"), "ESC 1");
+    editor.undo();
+    assert_eq!(editor.paper().unwrap().props.code, "");
+}
+
+#[test]
+fn the_properties_are_the_documents_until_the_diagram_is_selected() {
+    let mut editor = opened();
+    assert!(matches!(
+        editor.props(),
+        Some(panel::Props::Document { .. })
+    ));
+    assert!(editor.set_prop("status", "1"));
+    assert_eq!(
+        editor.paper().unwrap().props.status,
+        cardinal_core::paper::Status::Review
+    );
+    let diagram = block(&editor, 2);
+    let mark = *editor.marks.iter().find(|m| m.block == diagram).unwrap();
+    editor.press(mark.page, mark.x + 20.0, mark.y + 20.0, 1, false);
+    let Some(panel::Props::Diagram { width, area, .. }) = editor.props() else {
+        panic!("the diagram's properties");
+    };
+    assert_eq!((width, area), (2, None));
+    assert!(editor.set_prop("width", "0"));
+    assert!(editor.set_prop("crop", "1"));
+    let Some(panel::Props::Diagram { width, area, .. }) = editor.props() else {
+        panic!("the diagram's properties");
+    };
+    assert_eq!(width, 0);
+    assert!(area.is_some());
+    assert!(editor.set_prop("area", "10,20,30,2"));
+    let Some(panel::Props::Diagram { area, .. }) = editor.props() else {
+        panic!("the diagram's properties");
+    };
+    assert_eq!(area, Some([10.0, 20.0, 30.0, 8.0]));
+}
+
+#[test]
+fn a_dragged_handle_snaps_the_diagram_to_a_width_choice() {
+    let mut editor = opened();
+    let diagram = block(&editor, 2);
+    let mark = *editor.marks.iter().find(|m| m.block == diagram).unwrap();
+    editor.press(mark.page, mark.x + 20.0, mark.y + 20.0, 1, false);
+    assert!(editor.drag_width(0.7));
+    assert!(!editor.drag_width(0.74));
+    assert!(matches!(
+        editor.paper().unwrap().blocks[2].kind,
+        BlockKind::Diagram { width, .. } if (width - 0.75).abs() < 0.01
+    ));
+}
+
+#[test]
+fn a_picture_goes_in_after_the_selected_block() {
+    let mut editor = opened();
+    press_at(&mut editor, 1, 0, 1);
+    let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    assert!(!editor.insert_picture("notes.txt", b"hello"));
+    assert!(editor.insert_picture("a.png", &png));
+    assert!(matches!(
+        editor.paper().unwrap().blocks[2].kind,
+        BlockKind::Image { .. }
+    ));
+}
+
+#[test]
+fn a_comment_posted_on_a_block_pins_to_it_and_lists_it_by_name() {
+    let mut editor = opened();
+    press_at(&mut editor, 0, 0, 1);
+    assert!(editor.comment("post", 0, "Revisar", "Ana", 1_800_000_000));
+    let panel = editor.comments(false, 1_800_000_060);
+    assert_eq!(panel.threads.len(), 1);
+    let thread = &panel.threads[0];
+    assert_eq!(
+        thread.anchor.as_ref().map(|(name, _)| name.as_str()),
+        Some("Matrícula")
+    );
+    assert!(thread.active);
+    editor.lay_out(false).unwrap();
+    assert_eq!(editor.pins().len(), 1);
+    assert!(editor.comment("resolve", thread.first.id, "", "", 0));
+    assert_eq!(editor.comments(false, 0).threads.len(), 0);
+    assert_eq!(editor.comments(false, 0).resolved, 1);
+}
+
+#[test]
+fn ctrl_clicking_a_link_to_a_heading_selects_it_and_back_returns() {
+    let (bytes, paper) = file();
+    let mut editor = PaperEditor::open(&bytes, &paper, TODAY).unwrap();
+    editor.lay_out(false).unwrap();
+    press_at(&mut editor, 1, 0, 1);
+    editor.type_text("[ver](#matrícula) ");
+    editor.lay_out(false).unwrap();
+    let position = Position::new(Target::Block(block(&editor, 1)), 1);
+    let caret = editor.map.caret(&position).unwrap();
+    let followed = editor.follow_at(caret.page, caret.x + 1.0, caret.y + caret.h / 2.0);
+    assert_eq!(followed, Some(panel::Followed::Block));
+    assert_eq!(editor.selected, Some(block(&editor, 0)));
+    assert!(editor.take_flash().is_some());
+    assert!(editor.take_flash().is_none());
+    assert!(editor.go_back());
+    assert_eq!(editor.selected, Some(block(&editor, 1)));
+}
+
+#[test]
+fn page_down_puts_the_caret_where_the_view_moved_it() {
+    let mut editor = opened();
+    press_at(&mut editor, 0, 0, 1);
+    let heading = editor.map.caret(&editor.caret().unwrap().focus).unwrap();
+    let below = editor
+        .map
+        .caret(&Position::new(Target::Block(block(&editor, 1)), 0))
+        .unwrap();
+    editor.page_to(below.page, heading.x, below.y + below.h / 2.0, false);
+    assert_eq!(
+        editor.caret().unwrap().focus.target,
+        Target::Block(block(&editor, 1))
+    );
+}
