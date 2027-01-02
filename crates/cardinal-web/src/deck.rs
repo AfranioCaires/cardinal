@@ -2,16 +2,20 @@
 //! slide view (`crates/cardinal/src/slides`). The page draws the slides the core lays out, and writes the title, the
 //! text columns and the notes of the slide shown in boxes over the regions the core names.
 
+use std::collections::HashSet;
+
 use cardinal_core::format;
-use cardinal_core::geom::Rect;
+use cardinal_core::geom::{Point, Rect};
 use cardinal_core::model::{Flag, Mark, RichText};
 use cardinal_core::paper::{Block, BlockKind};
 use cardinal_core::presentation::edit::{self, SlideRegion};
+use cardinal_core::presentation::navigate::Hidden;
 use cardinal_core::presentation::place::DiagramSlot;
 use cardinal_core::presentation::{
     place, DiagramCrop, Presentation, SlideDiagram, SlideId, SlideLayout,
 };
 use cardinal_core::project::ModelId;
+use cardinal_core::ElementId;
 use cardinal_editor::doc::Document;
 use cardinal_editor::slides::{self as rules, TRANSITIONS};
 use cardinal_i18n::tr;
@@ -76,8 +80,23 @@ pub struct DeckState {
     pub transition: usize,
     /// The diagrams of the project the slide can show, and the one it shows, for a layout with a diagram.
     pub diagrams: Option<(Vec<Choice>, String)>,
+    /// How the slide shows the diagram it links, when it links one.
+    pub linked: Option<Linked>,
     pub size: (f32, f32),
     pub dirty: bool,
+}
+
+/// How the slide shown crops and reveals the diagram it links (slides/inspector.rs `render_slide_tab`).
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Linked {
+    /// 0 for the whole diagram, 1 for a chosen area, or while one is being chosen.
+    pub crop: usize,
+    /// Whether the diagram is still in the project.
+    pub found: bool,
+    /// The names of the reveal steps, in order; none when the diagram shows all at once.
+    pub steps: Vec<String>,
+    /// The step previewed: the parts of the later steps are faded.
+    pub step: Option<usize>,
 }
 
 /// A slide as presenter mode reads it.
@@ -97,6 +116,10 @@ pub struct DeckEditor {
     pages: Option<Pages>,
     /// The presentation as it was when writing in a box began, which its undo step returns to.
     writing: Option<Presentation>,
+    /// The reveal step previewed on the slide shown.
+    previewed: Option<usize>,
+    /// Whether an area of the slide's diagram is being chosen: the slide shows it whole, the area dashed over it.
+    cropping: bool,
 }
 
 impl DeckEditor {
@@ -118,6 +141,8 @@ impl DeckEditor {
             today,
             pages: None,
             writing: None,
+            previewed: None,
+            cropping: false,
         })
     }
 
@@ -176,6 +201,66 @@ impl DeckEditor {
         self.commit();
         let count = self.presentation().map_or(0, |p| p.slides.len());
         self.selected = index.min(count.saturating_sub(1));
+        self.previewed = None;
+        self.cropping = false;
+    }
+
+    /// Shows the slide's whole diagram, or starts choosing an area of it (`area`).
+    pub fn pick_crop(&mut self, area: bool) -> bool {
+        let Some(slide) = self.slide_id() else {
+            return false;
+        };
+        self.cropping = area;
+        if area {
+            return true;
+        }
+        self.step(tr!("slides.edit.crop"), |presentation| {
+            edit::set_crop(presentation, slide, DiagramCrop::Whole)
+        });
+        true
+    }
+
+    /// Crops the slide's diagram to the area a drag from `(x1, y1)` to `(x2, y2)` chose, in diagram units, unless it
+    /// is too small to show anything.
+    pub fn crop(&mut self, x1: f32, y1: f32, x2: f32, y2: f32) -> bool {
+        let (Some(slide), Some(area)) = (
+            self.slide_id(),
+            rules::crop_area(Point::new(x1, y1), Point::new(x2, y2)),
+        ) else {
+            return false;
+        };
+        self.step(tr!("slides.edit.crop"), |presentation| {
+            edit::set_crop(presentation, slide, DiagramCrop::Area(area))
+        })
+    }
+
+    /// Reveals the slide's diagram all at once, or one step per layer (`by_layer`). Returns `false` when the diagram
+    /// has no layers to reveal by.
+    pub fn pick_reveal(&mut self, by_layer: bool) -> bool {
+        let Some(slide) = self.slide_id() else {
+            return false;
+        };
+        let steps = if by_layer {
+            self.presentation()
+                .and_then(|p| p.slide(slide)?.diagram.as_ref().map(|d| d.model.clone()))
+                .and_then(|model| self.doc.model_diagram(&model).map(edit::steps_by_layer))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        if by_layer && steps.is_empty() {
+            return false;
+        }
+        self.previewed = None;
+        self.step(tr!("slides.edit.reveal"), |presentation| {
+            edit::set_steps(presentation, slide, steps)
+        });
+        true
+    }
+
+    /// Previews reveal step `index` on the slide shown, or the whole diagram again when it is the one previewed.
+    pub fn preview_step(&mut self, index: usize) {
+        self.previewed = (self.previewed != Some(index)).then_some(index);
     }
 
     /// Runs `change` on the open presentation as one undo step named `label`.
@@ -404,6 +489,16 @@ impl DeckEditor {
                 .unwrap_or_default();
             (choices, chosen)
         });
+        let linked = slide
+            .diagram
+            .as_ref()
+            .filter(|_| rules::shows_diagram(slide.layout))
+            .map(|diagram| Linked {
+                crop: usize::from(matches!(diagram.crop, DiagramCrop::Area(_)) || self.cropping),
+                found: project.model(&diagram.model).is_some(),
+                steps: slide.steps.iter().map(|step| step.name.clone()).collect(),
+                step: self.previewed.filter(|step| *step < slide.steps.len()),
+            });
         Some(DeckState {
             selected: index,
             slides: presentation.slides.len(),
@@ -428,6 +523,7 @@ impl DeckEditor {
             ],
             transition: rules::transition_index(slide.transition),
             diagrams,
+            linked,
             size: presentation.props.aspect.size(),
             dirty: self.doc.dirty,
         })
@@ -482,6 +578,11 @@ pub struct SheetDiagram {
     pub bounds: Region,
     pub svg: Option<String>,
     pub label: String,
+    /// What of the diagram the drawing shows, in diagram units.
+    pub frame: Option<Region>,
+    /// While an area is being chosen: the one chosen so far, drawn dashed over the whole diagram.
+    pub area: Option<Region>,
+    pub cropping: bool,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -631,29 +732,70 @@ impl DeckEditor {
             None => None,
         };
         let regions = ["body", "aside"];
+        let shown = editor
+            && index
+                == self
+                    .selected
+                    .min(presentation.slides.len().saturating_sub(1));
+        let cropping = shown && self.cropping;
+        let hidden = match self.previewed.filter(|_| shown) {
+            Some(step) => slide.hidden_at(step),
+            None => Hidden::default(),
+        };
         let diagram = placed.diagram.as_ref().map(|placed| {
-            let (svg, label) = match placed.slot {
+            let (svg, label, frame, area) = match placed.slot {
                 DiagramSlot::Shown { model, crop } => {
                     let diagram = self.doc.model_diagram(&model.id).unwrap_or(&model.diagram);
-                    let frame = match crop {
+                    let chosen = match crop {
                         DiagramCrop::Area(area) => Some(area),
                         DiagramCrop::Whole => None,
                     };
-                    let palette = cardinal_scene::Palette::light();
+                    let frame = chosen
+                        .filter(|_| !cropping)
+                        .unwrap_or_else(|| rules::diagram_frame(diagram));
+                    let kept: HashSet<ElementId> = rules::shown_elements(diagram, &hidden)
+                        .into_iter()
+                        .collect();
+                    let faded = cardinal_scene::scene::Paint {
+                        highlight: &kept,
+                        dim_others: true,
+                        keep_ink: true,
+                        ..cardinal_scene::scene::Paint::plain(cardinal_scene::Palette::light())
+                    };
+                    let paint = if hidden.is_empty() {
+                        cardinal_scene::scene::Paint::plain(cardinal_scene::Palette::light())
+                    } else {
+                        faded
+                    };
                     (
-                        Some(cardinal_scene::svg::svg(
-                            diagram, palette, None, "", "", frame,
+                        Some(cardinal_scene::svg::svg_painted(
+                            diagram,
+                            &paint,
+                            None,
+                            "",
+                            "",
+                            Some(frame),
                         )),
                         String::new(),
+                        Some(frame.into()),
+                        chosen.filter(|_| cropping).map(Region::from),
                     )
                 }
-                DiagramSlot::Missing => (None, tr!("paper.missing_diagram").to_uppercase()),
-                DiagramSlot::Empty => (None, tr!("paper.empty_diagram").to_uppercase()),
+                DiagramSlot::Missing => (
+                    None,
+                    tr!("paper.missing_diagram").to_uppercase(),
+                    None,
+                    None,
+                ),
+                DiagramSlot::Empty => (None, tr!("paper.empty_diagram").to_uppercase(), None, None),
             };
             SheetDiagram {
                 bounds: placed.bounds.into(),
                 svg,
                 label,
+                frame,
+                area,
+                cropping,
             }
         });
         let look = cardinal_paper::labels::aesthetic_named(&presentation.props.aesthetic).map(
@@ -864,6 +1006,22 @@ impl Deck {
         self.0.set_diagram(model)
     }
 
+    pub fn pick_crop(&mut self, area: bool) -> bool {
+        self.0.pick_crop(area)
+    }
+
+    pub fn crop(&mut self, x1: f32, y1: f32, x2: f32, y2: f32) -> bool {
+        self.0.crop(x1, y1, x2, y2)
+    }
+
+    pub fn pick_reveal(&mut self, by_layer: bool) -> bool {
+        self.0.pick_reveal(by_layer)
+    }
+
+    pub fn preview_step(&mut self, index: usize) {
+        self.0.preview_step(index);
+    }
+
     pub fn write(&mut self, target: &str, text: &str) -> bool {
         self.0.write(target, text)
     }
@@ -991,5 +1149,50 @@ mod tests {
         );
         assert!(deck.undo());
         assert_eq!(deck.marks("body", 3, 10), [false, false, false]);
+    }
+
+    #[test]
+    fn an_area_chosen_by_a_drag_crops_the_diagram_and_whole_shows_all_of_it_again() {
+        let mut project = Project::new("Aula");
+        let diagram = cardinal_interop::dsl::parse("entity A; entity B;")
+            .unwrap()
+            .diagram;
+        let model = project.add_model(diagram);
+        let id = project.add_presentation("Aula");
+        if let Some(presentation) = project.presentation_mut(&id) {
+            edit::add_slide(presentation, 0, SlideLayout::DiagramTitle);
+        }
+        let bytes = format::write(&project).unwrap().into_bytes();
+        let mut deck = DeckEditor::open(&bytes, &id.0, TODAY).unwrap();
+        assert!(deck.set_diagram(&model.0));
+        assert!(deck.pick_crop(true));
+        assert_eq!(deck.state().unwrap().linked.map(|l| l.crop), Some(1));
+        assert!(!deck.crop(0.0, 0.0, 4.0, 4.0));
+        assert!(deck.crop(0.0, 0.0, 60.0, 40.0));
+        let sheet = deck.sheet(0, true).unwrap();
+        let drawn = sheet.diagram.unwrap();
+        assert!(drawn.cropping);
+        assert_eq!(drawn.area.map(|a| (a.w, a.h)), Some((60.0, 40.0)));
+        assert!(deck.pick_crop(false));
+        let drawn = deck.sheet(0, true).unwrap().diagram.unwrap();
+        assert!(!drawn.cropping && drawn.area.is_none());
+        assert_eq!(deck.state().unwrap().linked.map(|l| l.crop), Some(0));
+    }
+
+    #[test]
+    fn a_diagram_without_layers_cannot_be_revealed_by_layer() {
+        let mut project = Project::new("Aula");
+        let diagram = cardinal_interop::dsl::parse("entity A;").unwrap().diagram;
+        let model = project.add_model(diagram);
+        let id = project.add_presentation("Aula");
+        if let Some(presentation) = project.presentation_mut(&id) {
+            edit::add_slide(presentation, 0, SlideLayout::DiagramTitle);
+        }
+        let bytes = format::write(&project).unwrap().into_bytes();
+        let mut deck = DeckEditor::open(&bytes, &id.0, TODAY).unwrap();
+        assert!(deck.set_diagram(&model.0));
+        assert!(!deck.pick_reveal(true));
+        assert!(deck.pick_reveal(false));
+        assert!(deck.state().unwrap().linked.unwrap().steps.is_empty());
     }
 }

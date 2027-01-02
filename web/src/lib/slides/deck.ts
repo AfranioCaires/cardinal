@@ -36,6 +36,8 @@ export interface DeckState {
   transitions: string[];
   transition: number;
   diagrams: [Choice[], string] | null;
+  /** How the slide crops and reveals the diagram it links (deck.rs `Linked`). */
+  linked: { crop: number; found: boolean; steps: string[]; step: number | null } | null;
   size: [number, number];
   dirty: boolean;
 }

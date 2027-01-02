@@ -8,7 +8,8 @@ import type { SlidePage } from './SlideEditor';
 
 // Presenter mode (crates/cardinal/src/slides/presenter.rs): the presenter's view over the window (the slide on
 // screen, what comes next, the notes in large type, the timer and the clock) and the audience's window with the
-// slide alone. B blanks the audience's screen.
+// slide alone. B blanks the audience's screen, and the laser draws a dot there where the pointer is over the
+// presenter's slide.
 
 /** Width of the presenter's right column, with the timer and the next slide (presenter.rs `SIDE_W`). */
 const SIDE_W = 280;
@@ -17,6 +18,8 @@ const NOTES_SIZE = 24;
 const NOTES_LEAST = 16;
 const NOTES_MOST = 40;
 const NOTES_STEP = 4;
+/** The diameter of the laser pointer's dot, centred on the pointer (presenter.rs `LASER`). */
+const LASER = 16;
 
 export interface PresenterSlide extends SlidePage {
   title: string;
@@ -41,12 +44,37 @@ function paintAudience(audience: Window, svg: string, blank: boolean) {
   drawing?.setAttribute('style', 'max-width:100vw;max-height:100vh;width:100vw;height:100vh');
 }
 
+/** Draws the laser's dot at `pointer` (shares of the slide's width and height) over the slide fitted in the audience's
+ * window, or takes it away with `null`. */
+function paintLaser(audience: Window, slide: SlidePage, pointer: [number, number] | null) {
+  const page = audience.document;
+  if (!page.body) return;
+  let dot = page.getElementById('laser');
+  if (!pointer) {
+    dot?.remove();
+    return;
+  }
+  if (!dot) {
+    dot = page.createElement('div');
+    dot.id = 'laser';
+    page.body.appendChild(dot);
+  }
+  const look = getComputedStyle(document.documentElement);
+  const fit = Math.min(audience.innerWidth / slide.w, audience.innerHeight / slide.h);
+  const [w, h] = [slide.w * fit, slide.h * fit];
+  const left = (audience.innerWidth - w) / 2 + pointer[0] * w - LASER / 2;
+  const top = (audience.innerHeight - h) / 2 + pointer[1] * h - LASER / 2;
+  dot.style.cssText = `position:fixed;pointer-events:none;left:${left}px;top:${top}px;width:${LASER}px;height:${LASER}px;border-radius:50%;background:${look.getPropertyValue('--accent')};box-shadow:0 0 0 6px ${look.getPropertyValue('--accent-wash')}`;
+}
+
 export function Presenter({ name, slides, start, onClose }: { name: string; slides: PresenterSlide[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(Math.min(start, Math.max(slides.length - 1, 0)));
   const [blank, setBlank] = useState(false);
   const [notesSize, setNotesSize] = useState(NOTES_SIZE);
   const [now, setNow] = useState(() => Date.now());
   const [alone, setAlone] = useState(false);
+  const [laser, setLaser] = useState(false);
+  const [pointer, setPointer] = useState<[number, number] | null>(null);
   const started = useRef(Date.now());
   const audience = useRef<Window | null>(null);
   const slide = slides[index];
@@ -68,6 +96,11 @@ export function Presenter({ name, slides, start, onClose }: { name: string; slid
     const target = audience.current;
     if (target && !target.closed && slide) paintAudience(target, slide.svg, blank);
   }, [slide, blank]);
+
+  useEffect(() => {
+    const target = audience.current;
+    if (target && !target.closed && slide) paintLaser(target, slide, laser && !blank ? pointer : null);
+  }, [slide, blank, laser, pointer]);
 
   const turn = (step: number) => setIndex((at) => Math.min(Math.max(at + step, 0), slides.length - 1));
 
@@ -126,6 +159,12 @@ export function Presenter({ name, slides, start, onClose }: { name: string; slid
               <div
                 className={cn('flex-none overflow-hidden rounded-[4px] [&>svg]:block [&>svg]:h-full [&>svg]:w-full', blank && 'opacity-40')}
                 style={{ width: slide.w * scale, height: slide.h * scale }}
+                onPointerMove={(event) => {
+                  if (!laser) return;
+                  const box = event.currentTarget.getBoundingClientRect();
+                  setPointer([(event.clientX - box.left) / Math.max(box.width, 1), (event.clientY - box.top) / Math.max(box.height, 1)]);
+                }}
+                onPointerLeave={() => setPointer(null)}
                 dangerouslySetInnerHTML={{ __html: slide.svg }}
               />
             )}
@@ -177,6 +216,10 @@ export function Presenter({ name, slides, start, onClose }: { name: string; slid
         </button>
         <kbd className="flex h-[18px] items-center rounded-[4px] bg-[var(--recessed)] px-1 font-mono text-[11px] leading-[14px] text-muted-foreground">{tr('slides.presenter.space')}</kbd>
         <span className="flex-1" />
+        {iconButton(paperIcons.crosshair, tr('slides.presenter.laser'), laser, () => {
+          setLaser((was) => !was);
+          setPointer(null);
+        })}
         {iconButton(paperIcons.eyeOff, tr('slides.presenter.blank'), blank, () => setBlank((was) => !was))}
       </footer>
     </div>

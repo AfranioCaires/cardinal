@@ -31,7 +31,8 @@ export interface Sheet {
   height: number;
   title: { bounds: Region; runs: Run[]; large: boolean; size: number } | null;
   columns: { region: 'body' | 'aside'; bounds: Region; rows: Row[] }[];
-  diagram: { bounds: Region; svg: string | null; label: string } | null;
+  /** `frame` is what of the diagram the drawing shows and `area` the one being chosen, in diagram units. */
+  diagram: { bounds: Region; svg: string | null; label: string; frame: Region | null; area: Region | null; cropping: boolean } | null;
   footer: { bounds: Region; text: string; number: string } | null;
   look: { ink: string; muted: string; rule: string; paper: string } | null;
   small: number;

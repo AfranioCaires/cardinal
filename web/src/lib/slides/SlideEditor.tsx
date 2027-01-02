@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
@@ -375,6 +375,36 @@ function Field({ label, value, placeholder, onSet }: { label: string; value: str
   );
 }
 
+/** The rows of a slide's reveal steps (inspector.rs `render_slide_tab`): the one previewed picked, the later ones
+ * faded with their eye shut. */
+function Steps({ steps, step, onPreview }: { steps: string[]; step: number | null; onPreview: (index: number) => void }) {
+  return (
+    <>
+      {steps.map((name, i) => {
+        const later = step !== null && i > step;
+        return (
+          <button
+            key={i}
+            aria-label={name}
+            aria-pressed={step === i}
+            className="flex h-7 w-full flex-none items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] transition-colors duration-[120ms] hover:bg-[var(--hover)] aria-pressed:bg-[var(--selected)]"
+            onClick={() => onPreview(i)}
+          >
+            <Icon svg={later ? paperIcons.eyeOff : paperIcons.eye} size={15} className="flex-none text-muted-foreground" />
+            <span className={cn('min-w-0 flex-1 truncate', later ? 'text-[var(--text-faint)]' : 'text-foreground')}>{name}</span>
+            <span className="font-mono text-[11px] leading-[14px] text-muted-foreground">{i + 1}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+/** The inspector's group heading under a rule (ui.rs `section_label`). */
+function SectionHeading({ children }: { children: ReactNode }) {
+  return <h3 className="m-0 mt-2 flex h-8 items-center border-t border-[var(--hairline)] text-[12.5px] leading-4 font-semibold">{children}</h3>;
+}
+
 function Inspector({ deck, state, onChange, onSay }: { deck: Deck; state: DeckState; onChange: (laidOut: boolean) => void; onSay: (text: string) => void }) {
   const [tab, setTab] = useState(0);
   const act = (change: () => boolean) => {
@@ -408,7 +438,7 @@ function Inspector({ deck, state, onChange, onSay }: { deck: Deck; state: DeckSt
             </Row>
             {state.diagrams && (
               <>
-                <h3 className="m-0 mt-2 flex h-8 items-center border-t border-[var(--hairline)] text-[12.5px] leading-4 font-semibold">{tr('slides.diagram')}</h3>
+                <SectionHeading>{tr('slides.diagram')}</SectionHeading>
                 <Row label={tr('slides.origin')}>
                   <Pick
                     label={tr('slides.origin')}
@@ -417,6 +447,44 @@ function Inspector({ deck, state, onChange, onSay }: { deck: Deck; state: DeckSt
                     onPick={(value) => act(() => deck.set_diagram(value === '-' ? '' : value))}
                   />
                 </Row>
+                {state.linked && (
+                  <>
+                    <Row label={tr('slides.crop.label')}>
+                      <Segments
+                        label={tr('slides.crop.label')}
+                        labels={[tr('slides.crop.whole'), tr('slides.crop.area')]}
+                        chosen={state.linked.crop}
+                        onPick={(index) => deck.pick_crop(index === 1) && onChange(index === 0)}
+                      />
+                    </Row>
+                    <Row label={tr('slides.link')}>
+                      <span className="flex items-center gap-2 text-[12.5px] leading-4">
+                        <Icon svg={paperIcons.link} size={15} className="text-muted-foreground" />
+                        {state.linked.found ? tr('slides.linked') : tr('paper.missing_diagram')}
+                      </span>
+                    </Row>
+                    <SectionHeading>{tr('slides.reveal.label')}</SectionHeading>
+                    <Row label={tr('slides.reveal.mode')}>
+                      <Segments
+                        label={tr('slides.reveal.mode')}
+                        labels={[tr('slides.reveal.all'), tr('slides.reveal.by_layer')]}
+                        chosen={state.linked.steps.length > 0 ? 1 : 0}
+                        onPick={(index) => {
+                          if (deck.pick_reveal(index === 1)) onChange(true);
+                          else onSay(tr('slides.no_layers'));
+                        }}
+                      />
+                    </Row>
+                    <Steps
+                      steps={state.linked.steps}
+                      step={state.linked.step}
+                      onPreview={(index) => {
+                        deck.preview_step(index);
+                        onChange(false);
+                      }}
+                    />
+                  </>
+                )}
               </>
             )}
           </div>
@@ -512,6 +580,56 @@ function SlideToolbar({
       <span className="flex-1" />
       <span className="pr-2 font-mono text-[11.5px] leading-4 text-muted-foreground">{`${Math.round(scale * 100)}%`}</span>
       {!sideShown && <RailButton label={tr('side.show_panel')} icon={paperIcons.panelOpen} onClick={onShowSide} />}
+    </div>
+  );
+}
+
+/** The drag that chooses the area of a slide's diagram (stage.rs `render_diagram_slot` while cropping): a crosshair
+ * over the diagram drawn whole, the area chosen dashed over it, kept when the press is let go. */
+function Cropper({ bounds, frame, area, scale, onCrop }: { bounds: Region; frame: Region; area: Region | null; scale: number; onCrop: (from: [number, number], to: [number, number]) => void }) {
+  const [drag, setDrag] = useState<{ from: [number, number]; to: [number, number] } | null>(null);
+  // The drawing fits its frame (floored and ceiled as the SVG's view box is) in the region, centred.
+  const [x, y] = [Math.floor(frame.x), Math.floor(frame.y)];
+  const [w, h] = [Math.ceil(frame.w), Math.ceil(frame.h)];
+  const zoom = Math.min(bounds.w / Math.max(w, 1), bounds.h / Math.max(h, 1)) * scale;
+  const left = (bounds.w * scale - w * zoom) / 2 - x * zoom;
+  const top = (bounds.h * scale - h * zoom) / 2 - y * zoom;
+  const toDiagram = (event: ReactPointerEvent<HTMLDivElement>): [number, number] => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return [(event.clientX - box.left - left) / zoom, (event.clientY - box.top - top) / zoom];
+  };
+  const shown = drag
+    ? { x: Math.min(drag.from[0], drag.to[0]), y: Math.min(drag.from[1], drag.to[1]), w: Math.abs(drag.to[0] - drag.from[0]), h: Math.abs(drag.to[1] - drag.from[1]) }
+    : area;
+  return (
+    <div
+      className="absolute cursor-crosshair"
+      style={{ left: bounds.x * scale, top: bounds.y * scale, width: bounds.w * scale, height: bounds.h * scale }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const at = toDiagram(event);
+        setDrag({ from: at, to: at });
+      }}
+      onPointerMove={(event) => {
+        if (!drag) return;
+        const to = toDiagram(event);
+        setDrag((was) => was && { ...was, to });
+      }}
+      onPointerUp={() => {
+        if (drag) onCrop(drag.from, drag.to);
+        setDrag(null);
+      }}
+      onPointerCancel={() => setDrag(null)}
+    >
+      {shown && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute border border-dashed border-[var(--accent)]"
+          style={{ left: left + shown.x * zoom, top: top + shown.y * zoom, width: shown.w * zoom, height: shown.h * zoom }}
+        />
+      )}
     </div>
   );
 }
@@ -626,6 +744,17 @@ export function SlideEditor({
                       type={columnType}
                     />
                   ))}
+                  {shown.diagram?.cropping && shown.diagram.frame && (
+                    <Cropper
+                      bounds={shown.diagram.bounds}
+                      frame={shown.diagram.frame}
+                      area={shown.diagram.area}
+                      scale={scale}
+                      onCrop={(from, to) => {
+                        if (deck.crop(from[0], from[1], to[0], to[1])) onChange(true);
+                      }}
+                    />
+                  )}
                 </SlideSheet>
               </div>
               <div className="flex flex-col gap-2" style={{ width: slideW * scale }}>

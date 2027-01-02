@@ -11,6 +11,7 @@ import alignEnd from '../../../../crates/cardinal/assets/ui-icons/align-right.sv
 import alignJustify from '../../../../crates/cardinal/assets/ui-icons/align-justify.svg?raw';
 import minus from '../../../../crates/cardinal/assets/ui-icons/minus.svg?raw';
 import eyeOff from '../../../../crates/cardinal/assets/ui-icons/eye-off.svg?raw';
+import eye from '../../../../crates/cardinal/assets/ui-icons/eye.svg?raw';
 import triangleAlert from '../../../../crates/cardinal/assets/ui-icons/triangle-alert.svg?raw';
 import list from '../../../../crates/cardinal/assets/ui-icons/list.svg?raw';
 import listOrdered from '../../../../crates/cardinal/assets/ui-icons/list-ordered.svg?raw';
@@ -36,6 +37,7 @@ import link from './lucide/link.svg?raw';
 import unlink from './lucide/unlink.svg?raw';
 import copy from './lucide/copy.svg?raw';
 import rotateCcw from './lucide/rotate-ccw.svg?raw';
+import crosshair from './lucide/crosshair.svg?raw';
 import sliders from '../../../../crates/cardinal/assets/ui-icons/sliders.svg?raw';
 import comments from '../../../../crates/cardinal/assets/ui-icons/message-square.svg?raw';
 import panelOpen from '../../../../crates/cardinal/assets/ui-icons/panel-right-open.svg?raw';
@@ -47,7 +49,7 @@ import fileText from '../../../../crates/cardinal/assets/ui-icons/file-text.svg?
 import arrowLeft from '../../../../crates/cardinal/assets/ui-icons/arrow-left.svg?raw';
 import x from '../../../../crates/cardinal/assets/ui-icons/x.svg?raw';
 
-export const paperIcons = { bold, italic, underline, baseline, highlighter, alignStart, alignCenter, alignEnd, alignJustify, list, listOrdered, chevron, check, info, code, separator, toc, table, image, asterisk, network, bookOpen, fileCode, shieldCheck, layoutGrid, files, heading, quote, filePlus, link, unlink, copy, rotateCcw, sliders, comments, panelOpen, panelClose, externalLink, trash, search, fileText, arrowLeft, x, triangleAlert, minus, eyeOff };
+export const paperIcons = { bold, italic, underline, baseline, highlighter, alignStart, alignCenter, alignEnd, alignJustify, list, listOrdered, chevron, check, info, code, separator, toc, table, image, asterisk, network, bookOpen, fileCode, shieldCheck, layoutGrid, files, heading, quote, filePlus, link, unlink, copy, rotateCcw, sliders, comments, panelOpen, panelClose, externalLink, trash, search, fileText, arrowLeft, x, triangleAlert, minus, eyeOff, eye, crosshair };
 
 /** The icon of an Insert menu item, by the name the core gives it. */
 export const itemIcons: Record<string, string> = {
