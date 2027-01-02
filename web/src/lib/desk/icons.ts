@@ -62,6 +62,12 @@ import bookmarkPlus from '../../../../crates/cardinal/assets/ui-icons/bookmark-p
 const link =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 
+/** The kit's turn glyphs (Lucide, ISC), which the desktop's own set does not redraw, restroked to the set's 1.5. */
+const lucide = (paths: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const rotateLeft = lucide('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>');
+const upright = lucide('<path d="M20 9V7a2 2 0 0 0-2-2h-6"/><path d="m15 2-3 3 3 3"/><path d="M20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/>');
+
 /** The logo's mono mark drawn in the colour of the text around it. */
 const mark = markSource.replace('#171A21', 'currentColor').replace(/<title>.*<\/title>/, '');
 
@@ -75,6 +81,8 @@ export const deskIcons = {
   smaller,
   bigger,
   rotate,
+  rotateLeft,
+  upright,
   straighten,
   aligns: [alignLeft, alignCenter, alignRight],
   folder,

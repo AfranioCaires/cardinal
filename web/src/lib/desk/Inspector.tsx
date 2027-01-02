@@ -28,10 +28,10 @@ export const SEGMENT = 'h-[22px] flex-none rounded-sm px-2 text-xs font-medium';
 type OnSet = (name: string, value: string) => void;
 
 /** A titled part of the panel; the desktop's inspector is one column, its parts set apart by their headings. */
-function Group({ title, children }: { title?: string; children: ReactNode }) {
+function Group({ title, lead = 'pt-3', children }: { title?: string; lead?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col">
-      {title && <h3 className="m-0 pt-3 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground">{title}</h3>}
+      {title && <h3 className={cn('m-0 pb-1 text-[11.5px] leading-4 font-semibold text-muted-foreground', lead)}>{title}</h3>}
       {children}
     </section>
   );
@@ -44,12 +44,14 @@ function Title({ children }: { children: ReactNode }) {
 /** The caption of the one element's text, by how the core says it is edited. */
 const NAMING: Record<string, string> = { label: 'inspector.line_label', text: 'inspector.text', name: 'inspector.name' };
 
-/** A caption in the 84 px column, level with a one-line control and at the top of a taller one. */
-/** A labelled row of the sheet. With `fit`, a control too wide for the room beside the label goes under it whole. */
-function Row({ label, tight = false, fit = false, children }: { label: string; top?: boolean; tight?: boolean; fit?: boolean; children: ReactNode }) {
+/**
+ * A labelled row of the sheet: the caption in the 84 px column, level with a one-line control, or with `top` level
+ * with the first line of a taller one. With `fit`, a control too wide for the room beside the label goes under it whole.
+ */
+function Row({ label, top = false, tight = false, fit = false, children }: { label: string; top?: boolean; tight?: boolean; fit?: boolean; children: ReactNode }) {
   return (
     <div className={cn('flex w-full items-start gap-x-2 pb-1', fit && 'flex-wrap gap-y-1')}>
-      <span className="flex min-h-7 w-[84px] flex-none items-center text-[11.5px] leading-4 text-muted-foreground">{label}</span>
+      <span className={cn('flex min-h-7 w-[84px] flex-none items-center text-[11.5px] text-muted-foreground', top ? 'pt-px leading-[19px]' : 'leading-4')}>{label}</span>
       <div className={cn('flex min-h-7 flex-1 items-center gap-1', tight ? 'flex-nowrap' : 'flex-wrap', fit ? 'min-w-fit' : 'min-w-0')}>{children}</div>
     </div>
   );
@@ -65,16 +67,24 @@ function Text({ name, value, lines = 1, tall = false, placeholder, mono = false,
     onBlur: () => setTyping(null),
   };
   if (lines > 1 || tall) {
+    // The placeholder stays on one line, cut at the field's edge, as the desktop's field draws it.
     return (
-      <textarea
-        {...common}
-        rows={tall ? undefined : lines}
-        className={cn(FIELD, 'resize-none py-1', tall && 'h-40', mono && 'font-mono')}
-        onChange={(event) => {
-          setTyping(event.currentTarget.value);
-          onSet(name, event.currentTarget.value);
-        }}
-      />
+      <div className="relative flex min-w-0 flex-1">
+        <textarea
+          {...common}
+          rows={tall ? undefined : lines}
+          className={cn(FIELD, 'resize-none pt-px pb-[9px] placeholder:text-transparent', tall && 'h-40', mono && 'font-mono')}
+          onChange={(event) => {
+            setTyping(event.currentTarget.value);
+            onSet(name, event.currentTarget.value);
+          }}
+        />
+        {placeholder && !common.value && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-px top-px overflow-hidden px-2 pt-px text-[12.5px] leading-5 whitespace-nowrap text-faint">
+            {placeholder}
+          </span>
+        )}
+      </div>
     );
   }
   return (
@@ -130,7 +140,7 @@ function Formatting({ sections, palettes, onSet, children }: { sections: Section
   ] as const;
   const same = (color: string | null) => (color ?? '').toLowerCase() === (look.color ?? '').toLowerCase();
   return (
-    <Group title={tr('inspector.format')}>
+    <Group title={tr('inspector.format')} lead="pt-[15px]">
       <Row label={tr('inspector.format_style')}>
         {flags.map(([name, svg]) => (
           <button key={name} className={STEP} aria-label={tr(`canvas.format.${name}`)} aria-pressed={look[name]} onClick={() => onSet(name, '')}>
@@ -433,13 +443,13 @@ export function Inspector({
         </button>
       </div>
       <button className={STEP} aria-label={tr('inspector.rotation_tip_left')} onClick={() => onSet('rotation', String((props.rotation ?? 0) - 90))}>
-        <Icon svg={deskIcons.rotate} size={14} className="-scale-x-100" />
+        <Icon svg={deskIcons.rotateLeft} size={14} />
       </button>
       <button className={STEP} aria-label={tr('inspector.rotation_tip_right')} onClick={() => onSet('rotation', String((props.rotation ?? 0) + 90))}>
         <Icon svg={deskIcons.rotate} size={14} />
       </button>
       <button className={cn(STEP, 'disabled:opacity-40')} disabled={props.rotation === 0} aria-label={tr('inspector.rotation_reset')} onClick={() => onSet('rotation', '0')}>
-        <Icon svg={deskIcons.straighten} size={14} />
+        <Icon svg={deskIcons.upright} size={14} />
       </button>
     </Row>
   );
