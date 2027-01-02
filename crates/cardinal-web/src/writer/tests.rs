@@ -425,3 +425,17 @@ fn selected_words_become_a_link_to_a_heading_picked_from_the_sections() {
     assert!(editor.apply_link(&options[0].0));
     assert!(text(&editor, 1).starts_with("[Texto](#matrícula)"));
 }
+
+#[test]
+fn an_applied_link_leaves_the_caret_after_it_and_no_ring_on_the_paragraph() {
+    let mut editor = opened();
+    press_at(&mut editor, 1, 0, 2);
+    editor.start_link(false);
+    let options = editor.link_options(1, "matr");
+    assert!(editor.apply_link(&options[0].0));
+    let state = editor.state();
+    assert_eq!(state.block, None);
+    let caret = editor.caret().unwrap();
+    assert!(caret.is_collapsed());
+    assert_eq!(caret.focus.offset, "[Texto](#matrícula)".len());
+}

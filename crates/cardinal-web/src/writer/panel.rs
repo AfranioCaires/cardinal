@@ -970,17 +970,20 @@ impl PaperEditor {
             .paper()
             .and_then(|p| p.block(block))
             .and_then(|b| b.kind.text())
-            .and_then(|text| props::linked(text, &range, &label, target));
-        let Some(linked) = linked else {
+            .and_then(|text| {
+                let after = text.len().saturating_sub(range.end);
+                props::linked(text, &range, &label, target).map(|linked| (linked, after))
+            });
+        let Some((linked, after)) = linked else {
             return false;
         };
+        let end = linked.len().saturating_sub(after);
         let done = self
             .step(tr!("paper.link.edit"), |paper| {
                 edit::set_text(paper, block, &linked)
             })
             .unwrap_or(false);
-        self.select(None);
-        self.selected = Some(block);
+        self.edit_block(block, Some(end));
         done
     }
 
