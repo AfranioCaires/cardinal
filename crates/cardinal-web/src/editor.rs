@@ -32,6 +32,7 @@ mod drawers;
 mod find;
 mod panels;
 mod prefs;
+mod project;
 mod review;
 mod side;
 
@@ -2270,6 +2271,39 @@ impl Editor {
 
     pub fn replace_all(&mut self, with: &str) -> Result<String, JsError> {
         json(&self.0.replace_all(with))
+    }
+
+    /// JSON rows of the project panel.
+    pub fn project_rows(&self) -> Result<String, JsError> {
+        json(&self.0.project_rows())
+    }
+
+    /// Shows diagram `id`, or its view `view`; `false` when `id` is a document or a presentation.
+    pub fn open_model(&mut self, id: &str, view: &str) -> bool {
+        self.0.open_model(id, view)
+    }
+
+    pub fn rename_item(&mut self, id: &str, name: &str) -> bool {
+        self.0.rename_item(id, name)
+    }
+
+    /// The id of the copy of item `id`.
+    pub fn duplicate_item(&mut self, id: &str) -> Option<String> {
+        self.0.duplicate_item(id)
+    }
+
+    /// The id of a new item of `kind`: a diagram kind, `paper` or `presentation`.
+    pub fn add_item(&mut self, kind: &str) -> Option<String> {
+        self.0.add_item(kind)
+    }
+
+    /// JSON `{title, detail}` that removing item `id` asks, or `null` when it cannot be removed.
+    pub fn removal(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.0.removal(id))
+    }
+
+    pub fn remove_item(&mut self, id: &str) -> bool {
+        self.0.remove_item(id)
     }
 
     /// JSON of the views of the shown diagram.
