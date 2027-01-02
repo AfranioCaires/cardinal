@@ -325,6 +325,8 @@ pub struct Board {
     icon_target: Option<ElementId>,
     /// Tells this board's own icons from another open board's.
     stamp: u64,
+    /// The document a followed link leads to, for the page to open in the board's place.
+    opening: Option<String>,
 }
 
 impl Board {
@@ -365,6 +367,7 @@ impl Board {
             find: None,
             icon_target: None,
             stamp: drawers::board_stamp(),
+            opening: None,
         })
     }
 
@@ -1831,6 +1834,16 @@ impl Editor {
 
     pub fn dirty(&self) -> bool {
         self.0.dirty()
+    }
+
+    /// The document the last followed link leads to, which the board does not show; taking it clears it.
+    pub fn take_opening(&mut self) -> Option<String> {
+        self.0.opening.take()
+    }
+
+    /// The short code of what the board shows, for its tab.
+    pub fn chip(&self) -> String {
+        cardinal_editor::kinds::open_chip(self.0.doc()).to_string()
     }
 
     /// The canvas's size and how much of its top and bottom the bars cover, in CSS pixels.

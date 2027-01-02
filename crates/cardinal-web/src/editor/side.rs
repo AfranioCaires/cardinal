@@ -1139,7 +1139,11 @@ impl Board {
         let (model, element) = match self.doc.refs().resolve(&link) {
             Some(LinkTarget::Model(model)) => (model, None),
             Some(LinkTarget::Element(model, element)) => (model, Some(element)),
-            _ => {
+            Some(LinkTarget::Paper(paper) | LinkTarget::Heading(paper, _)) => {
+                self.opening = Some(paper.0);
+                return None;
+            }
+            None => {
                 self.say(tr!("canvas.link_missing_target"), Tone::Error);
                 return None;
             }

@@ -700,6 +700,8 @@ export function Desk({
   function openLink() {
     const address = command('openLink');
     if (address) window.open(address, '_blank', 'noopener');
+    const paper = editor.take_opening();
+    if (paper) void finishWriting().then(() => onItem?.(paper, 'paper'));
   }
 
   function saveToLibrary() {

@@ -372,6 +372,12 @@ export function Shell({
       const relational = currentFile?.kind === 'conceptual' || currentFile?.kind === 'logical';
       commands.push({ id: 'check', label: tr(relational ? 'palette.check_model' : 'palette.check_diagram'), run: () => run('panel:check') });
     }
+    const items: { row: string; id: string; label: string; kind: string; open: boolean }[] = JSON.parse(current.editor.project_rows());
+    for (const row of items) {
+      if (row.row !== 'item' || row.open) continue;
+      const kind = row.kind === 'paper' || row.kind === 'presentation' ? row.kind : 'model';
+      commands.push({ id: `go:${row.id}`, label: tr('palette.go_to_model', { name: row.label }), run: () => void openItem(current.id, row.id, kind) });
+    }
     if (panels.includes('text')) commands.push({ id: 'text', label: tr('palette.edit_as_text'), run: () => run('panel:text') });
     commands.push({ id: 'find', label: tr('palette.find'), keys: ['Ctrl', 'F'], run: () => run('find') });
     commands.push({ id: 'replace', label: tr('palette.find_replace'), keys: ['Ctrl', 'H'], run: () => run('replace') });
@@ -519,7 +525,11 @@ export function Shell({
     const file = shelf.find(entry.id);
     return {
       key: String(entry.id),
-      chip: tr(`shell.chip.${file?.kind ?? ''}`),
+      chip: entry.writer
+        ? tr('shell.chip.paper')
+        : entry.deck
+          ? tr('shell.chip.presentation')
+          : (entry.editor?.chip() ?? tr(`shell.chip.${file?.kind ?? ''}`)),
       title: file?.title ?? '',
       dirty: entry.editor?.dirty() ?? entry.writer?.dirty() ?? false,
     };

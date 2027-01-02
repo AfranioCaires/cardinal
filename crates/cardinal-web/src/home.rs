@@ -303,6 +303,7 @@ const KEYS: &[&str] = &[
     "palette.find",
     "palette.find_replace",
     "palette.floating_tools",
+    "palette.go_to_model",
     "palette.hide_frame_meter",
     "palette.new_diagram_kind",
     "palette.new_view",

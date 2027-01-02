@@ -313,3 +313,20 @@ fn the_rail_offers_organizing_and_switches_the_style_preset() {
     assert_eq!(board.rail_extras().preset, "standard");
     assert!(board.command("preset", "neon").is_none());
 }
+
+#[test]
+fn a_link_to_a_document_hands_the_document_to_the_page() {
+    let mut diagram = Diagram::new(DiagramKind::Flowchart, "Pedidos");
+    let process = cardinal_core::shapes::def("flow_process").unwrap();
+    let shape = edit::create_shape(&mut diagram, process, Point::new(0.0, 0.0));
+    let mut project = Project::single(diagram);
+    let paper = project.add_paper("Relatório");
+    let bytes = file::write(&project).unwrap().into_bytes();
+    let mut board = Board::open(&bytes, "").unwrap();
+    board.set_room(SIZE, (0.0, 0.0));
+    board.doc.select(vec![shape]);
+    let link = board.doc.refs().link_to(&LinkTarget::Paper(paper.clone()));
+    board.set("link", &link);
+    assert_eq!(board.command("openLink", ""), None);
+    assert_eq!(board.opening.take(), Some(paper.0));
+}
