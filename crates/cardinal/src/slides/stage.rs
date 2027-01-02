@@ -16,8 +16,9 @@ use cardinal_core::presentation::place::{fit, place, title_region, DiagramSlot};
 use cardinal_core::presentation::{DiagramCrop, SlideId, SlideLayout};
 use cardinal_core::project::ModelId;
 use cardinal_core::{Diagram, ElementId, Rect};
+use cardinal_editor::slides::{block_look, indent, markers, Face};
 use cardinal_i18n::tr;
-use cardinal_paper::slides::{BODY, HEADINGS, LARGE_TITLE, POINTS, RULE_GAP, SMALL, TITLE};
+use cardinal_paper::slides::{BODY, LARGE_TITLE, POINTS, RULE_GAP, SMALL, TITLE};
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, Context, Div, FontStyle, FontWeight, HighlightStyle,
     MouseButton, Rgba, SharedString, StrikethroughStyle, Styled, StyledText, UnderlineStyle,
@@ -278,20 +279,19 @@ fn callout(tone: CalloutTone, content: AnyElement, scale: f32) -> AnyElement {
 
 /// Type size, family, weight and colour of a block.
 fn block_type(kind: &BlockKind, look: &Look) -> (f32, &'static str, FontWeight, Rgba) {
-    match kind {
-        BlockKind::Heading { level, .. } => (
-            HEADINGS
-                .get(usize::from(level.saturating_sub(1)))
-                .copied()
-                .unwrap_or(BODY),
-            DISPLAY_FONT,
-            FontWeight::SEMIBOLD,
-            look.ink,
-        ),
-        BlockKind::Quote { .. } => (HEADINGS[2], UI_FONT, FontWeight::NORMAL, look.muted),
-        BlockKind::Code { .. } => (SMALL + 2.0, MONO_FONT, FontWeight::NORMAL, look.ink),
-        _ => (BODY, UI_FONT, FontWeight::NORMAL, look.ink),
-    }
+    let set = block_look(kind);
+    let family = match set.face {
+        Face::Display => DISPLAY_FONT,
+        Face::Ui => UI_FONT,
+        Face::Mono => MONO_FONT,
+    };
+    let weight = if set.semibold {
+        FontWeight::SEMIBOLD
+    } else {
+        FontWeight::NORMAL
+    };
+    let color = if set.muted { look.muted } else { look.ink };
+    (set.size, family, weight, color)
 }
 
 impl Workspace {
@@ -518,24 +518,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (x, y, w, h) = at(scale, bounds);
-        let mut number = 0;
         let mut rows: Vec<AnyElement> = Vec::new();
-        for block in blocks {
-            number = match &block.kind {
-                BlockKind::ListItem { ordered: true, .. } => number + 1,
-                _ => 0,
-            };
+        for (block, marker) in blocks.iter().zip(markers(blocks)) {
             let (size, family, weight, color) = block_type(&block.kind, look);
             let size = type_px(size, scale);
-            let marker = match &block.kind {
-                BlockKind::ListItem { ordered: true, .. } => Some(format!("{number}.")),
-                BlockKind::ListItem { .. } => Some("–".to_string()),
-                _ => None,
-            };
-            let indent = match &block.kind {
-                BlockKind::ListItem { level, .. } => f32::from(*level) * 24.0 * scale,
-                _ => 0.0,
-            };
+            let indent = indent(&block.kind) * scale;
             let target = Target::Block(region, block.id);
             let content: AnyElement = if editing == Some(target) {
                 crate::workspace::actions::shield_canvas_keys(div())
@@ -900,9 +887,6 @@ impl Workspace {
 
     /// Whether the layout of the slide shown has a region for a diagram.
     pub(crate) fn layout_shows_diagram(layout: SlideLayout) -> bool {
-        matches!(
-            layout,
-            SlideLayout::DiagramTitle | SlideLayout::TwoColumns | SlideLayout::Blank
-        )
+        cardinal_editor::slides::shows_diagram(layout)
     }
 }
