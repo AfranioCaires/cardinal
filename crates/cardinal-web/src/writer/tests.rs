@@ -401,3 +401,27 @@ fn page_down_puts_the_caret_where_the_view_moved_it() {
         Target::Block(block(&editor, 1))
     );
 }
+
+#[test]
+fn a_composition_shows_in_the_text_and_each_update_replaces_it() {
+    let mut editor = opened();
+    press_at(&mut editor, 1, 0, 1);
+    editor.compose("a", false);
+    editor.compose("á", false);
+    assert!(text(&editor, 1).starts_with("áTexto"));
+    editor.compose("ã", true);
+    assert!(text(&editor, 1).starts_with("ãTexto"));
+    editor.type_text("b");
+    assert!(text(&editor, 1).starts_with("ãbTexto"));
+}
+
+#[test]
+fn selected_words_become_a_link_to_a_heading_picked_from_the_sections() {
+    let mut editor = opened();
+    press_at(&mut editor, 1, 0, 2);
+    assert_eq!(editor.start_link(false).as_deref(), Some("Texto"));
+    let options = editor.link_options(1, "matr");
+    assert_eq!(options.len(), 1);
+    assert!(editor.apply_link(&options[0].0));
+    assert!(text(&editor, 1).starts_with("[Texto](#matrícula)"));
+}

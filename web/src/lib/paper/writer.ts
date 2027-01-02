@@ -38,6 +38,7 @@ export interface WriterState {
   words: number;
   selectedWords: number;
   dirty: boolean;
+  back: boolean;
 }
 
 /** The toolbar's menus: the style names, the text colours and highlights (name and CSS colour), the Insert groups. */
@@ -48,11 +49,134 @@ export interface Choices {
   insert: Item[][];
 }
 
+/** A diagram of the project as the Insert menu lists it (writer.rs `PickerDiagram`). */
 export interface Diagram {
   id: string;
   name: string;
-  kind: string;
+  chip: string;
+  used: string | null;
 }
+
+/** A cover text typed over where the page draws it, in points of its page (writer/panel.rs `CoverText`). */
+export interface CoverText {
+  key: string;
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  size: number;
+  from: number;
+  to: number;
+  label: string;
+  strong: boolean;
+}
+
+export type GhostPiece =
+  | { shape: 'text'; x: number; y: number; w: number; h: number; size: number; text: string; family: string; weight: number; tracking: number; value: boolean }
+  | { shape: 'frame'; x: number; y: number; w: number; h: number; color: string; width: number; radius: number };
+
+/** The place an empty cover text keeps (writer/panel.rs `Ghost`). */
+export interface Ghost {
+  key: string;
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  place: CoverText;
+  pieces: GhostPiece[];
+  rest: string;
+  over: string;
+  label: string;
+}
+
+export interface Covers {
+  texts: CoverText[];
+  ghosts: Ghost[];
+  right: number[];
+  statuses: string[];
+  status: number;
+}
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+export interface Source {
+  chip: string | null;
+  name: string;
+}
+
+/** The Properties panel (writer/panel.rs `Props`). */
+export type Props =
+  | {
+      kind: 'document';
+      name: string;
+      templates: Choice[];
+      template: string;
+      cover: number;
+      logo: string | null;
+      aesthetics: Choice[];
+      aesthetic: string;
+      code: string;
+      version: string;
+      date: string;
+      today: string;
+      highlight: string;
+      statuses: string[];
+      status: number;
+      diagrams: number;
+      tables: number;
+      images: number;
+      pages: number;
+    }
+  | {
+      kind: 'diagram';
+      model: string;
+      heading: string;
+      source: Source;
+      area: [number, number, number, number] | null;
+      found: boolean;
+      models: Choice[];
+      width: number;
+      align: number | null;
+      legend: string;
+    }
+  | {
+      kind: 'live';
+      model: string;
+      title: string;
+      source: Source | null;
+      models: Choice[];
+      dialects: [string[], number] | null;
+      found: boolean;
+      ddl: boolean;
+    };
+
+export interface Said {
+  id: number;
+  author: string;
+  when: string;
+  text: string;
+  resolved: boolean;
+}
+
+export interface Thread extends Said {
+  block: number | null;
+  anchor: [string, string] | null;
+  active: boolean;
+  replies: Said[];
+}
+
+export interface CommentsPanel {
+  threads: Thread[];
+  resolved: number;
+  target: string | null;
+}
+
+export type Followed = { to: 'block' } | { to: 'document'; id: string } | { to: 'broken'; label: string; target: string };
 
 export function stateOf(writer: Writer): WriterState {
   return JSON.parse(writer.state());
@@ -82,6 +206,8 @@ export function keyName(event: KeyboardEvent): string | null {
     Delete: 'delete',
     Tab: 'tab',
     Escape: 'escape',
+    PageUp: 'pageup',
+    PageDown: 'pagedown',
   };
   const known = named[event.key];
   if (known) return known;

@@ -9,7 +9,7 @@ use cardinal_core::project::ModelId;
 use cardinal_core::Picture;
 use cardinal_editor::comments;
 use cardinal_editor::kinds;
-use cardinal_editor::writing::props::{self, Field, Follow};
+use cardinal_editor::writing::props::{self, Field, Follow, LinkTab};
 use cardinal_editor::writing::LiveBlock;
 use cardinal_i18n::tr;
 use cardinal_paper::labels::status_label;
@@ -107,6 +107,9 @@ pub struct Covers {
     pub texts: Vec<CoverText>,
     pub ghosts: Vec<Ghost>,
     pub right: Vec<f32>,
+    /// The statuses the cover's status offers, and the paper's.
+    pub statuses: Vec<&'static str>,
+    pub status: usize,
 }
 
 /// A choice of a menu: what it sets and what it reads.
@@ -151,6 +154,8 @@ pub enum Props {
     },
     #[serde(rename_all = "camelCase")]
     Diagram {
+        /// The model the block shows, to open it.
+        model: String,
         heading: String,
         source: Source,
         /// The area shown, as x, y, width and height in diagram units; none for the whole diagram.
@@ -163,6 +168,8 @@ pub enum Props {
     },
     #[serde(rename_all = "camelCase")]
     Live {
+        /// The model the block reads, to open it.
+        model: String,
         title: String,
         /// The model it reads, when it reads one.
         source: Option<Source>,
@@ -372,10 +379,18 @@ impl PaperEditor {
                 });
             }
         }
+        let status = self
+            .paper()
+            .map_or(Status::Draft, |paper| paper.props.status);
         Covers {
             texts,
             ghosts,
             right,
+            statuses: Status::ALL.into_iter().map(status_label).collect(),
+            status: Status::ALL
+                .iter()
+                .position(|choice| *choice == status)
+                .unwrap_or_default(),
         }
     }
 
@@ -538,6 +553,7 @@ impl PaperEditor {
                 Linked::Found(_)
             );
         Props::Diagram {
+            model: model.0.clone(),
             heading,
             source: self.source(model),
             area: match crop {
@@ -575,6 +591,7 @@ impl PaperEditor {
             _ => None,
         };
         Some(Props::Live {
+            model: model.0.clone(),
             title: live.title().to_string(),
             source: (!reads.is_empty()).then(|| self.source(&model)),
             models: self.models(reads),
@@ -728,6 +745,24 @@ impl PaperEditor {
             edit::unlink_diagram(paper, block, picture, &caption)
         })
         .unwrap_or(false)
+    }
+
+    /// The DDL the selected DDL block shows, in its dialect, else the project's, else PostgreSQL's.
+    pub fn block_ddl(&self) -> Option<String> {
+        let project = self.doc.project_ref();
+        let BlockKind::Ddl { model, dialect } = &self.selected_block()?.kind else {
+            return None;
+        };
+        let found = project.model(model)?;
+        let own = project
+            .settings
+            .get(cardinal_paper::SQL_TARGET_SETTING)
+            .and_then(|value| value.as_str())
+            .and_then(Dialect::from_name);
+        let dialect = Dialect::from_name(dialect)
+            .or(own)
+            .unwrap_or(Dialect::PostgreSql);
+        Some(cardinal_sql::generate(&found.diagram, dialect, &Default::default()).text)
     }
 
     /// Makes image `bytes`, picked from file `name`, the cover's logo. False when it is no picture.
@@ -889,6 +924,66 @@ impl PaperEditor {
         .unwrap_or(false)
     }
 
+    /// Opens the choice of a link's target for the words selected in one block, or for the broken link last
+    /// followed with `broken`. Returns the words the link will show, or `None` when there is nothing to link.
+    pub fn start_link(&mut self, broken: bool) -> Option<String> {
+        let (block, range, label) = if broken {
+            self.broken.take()?
+        } else {
+            let block = self.writing_block()?;
+            let range = self.block_range().filter(|range| !range.is_empty())?;
+            let label = self
+                .paper()?
+                .block(block)?
+                .kind
+                .text()?
+                .get(range.clone())?
+                .to_string();
+            (block, range, label)
+        };
+        self.linking = Some((block, range, label.clone()));
+        Some(label)
+    }
+
+    /// The targets of tab `tab` (0 figures, 1 sections, 2 documents) whose name holds `query`: target, name, hint
+    /// and chip each.
+    pub fn link_options(
+        &self,
+        tab: usize,
+        query: &str,
+    ) -> Vec<(String, String, String, Option<&'static str>)> {
+        let (Some(paper), Some(tab)) = (self.paper(), LinkTab::ALL.get(tab)) else {
+            return Vec::new();
+        };
+        props::link_options(paper, self.doc.project_ref(), *tab, query)
+            .into_iter()
+            .map(|option| (option.target, option.name, option.hint, option.tag))
+            .collect()
+    }
+
+    /// Writes the link to `target` over the words of the open choice, as one undo step.
+    pub fn apply_link(&mut self, target: &str) -> bool {
+        let Some((block, range, label)) = self.linking.take() else {
+            return false;
+        };
+        let linked = self
+            .paper()
+            .and_then(|p| p.block(block))
+            .and_then(|b| b.kind.text())
+            .and_then(|text| props::linked(text, &range, &label, target));
+        let Some(linked) = linked else {
+            return false;
+        };
+        let done = self
+            .step(tr!("paper.link.edit"), |paper| {
+                edit::set_text(paper, block, &linked)
+            })
+            .unwrap_or(false);
+        self.select(None);
+        self.selected = Some(block);
+        done
+    }
+
     /// Selects block `target` and marks it for the page to scroll to and flash.
     fn mark_block(&mut self, target: BlockId) {
         self.select(None);
@@ -1042,6 +1137,11 @@ impl PaperEditor {
 
 #[wasm_bindgen]
 impl Writer {
+    /// The input method's composition is `text` now; with `done` it ends.
+    pub fn compose(&mut self, text: &str, done: bool) {
+        self.0.compose(text, done);
+    }
+
     /// JSON of the cover texts to type over and the places of the empty ones.
     pub fn covers(&self) -> Result<String, JsError> {
         json(&self.0.covers())
@@ -1066,6 +1166,10 @@ impl Writer {
 
     pub fn set_logo(&mut self, name: &str, bytes: &[u8]) -> bool {
         self.0.set_logo(name, bytes)
+    }
+
+    pub fn block_ddl(&self) -> Option<String> {
+        self.0.block_ddl()
     }
 
     pub fn insert_picture(&mut self, name: &str, bytes: &[u8]) -> bool {
@@ -1096,6 +1200,27 @@ impl Writer {
 
     pub fn remove_broken(&mut self) -> bool {
         self.0.remove_broken()
+    }
+
+    /// The words the link will show, or `undefined` when there is nothing to link.
+    pub fn start_link(&mut self, broken: bool) -> Option<String> {
+        self.0.start_link(broken)
+    }
+
+    /// JSON `[target, name, hint, chip]` of the targets of tab `tab` whose name holds `query`.
+    pub fn link_options(&self, tab: usize, query: &str) -> Result<String, JsError> {
+        json(&self.0.link_options(tab, query))
+    }
+
+    pub fn apply_link(&mut self, target: &str) -> bool {
+        self.0.apply_link(target)
+    }
+
+    pub fn tab_labels() -> Vec<String> {
+        LinkTab::ALL
+            .iter()
+            .map(|tab| tab.label().to_string())
+            .collect()
     }
 
     pub fn go_back(&mut self) -> bool {

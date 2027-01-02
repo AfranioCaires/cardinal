@@ -22,7 +22,7 @@ interface Opened {
   editor: Editor | null;
   reader: Reader | null;
   writer: Writer | null;
-  /** The document or presentation of the file shown, when it is not the one the file opens on. */
+  /** The diagram, document or presentation of the file the tab shows, when it is not the one the file opens on. */
   item?: string;
 }
 
@@ -115,6 +115,8 @@ export function Shell({
   const [, setPrefsVersion] = useState(0);
   const deskControl = useRef<((name: string, arg?: string) => string | undefined) | null>(null);
   const deskPictures = useRef<((files: globalThis.File[]) => void) | null>(null);
+  /** The open document's Ctrl+K: it links the selected words, and says whether it did. */
+  const paperLink = useRef<(() => boolean) | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const catalog: Catalog = useMemo(() => readCatalog(), [wordsVersion]);
   const accept = useMemo(() => readableExtensions().map((extension) => `.${extension}`).join(','), []);
@@ -185,23 +187,34 @@ export function Shell({
     setActive(String(id));
   }
 
-  /** Shows document or presentation `item` of the diagram's file in its tab, in its own editor. */
-  function openItem(item: string, kind: string) {
-    const entry = openedNow.current.find((other) => String(other.id) === activeNow.current);
-    if (!entry?.editor) return;
-    const bytes = saveBoard(entry.editor);
-    let next: Opened;
+  /** Shows diagram, document or presentation `item` of file `id` in its tab instead of what the tab showed, as the
+   * desk's project panel, a link or the Properties panel's Open asks. */
+  async function openItem(id: number, item: string, kind: string) {
+    const was = openedNow.current.find((entry) => entry.id === id);
+    if (!was) return;
+    keep(was);
+    const file = shelf.find(id);
+    if (!file) return;
+    const bytes = new TextEncoder().encode(file.text);
+    let entry: Opened;
     try {
-      next = kind === 'paper' ? { id: entry.id, editor: null, reader: null, writer: openWriter(bytes, item), item } : { id: entry.id, editor: null, reader: open(bytes), writer: null, item };
+      entry =
+        kind === 'paper'
+          ? { id, editor: null, reader: null, writer: openWriter(bytes, item), item }
+          : kind === 'presentation'
+            ? { id, editor: null, reader: open(bytes), writer: null, item }
+            : { id, editor: await openBoard(bytes, item), reader: null, writer: null, item };
     } catch (error) {
-      shelf.failure = { title: tr('phone.open_failed_name', { name: currentFile?.title ?? '' }), detail: message(error) };
+      console.error(error);
+      shelf.failure = { title: tr('phone.open_failed_name', { name: file.title }), detail: tr('phone.open_unreadable') };
       return;
     }
-    shelf.save(entry.id, bytes);
-    entry.editor.free();
-    const all = openedNow.current.map((other) => (other === entry ? next : other));
-    openedNow.current = all;
-    setOpened(all);
+    was.editor?.free();
+    was.reader?.free();
+    was.writer?.free();
+    const next = openedNow.current.map((other) => (other === was ? entry : other));
+    openedNow.current = next;
+    setOpened(next);
   }
 
   function closeTab(key: string) {
@@ -411,7 +424,9 @@ export function Shell({
     // Capturing on the window runs before the desk's own keys, which would take these letters as tools.
     const shortcut = (event: KeyboardEvent) => {
       const runs: Record<string, () => void> = {
-        Palette: () => setPalette((shown) => !shown),
+        Palette: () => {
+          if (!paperLink.current?.()) setPalette((shown) => !shown);
+        },
         OpenFile: () => input.current?.click(),
         OpenSettings: () => setSettings('appearance'),
         Save: () => keep(openedNow.current.find((entry) => String(entry.id) === activeNow.current)),
@@ -536,15 +551,16 @@ export function Shell({
   // The open Desk fills these again as it renders; without one they must not reach a closed diagram.
   deskControl.current = null;
   deskPictures.current = null;
+  paperLink.current = null;
   let body;
   if (current?.editor) {
     body = (
       <Desk
-        key={current.id}
+        key={`${current.id}/${current.item ?? ''}`}
         editor={current.editor}
         dark={dark}
         onClose={() => closeTab(String(current.id))}
-        onItem={openItem}
+        onItem={(item, kind) => void openItem(current.id, item, kind)}
         onCommands={() => setPalette(true)}
         onOpen={() => input.current?.click()}
         onSettings={() => setSettings('appearance')}
@@ -558,10 +574,12 @@ export function Shell({
     const shown = current.writer ?? current.reader;
     body = shown && (
       <WideReader
-        key={current.id}
+        key={`${current.id}/${current.item ?? ''}`}
         reader={shown}
         writer={current.writer}
         onEdited={() => edited(current.id)}
+        onOpenItem={(item, kind) => void openItem(current.id, item, kind)}
+        link={paperLink}
         item={current.item ?? currentFile.item}
         kind={current.writer ? 'paper' : 'presentation'}
         title={currentFile.title}

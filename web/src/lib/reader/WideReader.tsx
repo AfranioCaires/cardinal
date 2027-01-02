@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent as ReactFormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent as ReactClipboardEvent, type FormEvent as ReactFormEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -11,7 +11,11 @@ import { barButton } from '../shell/TitleBar';
 import { Presenting } from './Presenting';
 import { PageMarks } from '../paper/PageMarks';
 import { PaperToolbar, type ToolbarActions } from '../paper/PaperToolbar';
-import { choicesOf, keyName, stateOf, type Diagram, type Writer, type WriterState } from '../paper/writer';
+import { choicesOf, keyName, stateOf, type Boxed, type Covers, type Diagram, type Followed, type Writer, type WriterState } from '../paper/writer';
+import { CoverLayer, type CoverEdit } from '../paper/CoverLayer';
+import { PaperSide, type PaperPanel } from '../paper/PaperSide';
+import { BrokenCard, LinkPicker, type Anchor } from '../paper/LinkLayers';
+import { paperIcons } from '../paper/icons';
 
 /** Screen pixels per Typst point at 100%: a point is 1/72 inch and a pixel 1/96 (paper.rs `ZOOM`). */
 const PIXELS_PER_POINT = 96 / 72;
@@ -44,6 +48,20 @@ interface Page {
 
 /** Space kept above and below the caret when the pages scroll to it (paper.rs `SCROLL_MARGIN`). */
 const SCROLL_MARGIN = 80;
+/** The most time between the presses of a double or triple click, in milliseconds. */
+const MULTI_CLICK = 500;
+/** How long a block a link led to stays marked, in milliseconds (links.rs `FLASH`). */
+const FLASH = 1600;
+/** Where the side panel's choice is kept: `properties`, `comments` or `none`. */
+const PANEL = 'cardinal/paper-panel';
+
+function storedPanel(): PaperPanel | null {
+  const stored = localStorage.getItem(PANEL);
+  return stored === 'properties' || stored === 'comments' ? stored : null;
+}
+
+/** The files a picker offers for a picture or a logo. */
+const PICTURES = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
 
 /** Lets a notice paint before work that holds the main thread. */
 function nextPaint() {
@@ -86,6 +104,8 @@ export function WideReader({
   toolbar,
   writer,
   onEdited,
+  onOpenItem,
+  link,
 }: {
   /** What lays the pages out: the reader, or the writer of a document being written. */
   reader: Reader | Writer;
@@ -102,6 +122,10 @@ export function WideReader({
   writer?: Writer | null;
   /** Called after every change the writer makes, so the file can be kept. */
   onEdited?: () => void;
+  /** Shows another document (`paper`) or a diagram (`model`) of the file in this tab. */
+  onOpenItem?: (item: string, kind: 'paper' | 'model') => void;
+  /** Filled with Ctrl+K's work in a document: choosing a link for the selected words, saying whether it did. */
+  link?: MutableRefObject<(() => boolean) | null>;
 }) {
   const desk = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -134,6 +158,25 @@ export function WideReader({
   const composing = useRef(false);
   const pressed = useRef(false);
   const [width, setWidth] = useState(() => window.innerWidth);
+  const [covers, setCovers] = useState<Covers | null>(null);
+  const [coverEdit, setCoverEdit] = useState<CoverEdit | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [panel, setPanel] = useState<PaperPanel | null>(storedPanel);
+  /** Counts the writer's changes, so the side panel reads it again. */
+  const [changes, setChanges] = useState(0);
+  const [linking, setLinking] = useState<Anchor | null>(null);
+  const [broken, setBroken] = useState<{ target: string; at: Anchor } | null>(null);
+  /** The block a followed link marked, while it shows. */
+  const [flash, setFlash] = useState<Boxed | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Whether the next drawing scrolls the marked block into view. */
+  const toFlash = useRef(false);
+  /** The picture file input, and what the file picked goes to. */
+  const pictures = useRef<HTMLInputElement>(null);
+  const pictureFor = useRef<'picture' | 'logo'>('picture');
+  /** The side handle being dragged: the middle of the diagram and the text column's width, in client pixels. */
+  const handle = useRef<{ middle: number; column: number } | null>(null);
+  const lastPress = useRef<{ at: number; x: number; y: number; count: number } | null>(null);
   const zoomNow = useRef(zoom);
   zoomNow.current = zoom;
   const slides = kind === 'presentation';
@@ -151,7 +194,10 @@ export function WideReader({
         const count = slides ? (reader as Reader).present(item, dark, ...today()) : reader.lay_out(item, dark, ...today());
         const next = drawn(count);
         setPages(next);
-        if (writer) setWritten(stateOf(writer));
+        if (writer) {
+          setWritten(stateOf(writer));
+          setCovers(JSON.parse(writer.covers()));
+        }
         setCurrent((page) => Math.min(page, Math.max(next.length - 1, 0)));
       } catch (error) {
         setFailure(tr('paper.layout_failed', { error: error instanceof Error ? error.message : String(error) }));
@@ -193,8 +239,105 @@ export function WideReader({
       setFailure(tr('paper.layout_failed', { error: error instanceof Error ? error.message : String(error) }));
     }
     setWritten(stateOf(writer));
+    setCovers(JSON.parse(writer.covers()));
+    setChanges((n) => n + 1);
     reveal.current = show;
+    const marked: Boxed | null = JSON.parse(writer.take_flash());
+    if (marked) {
+      setFlash(marked);
+      toFlash.current = true;
+      reveal.current = false;
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => setFlash(null), FLASH);
+    }
     onEdited?.();
+  }
+
+  /** How many presses `event` makes in a row: a pointer press's `detail` stays 0, so the run is counted here. */
+  function clicksOf(event: ReactPointerEvent) {
+    const last = lastPress.current;
+    const again = last && event.timeStamp - last.at < MULTI_CLICK && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 4;
+    const count = again ? (last.count % 3) + 1 : 1;
+    lastPress.current = { at: event.timeStamp, x: event.clientX, y: event.clientY, count };
+    return Math.max(event.detail, count);
+  }
+
+  /** Follows the link under client point (`x`, `y`) of page `page`; `false` when there is none. */
+  function follow(page: number, x: number, y: number, clientX: number, clientY: number): boolean {
+    if (!writer) return false;
+    const followed: Followed | null = JSON.parse(writer.follow_at(page, x, y));
+    if (!followed) return false;
+    if (followed.to === 'block') refresh(false);
+    else if (followed.to === 'document') onOpenItem?.(followed.id, 'paper');
+    else setBroken({ target: followed.target, at: { x: clientX, y: clientY + 28 } });
+    return true;
+  }
+
+  /** Opens the choice of a link's target for the selected words, or for the broken link last followed. */
+  function startLink(fromBroken: boolean) {
+    if (!writer) return false;
+    if (writer.start_link(fromBroken) === undefined) return false;
+    const caret = written?.selection[written.selection.length - 1] ?? written?.caret;
+    const sheet = caret ? desk.current?.querySelector<HTMLElement>(`[data-page="${caret.page}"]`) : null;
+    const rect = sheet?.getBoundingClientRect();
+    setLinking(caret && rect ? { x: rect.left + caret.x * scale, y: rect.top + (caret.y + caret.h) * scale + 6 } : { x: window.innerWidth / 2 - 210, y: 120 });
+    return true;
+  }
+
+  /** Page Up or Page Down: scrolls a screen and puts the caret where the view put the point it was at. */
+  function pageKey(direction: 1 | -1, extend: boolean) {
+    const target = desk.current;
+    const caret = written?.caret;
+    if (!target || !writer) return;
+    const step = direction * target.clientHeight;
+    const before = target.scrollTop;
+    target.scrollTo(target.scrollLeft, before + step);
+    const sheet = caret ? target.querySelector<HTMLElement>(`[data-page="${caret.page}"]`) : null;
+    if (!caret || !sheet) return;
+    const rect = sheet.getBoundingClientRect();
+    const moved = target.scrollTop - before;
+    const at = pagePoint(rect.left + caret.x * scale, rect.top + (caret.y + caret.h / 2) * scale + step - moved);
+    if (!at) return;
+    writer.page_to(...at, extend);
+    refresh(false);
+  }
+
+  /** Starts dragging a side handle of the selected diagram. */
+  function pressHandle(event: ReactPointerEvent) {
+    const block = written?.block;
+    const sheet = block ? desk.current?.querySelector<HTMLElement>(`[data-page="${block.page}"]`) : null;
+    if (!block || !sheet || !written?.diagram) return;
+    // The ring, and so the handles, span the text column whatever the diagram's width.
+    const rect = sheet.getBoundingClientRect();
+    handle.current = { middle: rect.left + (block.x + block.w / 2) * scale, column: block.w * scale };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  }
+
+  /** Asks for a picture file, for the paper or for the cover's logo. */
+  function pickPicture(forWhat: 'picture' | 'logo') {
+    pictureFor.current = forWhat;
+    pictures.current?.click();
+  }
+
+  async function picturePicked(event: ChangeEvent<HTMLInputElement>) {
+    const box = event.currentTarget;
+    const file = box.files?.[0];
+    box.value = '';
+    if (!file || !writer) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const done = pictureFor.current === 'logo' ? writer.set_logo(file.name, bytes) : writer.insert_picture(file.name, bytes);
+    if (!done) {
+      setSaid(tr('workspace.picture_unreadable'));
+      return;
+    }
+    setSaid('');
+    refresh();
+    write();
+  }
+
+  function showPanel(next: PaperPanel | null) {
+    setPanel(next);
+    localStorage.setItem(PANEL, next ?? 'none');
   }
 
   /** Gives the keys back to the page, as after a toolbar button or menu. */
@@ -209,6 +352,8 @@ export function WideReader({
     refresh();
     write();
   }
+
+  if (link && writer && !slides) link.current = () => !linking && (written?.selection.length ?? 0) > 0 && startLink(false);
 
   const toolbarActions: ToolbarActions = {
     style: (index) => act((w) => w.set_style(index)),
@@ -225,6 +370,8 @@ export function WideReader({
       return asked;
     },
     diagram: (id) => act((w) => w.insert_diagram(id)),
+    preview: (id) => (writer ? JSON.parse(writer.preview(id)) : null),
+    picture: () => pickPicture('picture'),
     write,
   };
 
@@ -251,6 +398,11 @@ export function WideReader({
   useEffect(() => {
     if (!writer) return;
     const moved = (event: PointerEvent) => {
+      const dragged = handle.current;
+      if (dragged) {
+        if (writer.drag_width((2 * Math.abs(event.clientX - dragged.middle)) / dragged.column)) refresh(false);
+        return;
+      }
       if (!pressed.current) return;
       const at = pagePoint(event.clientX, event.clientY);
       if (!at) return;
@@ -258,6 +410,7 @@ export function WideReader({
       setWritten(stateOf(writer));
     };
     const up = () => {
+      handle.current = null;
       if (!pressed.current) return;
       pressed.current = false;
       writer.release();
@@ -285,6 +438,12 @@ export function WideReader({
       box.style.height = `${caret.h * scale}px`;
     }
     const target = desk.current;
+    const marked = flash ? target?.querySelector<HTMLElement>(`[data-page="${flash.page}"]`) : null;
+    if (toFlash.current && flash && marked && target) {
+      toFlash.current = false;
+      const middle = topOf(marked, target) + (flash.y + flash.h / 2) * scale;
+      target.scrollTo(target.scrollLeft, Math.max(middle - target.clientHeight / 2, 0));
+    }
     if (!reveal.current || !caret || !sheet || !target) return;
     reveal.current = false;
     const top = topOf(sheet, target) + caret.y * scale;
@@ -303,6 +462,11 @@ export function WideReader({
     const ctrl = native.ctrlKey || native.metaKey;
     if (ctrl && name === 'v') {
       plain.current = native.shiftKey;
+      return;
+    }
+    if (!ctrl && (name === 'pageup' || name === 'pagedown')) {
+      event.preventDefault();
+      pageKey(name === 'pagedown' ? 1 : -1, native.shiftKey);
       return;
     }
     if (writer.key(name, ctrl, native.shiftKey, native.altKey)) {
@@ -487,6 +651,8 @@ export function WideReader({
   }
 
   const waiting = busy || exporting || !pages.length;
+  /** Whether the side panel shows beside the pages. */
+  const side = !!writer && !slides && panel !== null;
   const formats: ['pdf' | 'md' | 'html', string][] = slides
     ? [['pdf', tr('paper.export.pdf')]]
     : [
@@ -531,6 +697,7 @@ export function WideReader({
     </>
   );
 
+  const pins: [number, number, number, number][] = useMemo(() => (writer ? JSON.parse(writer.pins()) : []), [writer, changes]);
   const sheets = pages.map((page, i) => {
     const sheet = writer && !grid && written ? (
       <div
@@ -538,18 +705,64 @@ export function WideReader({
         data-page={i}
         className="relative flex-none cursor-text shadow-[0_0_0_0.67px_var(--hairline-strong)] select-none"
         style={{ width: page.w * scale, height: page.h * scale }}
+        onPointerEnter={() => setHovered(i)}
+        onPointerLeave={() => setHovered((was) => (was === i ? null : was))}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault();
           const box = event.currentTarget.getBoundingClientRect();
-          writer.press(i, (event.clientX - box.left) / scale, (event.clientY - box.top) / scale, Math.max(event.detail, 1), event.shiftKey);
+          const x = (event.clientX - box.left) / scale;
+          const y = (event.clientY - box.top) / scale;
+          if ((event.ctrlKey || event.metaKey) && follow(i, x, y, event.clientX, event.clientY)) return;
+          writer.press(i, x, y, clicksOf(event), event.shiftKey);
           pressed.current = true;
           write();
           refresh(false);
         }}
       >
         <PageArt svg={page.svg} />
-        <PageMarks page={i} scale={scale} state={written} focused={focused} onSlash={(index) => act((w) => w.pick_slash(index))} />
+        {flash?.page === i && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute rounded-[4px] border-2 border-[var(--danger)] bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]"
+            style={{ left: flash.x * scale - 8, top: flash.y * scale - 8, width: flash.w * scale + 16, height: flash.h * scale + 16 }}
+          />
+        )}
+        <PageMarks page={i} scale={scale} state={written} focused={focused} onSlash={(index) => act((w) => w.pick_slash(index))} onHandle={pressHandle} />
+        {covers && (
+          <CoverLayer
+            page={i}
+            pageW={page.w}
+            scale={scale}
+            covers={covers}
+            hovered={hovered === i}
+            editing={coverEdit}
+            valueOf={(key) => writer.cover_value(key)}
+            onEdit={setCoverEdit}
+            onDone={(key, typed) => {
+              if (writer.set_cover(key, typed)) refresh(false);
+              write();
+            }}
+            onStatus={(index) => {
+              if (writer.set_prop('status', String(index))) refresh(false);
+              write();
+            }}
+          />
+        )}
+        {pins
+          .filter(([, pinPage]) => pinPage === i)
+          .map(([n, , y]) => (
+            <button
+              key={n}
+              aria-label={tr('side.comments')}
+              className="absolute flex size-5 items-center justify-center rounded-full bg-[var(--text)] font-mono text-[11px] leading-[14px] text-[var(--on-primary)]"
+              style={{ left: page.w * scale + 14 * scale, top: y * scale }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => showPanel('comments')}
+            >
+              {n}
+            </button>
+          ))}
       </div>
     ) : (
       <div
@@ -588,10 +801,14 @@ export function WideReader({
   const readWords = useMemo(() => (slides ? 0 : reader.words(item)), [reader, item, slides]);
   const words = written ? written.words : readWords;
   return (
-    <div className="grid h-full grid-rows-[44px_auto_minmax(0,1fr)_28px] bg-[var(--chrome)] text-[13px] text-foreground">
-      <header className="flex min-w-0 items-center border-b border-border bg-[var(--chrome)] px-3">{bar(actions)}</header>
-      <div>
-        {writer && written && choices ? <PaperToolbar state={written} choices={choices} width={width} diagrams={diagrams} actions={toolbarActions} /> : toolbar}
+    <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[44px_auto_minmax(0,1fr)_28px] bg-[var(--chrome)] text-[13px] text-foreground">
+      <header className="col-span-2 flex min-w-0 items-center border-b border-border bg-[var(--chrome)] px-3">{bar(actions)}</header>
+      <div className={cn('col-start-1 row-start-2 min-w-0', !side && 'col-span-2')}>
+        {writer && written && choices ? (
+          <PaperToolbar state={written} choices={choices} width={width} diagrams={diagrams} actions={toolbarActions} sideShown={side} onShowSide={() => showPanel('properties')} />
+        ) : (
+          toolbar
+        )}
         {writer && (
           <textarea
             ref={input}
@@ -603,11 +820,16 @@ export function WideReader({
             onKeyDown={keyDown}
             onInput={typed}
             onCompositionStart={() => (composing.current = true)}
+            onCompositionUpdate={(event) => {
+              if (!writer) return;
+              writer.compose(event.data, false);
+              refresh();
+            }}
             onCompositionEnd={(event) => {
               composing.current = false;
               event.currentTarget.value = '';
-              if (!writer || !event.data) return;
-              writer.type_text(event.data);
+              if (!writer) return;
+              writer.compose(event.data ?? '', true);
               refresh();
             }}
             onCopy={(event) => copied(event, false)}
@@ -618,8 +840,26 @@ export function WideReader({
           />
         )}
       </div>
+      {side && writer && panel && (
+        <div className="col-start-2 row-span-2 row-start-2 flex min-h-0">
+          <PaperSide
+            writer={writer}
+            dark={dark}
+            shown={panel}
+            changes={changes}
+            onShow={showPanel}
+            onChange={() => refresh(false)}
+            onLogo={() => pickPicture('logo')}
+            onOpen={(model) => onOpenItem?.(model, 'model')}
+            onCopyDdl={() => {
+              const ddl = writer.block_ddl();
+              if (ddl) void navigator.clipboard?.writeText(ddl).catch((error: unknown) => setSaid(String(error)));
+            }}
+          />
+        </div>
+      )}
       {slides ? (
-        <div className="grid min-h-0 grid-cols-[196px_minmax(0,1fr)]">
+        <div className="col-span-2 row-start-3 grid min-h-0 grid-cols-[196px_minmax(0,1fr)]">
           <aside className="flex min-h-0 flex-col border-r border-[var(--hairline)] bg-panel">
             <div className="flex h-10 flex-none items-center gap-2 px-3">
               <span className="text-[12.5px] leading-4 font-semibold">{tr('slides.slides')}</span>
@@ -676,7 +916,8 @@ export function WideReader({
           </div>
         </div>
       ) : (
-        <ScrollArea viewportRef={desk} sideways className="bg-recessed" role="document" aria-label={title}>
+        <div className={cn('relative col-start-1 row-start-3 min-h-0', !side && 'col-span-2')}>
+        <ScrollArea viewportRef={desk} sideways className="h-full bg-recessed" role="document" aria-label={title}>
         {grid ? (
           <div className="flex flex-wrap content-start justify-center" style={{ padding: GRID_INSET, columnGap: PAGE_GAP, rowGap: GRID_ROW_GAP }}>
             {sheets}
@@ -692,8 +933,21 @@ export function WideReader({
           </p>
         )}
       </ScrollArea>
+        {written?.back && (
+          <button
+            className="absolute top-3 left-3 flex h-7 items-center gap-1 rounded-md px-2 text-[12.5px] font-medium text-foreground transition-colors duration-[120ms] hover:bg-[var(--hover)]"
+            onClick={() => {
+              if (writer?.go_back()) refresh();
+              write();
+            }}
+          >
+            <Icon svg={paperIcons.arrowLeft} size={15} />
+            {tr('paper.link.back')}
+          </button>
+        )}
+        </div>
       )}
-      <footer className="flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">
+      <footer className="col-span-2 flex min-w-0 items-center gap-4 border-t border-border px-3 text-[11.5px] text-muted-foreground">
         <span>{slides ? tr('slides.kind') : tr('paper.kind')}</span>
         {said && (
           <span role="alert" className="truncate text-[var(--danger)]">
@@ -730,6 +984,41 @@ export function WideReader({
           </DropdownMenu>
         )}
       </footer>
+      {writer && (
+        <input ref={pictures} type="file" accept={PICTURES} hidden onChange={(event) => void picturePicked(event)} />
+      )}
+      {writer && linking && (
+        <LinkPicker
+          writer={writer}
+          at={linking}
+          onDone={() => {
+            setLinking(null);
+            refresh();
+            write();
+          }}
+          onClose={() => {
+            setLinking(null);
+            write();
+          }}
+        />
+      )}
+      {writer && broken && (
+        <BrokenCard
+          target={broken.target}
+          at={broken.at}
+          onRetarget={() => {
+            setBroken(null);
+            const at = broken.at;
+            if (writer.start_link(true) !== undefined) setLinking(at);
+          }}
+          onRemove={() => {
+            setBroken(null);
+            if (writer.remove_broken()) refresh();
+            write();
+          }}
+          onClose={() => setBroken(null)}
+        />
+      )}
       {presenting !== null && (
         <div className="fixed inset-0 z-50">
           <Presenting reader={reader as Reader} presentation={item} dark={dark} start={presenting} onClose={stopPresenting} />

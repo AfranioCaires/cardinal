@@ -1,3 +1,4 @@
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '@/components/icon';
 import { cn } from '@/lib/utils';
 import { tr } from '../i18n';
@@ -18,6 +19,7 @@ export function PageMarks({
   state,
   focused,
   onSlash,
+  onHandle,
 }: {
   page: number;
   /** Pixels per point. */
@@ -26,6 +28,8 @@ export function PageMarks({
   /** Whether the page has the keys; an unfocused selection is washed grey. */
   focused: boolean;
   onSlash: (index: number) => void;
+  /** A press on a side handle of the selected diagram, which drags its width. */
+  onHandle?: (event: ReactPointerEvent) => void;
 }) {
   const caret = state.caret?.page === page ? state.caret : null;
   const block = state.block?.page === page ? state.block : null;
@@ -62,8 +66,14 @@ export function PageMarks({
               <span
                 key={left}
                 aria-hidden
-                className="pointer-events-none absolute size-2 rounded-[4px] border-2 border-[var(--accent)] bg-white"
+                className="absolute size-2 cursor-ew-resize rounded-[4px] border-2 border-[var(--accent)] bg-white before:absolute before:-inset-2 before:content-['']"
                 style={{ left, top: block.y * scale - RING_OUT + (block.h * scale + 2 * RING_OUT) / 2 - 4 }}
+                onPointerDown={(event) => {
+                  if (event.button !== 0 || !onHandle) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onHandle(event);
+                }}
               />
             ))}
         </>

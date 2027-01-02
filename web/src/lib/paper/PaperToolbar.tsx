@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 import { tr } from '../i18n';
 import { itemIcons, paperIcons } from './icons';
+import { RailButton } from './PaperSide';
 import type { Choices, Diagram, WriterState } from './writer';
 
 // The desktop's document toolbar (crates/cardinal/src/paper/toolbar.rs): a 40 px row over the pages with the block's
@@ -13,6 +14,8 @@ import type { Choices, Diagram, WriterState } from './writer';
 // 1100 px the four alignments fold into one menu.
 
 const NARROW_W = 1100;
+/** How long the pointer rests on a diagram of the picker before it is previewed (tokens.rs `PREVIEW_DELAY`). */
+const PREVIEW_DELAY = 450;
 
 /** A ghost control of the desktop (ui::control, 28 px): the hover and pressed washes, muted until it is on. */
 const CONTROL =
@@ -33,6 +36,10 @@ export interface ToolbarActions {
   /** Puts item `index` of Insert group `group` in the paper; `diagrams` when it asks for one of the project's. */
   insert: (group: number, index: number) => string;
   diagram: (id: string) => void;
+  /** The diagram `id` as the picker previews it: its SVG and its counts in words. */
+  preview: (id: string) => [string, string] | null;
+  /** Asks for a picture file to put in the paper. */
+  picture: () => void;
   /** Gives the keys back to the page after a menu closes. */
   write: () => void;
 }
@@ -103,6 +110,67 @@ function ColorMenu({
   );
 }
 
+/** The list of the project's diagrams beside the Insert menu, with the one under the pointer previewed under it
+ * (insert.rs `render_diagram_picker`). */
+function Picker({ diagrams, search, onSearch, actions, onPicked }: { diagrams: Diagram[]; search: string; onSearch: (text: string) => void; actions: ToolbarActions; onPicked: () => void }) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const shown = diagrams.find((diagram) => diagram.id === hovered) ?? diagrams[0];
+  const preview = shown ? actions.preview(shown.id) : null;
+  return (
+    <div className="flex w-[340px] flex-col rounded-[12px] bg-[var(--raised)] p-1 text-foreground shadow-[var(--float-shadow),inset_0_0_0_1px_var(--hairline)]">
+      <label className="mb-1 flex h-7 items-center gap-1 rounded-md border border-input bg-background px-2 focus-within:shadow-[0_0_0_1px_var(--accent),0_0_0_3px_var(--accent-wash)]">
+        <Icon svg={paperIcons.search} size={14} className="flex-none text-muted-foreground" />
+        <input
+          autoFocus
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+          aria-label={tr('paper.insert.search_project')}
+          placeholder={tr('paper.insert.search_project')}
+          className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-faint"
+        />
+      </label>
+      {diagrams.map((diagram) => (
+        <button
+          key={diagram.id}
+          aria-label={diagram.name}
+          className={cn(
+            'flex h-7 w-full flex-none items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-[var(--hover)]',
+            shown?.id === diagram.id && 'bg-[var(--selected)] hover:bg-[var(--selected)]',
+          )}
+          onPointerEnter={() => {
+            clearTimeout(timer.current);
+            if (hovered === diagram.id) return;
+            timer.current = window.setTimeout(() => setHovered(diagram.id), PREVIEW_DELAY);
+          }}
+          onPointerLeave={() => clearTimeout(timer.current)}
+          onClick={() => {
+            actions.diagram(diagram.id);
+            onPicked();
+          }}
+        >
+          <span className="flex h-[18px] w-8 flex-none items-center justify-center rounded-[4px] bg-[var(--recessed)] font-mono text-[11px] leading-[14px] text-muted-foreground">{diagram.chip}</span>
+          <span className="min-w-0 flex-1 truncate">{diagram.name}</span>
+          {diagram.used && <span className="flex-none text-[11.5px] leading-4 text-muted-foreground">{diagram.used}</span>}
+        </button>
+      ))}
+      {preview && (
+        <>
+          <div className="-mx-1 my-1 h-px bg-[var(--hairline)]" />
+          <div className="px-2 pt-2 pb-1">
+            <div
+              className="h-24 overflow-hidden rounded-[6px] border border-[var(--hairline)] bg-white p-2 dark:bg-[var(--panel)] [&>svg]:block [&>svg]:size-full"
+              dangerouslySetInnerHTML={{ __html: preview[0] }}
+            />
+            <div className="mt-1 text-[12.5px] leading-4 text-muted-foreground">{preview[1]}</div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The Insert menu (paper/insert.rs): its items in three titled groups, and the project's diagrams beside them. */
 function InsertMenu({ choices, diagrams, actions }: { choices: Choices; diagrams: () => Diagram[]; actions: ToolbarActions }) {
   const [open, setOpen] = useState(false);
@@ -154,6 +222,7 @@ function InsertMenu({ choices, diagrams, actions }: { choices: Choices; diagrams
                         return;
                       }
                       close();
+                      if (asked === 'picture') actions.picture();
                     }}
                   >
                     <Icon svg={itemIcons[item.icon] ?? paperIcons.network} size={15} className="text-muted-foreground" />
@@ -165,31 +234,7 @@ function InsertMenu({ choices, diagrams, actions }: { choices: Choices; diagrams
             </div>
           ))}
         </div>
-        {picking && (
-          <div className="flex w-[340px] flex-col rounded-[12px] bg-[var(--raised)] p-1 text-foreground shadow-[var(--float-shadow),inset_0_0_0_1px_var(--hairline)]">
-            <input
-              autoFocus
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label={tr('paper.insert.search_project')}
-              placeholder={tr('paper.insert.search_project')}
-              className="mb-1 h-7 rounded-md bg-[var(--recessed)] px-2 text-[12.5px] outline-none placeholder:text-muted-foreground"
-            />
-            {shown.map((diagram) => (
-              <button
-                key={diagram.id}
-                className="flex h-7 w-full items-center gap-1 rounded-[7px] px-2 text-left text-[12.5px] leading-4 outline-none transition-colors duration-[120ms] hover:bg-[var(--hover)]"
-                onClick={() => {
-                  actions.diagram(diagram.id);
-                  close();
-                }}
-              >
-                <Icon svg={paperIcons.network} size={15} className="text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{diagram.name}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {picking && <Picker diagrams={shown} search={search} onSearch={setSearch} actions={actions} onPicked={close} />}
       </PopoverContent>
     </Popover>
   );
@@ -202,6 +247,8 @@ export function PaperToolbar({
   width,
   diagrams,
   actions,
+  sideShown,
+  onShowSide,
 }: {
   state: WriterState;
   choices: Choices;
@@ -209,6 +256,9 @@ export function PaperToolbar({
   width: number;
   diagrams: () => Diagram[];
   actions: ToolbarActions;
+  /** Whether the side panel shows; when it does not, the toolbar ends with the button that shows it. */
+  sideShown: boolean;
+  onShowSide: () => void;
 }) {
   const closed = (event: Event) => {
     event.preventDefault();
@@ -323,6 +373,12 @@ export function PaperToolbar({
       })}
       <Divider />
       <InsertMenu choices={choices} diagrams={diagrams} actions={actions} />
+      {!sideShown && (
+        <>
+          <span className="flex-1" />
+          <RailButton label={tr('side.show_panel')} icon={paperIcons.panelOpen} onClick={onShowSide} />
+        </>
+      )}
     </div>
   );
 }

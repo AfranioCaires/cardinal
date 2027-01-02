@@ -98,6 +98,8 @@ pub struct State {
     pub words: usize,
     pub selected_words: usize,
     pub dirty: bool,
+    /// Whether a followed link left a paragraph to go back to.
+    pub back: bool,
 }
 
 /// The `#rrggbbaa` of `color`.
@@ -193,6 +195,10 @@ pub struct PaperEditor {
     flash: Option<BlockId>,
     /// The broken link last followed: its block, its byte range there and its label.
     broken: Option<(BlockId, std::ops::Range<usize>, String)>,
+    /// The open choice of a link's target: the block, the bytes the link replaces and the words it shows.
+    linking: Option<(BlockId, std::ops::Range<usize>, String)>,
+    /// The bytes of the caret's text the input method's composition holds, which its next update replaces.
+    marked: Option<std::ops::Range<usize>>,
 }
 
 impl PaperEditor {
@@ -230,6 +236,8 @@ impl PaperEditor {
             back: None,
             flash: None,
             broken: None,
+            marked: None,
+            linking: None,
         })
     }
 
@@ -332,6 +340,7 @@ impl PaperEditor {
     /// Puts the caret and selection at `selection`, or takes them away. Pending styles end and the typing run is
     /// sealed.
     pub fn select(&mut self, selection: Option<Selection>) {
+        self.marked = None;
         self.doc.paper_selection = selection;
         self.doc.seal_paper();
         if let Some(selection) = selection {
@@ -474,6 +483,39 @@ impl PaperEditor {
             self.edit_text(tr!("paper.edit.style"), EditKind::Other, |paper, at| {
                 typing::autoformat_at(paper, at)
             });
+        }
+    }
+
+    /// The input method's composition is `text` now: it replaces the composition so far, or the selection, and the
+    /// caret stands after it. With `done` the composition ends and the text stays as typed.
+    pub fn compose(&mut self, text: &str, done: bool) {
+        let Some(selection) = self.caret() else {
+            return;
+        };
+        let over = match self.marked.take() {
+            Some(range) => Selection::new(
+                selection::Position::new(selection.focus.target, range.start),
+                selection::Position::new(selection.focus.target, range.end),
+            ),
+            None => selection,
+        };
+        let Some(start) = self
+            .paper()
+            .and_then(|paper| over.ordered(paper))
+            .map(|(start, _)| start)
+        else {
+            return;
+        };
+        self.doc.paper_selection = Some(over);
+        let marks = self.pending.marks().to_vec();
+        self.edit_text(
+            tr!("paper.edit.text"),
+            EditKind::typing(text),
+            |paper, at| typing::insert(paper, at, text, &marks),
+        );
+        self.marked = (!done && !text.is_empty()).then(|| start.offset..start.offset + text.len());
+        if done {
+            self.pending.clear();
         }
     }
 
@@ -993,6 +1035,7 @@ impl PaperEditor {
                 _ => 0,
             },
             dirty: self.dirty(),
+            back: self.back.is_some(),
         }
     }
 }
