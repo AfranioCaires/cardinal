@@ -379,6 +379,28 @@ fn a_link_to_a_heading_leads_to_it_and_one_to_nothing_is_broken() {
 }
 
 #[test]
+fn the_sections_tab_lists_the_headings_whose_name_holds_the_query_and_a_link_is_written_over_the_words(
+) {
+    let paper = paper(vec![
+        BlockKind::heading(1, "Vendas"),
+        BlockKind::heading(2, "Custos"),
+        BlockKind::paragraph("Veja as vendas."),
+    ]);
+    let project = Project::new("p");
+    let sections = props::link_options(&paper, &project, props::LinkTab::Section, "VEN");
+    let names: Vec<&str> = sections.iter().map(|option| option.name.as_str()).collect();
+    assert_eq!(names, ["Vendas"]);
+    assert_eq!(sections[0].hint, "H1");
+    assert!(props::link_options(&paper, &project, props::LinkTab::Figure, "").is_empty());
+    let target = sections[0].target.clone();
+    assert_eq!(
+        props::linked("Veja as vendas.", &(8..14), "vendas", &target),
+        Some(format!("Veja as [vendas]({target})."))
+    );
+    assert_eq!(props::linked("curto", &(2..40), "x", "#y"), None);
+}
+
+#[test]
 fn the_look_thumbnails_draw_the_documents_own_labels_and_its_first_text_blocks() {
     let mut paper = Paper::new(ModelId("m1".into()), "Incident");
     paper.props.code = "INC-1".into();

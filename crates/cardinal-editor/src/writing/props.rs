@@ -340,3 +340,88 @@ pub fn unlinked(text: &str, full: &Range<usize>, label: &str) -> Option<String> 
     let (before, after) = (text.get(..full.start)?, text.get(full.end..)?);
     Some(format!("{before}{label}{after}"))
 }
+
+/// What the choice of a link's target lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkTab {
+    Figure,
+    Section,
+    Document,
+}
+
+impl LinkTab {
+    pub const ALL: [LinkTab; 3] = [LinkTab::Figure, LinkTab::Section, LinkTab::Document];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LinkTab::Figure => tr!("paper.link.figure"),
+            LinkTab::Section => tr!("paper.link.section"),
+            LinkTab::Document => tr!("paper.link.document"),
+        }
+    }
+}
+
+/// One row of the choice of a link's target.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkOption {
+    /// The target as the link writes it, such as `#fig:Vendas`.
+    pub target: String,
+    pub name: String,
+    /// What the row shows after the name: the figure's number, the heading's level, the document's code.
+    pub hint: String,
+    /// The chip before a figure's row.
+    pub tag: Option<&'static str>,
+}
+
+/// The targets of tab `tab` that `paper` can link to, whose name holds `query` ignoring case.
+pub fn link_options(
+    paper: &Paper,
+    project: &Project,
+    tab: LinkTab,
+    query: &str,
+) -> Vec<LinkOption> {
+    let targets = cardinal_paper::link_targets(paper, project);
+    let query = query.trim().to_lowercase();
+    let options: Vec<LinkOption> = match tab {
+        LinkTab::Figure => targets
+            .figures
+            .into_iter()
+            .map(|figure| LinkOption {
+                target: figure.target,
+                name: figure.name,
+                hint: tr!("paper.props.diagram_n", n = figure.number),
+                tag: Some("D"),
+            })
+            .collect(),
+        LinkTab::Section => targets
+            .sections
+            .into_iter()
+            .map(|section| LinkOption {
+                target: section.target,
+                name: section.title,
+                hint: format!("H{}", section.level),
+                tag: None,
+            })
+            .collect(),
+        LinkTab::Document => targets
+            .documents
+            .into_iter()
+            .map(|document| LinkOption {
+                target: document.target,
+                name: document.name,
+                hint: document.code,
+                tag: None,
+            })
+            .collect(),
+    };
+    options
+        .into_iter()
+        .filter(|option| query.is_empty() || option.name.to_lowercase().contains(&query))
+        .collect()
+}
+
+/// `text` with bytes `range` replaced by a link to `target` showing `label`.
+pub fn linked(text: &str, range: &Range<usize>, label: &str, target: &str) -> Option<String> {
+    let (before, after) = (text.get(..range.start)?, text.get(range.end..)?);
+    Some(format!("{before}[{label}]({target}){after}"))
+}

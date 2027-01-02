@@ -8,7 +8,7 @@ use std::ops::Range;
 use web_time::{Duration, Instant};
 
 use cardinal_core::paper::{edit, BlockId};
-use cardinal_editor::writing::props::{self as writing, Follow};
+use cardinal_editor::writing::props::{self as writing, Follow, LinkOption};
 use cardinal_i18n::tr;
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, Anchor, AnyElement, Context, FontWeight,
@@ -24,25 +24,7 @@ use crate::workspace::Workspace;
 /// How long the target of a followed link stays marked.
 const FLASH: Duration = Duration::from_millis(1600);
 
-/// What the choice of a link's target lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LinkTab {
-    Figure,
-    Section,
-    Document,
-}
-
-impl LinkTab {
-    const ALL: [LinkTab; 3] = [LinkTab::Figure, LinkTab::Section, LinkTab::Document];
-
-    fn label(self) -> &'static str {
-        match self {
-            LinkTab::Figure => tr!("paper.link.figure"),
-            LinkTab::Section => tr!("paper.link.section"),
-            LinkTab::Document => tr!("paper.link.document"),
-        }
-    }
-}
+pub(crate) use cardinal_editor::writing::props::LinkTab;
 
 /// The open choice of a link's target: which words it is for and where it sits.
 pub(crate) struct LinkPicker {
@@ -62,14 +44,6 @@ pub(crate) struct BrokenCard {
     pub label: String,
     pub target: String,
     pub at: Point<Pixels>,
-}
-
-/// One row of the choice of a target.
-struct LinkOption {
-    target: String,
-    name: String,
-    hint: String,
-    tag: Option<&'static str>,
 }
 
 impl Workspace {
@@ -139,50 +113,8 @@ impl Workspace {
         let Some(paper) = doc.paper() else {
             return Vec::new();
         };
-        let targets = cardinal_paper::link_targets(paper, doc.project_ref());
-        let query = self
-            .paper
-            .link_search
-            .read(cx)
-            .value()
-            .trim()
-            .to_lowercase();
-        let options: Vec<LinkOption> = match tab {
-            LinkTab::Figure => targets
-                .figures
-                .into_iter()
-                .map(|figure| LinkOption {
-                    target: figure.target,
-                    name: figure.name,
-                    hint: tr!("paper.props.diagram_n", n = figure.number),
-                    tag: Some("D"),
-                })
-                .collect(),
-            LinkTab::Section => targets
-                .sections
-                .into_iter()
-                .map(|section| LinkOption {
-                    target: section.target,
-                    name: section.title,
-                    hint: format!("H{}", section.level),
-                    tag: None,
-                })
-                .collect(),
-            LinkTab::Document => targets
-                .documents
-                .into_iter()
-                .map(|document| LinkOption {
-                    target: document.target,
-                    name: document.name,
-                    hint: document.code,
-                    tag: None,
-                })
-                .collect(),
-        };
-        options
-            .into_iter()
-            .filter(|option| query.is_empty() || option.name.to_lowercase().contains(&query))
-            .collect()
+        let query = self.paper.link_search.read(cx).value().to_string();
+        writing::link_options(paper, doc.project_ref(), tab, &query)
     }
 
     /// Writes the link to `target` over the words of the open choice, as one undo step.
@@ -199,12 +131,9 @@ impl Workspace {
         else {
             return;
         };
-        let (Some(before), Some(after)) =
-            (text.get(..picker.range.start), text.get(picker.range.end..))
-        else {
+        let Some(linked) = writing::linked(&text, &picker.range, &picker.label, target) else {
             return;
         };
-        let linked = format!("{before}[{}]({target}){after}", picker.label);
         let block = picker.block;
         self.paper_step(tr!("paper.link.edit"), |paper| {
             edit::set_text(paper, block, &linked)
