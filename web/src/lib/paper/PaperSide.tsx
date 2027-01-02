@@ -152,6 +152,46 @@ function Action({ icon, label, outline = false, onClick }: { icon: string; label
   );
 }
 
+/** The device pixels per point the desktop draws a cover at before fitting it to its card (layout.rs `COVER_SCALE`). */
+const COVER_SCALE = 0.5;
+
+/** A cover drawn as the desktop draws it: the page rasterized at [`COVER_SCALE`], then stretched over the card with
+ * plain bilinear sampling, which keeps the small text as dark as it reads there. */
+function Cover({ svg }: { svg: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const target = canvas.current;
+    if (!target) return;
+    let live = true;
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const image = new Image();
+    image.src = url;
+    image
+      .decode()
+      .then(() => {
+        if (!live) return;
+        const page = document.createElement('canvas');
+        page.width = Math.max(1, Math.ceil(image.naturalWidth * COVER_SCALE));
+        page.height = Math.max(1, Math.ceil(image.naturalHeight * COVER_SCALE));
+        page.getContext('2d')?.drawImage(image, 0, 0, page.width, page.height);
+        const ratio = window.devicePixelRatio || 1;
+        target.width = Math.max(1, Math.round(target.clientWidth * ratio));
+        target.height = Math.max(1, Math.round(target.clientHeight * ratio));
+        const context = target.getContext('2d');
+        if (!context) return;
+        context.imageSmoothingQuality = 'low';
+        context.drawImage(page, 0, 0, target.width, target.height);
+      })
+      // A cover that does not decode leaves its card blank, as a cover still being drawn does.
+      .catch(() => undefined)
+      .finally(() => URL.revokeObjectURL(url));
+    return () => {
+      live = false;
+    };
+  }, [svg]);
+  return <canvas ref={canvas} aria-hidden className="block size-full" />;
+}
+
 /** The bundled looks as cards showing their cover, the paper's own marked (props.rs `aesthetic_cards`). */
 function Aesthetics({ writer, dark, choices, chosen, onPick }: { writer: Writer; dark: boolean; choices: { value: string; label: string }[]; chosen: string; onPick: (slug: string) => void }) {
   const [covers, setCovers] = useState<Record<string, string>>({});
@@ -186,11 +226,12 @@ function Aesthetics({ writer, dark, choices, chosen, onPick }: { writer: Writer;
             >
               <span
                 className={cn(
-                  'block size-full overflow-hidden rounded-[6px] border bg-white transition-colors duration-[120ms] dark:bg-[var(--panel)] [&_svg]:block [&_svg]:h-full [&_svg]:w-full',
+                  'block size-full overflow-hidden rounded-[6px] border bg-white transition-colors duration-[120ms] dark:bg-[var(--panel)]',
                   on ? 'border-[var(--text)]' : 'border-[var(--hairline-strong)] group-hover:border-[var(--text-faint)]',
                 )}
-                dangerouslySetInnerHTML={covers[choice.value] ? { __html: covers[choice.value] ?? '' } : undefined}
-              />
+              >
+                {covers[choice.value] && <Cover svg={covers[choice.value] ?? ''} />}
+              </span>
             </button>
             <span className="flex items-center gap-1 text-[12.5px] leading-5 whitespace-nowrap">
               {choice.label}
